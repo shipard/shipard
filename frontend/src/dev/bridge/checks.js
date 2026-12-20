@@ -12,6 +12,32 @@ import { validateError, validateInfo, validatePeripheralList } from '../../nativ
 /** Metoda, kterou kontrakt nezná — aplikace musí odpovědět `UNKNOWN_METHOD`. */
 export const UNKNOWN_METHOD_PROBE = 'shipard.contract-check';
 
+/**
+ * Zkušební seznam pro `hosting.dataSources` (kontrakt §3.10, #177 U65):
+ * syntetické zdroje dat `test-test-test-…` na vyhrazené doméně — nic
+ * skutečného neotevřou, kdyby je aplikace přijala.
+ *
+ * @param {Date} [now]
+ */
+export function testHostingItems(now = new Date()) {
+  return [
+    {
+      dsId: 'test-test-test-test',
+      name: 'Test data source',
+      url: 'https://test-test-test-test.example.com/app/',
+      role: 'admin',
+      stats: { alerts: 2, mail: 5, collected_at: now.toISOString() },
+    },
+    {
+      dsId: 'test-test-test-0002',
+      name: 'Test data source without stats',
+      url: 'https://test-test-test-0002.example.com/app/',
+      role: 'member',
+      stats: null,
+    },
+  ];
+}
+
 const findingText = (finding) => (finding.path === '' ? finding.message : `${finding.path}: ${finding.message}`);
 
 function describe(value) {

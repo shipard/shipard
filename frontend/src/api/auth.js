@@ -5,6 +5,7 @@
 
 import { API_BASE_URL } from './config.js';
 import { buildOidcStartUrl } from './oidc.js';
+import { clearHostingList } from '../native/hostingList.js';
 
 const TOKEN_KEY = 'shpd_token';
 
@@ -210,14 +211,24 @@ export function cancelInviteLink(code) {
 export async function logout() {
   const token = getToken();
 
-  const response = await fetch(`${API_BASE_URL}/_auth/logout`, {
-    method: 'DELETE',
-    headers: {
-      'Content-Type': 'application/json',
-      'Accept-Language': 'cs',
-      ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
-    },
-  });
+  // Nativní aplikace po odhlášení seznam zdrojů dat z hostingu zahodí
+  // (docs/native-bridge.md §3.10, #177 U61). Volání běží souběžně
+  // s odhlášením na serveru, doběhne před návratem — než aplikace přejde
+  // na přihlášení — a na most se nečeká déle než sekundu. Bez mostu nic.
+  const cleared = clearHostingList();
 
-  return response.status === 204 ? { success: true, data: null } : response.json();
+  try {
+    const response = await fetch(`${API_BASE_URL}/_auth/logout`, {
+      method: 'DELETE',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept-Language': 'cs',
+        ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+      },
+    });
+
+    return response.status === 204 ? { success: true, data: null } : await response.json();
+  } finally {
+    await cleared;
+  }
 }

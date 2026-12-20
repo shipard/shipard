@@ -11,7 +11,23 @@ export const MOCK_PRINTER_ID = 'mock-receipt';
 export const MOCK_NARROW_PRINTER_ID = 'mock-receipt-58';
 export const MOCK_SCANNER_ID = 'mock-scanner';
 
-export const DEFAULT_CAPABILITIES = ['device', 'peripherals', 'print.escpos', 'scanner'];
+/**
+ * Poslední seznam `hosting.dataSources`, který simulace přijala (#177 U65).
+ * Vlastní klíč: stránka Most ve vývojářském dashboardu ho čte přímo
+ * z úložiště — simulace tam neběží — a seznam se nepřepisuje s každou
+ * změnou periferií.
+ */
+export const MOCK_HOSTING_LIST_KEY = 'shpd_native_mock_hosting_list';
+
+export const DEFAULT_CAPABILITIES = ['device', 'peripherals', 'print.escpos', 'scanner', 'hosting'];
+
+/**
+ * Verze uloženého stavu. Uložené capabilities nahrazují výchozí, takže
+ * capability přidaná později by ve starém stavu chyběla: stav nižší verze
+ * dostane při načtení ty, které od jeho verze přibyly.
+ */
+export const MOCK_STATE_VERSION = 2;
+const CAPABILITIES_SINCE = { 2: ['hosting'] };
 
 /**
  * Co simulace potřebuje vědět o profilu tiskárny pro náhled. Katalog
@@ -66,6 +82,7 @@ export function previewProfile(profileId, catalog) {
 
 export function defaultState() {
   return {
+    version: MOCK_STATE_VERSION,
     modes: {},
     capabilities: [...DEFAULT_CAPABILITIES],
     peripherals: [
@@ -94,6 +111,13 @@ export function loadState(storage) {
   }
   if (Array.isArray(stored.capabilities)) {
     state.capabilities = stored.capabilities.filter((c) => typeof c === 'string' && c !== '');
+    const storedVersion = Number.isInteger(stored.version) ? stored.version : 1;
+    for (const [version, added] of Object.entries(CAPABILITIES_SINCE)) {
+      if (Number(version) <= storedVersion) continue;
+      for (const capability of added) {
+        if (!state.capabilities.includes(capability)) state.capabilities.push(capability);
+      }
+    }
   }
   // Periferie simulace jsou pevné — z uloženého stavu se bere jen jejich stav.
   if (Array.isArray(stored.peripherals)) {
@@ -110,6 +134,40 @@ export function saveState(storage, state) {
     storage.setItem(MOCK_STATE_KEY, JSON.stringify(state));
   } catch {
     // plné nebo zakázané úložiště — simulace běží dál se stavem v paměti
+  }
+}
+
+/**
+ * Poslední přijatý seznam zdrojů dat `{at, dataSource, items}`: `at` je čas
+ * přijetí (ISO 8601), `dataSource` adresa API stránky, která ho poslala.
+ * `null`, když simulace žádný nepřijala nebo je záznam poškozený.
+ *
+ * @param {Pick<Storage, 'getItem'>} storage
+ * @returns {{at: string, dataSource: string|null, items: object[]}|null}
+ */
+export function loadHostingList(storage) {
+  let stored = null;
+  try {
+    stored = JSON.parse(storage.getItem(MOCK_HOSTING_LIST_KEY) ?? 'null');
+  } catch {
+    return null;
+  }
+  if (stored === null || typeof stored !== 'object' || !Array.isArray(stored.items) || typeof stored.at !== 'string') return null;
+  return {
+    at: stored.at,
+    dataSource: typeof stored.dataSource === 'string' ? stored.dataSource : null,
+    items: stored.items.filter((item) => item !== null && typeof item === 'object'),
+  };
+}
+
+/** @returns {boolean} povedlo se seznam uložit? */
+export function saveHostingList(storage, record) {
+  try {
+    storage.setItem(MOCK_HOSTING_LIST_KEY, JSON.stringify(record));
+    return true;
+  } catch {
+    // plné nebo zakázané úložiště — seznam zůstane jen v paměti simulace
+    return false;
   }
 }
 

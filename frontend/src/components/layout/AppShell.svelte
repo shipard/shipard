@@ -21,6 +21,7 @@
   import { shellStore } from '../../stores/shell.svelte.js';
   import { statusItemsStore } from '../../stores/statusItems.svelte.js';
   import { applyStatusBarOffset } from '../../utils/statusBarOffset.js';
+  import { isPaletteShortcut } from '../../utils/paletteShortcut.js';
 
   // Resolver shellu (R2): alternativní shell jen na desktopu v app módu —
   // mobil (D5) i settings/account módy (D6) jedou vždy v sidebar-style
@@ -57,10 +58,12 @@
   // Globální zkratka Ctrl/Cmd+K otevírá command paletu (R7). Nereaguje,
   // když uživatel píše v inputu/textarea/contenteditable mimo paletu
   // (kolize s editací ve FormDialogu — čistá detekce „dialog otevřen"
-  // neexistuje, focus test je v1 dostatečný).
+  // neexistuje, focus test je v1 dostatečný). Klávesa je v
+  // utils/paletteShortcut.js — nativní aplikace ji nepoužije a webová
+  // aplikace nepoužije zkratky vyhrazené aplikaci (native-bridge.md §2.7).
   $effect(() => {
     function onKeyDown(e) {
-      if (e.key !== 'k' || (!e.ctrlKey && !e.metaKey)) return;
+      if (!isPaletteShortcut(e)) return;
       const el = document.activeElement;
       if (el && !paletteStore.open
           && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) {

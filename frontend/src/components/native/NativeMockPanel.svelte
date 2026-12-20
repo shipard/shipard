@@ -32,6 +32,8 @@
   let open = $state(false);
   let snapshot = $state(controls.snapshot());
   let jobs = $state(controls.jobs());
+  // Poslední seznam zdrojů dat, který poslal portál hostingu (#177 U65).
+  let hostingList = $state(controls.hostingList());
   let deviceId = $state(null);
   let subscribers = $state(subscriberCount());
   let scanData = $state('');
@@ -43,6 +45,7 @@
   function refresh() {
     snapshot = controls.snapshot();
     jobs = controls.jobs();
+    hostingList = controls.hostingList();
     controls.deviceId().then((id) => (deviceId = id), () => {});
   }
 
@@ -200,6 +203,15 @@
         </div>
         <Button label={t('native.mock.scanSend')} variant="secondary" disabled={!canScan} onclick={sendScan} testid="native-mock-scan-send" />
       </div>
+
+      <h3 class="shpd-mock__heading">{t('native.mock.hostingList')}</h3>
+      <p class="shpd-mock__info" data-testid="native-mock-hosting-list">
+        {#if hostingList}
+          {t('native.mock.hostingListReceived', { count: hostingList.items.length, at: formatDateTime(hostingList.at) })}
+        {:else}
+          {t('native.mock.hostingListEmpty')}
+        {/if}
+      </p>
 
       <h3 class="shpd-mock__heading">{t('native.mock.jobs')}</h3>
       <div class="shpd-mock__actions">

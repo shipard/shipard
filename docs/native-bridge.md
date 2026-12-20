@@ -1022,7 +1022,7 @@ Neznámý příkaz dá značku `unknown` s hex bajty a dekódování pokračuje.
 | Profily, zařazení, PIN, zamčení | 6 | neimplementováno |
 | `auth.external` — přihlášení přes systémový prohlížeč | 7 | neimplementováno |
 | Vydávání (App Store, notarizace, aktualizace) | 8 | neimplementováno |
-| Seznam zdrojů dat v aplikaci (#177 D50–D58) | 9 | 9a `tasks/native-data-sources-list.md` — kontrakt (`hosting.dataSources`, povolené originy, vyhrazené zkratky) a webová strana: rozpracováno; 9b `shipard_app:tasks/apple-data-sources.md` — aplikace pro Apple: neimplementováno, začíná po 9a |
+| Seznam zdrojů dat v aplikaci (#177 D50–D58) | 9 | 9a `tasks/native-data-sources-list.md` hotovo — kontrakt (`hosting.dataSources`, povolené originy, vyhrazené zkratky) a webová strana: portál předává seznam, odhlášení ho maže, simulace a stránka Most ([frontend.md](frontend.md) → Nativní most); 9b `shipard_app:tasks/apple-data-sources.md` — aplikace pro Apple: neimplementováno, začíná po 9a |
 
 ## 11. Historie změn
 
@@ -1039,6 +1039,7 @@ Neznámý příkaz dá značku `unknown` s hex bajty a dekódování pokračuje.
 | 1 | 2026-11-28 | Tiskové úlohy hotové (task 4b, #177 U36–U43): `POST /_print-jobs` má nové pole `kind` (`print` \| `test` \| `drawer`, výchozí `print`) a nepovinnou `role` (výchozí `receipt`), odpověď nese `warnings`; nový `GET /_print-jobs/{jobId}` pro Zkusit znovu (§5). Simulace: druhá tiskárna `mock-receipt-58`, `PRINTER_ERROR` u tiskárny ve stavu `error`, katalog profilů ze serveru (§9a). Přidání polí a endpointu verzi nemění. |
 | 1 | 2026-11-28 | Platforma `ios` (iPhone, #177 D41) — přidání hodnoty výčtu verzi nemění (§2.4). Před implementací klienta, verze beze změny. |
 | 1 | 2026-12-20 | Seznam zdrojů dat v aplikaci (#177 D50–D58, U59–U65): nová metoda `hosting.dataSources` a capability `hosting` (§2.5, §3.10) — přidání metody a capability verzi nemění (§2.4). Povolené originy se skládají ze seznamu aplikace a jsou jen `https`, ruční `http` adresy zanikly (§2.1, mění D37); zdroj dat mimo hosting je ve verzi 1 (§1); navigace mezi zdroji dat v témže okně (§2.1) — chování aplikace, verze beze změny. Nový §2.7 Vyhrazené klávesové zkratky. Před implementací klienta. |
+| 1 | 2026-12-20 | Webová strana seznamu zdrojů dat hotová (task 9a): `frontend/src/native/hostingList.js`, portál a odhlášení, simulace s capability `hosting` a karta na stránce Most (§9a). Kontrakt beze změny. |
 
 ---
 

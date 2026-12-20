@@ -4,7 +4,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { webcrypto } from 'node:crypto';
-import { UNKNOWN_METHOD_PROBE, runContractChecks } from '../../../src/dev/bridge/checks.js';
+import { UNKNOWN_METHOD_PROBE, runContractChecks, testHostingItems } from '../../../src/dev/bridge/checks.js';
+import { validateHostingDataSourcesParams } from '../../../src/native/contract.js';
 import { createMockBridge } from '../../../src/native/mock/install.js';
 
 function memoryStorage() {
@@ -111,4 +112,16 @@ test('info selže: ostatní kontroly doběhnou', async () => {
     printInvalidParams: 'skipped',
     peripheralsList: 'skipped',
   });
+});
+
+test('zkušební seznam zdrojů dat má tvar kontraktu a simulace ho přijme (U65)', async () => {
+  const items = testHostingItems(new Date('2026-12-20T08:30:00Z'));
+  assert.deepEqual(validateHostingDataSourcesParams({ items }), []);
+  assert.equal(items[0].dsId, 'test-test-test-test');
+  assert.ok(items.every((item) => new URL(item.url).hostname.endsWith('.example.com')), 'vyhrazená doména — nic skutečného');
+  assert.equal(items[0].stats.collected_at, '2026-12-20T08:30:00.000Z');
+
+  const { bridge, controls } = mock();
+  assert.deepEqual(await bridge.call('hosting.dataSources', { items }), {});
+  assert.deepEqual(controls.hostingList().items, items);
 });

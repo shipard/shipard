@@ -14,30 +14,28 @@
  * podepsaným `GET /_devices/printer-profiles` (#177 U43);
  * `peripherals.list`; `print.submit` s náhledem místo tisku — tiskárna ve
  * stavu `error` vrací `PRINTER_ERROR` s `details.paperOut`; události
- * `shipard:scan` a `shipard:peripheral` z ovládání. `device.enroll`, `session.lock`, `session.take`
- * a `auth.external` vrací `NOT_SUPPORTED` (tasky 6 a 7).
+ * `shipard:scan` a `shipard:peripheral` z ovládání; `hosting.dataSources`
+ * přijme seznam z jakékoli stránky a poslední si uloží (#177 U65).
+ * `device.enroll`, `session.lock`, `session.take` a `auth.external` vrací
+ * `NOT_SUPPORTED` (tasky 6 a 7).
  */
-import { PERIPHERAL_STATUSES, PRINT_FORMATS, PRINT_MAX_BYTES, PRINT_MAX_COPIES, SCAN_KINDS } from '../contract.js';
+import {
+  METHODS,
+  PERIPHERAL_STATUSES,
+  PRINT_FORMATS,
+  PRINT_MAX_BYTES,
+  PRINT_MAX_COPIES,
+  SCAN_KINDS,
+  validateHostingDataSourcesParams,
+} from '../contract.js';
 import { base64DecodedLength, base64ToBytes, isBase64 } from '../bytes.js';
 import { createDeviceKey } from './deviceKey.js';
-import { loadState, modeOf, previewProfile, profilesFromCatalog, saveState } from './state.js';
+import { loadHostingList, loadState, modeOf, previewProfile, profilesFromCatalog, saveHostingList, saveState } from './state.js';
 
 /** Kolik posledních `jobId` si simulace pamatuje (ochrana proti dvojímu tisku, kontrakt §5). */
 const JOB_MEMORY = 100;
 /** Kolik posledních úloh drží pro náhled. */
 const PREVIEW_LIMIT = 20;
-
-const KNOWN_METHODS = [
-  'info',
-  'device.register',
-  'device.sync',
-  'device.enroll',
-  'peripherals.list',
-  'print.submit',
-  'session.lock',
-  'session.take',
-  'auth.external',
-];
 
 /** Metody dalších tasků (6 a 7) — simulace je zná, ale nenabízí. */
 const NOT_IMPLEMENTED = ['device.enroll', 'session.lock', 'session.take', 'auth.external'];
@@ -46,6 +44,7 @@ const METHOD_CAPABILITY = {
   'device.register': 'device',
   'device.sync': 'device',
   'peripherals.list': 'peripherals',
+  'hosting.dataSources': 'hosting',
 };
 
 function fail(code, message, details) {
@@ -90,6 +89,8 @@ export function createMockBridge({ apiBase, storage, fetch, crypto, target, now 
   // Katalog profilů tiskáren ze serveru; `null` = ještě nestažený
   // (neregistrované zařízení ho stáhnout nemůže), náhled bere vestavěné profily.
   let catalog = null;
+  // Poslední seznam `hosting.dataSources`; přežije nové načtení stránky.
+  let hostingList = loadHostingList(storage);
 
   function changed() {
     for (const listener of listeners) listener();
@@ -273,8 +274,24 @@ export function createMockBridge({ apiBase, storage, fetch, crypto, target, now 
     return { status: 'sent' };
   }
 
+  /**
+   * Seznam zdrojů dat z hostingu (kontrakt §3.10). Simulace hosting
+   * nerozlišuje — přijme ho z jakékoli stránky, kontroluje jen tvar.
+   */
+  function hostingDataSources(params) {
+    const findings = validateHostingDataSourcesParams(params);
+    if (findings.length > 0) {
+      const [first] = findings;
+      throw fail('INVALID_PARAMS', `${first.path === '' ? 'params' : first.path}: ${first.message}`, { findings });
+    }
+    hostingList = { at: now().toISOString(), dataSource: apiBase, items: params.items.map((item) => ({ ...item })) };
+    saveHostingList(storage, hostingList);
+    changed();
+    return {};
+  }
+
   async function call(method, params) {
-    if (typeof method !== 'string' || !KNOWN_METHODS.includes(method)) {
+    if (typeof method !== 'string' || !METHODS.includes(method)) {
       throw fail('UNKNOWN_METHOD', `Unknown method ${String(method)}`);
     }
     if (params !== undefined && params !== null && !isObject(params)) {
@@ -299,6 +316,8 @@ export function createMockBridge({ apiBase, storage, fetch, crypto, target, now 
           return await sync();
         case 'peripherals.list':
           return { peripherals: publicPeripherals() };
+        case 'hosting.dataSources':
+          return hostingDataSources(args);
         default:
           return printSubmit(args);
       }
@@ -395,6 +414,9 @@ export function createMockBridge({ apiBase, storage, fetch, crypto, target, now 
       emit('scan', { peripheralId: scanner.id, kind, data, symbology: kind === 'rfid' ? null : symbology, at: isoWithZone(now()) });
       return true;
     },
+
+    /** Poslední přijatý seznam zdrojů dat `{at, dataSource, items}`, nebo `null`. */
+    hostingList: () => hostingList,
 
     /** Poslední úlohy `print.submit` pro náhled, nejnovější první. */
     jobs: () => [...jobs],

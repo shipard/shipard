@@ -13,7 +13,42 @@
 export const API_VERSION = 1;
 
 /** §2.5 */
-export const CAPABILITIES = ['device', 'peripherals', 'print.escpos', 'print.pdf', 'scanner', 'profiles', 'auth.external'];
+export const CAPABILITIES = ['device', 'peripherals', 'print.escpos', 'print.pdf', 'scanner', 'profiles', 'auth.external', 'hosting'];
+
+/** Metody mostu (§3). */
+export const METHODS = [
+  'info',
+  'device.register',
+  'device.sync',
+  'device.enroll',
+  'peripherals.list',
+  'print.submit',
+  'session.lock',
+  'session.take',
+  'auth.external',
+  'hosting.dataSources',
+];
+
+/**
+ * Klávesy, které si s ⌘ bere nativní aplikace (§2.7, #177 U64): webová
+ * aplikace je nepoužívá s `metaKey` ani s `ctrlKey`. Hodnoty jsou `event.key`
+ * (`=` je klávesa, na které je `+` bez Shiftu). ⌘K / Ctrl+K patří paletě
+ * příkazů webové aplikace a v seznamu být nesmí — hlídá contract.test.mjs.
+ */
+export const NATIVE_RESERVED_SHORTCUTS = [
+  'o', // Otevřít zdroj dat…
+  '1', '2', '3', '4', '5', '6', '7', '8', '9', // připnuté zdroje dat
+  'n', // nové okno
+  'w', // zavřít okno
+  ',', // Nastavení
+  'q', // ukončit aplikaci
+  'r', // načíst stránku znovu
+  '[', ']', // zpět a vpřed
+  '+', '=', '-', '0', // zvětšení
+];
+
+/** Kolik položek smí nést seznam `hosting.dataSources` (§3.10, #177 U60). */
+export const HOSTING_MAX_DATA_SOURCES = 1000;
 
 /** §2.3 a kódy metod z §3 */
 export const ERROR_CODES = [
@@ -54,6 +89,7 @@ export const PRINT_MAX_BYTES = 5 * 1024 * 1024;
 export const PRINT_MAX_COPIES = 10;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DATA_SOURCE_ID = /^[a-z0-9]{4}(-[a-z0-9]{4}){3}$/;
 const ERROR_CODE = /^[A-Z][A-Z0-9_]*$/;
 
 function isObject(value) {
@@ -201,6 +237,66 @@ export function validatePeripheralList(result) {
     }
   });
   return findings;
+}
+
+/**
+ * Je text adresa `https`? Jiné schéma ani text, který adresa není, neprojde.
+ *
+ * @param {unknown} value
+ */
+export function isHttpsUrl(value) {
+  if (!isText(value)) return false;
+  try {
+    return new URL(value).protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Parametry `hosting.dataSources` (§3.10, #177 U59, U60): `{items}` je celý
+ * seznam, nejvýš 1000 položek `{dsId, name, url, role, stats}`. Pole navíc
+ * nález není (§2.4) a `role` je otevřený výčet — hlídá se jen typ.
+ *
+ * @param {unknown} params
+ * @returns {{path: string, message: string}[]}
+ */
+export function validateHostingDataSourcesParams(params) {
+  const c = collector();
+  if (!isObject(params)) {
+    c.add('', 'expected an object');
+    return c.findings;
+  }
+  if (!Array.isArray(params.items)) {
+    c.add('items', 'expected an array');
+    return c.findings;
+  }
+  if (params.items.length > HOSTING_MAX_DATA_SOURCES) {
+    c.add('items', `expected at most ${HOSTING_MAX_DATA_SOURCES} items`);
+    return c.findings;
+  }
+
+  const count = (value) => value === null || (Number.isInteger(value) && value >= 0);
+  params.items.forEach((item, index) => {
+    const prefix = `items.${index}.`;
+    if (!isObject(item)) {
+      c.add(`items.${index}`, 'expected an object');
+      return;
+    }
+    if (typeof item.dsId !== 'string' || !DATA_SOURCE_ID.test(item.dsId)) c.add(`${prefix}dsId`, 'expected a data source id');
+    c.text(item, 'name', prefix);
+    if (!isHttpsUrl(item.url)) c.add(`${prefix}url`, 'expected an https URL');
+    c.text(item, 'role', prefix);
+
+    if (item.stats === null) return;
+    if (!isObject(item.stats)) {
+      c.add(`${prefix}stats`, 'expected an object or null');
+      return;
+    }
+    if (!count(item.stats.alerts)) c.add(`${prefix}stats.alerts`, 'expected a non-negative integer or null');
+    if (!count(item.stats.mail)) c.add(`${prefix}stats.mail`, 'expected a non-negative integer or null');
+  });
+  return c.findings;
 }
 
 /**

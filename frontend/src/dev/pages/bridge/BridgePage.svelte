@@ -1,14 +1,16 @@
 <script>
   // Stránka Most (#177 D29): ověří most nativní aplikace `window.shipardNative`
   // kterékoli platformy proti kontraktu docs/native-bridge.md. Otevírá se
-  // v nativní aplikaci (vývojová sestavení dovolí přidat origin dev serveru).
+  // v nativní aplikaci, která má zdroj dat tohoto serveru přidaný — dashboard
+  // sdílí jeho origin (povolené originy, kontrakt §2.1).
   //
   // Dashboard je stránka mimo zdroj dat — `info` tu čeká `dataSource: null`
   // (D33). Simulace mostu se tady nespouští; stránka jen přepíná příznak,
   // kterým se simulace zapne v aplikaci na tomto serveru (U11).
   //
   // Z aplikace bere jen native/bridge.js, native/contract.js, native/bytes.js,
-  // native/escpos/* a ReceiptPreview — nic z toho netahá t() ani api/client.js.
+  // native/escpos/*, native/mock/state.js (jen čtení uloženého seznamu zdrojů
+  // dat) a ReceiptPreview — nic z toho netahá t() ani api/client.js.
   import { onMount } from 'svelte';
   import Button from '../../../components/ui/Button.svelte';
   import TableScroll from '../../../components/ui/TableScroll.svelte';
@@ -17,14 +19,15 @@
   import InsecureContextAlert from '../../components/InsecureContextAlert.svelte';
   import { iconRefresh, iconPlay, iconPrint } from '../../../icons.js';
   import { t } from '../../i18n/index.js';
-  import { formatTime } from '../../format.js';
+  import { formatDateTime, formatTime } from '../../format.js';
   import { NATIVE_MOCK_FLAG, isNativeAvailable, isNativeMock, nativeCall, onNativeEvent } from '../../../native/bridge.js';
   import { validateInfo } from '../../../native/contract.js';
   import { bytesToBase64, randomUuid } from '../../../native/bytes.js';
   import { CODE_PAGES, DEFAULT_CODE_PAGE } from '../../../native/escpos/codePages.js';
   import { decodeEscPos, defaultColumnsSmall } from '../../../native/escpos/decode.js';
   import { buildTestReceipt } from '../../../native/escpos/testReceipt.js';
-  import { runContractChecks } from '../../bridge/checks.js';
+  import { MOCK_HOSTING_LIST_KEY, loadHostingList } from '../../../native/mock/state.js';
+  import { runContractChecks, testHostingItems } from '../../bridge/checks.js';
 
   const EVENT_LIMIT = 50;
   const origin = window.location.origin;
@@ -50,6 +53,13 @@
 
   let events = $state([]);
   let eventSeq = 0;
+
+  // Poslední seznam `hosting.dataSources`, který přijala simulace (#177 U65).
+  // Simulace běží v aplikaci, ne tady — stránka ho čte z úložiště, které
+  // s aplikací sdílí (stejný origin).
+  let hostingList = $state(readHostingList());
+  let sendingList = $state(false);
+  let listResult = $state(null); // {kind, text}
 
   const infoFindings = $derived(info ? validateInfo(info) : []);
   const capabilities = $derived(Array.isArray(info?.capabilities) ? info.capabilities : []);
@@ -81,8 +91,32 @@
 
   const errorText = (e) => `${e?.code ?? 'ERROR'}: ${e?.message ?? String(e)}`;
 
+  function readHostingList() {
+    try {
+      return loadHostingList(localStorage);
+    } catch {
+      return null;
+    }
+  }
+
+  // Zkušební seznam jde mostem této stránky. Dashboard není portál hostingu:
+  // aplikace má odpovědět NOT_SUPPORTED, simulace seznam přijme odkudkoli.
+  async function sendTestList() {
+    sendingList = true;
+    const items = testHostingItems();
+    try {
+      await nativeCall('hosting.dataSources', { items });
+      listResult = { kind: 'success', text: t('bridge.hosting.sent', { count: items.length }) };
+    } catch (e) {
+      listResult = { kind: e?.code === 'NOT_SUPPORTED' ? 'warning' : 'danger', text: t(e?.code === 'NOT_SUPPORTED' ? 'bridge.hosting.notSupported' : 'bridge.hosting.failed', { error: errorText(e) }) };
+    }
+    hostingList = readHostingList();
+    sendingList = false;
+  }
+
   async function load() {
     available = isNativeAvailable();
+    hostingList = readHostingList();
     if (!available) return;
     try {
       info = await nativeCall('info');
@@ -198,9 +232,15 @@
       pushEvent('shipard:peripheral', detail);
       load();
     });
+    // Portál v jiné záložce poslal simulaci nový seznam.
+    const onStorage = (event) => {
+      if (event.key === null || event.key === MOCK_HOSTING_LIST_KEY) hostingList = readHostingList();
+    };
+    window.addEventListener('storage', onStorage);
     return () => {
       stopScan();
       stopPeripheral();
+      window.removeEventListener('storage', onStorage);
     };
   });
 </script>
@@ -238,6 +278,66 @@
   </div>
   {#if storageError}
     <div class="dev-alert dev-alert--danger"><span class="dev-alert__text">{t('bridge.mock.storageError')}</span></div>
+  {/if}
+</div>
+
+<div class="dev-card" data-testid="bridge-hosting">
+  <div class="dev-page__head">
+    <h2 class="dev-card__title">{t('bridge.hosting.title')}</h2>
+    <span class="dev-page__spacer"></span>
+    {#if available && capabilities.includes('hosting')}
+      <Button label={t('bridge.hosting.send')} variant="secondary" size="sm" loading={sendingList} onclick={sendTestList} testid="bridge-hosting-send" />
+    {/if}
+  </div>
+  <p>{t('bridge.hosting.help')}</p>
+  {#if listResult}
+    <div class="dev-alert dev-alert--{listResult.kind}" data-testid="bridge-hosting-result"><span class="dev-alert__text">{listResult.text}</span></div>
+  {/if}
+  {#if hostingList === null}
+    <div class="dev-empty" data-testid="bridge-hosting-empty">{t('bridge.hosting.none')}</div>
+  {:else}
+    <dl class="dev-kv bridge-hosting-meta" data-testid="bridge-hosting-meta">
+      <dt>{t('bridge.hosting.at')}</dt>
+      <dd>{formatDateTime(hostingList.at)}</dd>
+      <dt>{t('bridge.hosting.dataSource')}</dt>
+      <dd><code>{hostingList.dataSource ?? '—'}</code></dd>
+      <dt>{t('bridge.hosting.count')}</dt>
+      <dd data-testid="bridge-hosting-count">{hostingList.items.length}</dd>
+    </dl>
+    {#if hostingList.items.length === 0}
+      <div class="dev-empty">{t('bridge.hosting.emptyList')}</div>
+    {:else}
+      <div class="dev-table-wrap">
+        <TableScroll>
+          <table class="dev-table">
+            <thead>
+              <tr>
+                <th>{t('bridge.hosting.col.name')}</th>
+                <th>ID</th>
+                <th>{t('bridge.hosting.col.url')}</th>
+                <th>{t('bridge.hosting.col.role')}</th>
+                <th>{t('bridge.hosting.col.alerts')}</th>
+                <th>{t('bridge.hosting.col.mail')}</th>
+                <th>{t('bridge.hosting.col.collected')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {#each hostingList.items as item, i (i)}
+                <tr data-testid="bridge-hosting-row">
+                  <td>{item.name}</td>
+                  <td><code>{item.dsId}</code></td>
+                  <td><code>{item.url}</code></td>
+                  <td>{item.role}</td>
+                  <td>{item.stats?.alerts ?? '—'}</td>
+                  <td>{item.stats?.mail ?? '—'}</td>
+                  <td class="dev-nowrap">{item.stats?.collected_at ? formatDateTime(item.stats.collected_at) : '—'}</td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        </TableScroll>
+      </div>
+    {/if}
   {/if}
 </div>
 
@@ -448,6 +548,7 @@
 
 <style>
   .bridge-intro { margin-bottom: var(--shpd-space-md); }
+  .bridge-hosting-meta { margin-bottom: var(--shpd-space-md); }
 
   .bridge-caps {
     display: flex;

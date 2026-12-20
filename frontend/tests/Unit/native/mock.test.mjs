@@ -5,10 +5,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createPublicKey, verify, webcrypto } from 'node:crypto';
-import { validateError, validateInfo, validatePeripheralList } from '../../../src/native/contract.js';
+import { METHODS, validateError, validateInfo, validatePeripheralList } from '../../../src/native/contract.js';
 import { createMockBridge, install, isoWithZone, mockControls } from '../../../src/native/mock/install.js';
 import { deviceStorageKey } from '../../../src/native/mock/deviceKey.js';
-import { MOCK_STATE_KEY, previewProfile, profilesFromCatalog } from '../../../src/native/mock/state.js';
+import {
+  MOCK_HOSTING_LIST_KEY,
+  MOCK_STATE_KEY,
+  MOCK_STATE_VERSION,
+  loadHostingList,
+  previewProfile,
+  profilesFromCatalog,
+} from '../../../src/native/mock/state.js';
 
 const API_A = 'http://10.0.0.5/aaaa-aaaa-aaaa-aaaa/api/v1';
 const API_B = 'http://10.0.0.5/bbbb-bbbb-bbbb-bbbb/api/v1';
@@ -88,7 +95,7 @@ test('info a periferie projdou validátory kontraktu', async () => {
   assert.equal(info.keyStorage, 'mock');
   assert.equal(info.dataSource, API_A);
   assert.equal(info.mode, 'unregistered');
-  assert.deepEqual(info.capabilities, ['device', 'peripherals', 'print.escpos', 'scanner']);
+  assert.deepEqual(info.capabilities, ['device', 'peripherals', 'print.escpos', 'scanner', 'hosting']);
   assert.equal((await call('info')).deviceId, info.deviceId, 'ID zařízení se nemění');
 
   const list = await call('peripherals.list');
@@ -442,7 +449,7 @@ test('stav periferií a capabilities přežije novou instanci', async () => {
   const second = setup({ storage });
   assert.equal((await second.call('peripherals.list')).peripherals[0].status, 'error');
   const info = await second.call('info');
-  assert.deepEqual(info.capabilities, ['device', 'peripherals', 'print.escpos', 'print.pdf']);
+  assert.deepEqual(info.capabilities, ['device', 'peripherals', 'print.escpos', 'hosting', 'print.pdf']);
   assert.deepEqual(validateInfo(info), []);
   assert.equal(second.controls.emitScan({ kind: 'barcode', data: 'x' }), false, 'bez capability scanner žádná událost');
 
@@ -452,7 +459,7 @@ test('stav periferií a capabilities přežije novou instanci', async () => {
 
   // poškozený stav → výchozí
   storage.setItem(MOCK_STATE_KEY, '{nope');
-  assert.deepEqual((await setup({ storage }).call('info')).capabilities, ['device', 'peripherals', 'print.escpos', 'scanner']);
+  assert.deepEqual((await setup({ storage }).call('info')).capabilities, ['device', 'peripherals', 'print.escpos', 'scanner', 'hosting']);
 });
 
 test('bez WebCrypto simulace nenabízí capability device', async () => {
@@ -460,7 +467,7 @@ test('bez WebCrypto simulace nenabízí capability device', async () => {
   const { call, controls } = setup({ crypto: insecure });
   const info = await call('info');
   assert.deepEqual(validateInfo(info), []);
-  assert.deepEqual(info.capabilities, ['peripherals', 'print.escpos', 'scanner']);
+  assert.deepEqual(info.capabilities, ['peripherals', 'print.escpos', 'scanner', 'hosting']);
   assert.equal(controls.canSign(), false);
   await rejectsWith(call('device.register', { challenge: 'x' }), 'NOT_SUPPORTED');
   await rejectsWith(call('device.sync'), 'NOT_SUPPORTED');
@@ -495,4 +502,98 @@ test('profily simulace sedí na katalog profilů serveru', async () => {
   }
   // Záložní profil = záložní profil serveru (PrinterProfiles::FALLBACK_ID).
   assert.deepEqual(MOCK_FALLBACK_PROFILE, profileOf('escpos-58-cp852'));
+});
+
+// --- hosting.dataSources (kontrakt §3.10, #177 U59, U60, U65) ---
+
+const dataSource = (overrides = {}) => ({
+  dsId: 'abcd-efgh-ijkl-mnop',
+  name: 'Firma, s.r.o.',
+  url: 'https://firma.example.com/app/',
+  role: 'admin',
+  stats: { alerts: 2, mail: 5, collected_at: '2026-12-20T09:30:00+01:00' },
+  ...overrides,
+});
+
+test('hosting.dataSources: uloží celý seznam a vrátí prázdný objekt', async () => {
+  const storage = memoryStorage();
+  const { call, controls } = setup({ storage });
+  assert.ok((await call('info')).capabilities.includes('hosting'));
+  assert.equal(controls.hostingList(), null, 'před prvním voláním žádný seznam');
+
+  const changes = [];
+  controls.subscribe(() => changes.push(1));
+  const items = [dataSource(), dataSource({ dsId: 'qrst-uvwx-yz01-2345', name: 'Druhá', role: 'member', stats: null })];
+  assert.deepEqual(await call('hosting.dataSources', { items }), {});
+  assert.equal(changes.length, 1, 'panel se dozví o novém seznamu');
+
+  const list = controls.hostingList();
+  assert.deepEqual(list.items, items);
+  assert.equal(list.dataSource, API_A, 'simulace si pamatuje, která stránka seznam poslala');
+  assert.equal(list.at, new Date(2026, 10, 27, 10, 15, 42).toISOString());
+
+  // Seznam je snímek: další volání ho nahradí, prázdný je platný (odhlášení).
+  assert.deepEqual(await call('hosting.dataSources', { items: [] }), {});
+  assert.deepEqual(controls.hostingList().items, []);
+
+  // Stránka Most čte totéž z úložiště; nová instance (nové načtení stránky) taky.
+  assert.deepEqual(loadHostingList(storage), controls.hostingList());
+  assert.deepEqual(setup({ storage }).controls.hostingList().items, []);
+});
+
+test('hosting.dataSources: neplatný tvar je INVALID_PARAMS a seznam nechá být', async () => {
+  const { call, controls } = setup();
+  await call('hosting.dataSources', { items: [dataSource()] });
+
+  await rejectsWith(call('hosting.dataSources'), 'INVALID_PARAMS');
+  await rejectsWith(call('hosting.dataSources', { items: 'x' }), 'INVALID_PARAMS');
+  await rejectsWith(call('hosting.dataSources', { items: [dataSource({ url: 'http://firma.example.com/app/' })] }), 'INVALID_PARAMS');
+  await rejectsWith(call('hosting.dataSources', { items: [dataSource({ dsId: 'x' })] }), 'INVALID_PARAMS');
+  await rejectsWith(call('hosting.dataSources', { items: Array.from({ length: 1001 }, () => dataSource()) }), 'INVALID_PARAMS');
+
+  await assert.rejects(call('hosting.dataSources', { items: [dataSource({ name: '' })] }), (error) => {
+    assert.equal(error.code, 'INVALID_PARAMS');
+    assert.match(error.message, /^items\.0\.name: /);
+    assert.deepEqual(error.details.findings.map((f) => f.path), ['items.0.name']);
+    return true;
+  });
+
+  assert.equal(controls.hostingList().items.length, 1, 'odmítnutý seznam ten poslední nepřepíše');
+});
+
+test('hosting.dataSources: bez capability hosting NOT_SUPPORTED', async () => {
+  const { call, controls } = setup();
+  controls.setCapability('hosting', false);
+  await rejectsWith(call('hosting.dataSources', { items: [] }), 'NOT_SUPPORTED');
+  assert.equal(controls.hostingList(), null);
+});
+
+test('uložený stav z doby před capability hosting ji dostane, vypnutá zůstane vypnutá', async () => {
+  // Stav bez verze = verze 1: uložené capabilities by `hosting` nikdy nenabídly.
+  const storage = memoryStorage();
+  storage.setItem(MOCK_STATE_KEY, JSON.stringify({ modes: {}, capabilities: ['peripherals', 'scanner'], peripherals: [] }));
+  const old = setup({ storage });
+  assert.deepEqual((await old.call('info')).capabilities, ['peripherals', 'scanner', 'hosting']);
+
+  // Vypnutí v panelu uloží stav aktuální verze — capability se nevrací.
+  old.controls.setCapability('hosting', false);
+  assert.equal(JSON.parse(storage.getItem(MOCK_STATE_KEY)).version, MOCK_STATE_VERSION);
+  assert.deepEqual((await setup({ storage }).call('info')).capabilities, ['peripherals', 'scanner']);
+});
+
+test('poškozený záznam seznamu je jako žádný', () => {
+  const storage = memoryStorage();
+  for (const broken of ['{nope', 'null', '[]', '{"at":1,"items":[]}', '{"at":"2026-12-20T08:00:00.000Z","items":"x"}']) {
+    storage.setItem(MOCK_HOSTING_LIST_KEY, broken);
+    assert.equal(loadHostingList(storage), null, broken);
+  }
+  storage.setItem(MOCK_HOSTING_LIST_KEY, JSON.stringify({ at: '2026-12-20T08:00:00.000Z', dataSource: 5, items: [null, { dsId: 'a' }] }));
+  assert.deepEqual(loadHostingList(storage), { at: '2026-12-20T08:00:00.000Z', dataSource: null, items: [{ dsId: 'a' }] });
+});
+
+test('simulace zná každou metodu kontraktu', async () => {
+  const { call } = setup();
+  for (const method of METHODS) {
+    await assert.rejects(call(method, 5), (error) => error.code === 'INVALID_PARAMS', `${method} není UNKNOWN_METHOD`);
+  }
 });

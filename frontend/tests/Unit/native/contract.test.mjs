@@ -6,13 +6,19 @@ import assert from 'node:assert/strict';
 import {
   CAPABILITIES,
   ERROR_CODES,
+  HOSTING_MAX_DATA_SOURCES,
+  METHODS,
   MODES,
+  NATIVE_RESERVED_SHORTCUTS,
   PLATFORMS,
+  isHttpsUrl,
+  validateHostingDataSourcesParams,
   validateError,
   validateInfo,
   validatePeripheral,
   validatePeripheralList,
 } from '../../../src/native/contract.js';
+import { PALETTE_SHORTCUT_KEY, isPaletteShortcut } from '../../../src/utils/paletteShortcut.js';
 
 /** Příklad z kontraktu §3.1. */
 function info(overrides = {}) {
@@ -116,4 +122,87 @@ test('chyba mostu', () => {
   assert.deepEqual(paths(validateError({ code: 'TIMEOUT' })), ['message']);
   assert.deepEqual(paths(validateError({ code: 'TIMEOUT', message: 'x', details: 'paperOut' })), ['details']);
   assert.deepEqual(paths(validateError('TIMEOUT')), ['']);
+});
+
+// --- hosting.dataSources (§3.10, #177 U59, U60) ---
+
+/** Příklad z kontraktu §3.10. */
+function dataSource(overrides = {}) {
+  return {
+    dsId: 'abcd-efgh-ijkl-mnop',
+    name: 'Firma, s.r.o.',
+    url: 'https://firma.example.com/app/',
+    role: 'admin',
+    stats: { alerts: 2, mail: 5, collected_at: '2026-12-20T09:30:00+01:00' },
+    ...overrides,
+  };
+}
+
+test('capability a metoda seznamu zdrojů dat jsou v kontraktu', () => {
+  assert.ok(CAPABILITIES.includes('hosting'));
+  assert.ok(METHODS.includes('hosting.dataSources') && METHODS.includes('info'));
+  assert.equal(new Set(METHODS).size, METHODS.length);
+});
+
+test('hosting.dataSources: platné parametry', () => {
+  assert.deepEqual(validateHostingDataSourcesParams({ items: [] }), [], 'prázdný seznam je platný');
+  assert.deepEqual(validateHostingDataSourcesParams({ items: [dataSource(), dataSource({ dsId: 'qrst-uvwx-yz01-2345', stats: null })] }), []);
+  assert.deepEqual(validateHostingDataSourcesParams({ items: [dataSource({ stats: { alerts: null, mail: 0 } })] }), [], 'počet smí být null');
+  assert.deepEqual(validateHostingDataSourcesParams({ items: [dataSource({ role: 'auditor' })] }), [], 'neznámá role není chyba');
+  // Pole navíc nález není (§2.4) — u seznamu, položky ani odznaků.
+  assert.deepEqual(validateHostingDataSourcesParams({ items: [dataSource({ pinned: true, stats: { alerts: 1, mail: 1, extra: 'x' } })], cursor: 'x' }), []);
+  assert.deepEqual(validateHostingDataSourcesParams({ items: Array.from({ length: HOSTING_MAX_DATA_SOURCES }, () => dataSource()) }), []);
+});
+
+test('hosting.dataSources: chybějící a rozbitá pole hlásí cestu', () => {
+  assert.deepEqual(paths(validateHostingDataSourcesParams(undefined)), ['']);
+  assert.deepEqual(paths(validateHostingDataSourcesParams([])), ['']);
+  assert.deepEqual(paths(validateHostingDataSourcesParams({})), ['items']);
+  assert.deepEqual(paths(validateHostingDataSourcesParams({ items: {} })), ['items']);
+  assert.deepEqual(paths(validateHostingDataSourcesParams({ items: [null, 'x'] })), ['items.0', 'items.1']);
+
+  assert.deepEqual(paths(validateHostingDataSourcesParams({ items: [{}] })), ['items.0.dsId', 'items.0.name', 'items.0.url', 'items.0.role', 'items.0.stats']);
+  assert.deepEqual(
+    paths(validateHostingDataSourcesParams({ items: [dataSource(), dataSource({ dsId: 'ABCD-efgh-ijkl-mnop', name: '', role: 5 })] })),
+    ['items.1.dsId', 'items.1.name', 'items.1.role'],
+  );
+  assert.deepEqual(paths(validateHostingDataSourcesParams({ items: [dataSource({ stats: [] })] })), ['items.0.stats']);
+  assert.deepEqual(
+    paths(validateHostingDataSourcesParams({ items: [dataSource({ stats: { alerts: -1, mail: '5' } })] })),
+    ['items.0.stats.alerts', 'items.0.stats.mail'],
+  );
+  assert.deepEqual(paths(validateHostingDataSourcesParams({ items: [dataSource({ stats: {} })] })), ['items.0.stats.alerts', 'items.0.stats.mail']);
+});
+
+test('hosting.dataSources: adresa jen https', () => {
+  for (const url of ['http://firma.example.com/app/', 'ftp://firma.example.com/', 'firma.example.com/app/', '/app/', '', null, 5]) {
+    assert.deepEqual(paths(validateHostingDataSourcesParams({ items: [dataSource({ url })] })), ['items.0.url'], String(url));
+    assert.equal(isHttpsUrl(url), false, String(url));
+  }
+  assert.equal(isHttpsUrl('https://10.0.0.5/abcd-efgh-ijkl-mnop/app/'), true, 'vývojový server s ID v cestě');
+});
+
+test('hosting.dataSources: víc než 1000 položek', () => {
+  const findings = validateHostingDataSourcesParams({ items: Array.from({ length: HOSTING_MAX_DATA_SOURCES + 1 }, () => ({})) });
+  assert.deepEqual(paths(findings), ['items'], 'jeden nález za seznam, položky se už nečtou');
+  assert.match(findings[0].message, /1000/);
+});
+
+// --- vyhrazené klávesové zkratky (§2.7, #177 U64) ---
+
+test('zkratky vyhrazené aplikaci a zkratka palety se nepotkají', () => {
+  assert.ok(!NATIVE_RESERVED_SHORTCUTS.includes(PALETTE_SHORTCUT_KEY), '⌘K / Ctrl+K patří paletě příkazů webové aplikace');
+  for (const key of ['o', '1', '9', 'n', 'w', ',', 'q', 'r', '[', ']', '+', '-', '0']) {
+    assert.ok(NATIVE_RESERVED_SHORTCUTS.includes(key), `⌘${key} je v kontraktu §2.7`);
+  }
+  assert.equal(new Set(NATIVE_RESERVED_SHORTCUTS).size, NATIVE_RESERVED_SHORTCUTS.length);
+  assert.ok(NATIVE_RESERVED_SHORTCUTS.every((key) => key === key.toLowerCase() && key.length === 1), 'hodnoty jsou event.key bez Shiftu');
+
+  assert.equal(isPaletteShortcut({ key: 'k', metaKey: true }), true);
+  assert.equal(isPaletteShortcut({ key: 'k', ctrlKey: true }), true);
+  assert.equal(isPaletteShortcut({ key: 'k' }), false);
+  for (const key of NATIVE_RESERVED_SHORTCUTS) {
+    assert.equal(isPaletteShortcut({ key, metaKey: true }), false);
+    assert.equal(isPaletteShortcut({ key, ctrlKey: true }), false);
+  }
 });

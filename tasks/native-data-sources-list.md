@@ -1,6 +1,6 @@
 # Nativní aplikace — task 9a: seznam zdrojů dat z hostingu, originy a zkratky v kontraktu (#177)
 
-**Stav:** naplánováno — upřesnění U59–U65 schválená 2026-12-20
+**Stav:** hotovo — 2026-12-20 (kontrakt, webová strana, simulace a stránka Most); navazuje task 9b v `shipard-app`
 
 > Task pro Claude Code (3 commity). Design: issue #177, rozhodnutí
 > D50–D58 (komentář 2026-12-20). Tady se mění **kontrakt mostu a webová
@@ -158,15 +158,58 @@ WebView. Server se tím nemění: `my-datasources` už vrací vše potřebné.
 
 ## Hotovo když
 
-- [ ] Kontrakt popisuje `hosting.dataSources`, capability `hosting`,
+- [x] Kontrakt popisuje `hosting.dataSources`, capability `hosting`,
       povolené originy podle D52, navigaci mezi zdroji dat (U63)
       a vyhrazené zkratky (§2.7). Historie změn má řádek.
-- [ ] Portál se simulací mostu po načtení pošle seznam a stránka Most ho
+- [x] Portál se simulací mostu po načtení pošle seznam a stránka Most ho
       ukáže. Odhlášení pošle prázdný seznam.
-- [ ] Bez mostu (běžný prohlížeč) se portál chová přesně jako dřív.
-- [ ] `npm test`, `npm run check:i18n`, `npm run build` a kontroly CSS
+- [x] Bez mostu (běžný prohlížeč) se portál chová přesně jako dřív.
+- [x] `npm test`, `npm run check:i18n`, `npm run build` a kontroly CSS
       prošly.
 
 ## Odchylky od zadání
 
-(vyplní implementace)
+- **`stats` nese i `collected_at`** (proti U60 `{ alerts, mail }`):
+  `my-datasources` vrací u počtů i čas snímku a portál odznak ze snímku
+  staršího než hodina nekreslí. `toBridgeItems` posílá `stats` beze změny
+  a kontrakt §3.10 pole popisuje, aby aplikace neukazovala zastaralé
+  odznaky. Validátor `collected_at` nevyžaduje.
+- **Položka bez adresy `https` se vyřadí už na webové straně**
+  (`toBridgeItems`): vývojový hosting na `http` nebo prázdné `url_app` by
+  jinak shodily celý seznam na `INVALID_PARAMS`.
+- **Pořadí chyb aplikace** je v §3.10 výslovně: nejdřív stránka
+  (`NOT_SUPPORTED`), pak parametry (`INVALID_PARAMS`) — aplikace nečte
+  seznam od stránky, které nevěří.
+- **§2.7: vyhrazená je klávesa jen s ⌘**, kombinace s ⌥ ne — editor
+  formátovaného textu má ⌘⌥2, ⌘⌥3 a ⌘⌥0 (nadpisy, odstavec). V seznamu
+  `NATIVE_RESERVED_SHORTCUTS` je vedle `+` i `=` (tatáž klávesa bez
+  Shiftu).
+- **Klávesa palety** byla literál v `AppShell.svelte`; aby ji měl test
+  s čím porovnat, je v novém `utils/paletteShortcut.js`
+  (`PALETTE_SHORTCUT_KEY`, `isPaletteShortcut`).
+- **`contract.js` má nový výčet `METHODS`** — zadání mluví o „výčtu
+  metod“, ten ale držela jen simulace (`KNOWN_METHODS`); teď ho bere
+  z kontraktu.
+- **Seznam se neposílá po místní úpravě portálu** (odpojení, nový
+  požadavek mění `items` bez dotazu na server): U61 říká „po načtení“,
+  pošle ho nejbližší načtení (polling po 15 s běží v obou případech).
+- **Simulace:** poslední seznam je v `localStorage` pod vlastním klíčem
+  `shpd_native_mock_hosting_list` (stránka Most ho čte z úložiště,
+  simulace v dashboardu neběží) a uložený stav má `version` — starší stav
+  bez capability `hosting` ji dostane při načtení. Panel simulace
+  v aplikaci má navíc řádek o posledním seznamu.
+- **Tlačítko „Poslat zkušební seznam“** je na stránce Most jen s mostem,
+  který nabízí capability `hosting` — v běžném prohlížeči dashboard most
+  nemá. Aplikace má z dashboardu odpovědět `NOT_SUPPORTED` (stránka není
+  portál hostingu) a stránka to tak vykládá.
+- Nad rámec Dokumentace: řádek kontraktu v `CLAUDE.md`, popis stránky
+  Most v `docs/frontend.md` a text nápovědy stránky Most (aplikace bere
+  jen `https` a origin se nepřidává ručně).
+- Commit 3 je sloučený s commitem 2.
+
+Ověřeno: `npm test` (938), `npm run check:i18n`, `npm run build`, tři
+kontroly CSS; v headless Chromiu přes `127.0.0.1` portál se simulací
+(seznam po načtení i po pollingu, jen aktivní `https` položky), stránka
+Most (tabulka, obnova událostí `storage`, zkušební seznam proti maketě
+mostu), odhlášení s prázdným seznamem a portál bez mostu beze změny.
+Se skutečnou aplikací ověří až task 9b.

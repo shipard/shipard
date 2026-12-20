@@ -9,6 +9,7 @@
   // ho agent — karta se do té doby kreslí ztlumeně bez vstupu.
   import { onMount, onDestroy } from 'svelte';
   import { fetchMyDatasources, fetchCreateMeta, leaveDatasource } from '../../api/portal.js';
+  import { publishHostingList } from '../../native/hostingList.js';
   import { t } from '../../i18n/index.js';
   import Icon from '../ui/Icon.svelte';
   import Button from '../ui/Button.svelte';
@@ -64,8 +65,16 @@
       items = [];
     } else {
       items = result;
+      publishToNativeApp(result);
     }
     schedulePoll();
+  }
+
+  // Portál v nativní aplikaci jí předá seznam mostem (docs/native-bridge.md
+  // §3.10, #177 D53) — po každém úspěšném načtení, i při pollingu. Bez
+  // mostu se nic neděje a chyba mostu portál nezajímá.
+  function publishToNativeApp(list) {
+    void publishHostingList(list);
   }
 
   async function loadCreateMeta() {
@@ -99,6 +108,7 @@
     const result = await fetchMyDatasources();
     if (result !== null) {
       items = result;
+      publishToNativeApp(result);
       if (before && !hasCreating(items)) {
         // Požadavek doběhl (active/failed) — limity se změnily.
         void loadCreateMeta();

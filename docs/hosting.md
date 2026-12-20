@@ -1259,6 +1259,13 @@ z `hosting_core_ds_stats`); data výhradně z `/_hosting/portal/*`. Vazby
 plní agent podle identit ve zdrojích dat a uživatel si svou může
 z portálu odpojit (§6.3).
 
+**Portál v nativní aplikaci** předává aplikaci seznam zdrojů dat uživatele
+mostem (metoda `hosting.dataSources`, [native-bridge.md](native-bridge.md)
+§3.10, #177 D53): po každém úspěšném načtení `my-datasources` pošle
+aktivní zdroje dat, které se neodpojují, a odhlášení pošle prázdný seznam.
+Server se kvůli tomu nemění; webová strana je v
+[frontend.md](frontend.md) → Nativní most.
+
 - **Ne-admin (portálový uživatel)**: navigace je serverem **ořezaná na
   to, co mu server dovolí** — model odvozeného `adminOnly`:
   `NavigationController` ne-adminovi nevrací položky nad tabulkami

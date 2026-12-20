@@ -59,6 +59,7 @@ frontend/
 │   ├── icons.js                        # Centrální registr ikon (importy, mapování, resolveIcon)
 │   ├── native/                         # Most nativní aplikace (kap. 13.5) — čisté JS bez t() a api/client.js
 │   │   ├── bridge.js                   # Obálka window.shipardNative: nativeCall, nativeInfo, onNativeEvent
+│   │   ├── hostingList.js              # Seznam zdrojů dat z hostingu pro aplikaci: publishHostingList, clearHostingList
 │   │   ├── scanRouter.js               # Odběr čteček — zásobník odběratelů události shipard:scan
 │   │   ├── contract.js                 # Seznamy kontraktu a validátory (validateInfo, validatePeripheral, validateError)
 │   │   ├── bytes.js                    # base64 a UUID bez crypto.randomUUID
@@ -409,11 +410,20 @@ popisky `jobs.videoStep.*` / `jobs.videoStatus.*`; test
 (`routes.js` `['bridge', 'bridge']`, `SPA_PAGES` += `bridge`, položka lišty
 vždy, ikona `iconPlug`): `pages/bridge/BridgePage.svelte` ověří most nativní
 aplikace `window.shipardNative` kterékoli platformy proti kontraktu
-`docs/native-bridge.md`. Otevírá se v nativní aplikaci — vývojová sestavení
-dovolí přidat origin dev serveru; bez mostu stránka nespadne, vysvětlí to
+`docs/native-bridge.md`. Otevírá se v nativní aplikaci, která má zdroj dat
+tohoto serveru přidaný (dashboard sdílí jeho origin, aplikace bere jen
+`https`); bez mostu stránka nespadne, vysvětlí to
 a nabídne **přepínač simulace** (`localStorage` `shpd_native_mock`), kterým
 se simulace zapne v aplikaci na tomto serveru — v dashboardu samotném se
-nespouští. S mostem: **Info** (JSON, capabilities jako štítky, nálezy
+nespouští. Karta **Seznam zdrojů dat z hostingu** (#177 U65) ukazuje
+poslední seznam, který přijala simulace: čas, stránku, která ho poslala,
+počet položek a tabulku — čte ho z `localStorage` (`loadHostingList`
+z `native/mock/state.js`) a obnoví se tlačítkem Obnovit i událostí
+`storage`, když portál v jiné záložce pošle nový. S mostem, který nabízí
+capability `hosting`, má tlačítko **Poslat zkušební seznam**
+(`testHostingItems()` z `bridge/checks.js` — syntetické
+`test-test-test-…` na `example.com`); aplikace má z dashboardu odpovědět
+`NOT_SUPPORTED`, protože stránka není portál přidaného hostingu. S mostem: **Info** (JSON, capabilities jako štítky, nálezy
 `validateInfo`; dashboard je stránka mimo zdroj dat, čeká `dataSource:
 null`, D33), **Kontroly kontraktu** (tlačítko Spustit, nic netisknou —
 čisté funkce `bridge/checks.js` `runContractChecks(call)`: tvar `info`,
@@ -426,8 +436,8 @@ stránky a šířky — výchozí CP852 / 48 — náhled odeslaných bajtů pře
 `ReceiptPreview` a **Ověřit dvojí tisk**: stejné `jobId` znovu, čeká
 `DUPLICATE_JOB`) a **Události** (živý výpis posledních 50 `shipard:scan`
 a `shipard:peripheral`). Z aplikace bere jen `native/bridge.js`,
-`native/contract.js`, `native/bytes.js`, `native/escpos/*`
-a `components/native/ReceiptPreview.svelte` — nic z toho netahá `t()` ani
+`native/contract.js`, `native/bytes.js`, `native/escpos/*`,
+`native/mock/state.js` a `components/native/ReceiptPreview.svelte` — nic z toho netahá `t()` ani
 `api/client.js`; popisky značek účtenky dává ze svého slovníku (`bridge.*`).
 Test `tests/Unit/dev/bridge.test.mjs` pouští kontroly proti simulaci.
 
@@ -1118,7 +1128,13 @@ koncept §9). Realizováno Fází 2 UI shells (issue #45).
   při focusu v `input`/`textarea`/`contenteditable` mimo paletu) + lupa
   v hlavičce sidebaru (rozbalený režim a mobilní drawer — otevření palety
   drawer zavře; ve sbaleném režimu ikona nad `NavIconStrip`). Tooltip nese
-  zkratku dle platformy (`⌘K` / `Ctrl+K`).
+  zkratku dle platformy (`⌘K` / `Ctrl+K`). Klávesa je v
+  `utils/paletteShortcut.js` (`isPaletteShortcut(event)`): nativní
+  aplikace ji nepoužije a **webová aplikace nepoužívá zkratky vyhrazené
+  aplikaci** (⌘O, ⌘1–⌘9, ⌘N, ⌘W a další) — seznam je v kontraktu mostu
+  [`native-bridge.md`](native-bridge.md) §2.7, viz
+  [13.5 → Vyhrazené klávesové zkratky](#vyhrazené-klávesové-zkratky).
+  Nová zkratka s Ctrl / ⌘ se proti němu ověřuje.
 - **Architektura providerů** (`stores/palette.svelte.js`): zdroj nabídky =
   záznam `SOURCE_DEFS` (mód + i18n klíč skupiny + URL stromu) — v1 tři
   navigační stromy (app / settings / account) + skupina recents na prázdný
@@ -3227,12 +3243,55 @@ přihlásí při otevření a odhlásí při zavření (`$effect` s úklidem).
 
 ### Validátory kontraktu (`native/contract.js`)
 
-Seznamy `CAPABILITIES`, `ERROR_CODES`, `PLATFORMS`, `MODES` (a výčty
-periferií, limity `print.submit`) a čisté funkce `validateInfo`,
-`validatePeripheral`, `validatePeripheralList`, `validateError` → seznam
-nálezů `{path, message}`. Používá je simulace (sama sebe kontroluje
-v testech) a stránka Most. Neznámá capability a neznámý `transport` nález
-nejsou (kontrakt §2.4), ostatní výčty se hlásí.
+Seznamy `CAPABILITIES`, `METHODS`, `ERROR_CODES`, `PLATFORMS`, `MODES`
+(a výčty periferií, limity `print.submit`) a čisté funkce `validateInfo`,
+`validatePeripheral`, `validatePeripheralList`, `validateError`,
+`validateHostingDataSourcesParams` → seznam nálezů `{path, message}`.
+Používá je simulace (sama sebe kontroluje v testech) a stránka Most.
+Neznámá capability a neznámý `transport` nález nejsou (kontrakt §2.4),
+ostatní výčty se hlásí.
+
+`validateHostingDataSourcesParams(params)` hlídá tvar seznamu zdrojů dat
+(kontrakt §3.10): `items` pole do `HOSTING_MAX_DATA_SOURCES` (1000),
+položka s `dsId` ve tvaru ID zdroje dat, neprázdným `name` a `role`,
+adresou `https` (`isHttpsUrl`) a `stats` `null` nebo objekt s počty
+(celé číslo nebo `null`). Pole navíc a neznámá role nález nejsou.
+
+### Seznam zdrojů dat z hostingu (`native/hostingList.js`)
+
+Nativní aplikace drží seznam zdrojů dat sama a položky z hostingu jí
+předává **portál hostingu mostem** — metoda `hosting.dataSources`,
+capability `hosting` (kontrakt §3.10, #177 D53, U59–U61). Server se kvůli
+tomu nemění, portál posílá, co dostal z `my-datasources`.
+
+| Funkce | Co dělá |
+|---|---|
+| `toBridgeItems(items)` | čistý převod položek `my-datasources`: jen stav `active`, který se neodpojuje (`leaving`), a jen s adresou `https`; `ds_id` → `dsId`, `url_app` → `url`, `stats` beze změny (i s `collected_at`) |
+| `publishHostingList(items)` | pošle převedený seznam; volá `PortalContent.svelte` po každém úspěšném načtení, i při pollingu |
+| `clearHostingList({timeoutMs})` | pošle prázdný seznam; volá `logout()` v `api/auth.js` souběžně s odhlášením na serveru a čeká na most nejvýš 1 s |
+
+- Obě funkce volají most **jen s capability `hosting`** (`nativeInfo()`
+  má paměť) a **nikdy nezamítnou**: chyba mostu se spolkne a vrátí se
+  `false`. Seznam je doplněk aplikace — portál i odhlášení fungují dál.
+- Seznam je **snímek**: posílá se celý a stejné seznamy po sobě web
+  neodfiltrovává, to dělá aplikace.
+- Odhlášení posílá prázdný seznam **z každého zdroje dat**; aplikace
+  volání odjinud než z přidaného hostingu odmítne `NOT_SUPPORTED`.
+- Položka s adresou mimo `https` (vývojový hosting na `http`) se vyřadí
+  sama, jinak by aplikace odmítla celý seznam.
+- Místní úprava seznamu v portálu (odpojení, nový požadavek) se neposílá —
+  pošle ji nejbližší načtení ze serveru.
+
+### Vyhrazené klávesové zkratky
+
+Nativní aplikace si bere několik zkratek s ⌘ (kontrakt §2.7, #177 U64):
+⌘O, ⌘1–⌘9, ⌘N, ⌘W, ⌘, ⌘Q, ⌘R, ⌘[ a ⌘], ⌘+, ⌘− a ⌘0. Webová aplikace
+tyto klávesy **nepoužívá s `metaKey` ani s `ctrlKey`**; kombinace s ⌥
+vyhrazená není (nadpisy v editoru formátovaného textu). Seznam je
+`NATIVE_RESERVED_SHORTCUTS` v `native/contract.js` (hodnoty `event.key`)
+a `contract.test.mjs` hlídá, že mezi nimi není klávesa palety příkazů
+(`PALETTE_SHORTCUT_KEY` z `utils/paletteShortcut.js`) — ⌘K / Ctrl+K patří
+webové aplikaci a aplikace ho nepoužije.
 
 ### Náhled ESC/POS (`native/escpos/`)
 
@@ -3329,7 +3388,17 @@ U11–U12; co simulace umí a co ne, je v kontraktu §9a):
   na http odkáže.
 - **Stav** (`state.js`, klíč `shpd_native_mock_state`): režim pro každý
   zdroj dat, capabilities, stav periferií. Náhledy tisku (posledních 20)
-  a paměť posledních 100 `jobId` jsou jen v paměti stránky.
+  a paměť posledních 100 `jobId` jsou jen v paměti stránky. Stav nese
+  `version`: uložené capabilities nahrazují výchozí, takže capability
+  přidanou později (`hosting`, verze 2) dostane starší stav při načtení
+  (`CAPABILITIES_SINCE`); vypnutí v panelu uloží aktuální verzi a platí.
+- **Seznam zdrojů dat** (#177 U65): `hosting.dataSources` simulace přijme
+  **z jakékoli stránky** (hosting nerozlišuje), tvar kontroluje
+  validátorem (`INVALID_PARAMS` s `details.findings`) a poslední seznam
+  `{at, dataSource, items}` uloží pod vlastní klíč
+  `shpd_native_mock_hosting_list` (`loadHostingList` / `saveHostingList`).
+  V `localStorage` je proto, že ho čte stránka Most v dashboardu, kde
+  simulace neběží.
 - **Periferie** jsou pevné: tiskárna `mock-receipt` (80 mm), čtečka
   `mock-scanner` a druhá tiskárna `mock-receipt-58` (58 mm, #177 U43) — na
   dvou tiskárnách jde proklikat jedinečnost role Účtenky. Tiskárna ve
@@ -3347,7 +3416,8 @@ U11–U12; co simulace umí a co ne, je v kontraktu §9a):
   stav periferií (přepnutí vyšle `shipard:peripheral`), čtečka (pole + druh
   + Enter vyšle `shipard:scan`; vedle počet odběratelů), **Zkušební
   účtenka** přes `print.submit` na vybranou tiskárnu, řádek o tom, odkud
-  jsou profily náhledu, náhledy tisku se stažením bajtů. Leží nad
+  jsou profily náhledu, řádek o posledním seznamu zdrojů dat z hostingu,
+  náhledy tisku se stažením bajtů. Leží nad
   dialogy (`z-index` 1100), aby šla čtečka poslat i do otevřeného dialogu;
   není vrstva zásobníku, Esc ho nezavírá. Texty `native.mock.*`.
 
