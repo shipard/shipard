@@ -55,7 +55,7 @@ zdroji dat a v každém má jinou identitu:
   zdroj dat rozlišuje podle **adresy jeho API** stejným pravidlem jako
   webová aplikace (`frontend/src/api/config.js`): v produkci origin
   (`https://firma.example.com/api/v1`), ve vývoji origin s ID zdroje dat
-  v cestě (`http://10.0.0.5/test-test-test-test/api/v1`);
+  v cestě (`https://10.0.0.5/test-test-test-test/api/v1`);
 - `info` a ostatní metody pracují se zdrojem dat **aktuální stránky**;
   `info.dataSource` vrací jeho adresu, aby webová aplikace mohla ověřit, že
   se obě strany shodnou;
@@ -64,6 +64,12 @@ zdroji dat a v každém má jinou identitu:
 Společný `deviceId` by dovolil propojit zdroje dat různých firem přes jedno
 zařízení a zneplatnění v jednom zdroji dat by zrušilo registraci ve všech
 ostatních. Sdílené pracoviště (`shared`) patří jednomu zdroji dat.
+
+Na hostingu je jeden origin jeden zdroj dat. Zdroj dat mimo hosting, který
+si uživatel přidal adresou (#177 D51), se rozlišuje stejným pravidlem jako
+ve webové aplikaci — adresou API. Seznam zdrojů dat drží aplikace sama
+(D50); položky z hostingu jí předává portál hostingu mostem
+([§3.10](#310-hostingdatasources)).
 
 Stránka mimo zdroj dat (vývojářský dashboard) dostane v `info`
 `dataSource` a `deviceId` `null` a `mode` `unregistered`; metody
@@ -76,7 +82,8 @@ Stránka mimo zdroj dat (vývojářský dashboard) dostane v `info`
 | lokální cesta: tiskárna a čtečka dosažitelné ze zařízení, na kterém běží webová aplikace | vyzvedávání úloh hubem bez okna, Mac jako hub pro jiná zařízení |
 | macOS, iPadOS a iOS | Windows, Android |
 | výsledek tisku hlásí webová aplikace přes REST | kanál server → zařízení v reálném čase (realtime brána) |
-| zdroje dat na hostingu | zdroj dat mimo hosting s ručně zadanou adresou |
+| zdroje dat na hostingu a zdroj dat mimo hosting s ručně zadanou adresou (#177 D51, D52) | zdroje dat starého Shipardu a miniaplikace jako položky seznamu |
+| seznam zdrojů dat a připnutí jen v aplikaci (D58) | synchronizace seznamu přes server |
 
 Kontrakt s tím, co je mimo verzi 1, nesmí být v rozporu: tisková úloha je
 záznam na serveru pro obě cesty doručení a periferie hlásí serveru nativní
@@ -87,12 +94,28 @@ záznam na serveru pro obě cesty doručení a periferie hlásí serveru nativn�
 ### 2.1 Vložení
 
 Skript mostu vkládá nativní část na začátek dokumentu, **jen do hlavního
-rámce a jen pro povolené originy** — domény hostingu (`hosting.baseDomain`).
-Vývojová sestavení aplikace dovolí přidat origin ručně, včetně `http` na
-privátní adrese (vývojový server, [rest-api.md](rest-api.md) §2).
+rámce a jen pro povolené originy**. Povolené originy skládá aplikace ze
+svého seznamu (#177 D52):
+
+- adresy hostingů přidaných v Nastavení aplikace,
+- originy zdrojů dat ze seznamů těchto hostingů
+  ([§3.10](#310-hostingdatasources)),
+- zdroje dat přidané ručně adresou.
+
+**Jen `https`**, i ve vývojovém sestavení — vývojový server má https vstup
+(#183) a jeho certifikát musí být důvěryhodný v systému. Zástupná doména
+hostingu a seznam hostingů v sestavení zanikly: zdroje dat jednoho hostingu
+nemusí žít pod jednou doménou.
 
 Mimo povolené originy `window.shipardNative` **neexistuje**. Webová
 aplikace most zjišťuje přítomností objektu, ne podle prohlížeče.
+
+**Navigace mezi zdroji dat** je chování aplikace, ne metoda mostu (#177
+U63). `window.open` nebo odkaz s `target=_blank` na zdroj dat ze seznamu
+(tlačítko Vstoupit na portálu hostingu) aplikace přepne **v témže okně**
+na tento zdroj dat; nové okno ani list neotevře. Navigace hlavního rámce —
+přihlášení přes hosting a návrat — zůstává ve stejném WebView. Webová
+strana se kvůli tomu nemění.
 
 ### 2.2 Volání
 
@@ -157,6 +180,7 @@ když je její capability v seznamu.
 | `scanner` | událost `shipard:scan` |
 | `profiles` | `session.lock`, `session.take`, událost `shipard:session` |
 | `auth.external` | `auth.external` |
+| `hosting` | `hosting.dataSources` |
 
 ### 2.6 Události
 
@@ -166,6 +190,36 @@ Nativní část posílá události jako `CustomEvent` na `window`: název
 - Doručují se jen do **aktivního okna aktivního profilu**.
 - Nativní část je **nefrontuje** — kdo neposlouchá, nedostane.
 - Kterou obrazovku událost čtečky dostane, rozhoduje webová aplikace.
+
+### 2.7 Vyhrazené klávesové zkratky
+
+Klávesové zkratky aplikace a webové aplikace se nesmí potkat (#177 D55,
+U64). Aplikace si bere tyto zkratky s ⌘:
+
+| Zkratka | Co dělá v aplikaci |
+|---|---|
+| ⌘O | Otevřít zdroj dat… |
+| ⌘1–⌘9 | připnuté zdroje dat |
+| ⌘N | nové okno |
+| ⌘W | zavřít okno |
+| ⌘, | Nastavení |
+| ⌘Q | ukončit aplikaci |
+| ⌘R | načíst stránku znovu |
+| ⌘[ a ⌘] | zpět a vpřed |
+| ⌘+, ⌘− a ⌘0 | zvětšení |
+
+- **Webová aplikace tyto klávesy nepoužívá** — ani s `metaKey`, ani
+  s `ctrlKey` (Ctrl je na ostatních platformách totéž co ⌘ na Macu).
+- Vyhrazená je klávesa **jen s ⌘** (a Shiftem, kde ho znak potřebuje).
+  Kombinace s ⌥ vyhrazená není a aplikace ji nepoužije: ⌘⌥2, ⌘⌥3 a ⌘⌥0
+  jsou v editoru formátovaného textu nadpisy a odstavec
+  ([markdown.md](markdown.md)).
+- **⌘K / Ctrl+K patří paletě příkazů webové aplikace** a aplikace ho
+  nepoužije.
+- Seznam je ve webové části jako `NATIVE_RESERVED_SHORTCUTS`
+  (`frontend/src/native/contract.js`) a test hlídá, že klávesa palety mezi
+  nimi není — pojistka proti kolizi v obou směrech. Nová zkratka aplikace
+  se zapisuje nejdřív sem.
 
 ## 3. Metody
 
@@ -405,6 +459,71 @@ Chyby: `CANCELLED`, `INVALID_PARAMS`.
 
 Tvar volání je pevný. Průběh na serveru — návratové schéma, `return_to`
 a předání handoff kódu ([auth.md](auth.md) → OIDC flow) — doplní task 7.
+
+### 3.10 `hosting.dataSources`
+
+Capability `hosting`. Portál hostingu předá aplikaci seznam zdrojů dat
+přihlášeného uživatele (#177 D53, U59–U61). Seznam zná jen hosting
+(`GET /_hosting/portal/my-datasources`, [hosting.md](hosting.md) §6)
+a aplikace se na hostingu sama nepřihlašuje — při startu kvůli obnově
+načte portál ve skrytém WebView.
+
+Parametry:
+
+```json
+{
+  "items": [
+    {
+      "dsId": "abcd-efgh-ijkl-mnop",
+      "name": "Firma, s.r.o.",
+      "url": "https://firma.example.com/app/",
+      "role": "admin",
+      "stats": { "alerts": 2, "mail": 5, "collected_at": "2026-12-20T09:30:00+01:00" }
+    }
+  ]
+}
+```
+
+Výsledek je prázdný objekt `{}`.
+
+| Pole | Popis |
+|---|---|
+| `items` | **celý seznam** — snímek, ne přírůstek; co v něm není, aplikace ze seznamu tohoto hostingu vyřadí. Nejvýš 1000 položek |
+| `dsId` | ID zdroje dat (`xxxx-xxxx-xxxx-xxxx`) |
+| `name` | název z evidence hostingu; název a ikonu pro seznam si aplikace bere z veřejného `/_app/info` zdroje dat (D54) |
+| `url` | adresa, kterou aplikace otevře; jen `https` |
+| `role` | role uživatele ve zdroji dat — `admin` \| `member`, jak ji vrací hosting; neznámá hodnota není chyba |
+| `stats` | odznaky u ikony (D54), nebo `null`, když hosting snímek nemá |
+| `stats.alerts`, `stats.mail` | počty upozornění a nevyřízené pošty; celé číslo, nebo `null` |
+| `stats.collected_at` | kdy hosting počty sebral (ISO 8601 se zónou). Portál odznak ze snímku staršího než hodina nekreslí; aplikace se řídí stejně |
+
+- **Prázdný seznam je platný**: uživatel nemá žádný zdroj dat, nebo se
+  odhlásil.
+- V seznamu jsou jen zdroje dat, které jdou otevřít. Rozpracované
+  požadavky na nový zdroj dat a zdroje dat, od kterých se uživatel
+  odpojuje, do něj nepatří.
+- Seznam **rozšiřuje povolené originy** (§2.1) o originy adres `url`.
+
+**Kdy webová strana volá** — jen s capability `hosting`:
+
+- portál po každém úspěšném načtení seznamu, i při opakovaném dotazu na
+  rozpracované požadavky; stejné seznamy po sobě neodfiltrovává, to dělá
+  aplikace,
+- odhlášení pošle `{ "items": [] }` — z každého zdroje dat, ne jen
+  z hostingu; aplikace volání odjinud odmítne.
+
+Chyby mostu webová strana **tiše ignoruje**: seznam je doplněk aplikace
+a portál funguje dál.
+
+Chyby:
+
+| Kód | Kdy |
+|---|---|
+| `NOT_SUPPORTED` | stránka není portál hostingu, který má aplikace přidaný. Aplikace rozhoduje podle **adresy API zdroje dat stránky** (§1), ne podle originu — na vývojovém serveru sdílí jeden origin víc zdrojů dat |
+| `INVALID_PARAMS` | tvar parametrů, adresa mimo `https`, víc než 1000 položek |
+
+Aplikace posuzuje **nejdřív stránku, pak parametry**: od stránky, která
+není přidaný hosting, vrací `NOT_SUPPORTED`, aniž seznam čte.
 
 ## 4. Události
 
@@ -799,6 +918,9 @@ průběžně mění. WebView profilu zůstává v paměti pod nativním zámkem.
 | Propojení zdrojů dat přes zařízení | identita zařízení je pro každý zdroj dat jiná (§1) |
 | Přehrání požadavku | výzva je jednorázová, platí 60 s a je vázaná na účel a zařízení |
 | Cizí stránka v aplikaci | most jen pro povolené originy, jen v hlavním rámci, původ se kontroluje u každého volání |
+| Podvržený seznam zdrojů dat | `hosting.dataSources` přijme aplikace jen od portálu hostingu, který si uživatel přidal a jehož origin potvrdil; zdroj dat ze seznamu jiný hosting ani jiný zdroj dat nepřidá |
+| Rozšíření povolených originů seznamem | seznam přidává jen originy `https` a jen hosting, kterému uživatel věří; smazáním hostingu jeho originy zanikají. Most v povoleném originu je dál úzký (první řádek) a identita zařízení je pro každý zdroj dat jiná |
+| Odposlech a podvržení stránky po cestě | povolené originy jsou jen `https`, i ve vývojovém sestavení |
 | Doplňky prohlížeče čtoucí session | do aplikace nejdou instalovat |
 
 ## 9a. Simulace pro vývoj
@@ -828,6 +950,7 @@ Server je u zařízení přijímá (task 3); aplikace je nikdy nepošle.
 | `peripherals.list` | tiskárna `mock-receipt` (`profileId: "escpos-80-cp852"`), čtečka `mock-scanner` (`reads: ["barcode", "rfid"]`) a druhá, úzká tiskárna `mock-receipt-58` (`profileId: "escpos-58-cp852"`) — na dvou tiskárnách jde vyzkoušet jedinečnost role Účtenky |
 | `print.submit` | kontrola parametrů a limitů jako aplikace (`INVALID_PARAMS`, `PAYLOAD_TOO_LARGE`, `PERIPHERAL_NOT_FOUND`, `UNSUPPORTED_FORMAT`, `DUPLICATE_JOB` s pamětí 100 `jobId`); tiskárna ve stavu `offline` vrací `PERIPHERAL_UNAVAILABLE`, ve stavu `error` `PRINTER_ERROR` s `details.paperOut: true`; místo tisku náhled účtenky. `TIMEOUT` simulace nevyrábí |
 | `shipard:scan`, `shipard:peripheral` | z ovládacího panelu simulace |
+| `hosting.dataSources` | capability `hosting`; přijme seznam **z jakékoli stránky** — simulace hosting nerozlišuje, `NOT_SUPPORTED` kvůli stránce nevrací. Tvar kontroluje validátorem (`INVALID_PARAMS`), poslední seznam s časem a zdrojem dat stránky si uloží do `localStorage` (`shpd_native_mock_hosting_list`) a stránka Most ho ukáže (#177 U65) |
 | `device.enroll`, `session.lock`, `session.take`, `auth.external` | `NOT_SUPPORTED` — doplní tasky 6 a 7 |
 
 - **Identita je pro každý zdroj dat zvlášť** (§1): `deviceId` a klíč jako
@@ -899,6 +1022,7 @@ Neznámý příkaz dá značku `unknown` s hex bajty a dekódování pokračuje.
 | Profily, zařazení, PIN, zamčení | 6 | neimplementováno |
 | `auth.external` — přihlášení přes systémový prohlížeč | 7 | neimplementováno |
 | Vydávání (App Store, notarizace, aktualizace) | 8 | neimplementováno |
+| Seznam zdrojů dat v aplikaci (#177 D50–D58) | 9 | 9a `tasks/native-data-sources-list.md` — kontrakt (`hosting.dataSources`, povolené originy, vyhrazené zkratky) a webová strana: rozpracováno; 9b `shipard_app:tasks/apple-data-sources.md` — aplikace pro Apple: neimplementováno, začíná po 9a |
 
 ## 11. Historie změn
 
@@ -914,6 +1038,7 @@ Neznámý příkaz dá značku `unknown` s hex bajty a dekódování pokračuje.
 | 1 | 2026-11-28 | Skládání ESC/POS na serveru hotové (task 4a, #177 U27–U35): profil tiskárny má nové pole `columnsSmall` (§6, přidání pole verzi nemění), katalog dvou profilů 42 / 56 a 32 / 42 znaků, záložní profil `escpos-58-cp852`, endpoint `GET /_devices/printer-profiles`; podmnožina náhledu rozšířená o `FS .` a `ESC !` (§9a). Verze beze změny. |
 | 1 | 2026-11-28 | Tiskové úlohy hotové (task 4b, #177 U36–U43): `POST /_print-jobs` má nové pole `kind` (`print` \| `test` \| `drawer`, výchozí `print`) a nepovinnou `role` (výchozí `receipt`), odpověď nese `warnings`; nový `GET /_print-jobs/{jobId}` pro Zkusit znovu (§5). Simulace: druhá tiskárna `mock-receipt-58`, `PRINTER_ERROR` u tiskárny ve stavu `error`, katalog profilů ze serveru (§9a). Přidání polí a endpointu verzi nemění. |
 | 1 | 2026-11-28 | Platforma `ios` (iPhone, #177 D41) — přidání hodnoty výčtu verzi nemění (§2.4). Před implementací klienta, verze beze změny. |
+| 1 | 2026-12-20 | Seznam zdrojů dat v aplikaci (#177 D50–D58, U59–U65): nová metoda `hosting.dataSources` a capability `hosting` (§2.5, §3.10) — přidání metody a capability verzi nemění (§2.4). Povolené originy se skládají ze seznamu aplikace a jsou jen `https`, ruční `http` adresy zanikly (§2.1, mění D37); zdroj dat mimo hosting je ve verzi 1 (§1); navigace mezi zdroji dat v témže okně (§2.1) — chování aplikace, verze beze změny. Nový §2.7 Vyhrazené klávesové zkratky. Před implementací klienta. |
 
 ---
 
