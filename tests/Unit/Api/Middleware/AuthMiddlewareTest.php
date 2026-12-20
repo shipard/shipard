@@ -159,6 +159,9 @@ class AuthMiddlewareTest extends TestCase
 			['GET', '/_ui/ds-about', 'dsAbout.about'],
 			['GET', '/_ui/overview', 'overview.index'],
 			['GET', '/_ui/status-items', 'statusItems.index'],
+			['GET', '/_ui/mini-apps', 'miniApps.index'],
+			['GET', '/_ui/mini-apps/clock/op/now', 'miniApps.read'],
+			['POST', '/_ui/mini-apps/clock/op/echo', 'miniApps.write'],
 			['GET', '/_ui/addons', 'addons.list'],
 			// Přílohy
 			['GET', '/_attachments', 'attachment.list'],

@@ -390,6 +390,7 @@ function dispatch(
 		'vat' => dispatchVat($route, $request, $db, $configRuntime, $resolved, $auth, $documentRegistry, $tables, $documentEventDispatcher),
 		'assets' => dispatchAssets($route, $request, $db, $configRuntime, $resolved, $documentRegistry, $tables, $documentEventDispatcher),
 		'docs'    => dispatchDocs($route, $request, $db, $configRuntime, $resolved, $documentRegistry, $tables, $documentEventDispatcher),
+		'miniApps' => dispatchMiniApps($route, $request, $auth, $db, $configRuntime, $resolved->config, resolveLanguage($request, $resolved->config)),
 		'pages' => dispatchPages($route, $auth, $db, $viewerRegistry, $configRuntime, $resolved->config, $serverConfig, resolveLanguage($request, $resolved->config), $tables),
 		'recordAction' => dispatchRecordAction($route, $request, $auth, $tables, $db, $viewerRegistry, $configRuntime, $resolved->config, $serverConfig, resolveLanguage($request, $resolved->config), $documentRegistry, $documentEventDispatcher),
 		'bank'    => dispatchBank($route, $request, $auth, $tables, $db, $resolved, $configRuntime, $documentRegistry ?? new \Shipard\Core\Document\DocumentRegistry(), $documentEventDispatcher, $journalEventDispatcher, $openItemLookup, $journalContributors),
@@ -1345,6 +1346,48 @@ function dispatchPages(
 		'show'  => $ctrl->show($auth, (string) $route->key),
 		'card'  => $ctrl->card($auth, (string) $route->key, (string) $route->subKey),
 		default => Response::error('INTERNAL_ERROR', "Unknown pages action: {$route->action}", 500),
+	};
+}
+
+/**
+ * Miniaplikace — GET /_ui/mini-apps a GET|POST /_ui/mini-apps/{id}/op/{operace}
+ * (tasks/mini-apps-core.md, #184 U4, U5). Bez kompilované konfigurace je
+ * registr prázdný: seznam je prázdný a operace odpoví 404.
+ */
+function dispatchMiniApps(
+	Route $route,
+	Request $request,
+	AuthContext $auth,
+	\Shipard\Core\Database\DataSourceConnection $db,
+	?\Shipard\Core\Config\ConfigRuntime $configRuntime,
+	\Shipard\Core\Config\DataSourceConfig $dsConfig,
+	string $language,
+): Response {
+	// Okamžik volání v zóně zdroje dat — ta je v API uplatněná od určení
+	// zdroje dat (docs/time-zone.md).
+	$contextFactory = static fn (string $appId): \Shipard\Core\MiniApp\MiniAppContext => new \Shipard\Core\MiniApp\MiniAppContext(
+		$appId,
+		$db,
+		new \DateTimeImmutable(),
+		$configRuntime,
+		$dsConfig,
+		$language,
+		$auth->userId,
+		$auth->isAdmin,
+		$request->getRawBodyLength(),
+	);
+
+	$registry = \Shipard\Core\MiniApp\MiniAppRegistry::fromConfig($configRuntime);
+	$ctrl = new \Shipard\Api\Controller\MiniAppsController(
+		$registry,
+		new \Shipard\Core\MiniApp\MiniAppRunner($registry),
+		$contextFactory,
+	);
+	return match ($route->action) {
+		'index' => $ctrl->index($auth),
+		'read'  => $ctrl->read($auth, $request, (string) $route->key, (string) $route->subKey),
+		'write' => $ctrl->write($auth, $request, (string) $route->key, (string) $route->subKey),
+		default => Response::error('INTERNAL_ERROR', "Unknown miniApps action: {$route->action}", 500),
 	};
 }
 

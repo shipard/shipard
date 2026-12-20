@@ -209,6 +209,9 @@ http://{ip-adresa}/{ds-id}/api/v1/{tabulka}
 | `PATCH` | `/api/v1/_tasks/comments/{id}` | Úprava vlastního komentáře úkolu — `{text}` (auth, jen autor) |
 | `GET` | `/api/v1/_ui/pages/{id}` | Stránka modulu skládaná serverem (`pages`, #194) — hlavička, hlášky, akce a karty (auth) |
 | `GET` | `/api/v1/_ui/pages/{id}/cards/{karta}` | Líné tělo karty stránky modulu (auth) |
+| `GET` | `/api/v1/_ui/mini-apps` | Miniaplikace dostupné přihlášenému uživateli (`miniApps`, #184) (auth) |
+| `GET` | `/api/v1/_ui/mini-apps/{id}/op/{operace}` | Operace čtení miniaplikace — vstup v query parametrech (auth) |
+| `POST` | `/api/v1/_ui/mini-apps/{id}/op/{operace}` | Operace zápisu miniaplikace — vstup v JSON těle (auth) |
 | `GET` | `/api/v1/_ui/addons` | Doplňky zdroje dat se stavem, běžící změna a historie (#178) — jen admin |
 | `GET` | `/api/v1/_ui/addons/{id}/disable-check` | Nálezy kontrol před vypnutím doplňku a jejich otisk — jen admin |
 | `POST` | `/api/v1/_ui/addons/{id}/enable` | Zapnout doplněk na pozadí (202) — jen admin |
@@ -290,6 +293,39 @@ skládání, chybějící třída i stránka mimo kontrakt se zapíšou do logu
 a odpověď je `200` — u stránky titulek z deklarace a jediná hláška
 `danger` bez karet, u těla karty `items: []` a `content` s hláškou
 `danger`. Podrobnosti chyby v odpovědi nejsou.
+
+**`GET /_ui/mini-apps`** — miniaplikace dostupné přihlášenému uživateli
+(`miniApps` v `module.jsonc`, #184 U5; `MiniAppsController`): jen
+miniaplikace aktivních modulů zdroje dat, ne-správci bez těch
+s `adminOnly`, řazené podle názvu v jazyce požadavku.
+
+```json
+[{"id": "clock", "name": "Hodiny", "icon": "clock", "component": "clock"}]
+```
+
+`icon` je `null`, když ho deklarace nemá; `component` je klíč komponenty
+v klientském registru miniaplikací. Zdroj dat bez miniaplikací vrací `[]`.
+
+**`GET|POST /_ui/mini-apps/{id}/op/{operace}`** — vlastní endpointy
+miniaplikace (#184 U4): jeden endpoint jádra pro operace tříd všech
+miniaplikací (`MiniAppApi`). `GET` je čtení a vstup bere z query
+parametrů, `POST` je zápis a vstup bere z JSON těla (objekt; bez těla
+prázdný vstup). Odpověď `data` je pole, které operace vrátila. Která
+metoda operaci patří, říká třída miniaplikace.
+
+| Stav | Kód | Kdy |
+|------|-----|-----|
+| 401 | `UNAUTHORIZED` | bez přihlášení |
+| 404 | `NOT_FOUND` | id miniaplikace nebo jméno operace nemá platný tvar |
+| 404 | `MINI_APP_NOT_FOUND` | miniaplikaci žádný aktivní modul zdroje dat nedeklaruje (i vypnutý modul) |
+| 403 | `FORBIDDEN` | miniaplikace `adminOnly` pro ne-správce |
+| 403 | `DS_READ_ONLY` | `POST` ve zdroji dat jen ke čtení — operace se nezavolá |
+| 404 | `MINI_APP_OPERATION_NOT_FOUND` | třída operaci nemá (i miniaplikace bez třídy `api`) |
+| 405 | `METHOD_NOT_ALLOWED` | operace se volá druhou metodou (hlavička `Allow`); `PUT`, `PATCH` a `DELETE` vždy |
+| 422 | `MINI_APP_INVALID` | chyba vstupu, `details[]` = `{field, code, message}` |
+| 500 | `MINI_APP_FAILED` | výjimka třídy, chybějící třída nebo výsledek mimo kontrakt — zapsáno v logu, odpověď bez podrobností |
+
+Kontrakt třídy a izolace: [mini-apps.md](mini-apps.md) § 4.
 
 **`POST /_accounting/reaccount`** — body `{"docId": N}`. Znovu spustí
 `AccountingEngine` pro doklad ve stavu 40 (po opravě účtového rozvrhu /

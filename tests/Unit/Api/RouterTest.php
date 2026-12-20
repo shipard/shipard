@@ -160,6 +160,62 @@ class RouterTest extends TestCase
 		$this->assertInstanceOf(Response::class, $result);
 	}
 
+	// Miniaplikace (#184 U4, U5)
+	public function testMiniAppsListGet(): void
+	{
+		$result = $this->router->resolve('/api/v1/_ui/mini-apps', 'GET');
+		$this->assertInstanceOf(Route::class, $result);
+		$this->assertRoute($result, 'miniApps', 'index');
+
+		$result = $this->router->resolve('/api/v1/_ui/mini-apps', 'POST');
+		$this->assertInstanceOf(Response::class, $result);
+		$this->assertSame('METHOD_NOT_ALLOWED', $result->getPayload()['error']['code']);
+	}
+
+	public function testMiniAppOperationReadAndWriteAreTwoActions(): void
+	{
+		// ReadOnlyPolicy je klíčovaná akcí — čtení a zápis proto nesmí
+		// sdílet jednu.
+		$read = $this->router->resolve('/api/v1/_ui/mini-apps/clock/op/now', 'GET');
+		$this->assertInstanceOf(Route::class, $read);
+		$this->assertRoute($read, 'miniApps', 'read');
+		$this->assertSame('clock', $read->key);
+		$this->assertSame('now', $read->subKey);
+
+		$write = $this->router->resolve('/api/v1/_ui/mini-apps/clock/op/echo', 'POST');
+		$this->assertInstanceOf(Route::class, $write);
+		$this->assertRoute($write, 'miniApps', 'write');
+		$this->assertSame('clock', $write->key);
+		$this->assertSame('echo', $write->subKey);
+
+		foreach (['PUT', 'PATCH', 'DELETE'] as $method) {
+			$result = $this->router->resolve('/api/v1/_ui/mini-apps/clock/op/now', $method);
+			$this->assertInstanceOf(Response::class, $result, $method);
+			$this->assertSame('METHOD_NOT_ALLOWED', $result->getPayload()['error']['code']);
+		}
+	}
+
+	public function testMiniAppWithMalformedPathIsNotFound(): void
+	{
+		foreach ([
+			'/_ui/mini-apps/',
+			'/_ui/mini-apps/clock',
+			'/_ui/mini-apps/clock/op',
+			'/_ui/mini-apps/clock/op/',
+			'/_ui/mini-apps/clock/now',
+			'/_ui/mini-apps/clock/ops/now',
+			'/_ui/mini-apps/Clock/op/now',
+			'/_ui/mini-apps/dev.clock/op/now',
+			'/_ui/mini-apps/clock/op/a%20b',
+			'/_ui/mini-apps/clock/op/.hidden',
+			'/_ui/mini-apps/clock/op/now/more',
+		] as $path) {
+			$result = $this->router->resolve('/api/v1' . $path, 'GET');
+			$this->assertInstanceOf(Response::class, $result, $path);
+			$this->assertSame('NOT_FOUND', $result->getPayload()['error']['code'], $path);
+		}
+	}
+
 	// Stránky modulů (#194 D1, D3)
 	public function testModulePageGet(): void
 	{

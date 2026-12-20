@@ -58,6 +58,15 @@ final class ReadOnlyPolicy
 			'card' => ReadOnlyVerdict::Allow,
 		],
 
+		// Miniaplikace (#184 U4): seznam a operace čtení (GET) ano, operace
+		// zápisu (POST, akce `write`) ne — ve zdroji dat jen ke čtení neprojde
+		// nikdy, bez ohledu na to, co třída miniaplikace dělá.
+		'miniApps' => [
+			'index' => ReadOnlyVerdict::Allow,
+			'read'  => ReadOnlyVerdict::Allow,
+			// write → 403
+		],
+
 		'ui' => [
 			'navigation' => ReadOnlyVerdict::Allow,
 		],

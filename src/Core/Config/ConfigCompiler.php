@@ -130,6 +130,14 @@ class ConfigCompiler
     public const PAGES_ITEM = 'core.pages';
 
     /**
+     * cfgItem složený z `miniApps` aktivních modulů — miniaplikace (#184 U3)
+     * pod svým id, které je jedinečné napříč moduly (je v adrese
+     * `/app/<id>/`). Čte ho `MiniAppRegistry`; miniaplikaci tak vidí jen
+     * zdroj dat se zapnutým modulem.
+     */
+    public const MINI_APPS_ITEM = 'core.miniApps';
+
+    /**
      * cfgItem se sekcemi hlavního sidebaru — dodává ho instalační modul
      * (`config/navSections.jsonc`), kompilace k němu připojí `navSections`
      * aktivních modulů (#170 D13). Čte ho NavigationController.
@@ -527,6 +535,33 @@ class ConfigCompiler
             );
         }
         $rawItems[self::PAGES_ITEM] = $pages;
+
+        // Miniaplikace (`miniApps` v module.jsonc) aktivních modulů → jeden
+        // cfgItem pod id miniaplikace (#184 U2, U3). Id není prefixované
+        // modulem — je v adrese `/app/<id>/` — takže dva moduly zapnuté
+        // spolu se srazit mohou: shoda je chyba kompilace se jmény obou.
+        // Varianty názvu `name:<jazyk>` lokalizuje kompilace níž.
+        $miniApps = [];
+        foreach ($modules as $module) {
+            foreach ($module->miniApps as $app) {
+                $appId = (string) $app['id'];
+                if (isset($miniApps[$appId])) {
+                    throw new \RuntimeException(
+                        "Mini app '{$appId}' is declared by both '{$miniApps[$appId]['module']}'"
+                        . " and '{$module->id}'",
+                    );
+                }
+                unset($app['id']);
+                $miniApps[$appId] = $app + ['module' => $module->id];
+            }
+        }
+        ksort($miniApps);
+        if (isset($rawItems[self::MINI_APPS_ITEM])) {
+            throw new \RuntimeException(
+                "cfgItem '" . self::MINI_APPS_ITEM . "' is reserved for miniApps",
+            );
+        }
+        $rawItems[self::MINI_APPS_ITEM] = $miniApps;
 
         // AI funkce (`aiFunctions` v module.jsonc) aktivních modulů → jeden
         // cfgItem v pořadí deklarací. Resolver volání i tabulka nastavení

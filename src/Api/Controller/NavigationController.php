@@ -284,6 +284,7 @@ class NavigationController
         $seenTables  = [];
         $seenPanels  = [];
         $seenPages   = [];
+        $seenMiniApps = [];
 
         foreach ($resolvedModules as $module) {
             $modulePath = $resolver->getPath($module->id);
@@ -413,6 +414,41 @@ class NavigationController
                 ];
                 if (isset($page['icon'])) {
                     $item['icon'] = $page['icon'];
+                }
+                $items[] = $item;
+            }
+
+            // Miniaplikace s `navSection` (#184 U5) — položka `miniApp`;
+            // klient ji otevře v novém okně na adrese `/app/<id>/`.
+            // Miniaplikace bez `navSection` v navigaci není (třeba jen pro
+            // zařízení). `adminOnly` tu jen uklízí navigaci, bariéra je
+            // v endpointech miniaplikace.
+            foreach ($module->miniApps as $app) {
+                $appId = (string) $app['id'];
+                if (!isset($app['navSection'])
+                    || isset($seenMiniApps[$appId])
+                    || !\Shipard\Core\MiniApp\MiniAppDeclaration::isValidId($appId)
+                ) {
+                    continue;
+                }
+                $seenMiniApps[$appId] = true;
+
+                if ($this->isItemForbidden(null, $app, $isAdmin, $tables)) {
+                    continue;
+                }
+
+                $item = [
+                    'id'        => 'miniApp:' . $appId,
+                    'label'     => $app['name:' . $language]
+                        ?? $app['name:en']
+                        ?? $app['name'],
+                    'type'      => 'miniApp',
+                    'miniAppId' => $appId,
+                    '_section'  => (string) $app['navSection'],
+                    '_order'    => (int) $app['navOrder'],
+                ];
+                if (isset($app['icon'])) {
+                    $item['icon'] = $app['icon'];
                 }
                 $items[] = $item;
             }

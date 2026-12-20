@@ -24,6 +24,9 @@ class ModuleDefinition
     /** Výchozí pořadí stránky modulu v sekci navigace (`pages[].navOrder`, #194 D1). */
     public const int PAGE_DEFAULT_NAV_ORDER = 1000;
 
+    /** Výchozí pořadí miniaplikace v sekci navigace (`miniApps[].navOrder`, #184 U3). */
+    public const int MINI_APP_DEFAULT_NAV_ORDER = 1000;
+
     /** Výchozí pořadí kontroly před vypnutím (`disableChecks[].order`, #178 D10). */
     public const int DISABLE_CHECK_DEFAULT_ORDER = 500;
 
@@ -101,6 +104,11 @@ class ModuleDefinition
          *      `{id, name, name:<jazyk>…, icon?, navSection, navOrder, adminOnly, class}`
          */
         public readonly array $pages = [],
+        /**
+         * @var list<array<string, mixed>> miniaplikace modulu (#184 U3):
+         *      `{id, name, name:<jazyk>…, icon?, component, api?, adminOnly, navSection?, navOrder}`
+         */
+        public readonly array $miniApps = [],
         /** Druh modulu (#170 D4): instalační podle skupiny, doplněk podle pole `kind`, jinak jádro. */
         public readonly ModuleKind $kind = ModuleKind::Core,
         /** @var list<array<string, mixed>> vlastní sekce hlavního sidebaru (#170 D13) */
@@ -1003,6 +1011,12 @@ class ModuleDefinition
         // pod globálním id `<id modulu>.<id>`.
         $pages = self::parsePages($data);
 
+        // miniApps — miniaplikace modulu (#184 U3): rozhraní na celou
+        // obrazovku mimo hlavní aplikaci na adrese `/app/<id>/`.
+        // ConfigCompiler je složí do cfgItem core.miniApps pod jejich id —
+        // to je jedinečné napříč moduly.
+        $miniApps = self::parseMiniApps($data);
+
         // aiFunctions — AI funkce modulu (#85 D36): co modul volá na jazykovém
         // modelu (`mail.extraction`, `exchange.contentTags`, …). Deklarace nese
         // úroveň modelu (`tier`), výchozí ladění (`defaults`) a požadavky na
@@ -1290,6 +1304,7 @@ class ModuleDefinition
             overviewBlocks: $overviewBlocks,
             statusItems: $statusItems,
             pages: $pages,
+            miniApps: $miniApps,
             kind: $kind,
             navSections: $navSections,
             settingsSections: $settingsSections,
@@ -1429,6 +1444,116 @@ class ModuleDefinition
             $pages[$id] = $page;
         }
         return array_values($pages);
+    }
+
+    /**
+     * Miniaplikace modulu (`miniApps`, #184 U3): povinné `id` (neprázdný
+     * text — tvar, rezervovaná id a jedinečnost napříč moduly hlídá
+     * `MiniAppRules` nad stromem, aby šla pravidla zkoušet i nad
+     * syntetickými moduly), `name` (+ varianty `name:<jazyk>`, lokalizuje až
+     * kompilace) a `component` (klíč v klientském registru miniaplikací);
+     * volitelně `icon`, `api` (třída s rozhraním `Core\MiniApp\MiniAppApi`),
+     * `adminOnly` (výchozí `false`), `navSection` (id sekce hlavní navigace
+     * nebo `_top`; bez něj miniaplikace v navigaci není) a `navOrder`
+     * (výchozí {@see self::MINI_APP_DEFAULT_NAV_ORDER}). Neznámý klíč je
+     * chyba, překlep by jinak tiše zmizel. Třída se tu nenačítá.
+     *
+     * @param array<string, mixed> $data
+     * @return list<array<string, mixed>>
+     * @throws \InvalidArgumentException
+     */
+    private static function parseMiniApps(array $data): array
+    {
+        if (!array_key_exists('miniApps', $data)) {
+            return [];
+        }
+        if (!is_array($data['miniApps']) || !array_is_list($data['miniApps'])) {
+            throw new \InvalidArgumentException("Module '{$data['id']}': miniApps must be a JSON array");
+        }
+
+        $allowed = ['id', 'name', 'icon', 'component', 'api', 'adminOnly', 'navSection', 'navOrder'];
+
+        $apps = [];
+        foreach ($data['miniApps'] as $idx => $raw) {
+            $where = "Module '{$data['id']}': miniApps[{$idx}]";
+            if (!is_array($raw) || ($raw !== [] && array_is_list($raw))) {
+                throw new \InvalidArgumentException("{$where} must be an object");
+            }
+
+            $app = [];
+            $names = [];
+            foreach ($raw as $key => $value) {
+                $key = (string) $key;
+                if (preg_match('/^name:[a-z]{2}$/', $key) === 1) {
+                    if (!is_string($value) || trim($value) === '') {
+                        throw new \InvalidArgumentException("{$where}.{$key} must be a non-empty string");
+                    }
+                    $names[$key] = $value;
+                } elseif (!in_array($key, $allowed, true)) {
+                    throw new \InvalidArgumentException("{$where} has unknown key '{$key}'");
+                }
+            }
+
+            $id = $raw['id'] ?? null;
+            if (!is_string($id) || $id === '') {
+                throw new \InvalidArgumentException("{$where}.id must be a non-empty string");
+            }
+            if (isset($apps[$id])) {
+                throw new \InvalidArgumentException("Module '{$data['id']}': miniApps has duplicate id '{$id}'");
+            }
+            $app['id'] = $id;
+
+            $name = $raw['name'] ?? null;
+            if (!is_string($name) || trim($name) === '') {
+                throw new \InvalidArgumentException("{$where}.name must be a non-empty string");
+            }
+            $app['name'] = $name;
+            $app += $names;
+
+            if (array_key_exists('icon', $raw)) {
+                if (!is_string($raw['icon']) || preg_match('/^[a-z][a-z0-9-]*$/', $raw['icon']) !== 1) {
+                    throw new \InvalidArgumentException("{$where}.icon must be an icon name");
+                }
+                $app['icon'] = $raw['icon'];
+            }
+
+            $component = $raw['component'] ?? null;
+            if (!is_string($component) || preg_match('/^[a-z][a-zA-Z0-9]*$/', $component) !== 1) {
+                throw new \InvalidArgumentException("{$where}.component must match [a-z][a-zA-Z0-9]*");
+            }
+            $app['component'] = $component;
+
+            if (array_key_exists('api', $raw)) {
+                if (!is_string($raw['api']) || ltrim($raw['api'], '\\') === '') {
+                    throw new \InvalidArgumentException("{$where}.api must be a non-empty class name");
+                }
+                $app['api'] = ltrim($raw['api'], '\\');
+            }
+
+            $adminOnly = $raw['adminOnly'] ?? false;
+            if (!is_bool($adminOnly)) {
+                throw new \InvalidArgumentException("{$where}.adminOnly must be a boolean");
+            }
+            $app['adminOnly'] = $adminOnly;
+
+            if (array_key_exists('navSection', $raw)) {
+                if (!is_string($raw['navSection'])
+                    || preg_match('/^(_top|[a-z][a-zA-Z0-9_]*)$/', $raw['navSection']) !== 1
+                ) {
+                    throw new \InvalidArgumentException("{$where}.navSection must be a navigation section id");
+                }
+                $app['navSection'] = $raw['navSection'];
+            }
+
+            $navOrder = $raw['navOrder'] ?? self::MINI_APP_DEFAULT_NAV_ORDER;
+            if (!is_int($navOrder)) {
+                throw new \InvalidArgumentException("{$where}.navOrder must be an integer");
+            }
+            $app['navOrder'] = $navOrder;
+
+            $apps[$id] = $app;
+        }
+        return array_values($apps);
     }
 
     /**

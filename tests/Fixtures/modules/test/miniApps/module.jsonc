@@ -1,0 +1,48 @@
+// Fixture pro testy miniaplikací (#184 U3–U5): miniaplikace s vlastními
+// endpointy (čtení, zápis, chyba vstupu, výjimka, výsledek mimo kontrakt),
+// táž jen pro správce, miniaplikace bez navigace a bez třídy, miniaplikace
+// s chybějící třídou a s výčtem operací mimo kontrakt. Testy jádra nesmí
+// záviset na vývojářském doplňku `dev.miniAppDemo`.
+{
+    "id": "test.miniApps",
+    "name": "Test mini apps",
+    "description": "Fixture module: mini apps with their own endpoints and every way the endpoint isolates a failure.",
+
+    "dependencies": [],
+
+    "miniApps": [
+        {
+            "id": "demo",
+            "name": "Demo app", "name:cs": "Ukázková aplikace", "name:en": "Demo app",
+            "icon": "clock",
+            "component": "demo",
+            "api": "Shipard\\Module\\Test\\MiniApps\\DemoApi",
+            "navSection": "system", "navOrder": 1
+        },
+        {
+            "id": "adminDemo",
+            "name": "Admin app", "name:cs": "Aplikace správce", "name:en": "Admin app",
+            "component": "demo",
+            "api": "Shipard\\Module\\Test\\MiniApps\\DemoApi",
+            "adminOnly": true,
+            "navSection": "_top", "navOrder": 15
+        },
+        {
+            "id": "deviceOnly",
+            "name": "Device app", "name:cs": "Aplikace zařízení", "name:en": "Device app",
+            "component": "demo"
+        },
+        {
+            "id": "missing",
+            "name": "Missing api",
+            "component": "demo",
+            "api": "Shipard\\Module\\Test\\MiniApps\\MissingApi"
+        },
+        {
+            "id": "badOperations",
+            "name": "Bad operations",
+            "component": "demo",
+            "api": "Shipard\\Module\\Test\\MiniApps\\BadOperationsApi"
+        }
+    ]
+}

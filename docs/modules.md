@@ -476,6 +476,7 @@ ID modulu přímo odpovídá cestě v souborovém systému:
 | `attachmentGroups` | object[] | Ne | Ne | Skupiny příloh záznamu pro detail a náhled ve formuláři (#202 U7, viz níže): `{table, class, order?}`, třída implementuje `Shipard\Core\Viewer\Detail\AttachmentGroupProvider` |
 | `recordActions` | object[] | Ne | Ne | Akce záznamu s obsluhou v modulu (#172 D12–D15, viz níže): `{id, table, class, admin?, order?}`, třída implementuje `Shipard\Core\RecordAction\RecordAction` |
 | `pages` | object[] | Ne | Ano (`name`) | Stránky modulu skládané serverem (#194 D1–D5, viz níže): `{id, name, icon?, navSection, navOrder?, adminOnly?, class}`, třída implementuje `Shipard\Core\Page\ContentPage`. `ConfigCompiler` je skládá do cfgItem `core.pages` (klíč = globální id `<id modulu>.<id>`) |
+| `miniApps` | object[] | Ne | Ano (`name`) | Miniaplikace modulu — rozhraní na celou obrazovku mimo hlavní aplikaci (#184, viz níže): `{id, name, icon?, component, api?, adminOnly?, navSection?, navOrder?}`, třída `api` implementuje `Shipard\Core\MiniApp\MiniAppApi`. `ConfigCompiler` je skládá do cfgItem `core.miniApps` (klíč = id miniaplikace, jedinečné napříč moduly) |
 | `provisioners` | object[] | Ne | Ne | Výchozí data modulu zakládaná v `ds-upgrade` (#174 D28, viz níže): `{class, order?}`, třída implementuje `Shipard\Core\Module\ModuleProvisioner` |
 | `disableChecks` | object[] | Ne | Ne | Kontroly před vypnutím modulu (#178 D10, viz níže): `{class, order?}`, třída implementuje `Shipard\Core\Module\ModuleDisableCheck` |
 
@@ -980,6 +981,67 @@ Vzor a fixtura pro testy: `tests/Fixtures/modules/test/pages` (stránka se
 vším, co kontrakt umí, a stránky, na kterých se zkouší izolace). Endpointy:
 [rest-api.md](rest-api.md) → `GET /_ui/pages/…`; komponenta a spouštěč
 akcí: [frontend.md](frontend.md) → Stránka modulu, Sdílený spouštěč akcí.
+
+### Pole `miniApps`
+
+**Miniaplikace modulu** (#184 U2–U5, `tasks/mini-apps-core.md`): rozhraní
+na celou obrazovku mimo hlavní aplikaci, na vlastní adrese `/app/<id>/`.
+Na rozdíl od stránky (`pages`) dodává modul i **komponentu frontendu**
+a se serverem miniaplikace mluví jen přes operace své třídy. Celý popis —
+adresa, hostitel, přihlášení, rozdělení buildu, jak miniaplikaci přidat —
+je v [mini-apps.md](mini-apps.md); tady jen deklarace.
+
+```jsonc
+"miniApps": [
+    {
+        "id": "clock",
+        "name": "Clock", "name:cs": "Hodiny", "name:en": "Clock",
+        "icon": "clock",
+        "component": "clock",
+        "api": "Shipard\\Module\\Dev\\MiniAppDemo\\ClockApi",
+        "navSection": "system", "navOrder": 900
+    }
+]
+```
+
+| Klíč | Povinný | Význam |
+|------|---------|--------|
+| `id` | ano | `[a-z][a-zA-Z0-9]*`, **jedinečné napříč moduly** — je v adrese `/app/<id>/`, proto bez prefixu modulu; `assets` a `icons` jsou rezervovaná |
+| `name` | ano | název (vícejazyčný — `name:cs`, `name:en`, …) |
+| `icon` | ne | klíč ikony z registru frontendu (`[a-z][a-z0-9-]*`) |
+| `component` | ano | klíč komponenty v klientském registru miniaplikací (`[a-z][a-zA-Z0-9]*`) |
+| `api` | ne | FQCN třídy s rozhraním `Shipard\Core\MiniApp\MiniAppApi`, konstruktor bez argumentů |
+| `adminOnly` | ne | miniaplikace jen pro správce (výchozí `false`) |
+| `navSection` | ne | sekce hlavní navigace, nebo `_top`; bez ní miniaplikace v navigaci není |
+| `navOrder` | ne | pořadí v sekci, výchozí 1000 |
+
+Neznámý klíč deklarace je chyba načtení modulu (`ModuleDefinition`); tvar
+id definice modulu nehlídá. `ConfigCompiler` deklarace aktivních modulů
+složí do cfgItem `core.miniApps` (klíč = id miniaplikace, hodnota
+deklarace + `module`) — **shoda id ve dvou modulech zapnutých spolu je
+chyba kompilace se jmény obou** a cfgItem je rezervovaný. Po přidání
+miniaplikace je potřeba `ds-upgrade`. Čte ho jen
+`MiniAppRegistry::fromConfig()`.
+
+Pravidla nad celým stromem hlídá `MiniAppRules` (`MiniAppRulesTest`): tvar
+id, rezervovaná id, shoda id napříč moduly, existence `navSection`
+a třída `api` (existuje, má rozhraní, jde vytvořit bez argumentů, leží
+v namespace modulu nebo modulu, na kterém závisí).
+
+**Navigace.** Miniaplikace s `navSection` je v hlavní navigaci položka
+`{id: "miniApp:<id>", label, type: "miniApp", miniAppId, icon?}`; klient
+ji otevře v novém okně. `adminOnly` tu navigaci jen uklízí, bariéra je
+v endpointech miniaplikace.
+
+**Operace.** Třída `api` vyjmenuje operace a jejich metodu
+(`operations()`) a provádí je (`run()`); jádro má jeden endpoint
+`GET|POST /_ui/mini-apps/{id}/op/{operace}`. Operace, která zapisuje, je
+`POST` — ve zdroji dat jen ke čtení ji politika odmítne dřív, než se
+třída vytvoří. Výjimku třídy izoluje `MiniAppRunner` (log a 500
+`MINI_APP_FAILED`). Viz [mini-apps.md](mini-apps.md) § 4,
+[rest-api.md](rest-api.md) → `/_ui/mini-apps`.
+
+Fixtura pro testy: `tests/Fixtures/modules/test/miniApps`.
 
 ### Pole `sendPurposes`
 

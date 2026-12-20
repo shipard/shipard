@@ -37,6 +37,8 @@ class ReadOnlyPolicyTest extends TestCase
 			['overview', 'index', $allow],
 			['statusItems', 'index', $allow], ['statusItems', 'other', $d403],
 			['pages', 'show', $allow], ['pages', 'card', $allow], ['pages', 'other', $d403],
+			// Miniaplikace: seznam a čtecí operace ano, zápisová operace ne.
+			['miniApps', 'index', $allow], ['miniApps', 'read', $allow], ['miniApps', 'write', $d403],
 			// ui / settings / dashboard
 			['ui', 'navigation', $allow],
 			['settings', 'navigation', $allow], ['settings', 'accountNavigation', $allow],

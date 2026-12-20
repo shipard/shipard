@@ -638,6 +638,56 @@ class NavigationControllerTest extends TestCase
         $this->cleanupModuleRoot($modRoot, 'test/navpage');
     }
 
+    // --- miniaplikace v navigaci (#184 U5) ---
+
+    public function testMiniAppsWithNavSectionEnterNavigationAsMiniAppItems(): void
+    {
+        $resolver = new ModulePathResolver([dirname(__DIR__, 3) . '/Fixtures/modules', dirname(__DIR__, 4) . '/modules']);
+
+        $tree = $this->treeWith(['install.base', 'test.miniApps'], $resolver, $this->admin(), $this->defaultTables());
+
+        $this->assertSame(
+            ['id' => 'miniApp:adminDemo', 'label' => 'Aplikace správce', 'type' => 'miniApp', 'miniAppId' => 'adminDemo'],
+            $this->node($tree, 'miniApp:adminDemo'),
+            '_top miniaplikace bez ikony je kořenová položka',
+        );
+
+        $system = $this->node($tree, 'system');
+        $this->assertNotNull($system);
+        $this->assertSame(
+            ['id' => 'miniApp:demo', 'label' => 'Ukázková aplikace', 'type' => 'miniApp', 'miniAppId' => 'demo', 'icon' => 'clock'],
+            $system['children'][0],
+            'navOrder 1 řadí miniaplikaci na začátek sekce',
+        );
+
+        // Miniaplikace bez navSection v navigaci není (třeba jen pro zařízení).
+        $this->assertNotContains('miniApp:deviceOnly', $this->allItemIds($tree));
+    }
+
+    public function testAdminOnlyMiniAppIsHiddenFromNonAdmin(): void
+    {
+        $resolver = new ModulePathResolver([dirname(__DIR__, 3) . '/Fixtures/modules', dirname(__DIR__, 4) . '/modules']);
+
+        foreach ([$this->nonAdmin(), null] as $auth) {
+            $ids = $this->allItemIds(
+                $this->treeWith(['install.base', 'test.miniApps'], $resolver, $auth, $this->defaultTables()),
+            );
+            $this->assertContains('miniApp:demo', $ids);
+            $this->assertNotContains('miniApp:adminDemo', $ids);
+        }
+    }
+
+    public function testMiniAppOfAModuleThatIsNotEnabledIsNotListed(): void
+    {
+        $resolver = new ModulePathResolver([dirname(__DIR__, 3) . '/Fixtures/modules', dirname(__DIR__, 4) . '/modules']);
+
+        $ids = $this->allItemIds(
+            $this->treeWith(['install.base'], $resolver, $this->admin(), $this->defaultTables()),
+        );
+
+        $this->assertSame([], array_values(array_filter($ids, static fn (string $id) => str_starts_with($id, 'miniApp:'))));
+    }
+
     public function testChatHiddenOnReadOnlyDs(): void
     {
         // #56 D5: read-only DS má chat vypnutý (routy 403) — leaf se neemituje

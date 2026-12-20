@@ -1263,6 +1263,93 @@ class ConfigCompilerTest extends TestCase
         $this->assertSame([], $this->compiledItems('en')[ConfigCompiler::PAGES_ITEM]);
     }
 
+    // ── miniApps (#184 U2, U3) ──────────────────────────────────────────────
+
+    public function testMiniAppsCompileUnderTheirOwnIdWithLocalizedName(): void
+    {
+        $this->stubModuleDir('dev.demo');
+        $this->stubModuleDir('facility.buildings');
+        ConfigCompiler::compile(
+            [
+                ModuleDefinition::fromArray(['id' => 'facility.buildings', 'name' => 'Buildings', 'miniApps' => [[
+                    'id' => 'meters', 'name' => 'Meters', 'component' => 'meters',
+                ]]]),
+                ModuleDefinition::fromArray(['id' => 'dev.demo', 'name' => 'Demo', 'miniApps' => [[
+                    'id' => 'clock', 'name' => 'Clock', 'name:cs' => 'Hodiny', 'icon' => 'clock',
+                    'component' => 'clock', 'api' => 'Foo\\ClockApi', 'adminOnly' => true,
+                    'navSection' => 'system', 'navOrder' => 5,
+                ]]]),
+            ],
+            new ModulePathResolver([$this->tmpDir . '/modules']),
+            ['cs', 'en'],
+            $this->tmpDir . '/output',
+        );
+
+        // Id miniaplikace není prefixované modulem — je v adrese /app/<id>/.
+        $this->assertSame([
+            'clock' => [
+                'name' => 'Hodiny', 'icon' => 'clock', 'component' => 'clock', 'api' => 'Foo\\ClockApi',
+                'adminOnly' => true, 'navSection' => 'system', 'navOrder' => 5, 'module' => 'dev.demo',
+            ],
+            'meters' => [
+                'name' => 'Meters', 'component' => 'meters', 'adminOnly' => false,
+                'navOrder' => 1000, 'module' => 'facility.buildings',
+            ],
+        ], $this->compiledItems('cs')[ConfigCompiler::MINI_APPS_ITEM]);
+        $this->assertSame('Clock', $this->compiledItems('en')[ConfigCompiler::MINI_APPS_ITEM]['clock']['name']);
+    }
+
+    public function testSameMiniAppIdInTwoModulesIsAnErrorNamingBoth(): void
+    {
+        $this->stubModuleDir('dev.demo');
+        $this->stubModuleDir('facility.buildings');
+        $app = ['id' => 'clock', 'name' => 'Clock', 'component' => 'clock'];
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage("Mini app 'clock' is declared by both 'dev.demo' and 'facility.buildings'");
+        ConfigCompiler::compile(
+            [
+                ModuleDefinition::fromArray(['id' => 'dev.demo', 'name' => 'Demo', 'miniApps' => [$app]]),
+                ModuleDefinition::fromArray(['id' => 'facility.buildings', 'name' => 'Buildings', 'miniApps' => [$app]]),
+            ],
+            new ModulePathResolver([$this->tmpDir . '/modules']),
+            ['en'],
+            $this->tmpDir . '/output',
+        );
+    }
+
+    public function testMiniAppsCfgItemIsReserved(): void
+    {
+        $modulePath = $this->tmpDir . '/modules/core/system';
+        $this->writeConfigFile($modulePath, 'config/miniApps.jsonc', ['x' => ['component' => 'x']]);
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage("cfgItem 'core.miniApps' is reserved for miniApps");
+
+        ConfigCompiler::compile(
+            [$this->makeModule('core.system', [
+                ['id' => ConfigCompiler::MINI_APPS_ITEM, 'file' => 'config/miniApps.jsonc'],
+            ])],
+            new ModulePathResolver([$this->tmpDir . '/modules']),
+            ['en'],
+            $this->tmpDir . '/output',
+        );
+    }
+
+    public function testNoMiniAppsCompileToEmptyItem(): void
+    {
+        $this->stubModuleDir('core.system');
+
+        ConfigCompiler::compile(
+            [$this->makeModule('core.system', [])],
+            new ModulePathResolver([$this->tmpDir . '/modules']),
+            ['en'],
+            $this->tmpDir . '/output',
+        );
+
+        $this->assertSame([], $this->compiledItems('en')[ConfigCompiler::MINI_APPS_ITEM]);
+    }
+
     // ── statusItems (#128 D6) ───────────────────────────────────────────────
 
     public function testStatusItemsOfAllModulesCompileIntoOneSortedCfgItem(): void

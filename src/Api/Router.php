@@ -196,6 +196,12 @@ class Router
 			return $this->resolvePagesRoute($subpath, $method);
 		}
 
+		// /_ui/mini-apps… — seznam miniaplikací a jejich vlastní endpointy
+		// (#184 U4, U5).
+		if ($subpath === '/_ui/mini-apps' || str_starts_with($subpath, '/_ui/mini-apps/')) {
+			return $this->resolveMiniAppsRoute($subpath, $method);
+		}
+
 		// POST /_ui/record-action/{table}/{recordId}/{globalActionId} — akce
 		// záznamu s obsluhou v modulu (#172 D12).
 		if (str_starts_with($subpath, '/_ui/record-action/')) {
@@ -1613,6 +1619,43 @@ class Router
 		return $count === 1
 			? new Route('pages', 'show', key: $parts[0])
 			: new Route('pages', 'card', key: $parts[0], subKey: $parts[2]);
+	}
+
+	/**
+	 * Miniaplikace (#184 U4, U5):
+	 *
+	 *   GET  /_ui/mini-apps                    → index
+	 *   GET  /_ui/mini-apps/{id}/op/{operace}  → read
+	 *   POST /_ui/mini-apps/{id}/op/{operace}  → write
+	 *
+	 * Id miniaplikace jde do `Route::$key`, operace do `Route::$subKey`.
+	 * Čtení a zápis jsou dvě akce: `ReadOnlyPolicy` je klíčovaná akcí, ne
+	 * metodou, a zápis ve zdroji dat jen ke čtení projít nesmí. Která metoda
+	 * operaci patří, ví až třída miniaplikace — nesoulad je 405 z controlleru.
+	 */
+	private function resolveMiniAppsRoute(string $subpath, string $method): Route|Response
+	{
+		if ($subpath === '/_ui/mini-apps') {
+			if ($method !== 'GET') {
+				return Response::error('METHOD_NOT_ALLOWED', 'Method not allowed', 405);
+			}
+			return new Route('miniApps', 'index');
+		}
+
+		$parts = explode('/', substr($subpath, strlen('/_ui/mini-apps/')));
+		if (count($parts) !== 3
+			|| $parts[1] !== 'op'
+			|| preg_match(\Shipard\Core\MiniApp\MiniAppDeclaration::ID_PATTERN, $parts[0]) !== 1
+			|| preg_match(\Shipard\Core\MiniApp\MiniAppRunner::OPERATION_PATTERN, $parts[2]) !== 1
+		) {
+			return Response::error('NOT_FOUND', 'Not found', 404);
+		}
+
+		return match ($method) {
+			'GET'   => new Route('miniApps', 'read', key: $parts[0], subKey: $parts[2]),
+			'POST'  => new Route('miniApps', 'write', key: $parts[0], subKey: $parts[2]),
+			default => Response::error('METHOD_NOT_ALLOWED', 'Method not allowed', 405),
+		};
 	}
 
 	/**

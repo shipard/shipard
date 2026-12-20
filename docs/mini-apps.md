@@ -1,0 +1,190 @@
+# Miniaplikace
+
+Miniaplikace je rozhraní Shipardu **na celou obrazovku mimo hlavní
+aplikaci** — jedna úloha pro jedno místo (kasa, úhrada dlužných částek,
+terminál ve skladu). Má vlastní adresu, vlastní komponentu ve frontendu
+a se serverem mluví jen přes vlastní endpointy. Dodává ji modul; jádro
+o žádné konkrétní miniaplikaci neví.
+
+Design: issue #184 (D1–D15), upřesnění U1–U9 v `tasks/mini-apps-core.md`.
+Tento dokument popisuje obecnou vrstvu. PWA miniaplikací, vazba na záznam
+zařízení a displeje jsou navazující práce (§ 6).
+
+## 1. Pojem a hranice
+
+| | Miniaplikace | Stránka modulu (`pages`) | Viewer |
+|---|---|---|---|
+| Kde žije | vlastní okno na `/app/<id>/` | obsah hlavní aplikace | obsah hlavní aplikace |
+| Co dodá modul | deklaraci, komponentu frontendu, třídu endpointů | deklaraci a třídu v PHP | deklaraci a třídu v PHP |
+| Kdy ji zvolit | jedna úloha na celou obrazovku, často na vyhrazeném zařízení | přehled a rozcestník | agenda nad tabulkou |
+
+Miniaplikace **není** způsob, jak přidat obrazovku do hlavní aplikace —
+na to jsou stránky modulů a viewery, které komponentu frontendu
+nepotřebují.
+
+**Oddělení je jen uživatelské** (D6): uživatel miniaplikace má běžnou
+relaci a obecné API mu zůstává dostupné. Miniaplikace sama ale smí volat
+jen své operace (§ 4) a společné endpointy hostitele (informace
+o aplikaci, položky stavového řádku, seznam miniaplikací).
+
+## 2. Id a adresa
+
+- **Id** je jedno slovo `[a-z][a-zA-Z0-9]*`, **jedinečné napříč moduly**
+  — ne `<id modulu>.<id>`. Je v adrese a v návratu z přihlášení.
+- **Adresa** je `/app/<id>/`, na vývojovém serveru
+  `/<ID zdroje dat>/app/<id>/`. nginx kvůli tomu nepotřebuje změnu:
+  `location /app/` vrací `index.html` pro každou cestu, která není soubor.
+- **Rezervovaná id** jsou `assets` a `icons` — skutečné adresáře
+  v `public/app/` (`MiniAppDeclaration::RESERVED_IDS`).
+- **Návrat z OIDC** nese `?app=<id>`; tvar id proto musí projít pravidlem
+  `OidcController::isValidReturnTo()` (`[A-Za-z0-9_-]`).
+
+Tvar id je na jednom místě: `MiniAppDeclaration::ID_PATTERN` /
+`isValidId()`.
+
+## 3. Deklarace
+
+Pole `miniApps` v `module.jsonc`:
+
+```jsonc
+"miniApps": [
+    {
+        "id": "clock",
+        "name": "Clock", "name:cs": "Hodiny", "name:en": "Clock",
+        "icon": "clock",
+        "component": "clock",
+        "api": "Shipard\\Module\\Dev\\MiniAppDemo\\ClockApi",
+        "navSection": "system", "navOrder": 900
+    }
+]
+```
+
+| Klíč | Povinný | Význam |
+|------|---------|--------|
+| `id` | ano | id miniaplikace (§ 2) |
+| `name` | ano | název (vícejazyčný — `name:cs`, `name:en`, …) |
+| `icon` | ne | klíč ikony z registru frontendu (`[a-z][a-z0-9-]*`) |
+| `component` | ano | klíč komponenty v klientském registru miniaplikací (`[a-z][a-zA-Z0-9]*`) |
+| `api` | ne | FQCN třídy s rozhraním `Shipard\Core\MiniApp\MiniAppApi` (§ 4); bez ní miniaplikace vlastní operace nemá |
+| `adminOnly` | ne | miniaplikace jen pro správce (výchozí `false`) |
+| `navSection` | ne | sekce hlavní navigace, nebo `_top`; **bez ní miniaplikace v navigaci není** (třeba kasa jen pro zařízení) |
+| `navOrder` | ne | pořadí v sekci, výchozí 1000 |
+
+Neznámý klíč je chyba načtení modulu (`ModuleDefinition`).
+`ConfigCompiler` složí deklarace aktivních modulů do cfgItem
+**`core.miniApps`** (klíč = id miniaplikace, hodnota deklarace + `module`);
+**shoda id ve dvou modulech zapnutých spolu je chyba kompilace** se jmény
+obou modulů. Po přidání miniaplikace je potřeba `ds-upgrade`. cfgItem čte
+jen `MiniAppRegistry::fromConfig()` — miniaplikaci tak vidí jen zdroj dat
+se zapnutým modulem.
+
+Pravidla deklarace nad celým stromem modulů hlídá `MiniAppRules`
+(`MiniAppRulesTest`): tvar id, rezervovaná id, shoda id napříč moduly
+(i těmi, které dnes spolu zapnuté nejsou), `navSection` existuje a třída
+`api` existuje, má rozhraní, jde vytvořit bez argumentů a leží
+v namespace modulu nebo modulu, na kterém závisí.
+
+**Navigace.** `NavigationController` přidá miniaplikaci s `navSection`
+jako položku `{id: "miniApp:<id>", label, type: "miniApp", miniAppId,
+icon?}` a řadí ji mezi ostatní položky sekce podle `navOrder`. Klient
+položku otevře v novém okně na adrese miniaplikace. Miniaplikaci
+`adminOnly` ne-správce v navigaci nemá — to je úklid, bariéra je
+v endpointech (403).
+
+## 4. Vlastní endpointy
+
+Miniaplikace mluví se serverem přes **operace** své třídy. Jádro má jeden
+endpoint pro všechny miniaplikace všech modulů:
+
+```
+GET  /api/v1/_ui/mini-apps/{id}/op/{operace}    čtení — vstup jsou query parametry
+POST /api/v1/_ui/mini-apps/{id}/op/{operace}    zápis — vstup je JSON tělo
+```
+
+```php
+final class ClockApi implements MiniAppApi
+{
+    public function operations(): array
+    {
+        return ['now' => 'GET', 'echo' => 'POST'];
+    }
+
+    public function run(string $operation, array $input, MiniAppContext $ctx): array
+    {
+        return match ($operation) {
+            'now'  => ['now' => $ctx->now->format('Y-m-d\TH:i:s')],
+            'echo' => ['echo' => $input],
+        };
+    }
+}
+```
+
+- **`operations()`** vyjmenuje operace (`[a-z][a-zA-Z0-9]*`) a metodu,
+  kterou se volají. Jinou metodou je operace 405, neznámá operace 404.
+- **`run()`** vrací pole dat odpovědi. Chybu vstupu hlásí
+  `MiniAppInputException` (`MiniAppInputException::field(pole, kód,
+  zpráva)`) → 422 s `details[]`.
+- **`MiniAppContext`** nese id miniaplikace, připojení, konfiguraci
+  v jazyce požadavku, konfiguraci zdroje dat, uživatele (`userId`,
+  `isAdmin`), **okamžik volání `now`** v zóně zdroje dat (čas jde
+  parametrem, `docs/time-zone.md`) a délku těla požadavku `bodyLength`.
+  `texts(<cfgItem>)` dává katalog textů modulu (`FeedTexts`).
+- Třída se vytváří bez argumentů konstruktoru.
+
+**Pořadí kontrol** (`MiniAppsController`): 401 bez přihlášení → 404
+`MINI_APP_NOT_FOUND` (miniaplikaci žádný aktivní modul zdroje dat
+nedeklaruje — i vypnutý modul) → 403 `adminOnly` → operace.
+
+**Izolace** (`MiniAppRunner` — jediné místo, které třídu volá): výjimka
+z konstruktoru, z `operations()` i z `run()`, chybějící třída, třída bez
+rozhraní, výčet operací mimo kontrakt a výsledek, který nejde poslat jako
+JSON, se zapíšou do logu a odpověď je 500 `MINI_APP_FAILED` **bez
+podrobností**. Třída proto chybu databáze nechytá a nezakrývá.
+
+**Zdroj dat jen ke čtení.** Router dává čtení a zápisu dvě různé akce
+(`read`, `write`) a `ReadOnlyPolicy` povoluje jen `index` a `read`.
+Operace `POST` tak ve zdroji dat jen ke čtení skončí 403 `DS_READ_ONLY`
+dřív, než se třída vytvoří — bez ohledu na to, co dělá. Z toho plyne
+pravidlo pro autora: **operace, která cokoli zapisuje, je `POST`**.
+
+**Seznam.** `GET /api/v1/_ui/mini-apps` vrací miniaplikace dostupné
+přihlášenému uživateli — `[{id, name, icon, component}]` v jazyce
+požadavku, řazené podle názvu. Čte ho hostitel (přepínač miniaplikací
+a zjištění, zda miniaplikace z adresy existuje).
+
+Přihlášení je fail-closed jako u každé routy (`AuthMiddleware`, žádná
+výjimka). Kódy a tvary odpovědí: [rest-api.md](rest-api.md) →
+`/_ui/mini-apps`.
+
+## 5. Třídy na serveru
+
+`src/Core/MiniApp/`:
+
+| Třída | Co dělá |
+|-------|---------|
+| `MiniAppDeclaration` | deklarace z cfgItem (`fromArray()`), tvar id, položka seznamu |
+| `MiniAppRegistry` | miniaplikace aktivních modulů zdroje dat, `availableTo(isAdmin)`, vytvoření třídy `api` |
+| `MiniAppApi` | rozhraní třídy vlastních endpointů |
+| `MiniAppContext` | kontext jednoho volání |
+| `MiniAppInputException` | chyba vstupu → 422 |
+| `MiniAppRunner` | volání třídy, kontrola výsledku, izolace |
+| `MiniAppOutcome` | výsledek volání pro controller |
+
+`src/Core/Module/MiniAppRules` (pravidla nad stromem),
+`src/Api/Controller/MiniAppsController`.
+
+Fixtura pro testy jádra: `tests/Fixtures/modules/test/miniApps`
+(miniaplikace s operacemi čtení, zápisu, chyby vstupu, výjimky a výsledku
+mimo kontrakt; miniaplikace jen pro správce, bez navigace, s chybějící
+třídou). Testy jádra na vývojářském doplňku s Hodinami nezávisí.
+
+## 6. Co zatím není
+
+- **PWA miniaplikace** (D7) — vlastní manifest a instalace:
+  `tasks/mini-apps-pwa.md`.
+- **Zařízení** — výchozí a povolené miniaplikace na zařízení, kiosk (D6)
+  a nativní aplikace (D8) čekají na nové promyšlení nativní aplikace
+  (#177).
+- **Displeje** (D10–D15) mají vlastní tasky.
+- **Vynucení oddělení na serveru** — uživatel miniaplikace má plnou
+  relaci (§ 1).

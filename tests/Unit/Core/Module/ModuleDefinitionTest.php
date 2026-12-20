@@ -1260,6 +1260,84 @@ class ModuleDefinitionTest extends TestCase
         }
     }
 
+    // ── miniApps (#184 U3) ──────────────────────────────────────────────────
+
+    public function testMiniAppsParsed(): void
+    {
+        $def = ModuleDefinition::fromArray([
+            'id'   => 'dev.demo',
+            'name' => 'Demo',
+            'miniApps' => [
+                [
+                    'id' => 'clock', 'name' => 'Clock', 'name:cs' => 'Hodiny', 'icon' => 'clock',
+                    'component' => 'clock', 'api' => '\\Foo\\ClockApi', 'adminOnly' => true,
+                    'navSection' => 'system', 'navOrder' => 5,
+                ],
+                ['id' => 'deviceOnly', 'name' => 'Device only', 'component' => 'deviceOnly'],
+            ],
+        ]);
+
+        $this->assertSame(
+            [
+                [
+                    'id' => 'clock', 'name' => 'Clock', 'name:cs' => 'Hodiny', 'icon' => 'clock',
+                    'component' => 'clock', 'api' => 'Foo\\ClockApi', 'adminOnly' => true,
+                    'navSection' => 'system', 'navOrder' => 5,
+                ],
+                [
+                    'id' => 'deviceOnly', 'name' => 'Device only', 'component' => 'deviceOnly',
+                    'adminOnly' => false, 'navOrder' => ModuleDefinition::MINI_APP_DEFAULT_NAV_ORDER,
+                ],
+            ],
+            $def->miniApps,
+        );
+        $this->assertSame(1000, ModuleDefinition::MINI_APP_DEFAULT_NAV_ORDER);
+        $this->assertSame([], ModuleDefinition::fromArray(['id' => 'base.persons', 'name' => 'Persons'])->miniApps);
+    }
+
+    public function testMiniAppIdShapeIsLeftToTheRules(): void
+    {
+        // Tvar id, rezervovaná id a shodu napříč moduly hlídá MiniAppRules
+        // nad stromem — definice modulu se kvůli nim načíst musí.
+        $def = ModuleDefinition::fromArray([
+            'id' => 'dev.demo', 'name' => 'Demo',
+            'miniApps' => [['id' => 'Bad-Id', 'name' => 'Bad', 'component' => 'bad']],
+        ]);
+
+        $this->assertSame('Bad-Id', $def->miniApps[0]['id']);
+    }
+
+    public function testMiniAppsValidation(): void
+    {
+        $ok = ['id' => 'ok', 'name' => 'Ok', 'component' => 'ok'];
+
+        foreach ([
+            [['not' => 'a list'], 'must be a JSON array'],
+            [['x'], 'must be an object'],
+            [[array_diff_key($ok, ['id' => 1])], '.id must be a non-empty string'],
+            [[['id' => 5] + $ok], '.id must be a non-empty string'],
+            [[array_diff_key($ok, ['name' => 1])], '.name must be a non-empty string'],
+            [[$ok + ['name:cs' => '']], '.name:cs must be a non-empty string'],
+            [[$ok + ['icon' => 'Bad Icon']], '.icon must be an icon name'],
+            [[array_diff_key($ok, ['component' => 1])], '.component must match'],
+            [[['component' => 'bad-key'] + $ok], '.component must match'],
+            [[$ok + ['api' => '']], '.api must be a non-empty class name'],
+            [[$ok + ['navSection' => 'bad section']], '.navSection must be a navigation section id'],
+            [[$ok + ['navOrder' => '5']], '.navOrder must be an integer'],
+            [[$ok + ['adminOnly' => 'yes']], '.adminOnly must be a boolean'],
+            [[$ok + ['class' => 'Foo\\Api']], "has unknown key 'class'"],
+            [[$ok, ['name' => 'Again'] + $ok], "duplicate id 'ok'"],
+        ] as [$apps, $message]) {
+            try {
+                ModuleDefinition::fromArray(['id' => 'dev.demo', 'name' => 'Demo', 'miniApps' => $apps]);
+                $this->fail($message);
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString('miniApps', $e->getMessage());
+                $this->assertStringContainsString($message, $e->getMessage());
+            }
+        }
+    }
+
     // ── statusItems (#128 D6) ───────────────────────────────────────────────
 
     public function testStatusItemsParsed(): void
