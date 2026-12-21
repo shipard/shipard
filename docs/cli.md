@@ -30,7 +30,8 @@ U příkazu modulu je v této referenci řádek „Modul: `<id>`“.
 - **`shpd-ds` nabízí jen příkazy jádra a modulů aktivních ve zdroji dat**
   v aktuálním adresáři (přímé moduly z `config/main.json` rozvinuté
   o závislosti). Zdroj dat hostingu (`install.hosting`) tak nemá
-  `vat-periods-ensure` ani `mail-outbox-run`, běžný zdroj dat nemá
+  `vat-periods-ensure` ani `mail-analyze` — `mail-outbox-run` má (odchozí
+  pošta `core.mailOutbound` patří i hostingu) —, běžný zdroj dat nemá
   `hosting-oidc-init`.
 - **Příkaz neaktivního modulu končí chybou, která modul jmenuje** (exit 1):
   `Command "vat-periods-ensure" belongs to module economy.vat, which is not
@@ -219,7 +220,9 @@ Read-only health check. Vypíše:
   `· <id>: mail safety of the data source: <režim>` (platná a použitá)
   a na produkčním serveru `· <id>: mail held by the conversion mode (drop)`
   u zdroje dat v režimu převodu bez sekce. Pak per DS relay / odesílatelé
-  a stav fronty
+  a stav fronty; zdroj dat bez modulu `core.mailOutbound` frontu nemá
+  a má řádek `- <id>: outbound mail module not active` (moduly, které určit
+  nejde, zdroj dat ze sekce nevyřadí)
 
 Žádné side-effecty. Exit code `0` (vše OK) nebo `1` (alespoň jeden issue).
 Bez sudo (jen čte).
@@ -474,7 +477,7 @@ podle stavu DS** (`config/state.json`, [ds-state.md](ds-state.md)):
 
 | Slot | Kadence | Příkazy | Běží ve stavech | Modul |
 |------|---------|---------|-----------------|-------|
-| `minute` | každou minutu | `mail-outbox-run`, `mail-analysis-reap`, `mail-preprocess --sweep`, `mail-analyze --sweep`, `sales-registration-run` (fronta evidence tržeb — jen zdroj dat se zapnutým doplňkem) | `active` | `core.mail`, `economy.salesRegistration` |
+| `minute` | každou minutu | `mail-outbox-run` (fronta odchozí pošty — první ve slotu, i na zdroji dat hostingu), `mail-analysis-reap`, `mail-preprocess --sweep`, `mail-analyze --sweep`, `sales-registration-run` (fronta evidence tržeb — jen zdroj dat se zapnutým doplňkem) | `active` | `core.mailOutbound`, `core.mail`, `economy.salesRegistration` |
 | `two-minutes` | à 2 min | server-level: `hosting-sync` | vždy (server-level) | — |
 | `five-minutes` | à 5 min | `device-challenges-prune` (úklid výzev zařízení — i v `read_only`), `exchange-rates-download` (síť jen při chybějícím lístku: nejvýš 6 dotazů, pauza 1 h), `sales-registration-reconcile` (záchranná síť evidence tržeb — jen se zapnutým doplňkem), `alerts-run` (self-throttling přes `next_run_at`) | `active` | `core.devices`, `economy.exchangeRates`, `economy.salesRegistration`, `core.alerts` |
 | `daily` | denně 03:17 | `mail-idempotency-prune` (`active`, `read_only`), `print-jobs-prune` (`active` — úklid tiskových úloh starších než 30 dní), `vat-periods-ensure` (`active`), `periodic-invoicing-run` (`active`); server-level: `ds-state-check` | viz příkazy (server-level vždy) | `core.mail`, `core.prints`, `economy.vat`, `economy.periodicInvoicing`; server-level — |
@@ -3287,7 +3290,7 @@ Odstraní idempotency klíče incoming mailů starší než TTL.
 
 #### `mail-outbox-run`
 
-Modul: `core.mail`
+Modul: `core.mailOutbound`
 
 ```bash
 shpd-ds mail-outbox-run
@@ -3306,7 +3309,7 @@ Exit SUCCESS i při selhaných zprávách (reportuje je alert check
 
 #### `mail-outbox-retry`
 
-Modul: `core.mail`
+Modul: `core.mailOutbound`
 
 ```bash
 shpd-ds mail-outbox-retry --id 42
@@ -3318,7 +3321,7 @@ počítadlem pokusů. Použij po opravě transportu — viz runbook
 
 #### `mail-send-test`
 
-Modul: `core.mail`
+Modul: `core.mailOutbound`
 
 ```bash
 shpd-ds mail-send-test --to admin@example.com

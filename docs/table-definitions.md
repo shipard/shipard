@@ -18,6 +18,13 @@ Příklady:
 
 Název souboru (bez přípony) odpovídá názvu tabulky v databázi.
 
+**Výjimka:** tabulky odchozí pošty `core_mail_outbox`, `core_mail_outbox_log`
+a `core_mail_senders` patří modulu `core.mailOutbound`
+(`modules/core/mailOutbound/tables/`) a jméno si nechaly z doby, kdy je
+nesl modul `core.mail` — přesun modulu není důvod k migraci dat. Nová
+tabulka se jmenuje po modulu, který ji deklaruje; tahle výjimka se
+nerozšiřuje.
+
 ---
 
 ## 3. Struktura definičního souboru

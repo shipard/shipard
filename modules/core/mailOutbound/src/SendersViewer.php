@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Shipard\Module\Core\Mail;
+namespace Shipard\Module\Core\MailOutbound;
 
 use Shipard\Core\Viewer\TableViewer;
 
@@ -14,7 +14,7 @@ use Shipard\Core\Viewer\TableViewer;
  */
 class SendersViewer extends TableViewer
 {
-    private const LABELS_CFG_ITEM = 'core.mail.viewerDetailLabels';
+    private const LABELS_CFG_ITEM = 'core.mailOutbound.viewerDetailLabels';
 
     public function selectRows(?string $search, array $filters, int $pageNumber): array
     {
@@ -125,7 +125,7 @@ class SendersViewer extends TableViewer
     }
 
     /**
-     * Text vieweru z katalogu `core.mail.viewerDetailLabels` (sekce `texts`).
+     * Text vieweru z katalogu `core.mailOutbound.viewerDetailLabels` (sekce `texts`).
      *
      * @param array<string, scalar> $params
      */

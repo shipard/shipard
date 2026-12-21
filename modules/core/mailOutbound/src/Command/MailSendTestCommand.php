@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Shipard\Module\Core\Mail\Command;
+namespace Shipard\Module\Core\MailOutbound\Command;
 
 use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Database\DataSourceConnection;
@@ -70,7 +70,7 @@ class MailSendTestCommand extends Command
             $message = new OutboundMessage(
                 to: $to,
                 subject: (string) $input->getOption('subject'),
-                originModule: 'core.mail',
+                originModule: 'core.mailOutbound',
                 from: $input->getOption('from'),
                 bodyText: sprintf(
                     "Shipard outbound mail test.\n\nHost: %s\nData source: %s\nTime: %s\n",

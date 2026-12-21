@@ -18,6 +18,7 @@ use Shipard\Core\Module\ModulePolicyFindings;
 use Shipard\Core\Process\SystemPath;
 use Shipard\Core\Render\RenderClient;
 use Shipard\Core\Server\CronProvisioner;
+use Shipard\Core\Server\DataSourceModules;
 use Shipard\Core\Server\DomainsFile;
 use Shipard\Core\Server\HealthChecker;
 use Shipard\Core\Server\DataSourceStateScanner;
@@ -30,6 +31,9 @@ use Symfony\Component\Console\Output\OutputInterface;
 
 class DoctorCommand extends Command
 {
+    /** Modul, kterému patří fronta odchozí pošty a odesílatelé. */
+    private const MAIL_OUTBOUND_MODULE = 'core.mailOutbound';
+
     /** Mapa binárka → apt balíček (hint pro admina). */
     private const ATTACHMENT_TOOLS = [
         'pdftocairo'    => 'poppler-utils',
@@ -627,7 +631,8 @@ class DoctorCommand extends Command
      * Stav odchozí pošty per DS: relay konfigurace (DS override ?? server
      * default) / aktivní senders, terminálně selhané zprávy za 24 h,
      * hloubka fronty a overdue pending (> 30 min = error, fronta stojí).
-     * Chybějící tabulky (před ds-upgrade) = skip, ne chyba.
+     * Chybějící tabulky (před ds-upgrade) = skip, ne chyba. Zdroj dat bez
+     * modulu `core.mailOutbound` frontu nemá — řádek „module not active“.
      *
      * @param array $serverConfig dekódovaný server.json
      * @return int number of errors
@@ -651,9 +656,21 @@ class DoctorCommand extends Command
             return 0;
         }
 
+        $dsModules = new DataSourceModules($this->getModulePathResolver());
+
         $errors = 0;
         foreach ($dsList as $dsDir) {
             $id = basename($dsDir);
+
+            // Frontu a odesílatele má jen zdroj dat s modulem odchozí pošty.
+            // Moduly, které určit nejde (`null`), sekci nevyřadí — chyba se
+            // ukáže níž jako dosud.
+            $active = $dsModules->activeIds($dsDir);
+            if ($active !== null && !in_array(self::MAIL_OUTBOUND_MODULE, $active, true)) {
+                $output->writeln("  - {$id}: outbound mail module not active");
+                continue;
+            }
+
             try {
                 $cfg = new DataSourceConfig($dsDir);
                 $conn = new DataSourceConnection($cfg);

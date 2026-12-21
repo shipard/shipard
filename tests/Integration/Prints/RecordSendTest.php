@@ -298,7 +298,7 @@ class RecordSendTest extends IntegrationTestCase
         $outbox = $this->db->fetchRow('SELECT * FROM [core_mail_outbox] WHERE [id] = %i', $result->outboxId);
         $this->assertSame('pending', $outbox['state']);
         $this->assertSame(0, (int) $outbox['attempt_count']);
-        $this->assertSame('sentMessage:' . $result->sentMessageId, $outbox['source_ref']);
+        $this->assertSame('sentMessage:' . $result->sentMessageId, $outbox['origin_ref']);
         $this->assertSame(
             array_map('intval', array_column($attachments, 'id')),
             json_decode((string) $outbox['attachments'], true),

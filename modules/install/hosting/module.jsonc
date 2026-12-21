@@ -9,6 +9,10 @@
     "dependencies": [
         "core.system",
         "core.alerts",
+        // Odchozí pošta: pozvánky a obnova hesla účtů portálu (fronta,
+        // odesílatelé, `mail-outbox-run`). Agenda pošty (`core.mail`) sem
+        // nepatří.
+        "core.mailOutbound",
         "hosting.core"
     ],
 

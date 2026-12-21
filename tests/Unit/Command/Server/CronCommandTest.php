@@ -208,8 +208,12 @@ class CronCommandTest extends TestCase
             'core/devices'       => ['core.devices', ['core.system'], [
                 ['command' => 'device-challenges-prune', 'slot' => 'five-minutes', 'states' => $cleanup],
             ]],
-            'core/mail'          => ['core.mail', ['core.system'], [
-                ['command' => 'mail-outbox-run', 'slot' => 'minute'],
+            // Fronta odchozí pošty má vlastní modul — i pro zdroj dat bez
+            // agendy pošty (hosting); `order` ji drží první ve slotu.
+            'core/mailOutbound'  => ['core.mailOutbound', ['core.system'], [
+                ['command' => 'mail-outbox-run', 'slot' => 'minute', 'order' => 100],
+            ]],
+            'core/mail'          => ['core.mail', ['core.system', 'core.mailOutbound'], [
                 ['command' => 'mail-analysis-reap', 'slot' => 'minute'],
                 ['command' => 'mail-preprocess --sweep', 'slot' => 'minute'],
                 ['command' => 'mail-analyze --sweep', 'slot' => 'minute'],
@@ -232,6 +236,7 @@ class CronCommandTest extends TestCase
                 ['command' => 'sales-registration-reconcile', 'slot' => 'five-minutes'],
             ]],
             'install/mailless'   => ['install.mailless', ['core.system', 'core.alerts'], []],
+            'install/portal'     => ['install.portal', ['core.system', 'core.alerts', 'core.mailOutbound'], []],
             'install/full'       => ['install.full', ['core.system', 'core.alerts', 'core.devices', 'core.mail', 'core.prints', 'economy.vat', 'economy.periodicInvoicing', 'economy.exchangeRates', 'economy.salesRegistration'], []],
         ];
         foreach ($defs as $path => [$id, $deps, $cronJobs]) {
@@ -739,7 +744,7 @@ class CronCommandTest extends TestCase
 
     public function testDsWithoutJobModuleSkipsJobSilently(): void
     {
-        // Jako testovací DS hostingu: core.alerts ano, core.mail / vat / zakázky ne.
+        // Zdroj dat bez pošty: core.alerts ano, odchozí pošta, core.mail, vat ani zakázky ne.
         $this->createDs('aaaa-aaaa-aaaa-aaaa', null, ['install.mailless']);
 
         [$cmd, $tester] = $this->makeTester($this->makeModules());
@@ -857,7 +862,11 @@ class CronCommandTest extends TestCase
         $this->assertSame([], $cmd->callLog);
         $display = $tester->getDisplay();
         foreach (self::SLOT_JOBS['minute'] as $job) {
-            $module = str_starts_with($job, 'sales-registration') ? 'economy.salesRegistration' : 'core.mail';
+            $module = match (true) {
+                str_starts_with($job, 'sales-registration') => 'economy.salesRegistration',
+                $job === 'mail-outbox-run' => 'core.mailOutbound',
+                default => 'core.mail',
+            };
             $this->assertStringContainsString("  · {$job}: skipped (module {$module} not active)", $display);
         }
         $this->assertFileDoesNotExist(CronProvisioner::heartbeatPath('minute', $this->runDir));
@@ -881,9 +890,26 @@ class CronCommandTest extends TestCase
         $this->assertStringContainsString('· periodic-invoicing-run: skipped (module economy.periodicInvoicing not active)', $display);
     }
 
+    public function testDsWithOutboundMailOnlyRunsJustTheQueue(): void
+    {
+        // Zdroj dat hostingu: odchozí pošta ano, agenda pošty ne.
+        $this->createDs('aaaa-aaaa-aaaa-aaaa', null, ['install.portal']);
+
+        [$cmd, $tester] = $this->makeTester($this->makeModules());
+        $this->assertSame(0, $tester->execute(['--slot' => 'minute']));
+        $this->assertSame([['ds' => 'aaaa-aaaa-aaaa-aaaa', 'job' => 'mail-outbox-run']], $cmd->callLog);
+        $this->assertSame(1, $this->readHeartbeat('minute')['jobsRun']);
+
+        [$cmd, $tester] = $this->makeTester($this->makeModules());
+        $tester->execute(['--slot' => 'minute', '--ds' => 'aaaa-aaaa-aaaa-aaaa']);
+        $display = $tester->getDisplay();
+        $this->assertStringContainsString('mail-outbox-run: ok (', $display);
+        $this->assertStringContainsString('· mail-analyze --sweep: skipped (module core.mail not active)', $display);
+    }
+
     public function testJobsForModulesKeepsJobsOfActiveModules(): void
     {
-        $mail = new CronJob('mail-outbox-run', 'core.mail', 'minute', 500, ['active']);
+        $mail = new CronJob('mail-outbox-run', 'core.mailOutbound', 'minute', 100, ['active']);
         $alerts = new CronJob('alerts-run', 'core.alerts', 'five-minutes', 900, ['active']);
         $jobs = [$mail, $alerts];
 
@@ -891,7 +917,7 @@ class CronCommandTest extends TestCase
         $this->assertSame($jobs, CronCommand::jobsForModules($jobs, null));
         $this->assertSame([], CronCommand::jobsForModules($jobs, []));
         $this->assertSame([$alerts], CronCommand::jobsForModules($jobs, ['core.system', 'core.alerts']));
-        $this->assertSame($jobs, CronCommand::jobsForModules($jobs, ['core.mail', 'core.alerts']));
+        $this->assertSame($jobs, CronCommand::jobsForModules($jobs, ['core.mailOutbound', 'core.alerts']));
     }
 
     // ── --ds=<id> (#115 D8) ──────────────────────────────────────────────────

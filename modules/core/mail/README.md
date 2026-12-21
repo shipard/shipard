@@ -114,15 +114,15 @@ Kontrakty: [docs/mail/api-contract.md](../../../docs/mail/api-contract.md).
 Příkazy modulu leží v [src/Command/](src/Command/) a registrují se polem
 `commands` v `module.jsonc` (#172) — `shpd-ds` je nabízí jen ve zdroji dat
 s aktivním `core.mail`. Úlohy cronu modulu deklaruje `cronJobs` tamtéž.
+Frontu odchozí pošty a její příkazy (`mail-outbox-run`, `mail-outbox-retry`,
+`mail-send-test`) nese modul [`core.mailOutbound`](../mailOutbound/README.md),
+na kterém `core.mail` závisí.
 
 | Příkaz | Popis |
 |---|---|
 | `bin/shpd-ds mail-router-bootstrap` | Bootstrap `_mail_router` + default schránky. |
 | `bin/shpd-ds mail-router-setup [--force] [--ip=X]` | API klíč pro mail-router. |
 | `bin/shpd-ds mail-idempotency-prune [--days N]` | Prune idempotency klíčů (cron 1×/den, i ve stavu jen ke čtení). |
-| `bin/shpd-ds mail-outbox-run [--limit=N]` | Zpracuje frontu odchozí pošty (cron 1×/min). Viz [docs/mail/outbound.md](../../../docs/mail/outbound.md). |
-| `bin/shpd-ds mail-outbox-retry --id N` | Vrátí selhanou odchozí zprávu do fronty. |
-| `bin/shpd-ds mail-send-test --to x@y…` | Testovací zpráva odchozím transportem. |
 | `bin/shpd-ds mail-analyze --message <id>` / `--sweep` | Runner AI analýzy v procesu / minutový sweep fronty. Viz [docs/ai-analysis.md](docs/ai-analysis.md). |
 | `bin/shpd-ds mail-analysis-reap` | Reaper expirovaných claimů (cron 1×/min). |
 | `bin/shpd-ds mail-preprocess --message <id> [--force]` / `--sweep` | Runner technického předzpracování zprávy (plán z intake) / záchrana zaseknutých (cron 1×/min). Viz [docs/preprocess.md](docs/preprocess.md). |

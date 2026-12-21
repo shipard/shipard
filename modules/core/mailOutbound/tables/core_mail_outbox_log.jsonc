@@ -5,6 +5,8 @@
     "name:en": "Mail outbox log",
 
     "displayPattern": "{outbox_id} / {attempt}",
+    // Jen pro správce, stejně jako fronta, ke které log patří.
+    "adminOnly": true,
 
     "columns": [
         {

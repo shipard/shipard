@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 586 tasků: **naplánováno** 4 · **částečně** 34 · **zrušeno** 1 · **hotovo** 547.
+Celkem 587 tasků: **naplánováno** 4 · **částečně** 35 · **zrušeno** 1 · **hotovo** 547.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -48,6 +48,7 @@ nevypisují — níže je jen to, co není dokončené.
 | `local-dev-bootstrap.md` | částečně | skripty, cloud-init a docs hotové 2026-10-03 (4 commity, #96 D17–D25); ověřeno na čisté Multipass VM 26.04 (aarch64) podle `docs/local-dev.md`: cloud-init bootstrap, opakovaný běh s `--with-render --with-ssh`; zbývá WSL na Windows (čeká na Windows build `remote-dev-bridge`) |
 | `mail-import-partner-title.md` | částečně | implementace, testy a dokumentace hotové 2026-09-10 (5 commitů), backfill ověřen na dev DS; zbývá nasazení na alfu, re-import a SQL kontroly ze sekce „Ověření na alfě“ |
 | `mail-message-centric.md` | částečně | Fáze A–D v tomto repozitáři hotové (schéma, /result v4, |
+| `mail-outbound-module.md` | částečně | kód i dokumentace hotové 2026-12-21 ve třech commitech (D1–D13); zbývá odeslání a nasazení, issue (až po nasazení commitu 1) a proklik v aplikaci s ne-správcem a na zdroji dat hostingu |
 | `mail-preprocess.md` | částečně | Fáze 1 hotová (2026-08-29, 6 commitů), otevřený jen Bolt E2E na alfě (živý odkaz ze vzorku); Fáze 2 (`renderBodyToPdf`, `renderIfHtml`, aktivace Apple/Google) hotová 2026-08-29 — `tasks/mail-preprocess-phase2.md` |
 | `mail-safety.md` | částečně | implementace, testy a docs hotové 2026-10-05 (3 commity); `drop` ověřen na dev serveru (CLI i proklik UI); zbývá ověřit `redirect` proti skutečnému SMTP a nastavit `mail.safety` na testovacím serveru (člověk), `ds-upgrade` zdrojů dat při nasazení |
 | `markdown-editor-phase1.md` | částečně | kód, testy a dokumentace hotové 2026-12-02 (6 commitů), ručně proklikané texty na tiscích, okno Odeslat, telefon a tmavý vzhled; zbývá skutečné odeslání a vzhled v poštovních klientech, detail a formulář Odeslané pošty, převod D15 na zdroji dat se stávajícím textem e-mailu a nasazení (`ds-upgrade` všech zdrojů dat, `npm run build`) — checklist v #192 |
@@ -256,8 +257,6 @@ v [`docs/design-system.md`](../docs/design-system.md).
 | `design-system-detail-preview.md` | Široký detail s náhledem přílohy vedle údajů: rozdělení od šířky detailu `70rem` (měření v JS, `DETAIL_SPLIT_MIN`), náhled na všech tabech, pořadí příloh z pošty první, Skrýt / Zobrazit náhled, sdílený `AttachmentPreview` s review, nadpis v bloku `attachment-grid` (Došlá a Odeslaná pošta) (#202, D162–D164, D167, D168, D170) |
 | `design-system-form-preview.md` | Editační formulář s náhledem přílohy vedle polí: bod rozšíření `attachmentGroups` a služba `RecordAttachmentSection` pro detail i formulář (přílohy došlé pošty u dokladu), endpoint `attachment-preview`, panel nad všemi taby 60 : 40, Spisovna a pošta místo prvku `attachmentsView` (#202, D165, D166) |
 | `design-system-form-preview-layout.md` | Formulář s přílohou přes celou výšku: velký modal skoro přes celé okno, sloupec náhledu přes celou výšku s křížkem v liště (`Modal` `side`), sloupce 1 : 1, rozdělení podle šířky karty, náhled dokladu v dialogu řádku, řádky dokladu s popisem nad čísly pod `64rem` (`title_column`) (#209, D171–D175, D177) |
-| `design-system-list-width.md` | Nastavitelná šířka seznamu vieweru: táhlo na hraně seznamu a detailu (myš, dotyk, klávesnice, dvojklik = výchozí), jedna šířka pro zařízení a zdroj dat v localStorage, ořez v užším vieweru a práh draweru ze šířky seznamu, sdílený `PanelResizer` pro pozdější sidebar (#212, D180–D186) |
-| `design-system-sidebar-panel.md` | Sidebar: skrytí do proužku u okraje místo pásu ikon, vysunutí najetím jako překryv, Ctrl+B / ⌘B, šířka sdíleným táhlem se skrytím tažením pod minimum, stav a šířka pro zařízení a zdroj dat (#218, D216–D223) |
 | `viewer-filter-bar.md` | Lišta vieweru přes seznam i detail: stav v rozbalovacím tlačítku, akce seznamu nezávislé na výběru řádku, filtry jako tlačítka s umístěním (`placement`) a „+ Filtr“, období z reportů (typ `period`), úzká lišta a panel filtrů na telefonu, nové filtry doklady a Osoby (#213, D187–D201) |
 | `viewer-search-keywords.md` | Klíčová slova v hledání vieweru: klíče v definicích filtrů s překladem a anglickým aliasem (`keyword`, katalog `filterKeywords`), `je:` pro zaškrtávací filtry a stavy, slovo nastaví filtr a z pole zmizí, nabídka klíčů a hodnot, nápovědný řádek (#214, D202–D209) |
 | `viewer-search-focus.md` | Focus v hledání vieweru po otevření z navigace (ne po prokliku a návratu, ne na dotykovém zařízení, ne při vrstvě), jednorázový hint `pendingSearchFocus`, zkratka `/` (#215, D210–D215) |

@@ -67,7 +67,7 @@ final class RecordSendServiceFactory
             new AttachmentService($db, $dsDir, $tables),
             $renderClient,
             $store,
-            new SentMessageTransport($store, MailServiceFactory::create($dsConfig, $db, $serverConfig)),
+            new SentMessageTransport($store, MailServiceFactory::create($dsConfig, $db, $serverConfig, $modules)),
             $db,
             $tables,
             $config,

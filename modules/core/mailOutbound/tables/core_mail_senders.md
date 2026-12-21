@@ -8,6 +8,14 @@ nulový spam skór). Bez shody jde zpráva přes relay z konfigurace
 (server.json / main.json, klíč `mail.relay`). Resolution dělá
 `Shipard\Core\Mail\TransportResolver`.
 
+## Přístup
+
+Jen pro správce (`adminOnly`): odesílatel určuje, kudy pošta odchází, takže
+ho ne-správce nesmí číst ani zakládat (403 `FORBIDDEN_ADMIN_ONLY` na
+generickém CRUD, vieweru i formuláři). Nabídku adres pro dialog Odeslat
+dává každému přihlášenému `GET /_mail/sender-addresses` — jen adresy, nic
+ze SMTP nastavení.
+
 ## Struktura
 
 ### Identifikace (identity)

@@ -5,6 +5,10 @@
     "name:en": "Mail senders",
 
     "displayPattern": "{email_from}",
+    // Odesílatel určuje, kudy pošta odchází (vlastní SMTP) — číst i zapisovat
+    // ho smí jen správce. Nabídku adres pro dialog Odeslat dává každému
+    // přihlášenému `GET /_mail/sender-addresses` (jen adresy, bez SMTP údajů).
+    "adminOnly": true,
 
     "columnGroups": [
         {

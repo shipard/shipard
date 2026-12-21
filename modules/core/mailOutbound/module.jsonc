@@ -1,0 +1,118 @@
+{
+    "id": "core.mailOutbound",
+    "name": "Outbound mail",
+    "name:cs": "Odchozí pošta",
+    "name:en": "Outbound mail",
+    "description": "Outbound mail queue, senders and the queue worker",
+    "description:cs": "Fronta odchozí pošty, odesílatelé a odesílání fronty",
+    "description:en": "Outbound mail queue, senders and the queue worker",
+
+    // Jen jádro: odchozí poštu potřebuje i zdroj dat bez agendy pošty
+    // (pozvánky a obnova hesla na hostingu). Na `core.attachments` modul
+    // záměrně nezávisí — přílohy zprávy umí jen zdroj dat, který modul
+    // příloh má (`MailServiceFactory`).
+    "dependencies": [
+        "core.system"
+    ],
+
+    // Tabulky, viewer, upozornění, katalog a klíč nastavení si nechávají
+    // jména `core_mail_*` / `core.mail.*` / `mail.*` z doby, kdy odchozí
+    // pošta patřila modulu `core.mail` — výjimka z pojmenování
+    // `{skupina}_{modul}_`, bez migrace dat (docs/table-definitions.md).
+    // Kód služby žije v jádře: `src/Core/Mail/`.
+
+    // Příkazy shpd-ds modulu — třídy v src/Command/.
+    "commands": [
+        "Shipard\\Module\\Core\\MailOutbound\\Command\\MailOutboxRunCommand",
+        "Shipard\\Module\\Core\\MailOutbound\\Command\\MailOutboxRetryCommand",
+        "Shipard\\Module\\Core\\MailOutbound\\Command\\MailSendTestCommand"
+    ],
+
+    // Fronta je první úloha slotu `minute` — před úlohami analýzy pošty
+    // (`core.mail`), které by ji jinak podle id modulu předběhly.
+    "cronJobs": [
+        {"command": "mail-outbox-run", "slot": "minute", "order": 100}
+    ],
+
+    "tables": [
+        "core_mail_senders",
+        "core_mail_outbox",
+        "core_mail_outbox_log"
+    ],
+
+    // Odesílatelé jsou konfigurace (transporty per from adresa); fronta
+    // a log jsou data — při resetu se mažou.
+    "keepOnReset": [
+        "core_mail_senders"
+    ],
+
+    "settingsItems": [
+        { "viewer": "core.mail.senders",   "section": "other", "subsection": "other.mail", "order": 70 },
+        { "table": "core_mail_outbox",     "section": "other", "subsection": "other.mail", "order": 75 },
+        { "table": "core_mail_outbox_log", "section": "other", "subsection": "other.mail", "order": 80 },
+        { "page": "mailOutbound",          "section": "other", "subsection": "other.mail", "order": 85 }
+    ],
+
+    "settingsPages": [
+        {
+            "id": "mailOutbound",
+            "name": "Outbound mail",
+            "name:cs": "Odchozí pošta",
+            "name:en": "Outbound mail",
+            "icon": "mail-out",
+            "fields": [
+                {
+                    "id": "mail.defaultFrom",
+                    "type": "text",
+                    "name": "Default from address",
+                    "name:cs": "Výchozí adresa odesílatele",
+                    "name:en": "Default from address",
+                    "hint": "Used when the caller does not specify a from address.",
+                    "hint:cs": "Použije se, když volající neurčí adresu odesílatele.",
+                    "hint:en": "Used when the caller does not specify a from address.",
+                    "maxLength": 200
+                }
+            ]
+        }
+    ],
+
+    "viewers": [
+        {
+            "id": "core.mail.senders",
+            "name": "Mail senders",
+            "name:cs": "Odesílatelé pošty",
+            "name:en": "Mail senders",
+            "icon": "address-book",
+            "table": "core_mail_senders",
+            "class": "Shipard\\Module\\Core\\MailOutbound\\SendersViewer"
+        }
+    ],
+
+    "alertChecks": [
+        {
+            "id": "core.mail.outbox_health",
+            "name": "Outbound mail queue health",
+            "name:cs": "Zdraví fronty odchozí pošty",
+            "name:en": "Outbound mail queue health",
+            "description": "Failed outbound messages in the last 24 h and stuck pending messages (worker or relay down).",
+            "description:cs": "Selhané odchozí zprávy za posledních 24 h a zaseklé pending zprávy (worker nebo relay leží).",
+            "description:en": "Failed outbound messages in the last 24 h and stuck pending messages (worker or relay down).",
+            "class": "Shipard\\Core\\Mail\\MailOutboxAlertCheck",
+            "severity": "warning",
+            "interval": "15m",
+            "navSection": "_top",
+            "tags": ["mail"]
+        }
+    ],
+
+    "config": [
+        {
+            "id": "core.mail.safetyActions",
+            "file": "config/safetyActions.jsonc"
+        },
+        {
+            "id": "core.mailOutbound.viewerDetailLabels",
+            "file": "config/viewerDetailLabels.jsonc"
+        }
+    ]
+}

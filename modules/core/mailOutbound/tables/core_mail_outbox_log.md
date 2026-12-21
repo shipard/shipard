@@ -5,6 +5,10 @@ Technické záznamy jednotlivých pokusů o odeslání zpráv z
 i neúspěšný. Odpovídá na otázku „proč zpráva neodešla a kudy se to
 zkoušelo", aniž by se technikálie míchaly do business tabulky outboxu.
 
+## Přístup
+
+Jen pro správce (`adminOnly`), stejně jako fronta, ke které log patří.
+
 ## Struktura
 
 | Sloupec | Typ | Popis |

@@ -5,6 +5,9 @@
     "name:en": "Mail outbox",
 
     "displayPattern": "{subject}",
+    // Tělo zprávy pozvánky a obnovy hesla nese odkaz s tokenem v čitelné
+    // podobě — frontu smí číst jen správce (generické CRUD, viewer, formulář).
+    "adminOnly": true,
 
     "columnGroups": [
         {
