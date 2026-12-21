@@ -202,6 +202,8 @@ class InvitationsTest extends TestCase
 		$this->assertSame('auth:invitation:' . $delivery->tokenId, $message->originRef);
 		$this->assertSame(MailOutboxService::PRIORITY_HIGH, $message->priority);
 		$this->assertSame($this->adminId, $message->createdBy);
+		// Odkaz s tokenem ve frontě po odeslání nezůstává (#220 D5).
+		$this->assertTrue($message->transientBody);
 		$this->assertStringContainsString(
 			'https://shipard.example/' . self::DS_ID . '/app/?auth_action=invite&token=shpd_pt_',
 			(string) $message->bodyText,

@@ -330,6 +330,8 @@ class PasswordController
 			bodyText: $rendered['text'],
 			bodyHtml: $rendered['html'],
 			originRef: 'auth:' . AuthTokenService::PURPOSE_PASSWORD_RESET . ':' . (int) $user['id'],
+			// Odkaz s tokenem ve frontě po odeslání nezůstává (#220 D5).
+			transientBody: true,
 		);
 
 		try {

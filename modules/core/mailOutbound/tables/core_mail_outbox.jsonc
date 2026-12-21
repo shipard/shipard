@@ -165,6 +165,18 @@
             "nullable": true,
             "group": "message"
         },
+        // Jednorázový obsah (#220 D9): tělo nese odkaz, který platí jednou
+        // (pozvánka, obnova hesla). Při přechodu do `sent` fronta
+        // `body_text` nahradí pevným textem a `body_html` smaže.
+        {
+            "id": "transient_body",
+            "name": "One-time content",
+            "name:cs": "Jednorázový obsah",
+            "name:en": "One-time content",
+            "type": "boolean",
+            "default": 0,
+            "group": "message"
+        },
         {
             "id": "attachments",
             "name": "Attachments (JSON)",

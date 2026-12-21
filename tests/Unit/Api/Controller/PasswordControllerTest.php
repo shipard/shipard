@@ -188,6 +188,9 @@ class PasswordControllerTest extends TestCase
 			'https://10.0.0.7/' . self::DS_ID . '/app/?auth_action=set-password&token=',
 			(string) $this->outbox->sent[0]->bodyText,
 		);
+		// Odkaz s tokenem ve frontě po odeslání nezůstává (#220 D5).
+		$this->assertTrue($this->outbox->sent[0]->transientBody);
+		$this->assertSame('auth:password_reset:1', $this->outbox->sent[0]->originRef);
 	}
 
 	public function testForgotByLoginSendsOneMail(): void

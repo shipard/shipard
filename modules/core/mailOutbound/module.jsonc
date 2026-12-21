@@ -34,6 +34,12 @@
         {"command": "mail-outbox-run", "slot": "minute", "order": 100}
     ],
 
+    // Údržba fronty při ds-upgrade: zprávy pozvánek a obnovy hesla
+    // zařazené před příznakem jednorázového obsahu (#220 D9).
+    "provisioners": [
+        { "class": "Shipard\\Module\\Core\\MailOutbound\\TransientBodyProvisioner" }
+    ],
+
     "tables": [
         "core_mail_senders",
         "core_mail_outbox",

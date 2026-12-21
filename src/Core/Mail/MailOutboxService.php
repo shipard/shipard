@@ -130,15 +130,18 @@ class MailOutboxService
 
         $nowStr = $now->format('Y-m-d H:i:s');
 
-        // Jméno odesílatele a kopie jdou do řádku jen když jsou — zpráva bez
-        // nich (pozvánka, reset hesla) tak projde i na zdroji dat, který
-        // ještě neprošel `ds-upgrade` a sloupce nemá.
+        // Jméno odesílatele, kopie a příznak jednorázového obsahu jdou do
+        // řádku jen když jsou — zpráva bez nich tak projde i na zdroji dat,
+        // který ještě neprošel `ds-upgrade` a sloupce nemá.
         $optional = [];
         if ($fromName !== '') {
             $optional['email_from_name'] = mb_substr($fromName, 0, self::FROM_NAME_MAX_LEN);
         }
         if ($ccList !== '') {
             $optional['email_cc'] = $ccList;
+        }
+        if ($message->transientBody) {
+            $optional['transient_body'] = 1;
         }
 
         return $this->db->insertRow(self::TABLE, $optional + [
@@ -250,13 +253,16 @@ class MailOutboxService
             }
 
             $this->insertLogRow($id, $attempt, $nowStr, $transportLabel, 'ok', $response, $startNs);
+            // Jednorázový obsah (odkaz pozvánky, obnovy hesla) fronta po
+            // odeslání neuchovává — i když zprávu zachytila pojistka. Ve
+            // stejném UPDATE jako stav: `sent` s odkazem v těle neexistuje.
             $this->db->updateWhere(self::TABLE, [
                 'state'         => 'sent',
                 'sent_at'       => $nowStr,
                 'attempt_count' => $attempt,
                 'claimed_at'    => null,
                 'last_error'    => null,
-            ], 'id = %i', $id);
+            ] + (TransientBody::isSet($row) ? TransientBody::removal() : []), 'id = %i', $id);
             $this->recordSafety($id, $safety);
             $this->notifyOrigin($row['origin_ref'] ?? null, $id, OutboxOriginListener::STATE_SENT, $now, null, $safety);
 

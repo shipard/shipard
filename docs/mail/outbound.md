@@ -128,8 +128,10 @@ Fronta (`core_mail_outbox`), její log (`core_mail_outbox_log`) a odesílatelé
 tabulky, takže generické CRUD, viewer i formulář vrací ne-správci 403
 `FORBIDDEN_ADMIN_ONLY` a položky v Nastavení nevidí:
 
-- **Fronta a log**: tělo zprávy pozvánky a obnovy hesla nese odkaz
-  s tokenem v čitelné podobě (v `core_system_auth_tokens` je jen hash).
+- **Fronta a log**: tělo zprávy pozvánky a obnovy hesla nese do odeslání
+  odkaz s tokenem v čitelné podobě (v `core_system_auth_tokens` je jen
+  hash); po odeslání ho fronta odstraní — viz
+  [Jednorázový obsah zprávy](#jednorázový-obsah-zprávy-220-d5-d9).
 - **Odesílatelé**: záznam určuje, kudy pošta odchází; vlastní odesílatel
   s cizím SMTP by odchozí poštu přesměroval.
 
@@ -414,6 +416,33 @@ enqueue → pending ──claim──▶ sending ──ok──▶ sent
   SMTP odpověď, trvání).
 - Zpráva zachycená [pojistkou](#pojistka-odchozí-pošty-mailsafety) jde
   rovnou do `sent` — transport se nevolá, takže projde i bez relay.
+
+### Jednorázový obsah zprávy (#220 D5, D9)
+
+Zpráva, jejíž tělo nese odkaz platný jednou (pozvánka, obnova hesla), se
+zařazuje s příznakem `OutboundMessage::$transientBody` — fronta ho drží ve
+sloupci `transient_body`. Při přechodu do `sent` — tedy i když zprávu
+pojistka přesměrovala nebo zachytila — fronta **ve stejném `UPDATE` jako
+stav** nahradí `body_text` textem `[one-time link removed after sending]`
+a `body_html` smaže. Odeslaná zpráva s odkazem v těle tak v databázi ani
+v jejích kopiích a zálohách neleží; token sám je uložený jen jako hash
+a ztracený odkaz nahradí nová pozvánka.
+
+Zpráva, která se neodeslala (`pending` po selhání, `failed`), tělo drží —
+další pokus i `mail-outbox-retry` ho potřebují — a přijde o něj, až odejde.
+
+Pravidlo je na jednom místě, `Core\Mail\TransientBody` (`removal()` = co
+se zapíše, `isSet()` = má řádek příznak). Příznak nastavují
+`Invitations::send()` a obnova hesla v `PasswordController`; kdo přidá
+další zprávu s jednorázovým odkazem, nastaví ho také.
+
+**Řádky z doby před příznakem** uklízí `ds-upgrade` — provisioner modulu
+`TransientBodyProvisioner` → `TransientBody::purgeLegacy()`: odeslané
+zprávy s `origin_ref` `auth:…` přijdou o tělo stejným pravidlem,
+neodeslané dostanou příznak. Běží s každým `ds-upgrade` (i pod
+`skipProvisioning` a v režimu převodu), druhý běh nic nemění a výpis
+`[CREATE] one-time links removed from sent mail — created: N` se objeví,
+jen když se něco změnilo.
 
 ## Cron
 

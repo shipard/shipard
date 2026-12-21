@@ -794,6 +794,10 @@ do fronty → `queued`. Pojistka odchozí pošty pro pozvánky platí bez
 výjimek (D1) — pod pojistkou pozvánku předá odkaz. Obnova hesla
 (`auth:password_reset:<id uživatele>`) posluchače nemá.
 
+Zpráva pozvánky i obnovy hesla se zařazuje s příznakem jednorázového
+obsahu: po odeslání (i zachycení pojistkou) fronta odkaz s tokenem z těla
+odstraní (#220 D5, `docs/mail/outbound.md` → Jednorázový obsah zprávy).
+
 Endpoint: 404 `NOT_FOUND`, `400 BAD_REQUEST` (neaktivní nebo systémový
 uživatel), `400 NO_EMAIL`, chybějící `mail.defaultFrom` → `500
 MAIL_NOT_CONFIGURED` (na rozdíl od forgotu se chyba adminovi přizná).

@@ -1,6 +1,6 @@
 # Pozvánka odkazem, historie pozvánek a pozvánka pod pojistkou pošty
 
-**Stav:** částečně — commit 1 hotový 2026-12-21 (evidence pozvánek, služba `Invitations`, posluchač doručení, `delivery` v odpovědi endpointu; ověřeno i proti databázi zdroje dat `4l3j-z` pod pojistkou `drop`); zbývají commity 2–4 (jednorázový obsah zprávy ve frontě, obsah výsledku akce záznamu a `baseUrl`, akce a tab Pozvánky), nápověda a ověření; nasazení vyžaduje `ds-upgrade` (nové sloupce `core_system_auth_tokens`) — rozhodnutí D1–D10 potvrzená 2026-12-21 (#220)
+**Stav:** částečně — commity 1 a 2 hotové 2026-12-21 (evidence pozvánek, služba `Invitations`, posluchač doručení, `delivery` v odpovědi endpointu; jednorázový obsah zprávy ve frontě a úklid dosavadních řádků při `ds-upgrade`; ověřeno i proti databázi zdroje dat `4l3j-z` pod pojistkou `drop`, bod 5 ověření pro pozvánku); zbývají commity 3–4 (obsah výsledku akce záznamu a `baseUrl`, akce a tab Pozvánky), nápověda a ověření v aplikaci; nasazení vyžaduje `ds-upgrade` (nové sloupce `core_system_auth_tokens` a `core_mail_outbox`) — rozhodnutí D1–D10 potvrzená 2026-12-21 (#220)
 
 > Task pro Claude Code (4 commity). Issue #220. Navazuje na hotové tasky
 > `tasks/users-invite-identity.md`, `tasks/users-invite-confirm.md`
@@ -369,6 +369,35 @@ pravidlo 1 — pozvánka e-mailem se tam vždy zachytí):
 - [ ] `docs/auth.md`, `docs/mail/outbound.md`, `docs/modules.md`, `docs/rest-api.md`, nápověda, stav tasku, `tasks-index.py`, `help-index.py`
 - [ ] cílené testy, pak `vendor/bin/phpunit`, `npm test`, `npm run check:i18n`, `npm run build`
 - [ ] ověření 1–5 na dev zdroji dat `free`
+
+## Odchylky při implementaci
+
+Commit 1:
+
+- `AuthTokenService::issue()` vrací objekt `IssuedToken` (id, plaintext,
+  konec platnosti). Služba má navíc `pending()`, `history()`,
+  `recordDelivery()` a `deliveryOf()` — do tabulky tokenů tak zapisuje
+  a čte ji jediná třída; `Invitations` je volá s účelem `invite`.
+- `Invitations::send()` vydá token a zařadí zprávu v jedné transakci
+  a pošle ji až po ní — nová metoda `MailOutboxService::sendNow()` (druhá
+  půlka `enqueueAndSend()`). Chybějící `mail.defaultFrom` tak nezruší
+  předchozí pozvánku ani nenechá v evidenci řádek „čeká ve frontě“.
+- `safetyFor()` nerozhoduje vlastní podmínkou, ale tou samou
+  `MailSafetyGuard::apply()`, která zprávu zpracuje ve frontě.
+- Posluchač pozvánek má i zdroj dat hostingu (`core.system` je všude),
+  fronta tam už není bez posluchačů.
+
+Commit 2:
+
+- Úklid dosavadních řádků je **provisioner modulu** `core.mailOutbound`
+  (vzor `JobsProvisioner` doplňku importu) — běží s každým `ds-upgrade`
+  i pod `skipProvisioning` a v režimu převodu. Výpis je proto tvar
+  provisionerů `[CREATE] … — created: N, existing: 0`, ne `[FILL]` /
+  `[INFO]`; bez změny se nevypíše nic.
+- Úklid navíc **označí příznakem neodeslané** zprávy `auth:…` (čekající
+  na další pokus, `failed`) — tělo drží a přijdou o něj, až odejdou.
+- Pravidlo (text náhrady, sloupce, úklid) je v jedné třídě
+  `Core\Mail\TransientBody`.
 
 ## Mimo rozsah
 

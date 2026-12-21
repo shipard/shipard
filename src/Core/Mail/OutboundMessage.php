@@ -18,6 +18,9 @@ final readonly class OutboundMessage
      * @param list<string> $cc Kopie.
      * @param ?string $fromName Jméno odesílatele vedle adresy; o transportu
      *        dál rozhoduje jen adresa.
+     * @param bool $transientBody Tělo nese odkaz, který platí jednou
+     *        (pozvánka, obnova hesla) — fronta ho po odeslání neuchovává
+     *        ({@see TransientBody}, #220 D9).
      */
     public function __construct(
         public string|array $to,
@@ -33,6 +36,7 @@ final readonly class OutboundMessage
         public ?int $createdBy = null,
         public array $cc = [],
         public ?string $fromName = null,
+        public bool $transientBody = false,
     ) {
     }
 

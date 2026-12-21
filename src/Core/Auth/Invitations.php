@@ -101,6 +101,8 @@ class Invitations
                 originRef: self::ORIGIN_REF_PREFIX . $issued->id,
                 priority: MailOutboxService::PRIORITY_HIGH,
                 createdBy: $createdBy,
+                // Odkaz s tokenem ve frontě po odeslání nezůstává (#220 D5).
+                transientBody: true,
             ));
 
             return [$issued->id, $outboxId];

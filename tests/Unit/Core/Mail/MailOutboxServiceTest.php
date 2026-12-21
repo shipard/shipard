@@ -614,6 +614,97 @@ class MailOutboxServiceTest extends TestCase
         $this->assertCount(1, $calls);
     }
 
+    // ── jednorázový obsah (#220 D5, D9) ──────────────────────────────
+
+    public function testEnqueueStoresTheTransientBodyFlagOnlyWhenSet(): void
+    {
+        $captured = null;
+        $this->captureInsert($captured);
+
+        $this->service->enqueue(new OutboundMessage(
+            to: 'user@example.com',
+            subject: 'Pozvánka',
+            originModule: 'core.system',
+            from: 'noreply@firma.cz',
+            bodyText: 'https://firma.example/app/?auth_action=invite&token=shpd_pt_x',
+            transientBody: true,
+        ), $this->now());
+        $this->assertSame(1, $captured['transient_body']);
+
+        // Běžná zpráva sloupec nenese — projde i před `ds-upgrade`.
+        $this->service->enqueue($this->message(), $this->now());
+        $this->assertArrayNotHasKey('transient_body', $captured);
+    }
+
+    /** @return array<string, array{?array<string, mixed>}> */
+    public static function sentOutcomes(): array
+    {
+        return [
+            'odesláno'           => [null],
+            'přesměrováno'       => [['mode' => 'redirect', 'redirectTo' => 'testy@firma.example']],
+            'zachyceno pojistkou' => [['mode' => 'drop']],
+        ];
+    }
+
+    /** @param ?array<string, mixed> $safety */
+    #[\PHPUnit\Framework\Attributes\DataProvider('sentOutcomes')]
+    public function testSentMessageWithTransientBodyLosesItsBody(?array $safety): void
+    {
+        $captured = $this->primeSafetyAttempt([
+            'body_text'      => 'Odkaz: https://firma.example/app/?auth_action=invite&token=shpd_pt_x',
+            'body_html'      => '<a href="https://firma.example/app/?token=shpd_pt_x">Přijmout</a>',
+            'transient_body' => 1,
+        ]);
+        $transport = $this->createMock(TransportInterface::class);
+        $this->resolver->method('resolve')->willReturn(new ResolvedTransport($transport, 'relay:587'));
+
+        $service = $safety === null ? $this->service : $this->serviceWith($this->safety($safety));
+        $this->assertTrue($service->attemptSend(5, $this->now()));
+
+        // Stav i tělo jedním zápisem — `sent` s odkazem v těle neexistuje.
+        $update = $captured['updates'][0];
+        $this->assertSame('sent', $update['state']);
+        $this->assertSame('[one-time link removed after sending]', $update['body_text']);
+        $this->assertArrayHasKey('body_html', $update);
+        $this->assertNull($update['body_html']);
+    }
+
+    public function testSentMessageWithoutTheFlagKeepsItsBody(): void
+    {
+        foreach ([['transient_body' => 0], []] as $row) {
+            $this->setUp();
+            $captured = $this->primeSafetyAttempt($row);
+            $transport = $this->createMock(TransportInterface::class);
+            $this->resolver->method('resolve')->willReturn(new ResolvedTransport($transport, 'relay:587'));
+
+            $this->assertTrue($this->service->attemptSend(5, $this->now()));
+
+            $this->assertSame('sent', $captured['updates'][0]['state']);
+            $this->assertArrayNotHasKey('body_text', $captured['updates'][0]);
+            $this->assertArrayNotHasKey('body_html', $captured['updates'][0]);
+        }
+    }
+
+    /** @return array<string, array{int, string}> */
+    public static function failedAttempts(): array
+    {
+        return ['další pokus' => [0, 'pending'], 'vyčerpané pokusy' => [5, 'failed']];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('failedAttempts')]
+    public function testUnsentMessageWithTransientBodyKeepsItForTheNextAttempt(int $attempts, string $state): void
+    {
+        $captured = $this->primeSafetyAttempt(['transient_body' => 1, 'attempt_count' => $attempts]);
+        $this->resolver->method('resolve')->willThrowException(new \RuntimeException('Connection refused'));
+
+        $this->assertFalse($this->service->attemptSend(5, $this->now()));
+
+        // Další pokus i `mail-outbox-retry` tělo potřebují.
+        $this->assertSame($state, $captured['updates'][0]['state']);
+        $this->assertArrayNotHasKey('body_text', $captured['updates'][0]);
+        $this->assertArrayNotHasKey('body_html', $captured['updates'][0]);
+    }
+
     public function testSecondClaimOfSameMessageFails(): void
     {
         // claim UPDATE nezasáhl žádný řádek → zpráva už není pending
