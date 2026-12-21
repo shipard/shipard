@@ -18,7 +18,12 @@ import {
   validatePeripheral,
   validatePeripheralList,
 } from '../../../src/native/contract.js';
-import { PALETTE_SHORTCUT_KEY, isPaletteShortcut } from '../../../src/utils/paletteShortcut.js';
+import {
+  PALETTE_SHORTCUT_KEY,
+  SIDEBAR_SHORTCUT_KEY,
+  isPaletteShortcut,
+  isSidebarShortcut,
+} from '../../../src/utils/shellShortcuts.js';
 
 /** Příklad z kontraktu §3.1. */
 function info(overrides = {}) {
@@ -190,8 +195,9 @@ test('hosting.dataSources: víc než 1000 položek', () => {
 
 // --- vyhrazené klávesové zkratky (§2.7, #177 U64) ---
 
-test('zkratky vyhrazené aplikaci a zkratka palety se nepotkají', () => {
+test('zkratky vyhrazené aplikaci a zkratky shellu se nepotkají', () => {
   assert.ok(!NATIVE_RESERVED_SHORTCUTS.includes(PALETTE_SHORTCUT_KEY), '⌘K / Ctrl+K patří paletě příkazů webové aplikace');
+  assert.ok(!NATIVE_RESERVED_SHORTCUTS.includes(SIDEBAR_SHORTCUT_KEY), '⌘B / Ctrl+B patří sidebaru webové aplikace (#218 D218)');
   for (const key of ['o', '1', '9', 'n', 'w', ',', 'q', 'r', '[', ']', '+', '-', '0']) {
     assert.ok(NATIVE_RESERVED_SHORTCUTS.includes(key), `⌘${key} je v kontraktu §2.7`);
   }
@@ -204,5 +210,7 @@ test('zkratky vyhrazené aplikaci a zkratka palety se nepotkají', () => {
   for (const key of NATIVE_RESERVED_SHORTCUTS) {
     assert.equal(isPaletteShortcut({ key, metaKey: true }), false);
     assert.equal(isPaletteShortcut({ key, ctrlKey: true }), false);
+    assert.equal(isSidebarShortcut({ key, metaKey: true }), false);
+    assert.equal(isSidebarShortcut({ key, ctrlKey: true }), false);
   }
 });

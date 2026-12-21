@@ -60,6 +60,10 @@ a musí být řetězec `70rem`. Tamtéž tři hodnoty formuláře s náhledem p�
 řádek dokladu popis nad čísly, řetězec `64rem` — a stropy velkého obsahového
 modalu (formulář i detail záznamu v modalu, D171, D178, D179)
 `FORM_PREVIEW_MAX_WIDTH` `120rem` a `FORM_PREVIEW_MAX_HEIGHT` `80rem`.
+Tamtéž tři meze sidebaru (#218 D219): `SIDEBAR_WIDTH` `16.25rem` (výchozí
+šířka — musí se rovnat tokenu `--shpd-sidebar-width` ve
+`styles/variables.css`), `SIDEBAR_MIN_WIDTH` `12.5rem` a `SIDEBAR_MAX_WIDTH`
+`25rem`; kreslenou šířku z nich počítá `sidebarLayout()`.
 Povolené hodnoty jsou konstanty nahoře v tomto skriptu; jiná hodnota znamená
 nové rozhodnutí v #133 (u širokého detailu v #202, u formuláře s náhledem
 v #209) — značka `px-ok` tu neplatí.
@@ -116,6 +120,14 @@ SUBTABLE_STACK_BELOW = "64rem"
 # components/ui/contentModalSize.js z mezí CONTENT_MODAL_LIMITS.
 FORM_PREVIEW_MAX_WIDTH = "120rem"
 FORM_PREVIEW_MAX_HEIGHT = "80rem"
+# #218 D219: meze sidebaru — výchozí, nejmenší a největší šířka; totéž
+# SIDEBAR_WIDTH / SIDEBAR_MIN_WIDTH / SIDEBAR_MAX_WIDTH v JS. Výchozí šířka
+# je zároveň token --shpd-sidebar-width (platí, dokud sidebar nenastaví svou
+# šířku inline) — obě hodnoty se musí rovnat.
+SIDEBAR_WIDTH = "16.25rem"
+SIDEBAR_MIN_WIDTH = "12.5rem"
+SIDEBAR_MAX_WIDTH = "25rem"
+SIDEBAR_WIDTH_TOKEN = "--shpd-sidebar-width"
 DEV_DIR = "dev"
 LAYOUT_STORE = FRONTEND_SRC / "stores" / "layout.svelte.js"
 VARIABLES_CSS = FRONTEND_SRC / "styles" / "variables.css"
@@ -168,6 +180,9 @@ LAYOUT_STORE_CONSTANTS = (
     ("SUBTABLE_STACK_BELOW", SUBTABLE_STACK_BELOW, "#209 D174"),
     ("FORM_PREVIEW_MAX_WIDTH", FORM_PREVIEW_MAX_WIDTH, "#209 D171"),
     ("FORM_PREVIEW_MAX_HEIGHT", FORM_PREVIEW_MAX_HEIGHT, "#209 D171"),
+    ("SIDEBAR_WIDTH", SIDEBAR_WIDTH, "#218 D219"),
+    ("SIDEBAR_MIN_WIDTH", SIDEBAR_MIN_WIDTH, "#218 D219"),
+    ("SIDEBAR_MAX_WIDTH", SIDEBAR_MAX_WIDTH, "#218 D219"),
 )
 
 
@@ -387,8 +402,9 @@ def check_breakpoints(path: Path, text: str) -> list[tuple[int, str]]:
 def check_layout_store(text: str | None = None) -> list[str]:
     """Hlášky k JS konstantám layout storu: breakpoint shellu (D42), meze
     seznamu vieweru (#212 D182, D183, D58), práh širokého detailu (#202 D162), práh řádků
-    na dvou linkách (#209 D174) a stropy velkého obsahového modalu
-    (#209 D171, D178) musí být řetězce rovné konstantám nahoře."""
+    na dvou linkách (#209 D174), stropy velkého obsahového modalu
+    (#209 D171, D178) a meze sidebaru (#218 D219) musí být řetězce rovné
+    konstantám nahoře; výchozí šířka sidebaru navíc tokenu ve variables.css."""
     rel = LAYOUT_STORE.relative_to(REPO_ROOT)
     if text is None:
         if not LAYOUT_STORE.is_file():
@@ -409,7 +425,25 @@ def check_layout_store(text: str | None = None) -> list[str]:
         for match in js_constant_unit_re(name).finditer(text):
             lineno = line_of(text, match.start())
             problems.append(f"  {rel}:{lineno}: {match.group(0)} — jednotka je už v konstantě")
+    problems.extend(check_sidebar_width_token())
     return problems
+
+
+def check_sidebar_width_token(text: str | None = None) -> list[str]:
+    """Token `--shpd-sidebar-width` ve variables.css se musí rovnat výchozí
+    šířce sidebaru `SIDEBAR_WIDTH` layout storu (#218 D219)."""
+    rel = VARIABLES_CSS.relative_to(REPO_ROOT)
+    if text is None:
+        if not VARIABLES_CSS.is_file():
+            return [f"  {rel}: soubor chybí — {SIDEBAR_WIDTH_TOKEN}: {SIDEBAR_WIDTH} nemá kde být"]
+        text = VARIABLES_CSS.read_text(encoding="utf-8")
+    match = re.search(rf"(?<![\w-]){re.escape(SIDEBAR_WIDTH_TOKEN)}\s*:\s*(?P<value>[^;{{}}]*)", COMMENT_RE.sub("", text))
+    if match is None:
+        return [f"  {rel}: chybí token {SIDEBAR_WIDTH_TOKEN}: {SIDEBAR_WIDTH} (#218 D219)"]
+    value = match.group("value").strip()
+    if value != SIDEBAR_WIDTH:
+        return [f"  {rel}: {SIDEBAR_WIDTH_TOKEN}: {value} — musí být {SIDEBAR_WIDTH} jako SIDEBAR_WIDTH (#218 D219)"]
+    return []
 
 
 def main() -> int:
@@ -439,7 +473,7 @@ def main() -> int:
             file=sys.stderr,
         )
     if breakpoint_problems:
-        print("Breakpointy mimo rozhodnutí #133 (D42, D43, D47, D58), #202 (D162), #209 (D171, D174) a #212 (D182, D183):\n", file=sys.stderr)
+        print("Breakpointy mimo rozhodnutí #133 (D42, D43, D47, D58), #202 (D162), #209 (D171, D174), #212 (D182, D183) a #218 (D219):\n", file=sys.stderr)
         print("\n".join(breakpoint_problems), file=sys.stderr)
         print(
             f"\n@media s rysem šířky jen pro shell: {SHELL_BREAKPOINT} v aplikaci,"
@@ -454,10 +488,14 @@ def main() -> int:
             f" přílohy, #202 D162), SUBTABLE_STACK_BELOW '{SUBTABLE_STACK_BELOW}' (řádky dokladu"
             f" s popisem nad čísly, #209 D174) a FORM_PREVIEW_MAX_WIDTH '{FORM_PREVIEW_MAX_WIDTH}'"
             f" / FORM_PREVIEW_MAX_HEIGHT '{FORM_PREVIEW_MAX_HEIGHT}' (velký obsahový modal,"
-            " #209 D171, D178)."
+            " #209 D171, D178),"
+            f" SIDEBAR_WIDTH '{SIDEBAR_WIDTH}' (výchozí šířka sidebaru, stejná jako token"
+            f" {SIDEBAR_WIDTH_TOKEN} ve variables.css), SIDEBAR_MIN_WIDTH '{SIDEBAR_MIN_WIDTH}'"
+            f" a SIDEBAR_MAX_WIDTH '{SIDEBAR_MAX_WIDTH}' (#218 D219)."
             " Jiná hodnota = nové rozhodnutí v #133, u seznamu vieweru v #212,"
             " u širokého detailu v #202,"
-            " u formuláře s náhledem v #209"
+            " u formuláře s náhledem v #209,"
+            " u sidebaru v #218"
             " (docs/design-system.md → Responzivita); značka px-ok tu neplatí.",
             file=sys.stderr,
         )

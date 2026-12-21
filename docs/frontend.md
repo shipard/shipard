@@ -1131,7 +1131,7 @@ koncept §9). Realizováno Fází 2 UI shells (issue #45).
   v hlavičce sidebaru (rozbalený režim a mobilní drawer — otevření palety
   drawer zavře; ve sbaleném režimu ikona nad `NavIconStrip`). Tooltip nese
   zkratku dle platformy (`⌘K` / `Ctrl+K`). Klávesa je v
-  `utils/paletteShortcut.js` (`isPaletteShortcut(event)`): nativní
+  `utils/shellShortcuts.js` (`isPaletteShortcut(event)`): nativní
   aplikace ji nepoužije a **webová aplikace nepoužívá zkratky vyhrazené
   aplikaci** (⌘O, ⌘1–⌘9, ⌘N, ⌘W a další) — seznam je v kontraktu mostu
   [`native-bridge.md`](native-bridge.md) §2.7, viz
@@ -3412,7 +3412,7 @@ tyto klávesy **nepoužívá s `metaKey` ani s `ctrlKey`**; kombinace s ⌥
 vyhrazená není (nadpisy v editoru formátovaného textu). Seznam je
 `NATIVE_RESERVED_SHORTCUTS` v `native/contract.js` (hodnoty `event.key`)
 a `contract.test.mjs` hlídá, že mezi nimi není klávesa palety příkazů
-(`PALETTE_SHORTCUT_KEY` z `utils/paletteShortcut.js`) — ⌘K / Ctrl+K patří
+(`PALETTE_SHORTCUT_KEY` z `utils/shellShortcuts.js`) — ⌘K / Ctrl+K patří
 webové aplikaci a aplikace ho nepoužije.
 
 ### Náhled ESC/POS (`native/escpos/`)

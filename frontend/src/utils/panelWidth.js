@@ -123,6 +123,30 @@ export function dragPanelWidth(startWidth, deltaPx, rootFontSizePx, { min, max }
 }
 
 /**
+ * Je ukazatel při tažení pod prahem skrytí (#218 U5)? Poloha ukazatele =
+ * šířka na začátku tažení + posun, bez sevření do mezí — panel na minimu
+ * se dál nezužuje, ale ukazatel pokračuje. Poloha přesně na prahu skrytá
+ * není. Bez prahu (`null`, nečíslo) a s neplatným písmem kořene → false
+ * (táhlo bez skrývání, seznam vieweru).
+ *
+ * @param {number} startWidth           šířka na začátku tažení v rem
+ * @param {number} deltaPx              posun ukazatele od začátku tažení v px
+ * @param {number} rootFontSizePx       computed font-size kořene v px
+ * @param {number|null} collapseBelow   práh skrytí v rem
+ * @returns {boolean}
+ */
+export function dragCollapsed(startWidth, deltaPx, rootFontSizePx, collapseBelow) {
+  if (!Number.isFinite(collapseBelow)) {
+    return false;
+  }
+  const delta = pxToRem(deltaPx, rootFontSizePx);
+  if (!Number.isFinite(delta)) {
+    return false;
+  }
+  return startWidth + delta < collapseBelow;
+}
+
+/**
  * Šířka po klávese na táhle (U6): ← / → o `1rem`, se Shiftem o `5rem`,
  * Home = nejmenší, End = největší. Jiná klávesa → `null` (táhlo ji nechá
  * být).

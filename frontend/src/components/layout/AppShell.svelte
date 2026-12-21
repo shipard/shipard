@@ -21,7 +21,7 @@
   import { shellStore } from '../../stores/shell.svelte.js';
   import { statusItemsStore } from '../../stores/statusItems.svelte.js';
   import { applyStatusBarOffset } from '../../utils/statusBarOffset.js';
-  import { isPaletteShortcut } from '../../utils/paletteShortcut.js';
+  import { isPaletteShortcut } from '../../utils/shellShortcuts.js';
 
   // Resolver shellu (R2): alternativní shell jen na desktopu v app módu —
   // mobil (D5) i settings/account módy (D6) jedou vždy v sidebar-style
@@ -59,7 +59,7 @@
   // když uživatel píše v inputu/textarea/contenteditable mimo paletu
   // (kolize s editací ve FormDialogu — čistá detekce „dialog otevřen"
   // neexistuje, focus test je v1 dostatečný). Klávesa je v
-  // utils/paletteShortcut.js — nativní aplikace ji nepoužije a webová
+  // utils/shellShortcuts.js — nativní aplikace ji nepoužije a webová
   // aplikace nepoužije zkratky vyhrazené aplikaci (native-bridge.md §2.7).
   $effect(() => {
     function onKeyDown(e) {
