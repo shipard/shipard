@@ -1,8 +1,11 @@
 <script>
   // Sidebar shell — kompozice chrome primitiv (components/chrome/):
-  // BrandingHeader + collapse toggle, ModeBackBar (settings/account),
-  // NavTree / NavIconStrip dle `collapsed`, UserMenu v patce.
-  // Vlastní zůstává: fetch navigace per mode, collapsed stav, loading/error.
+  // BrandingHeader + akce hlavičky, ModeBackBar (settings/account),
+  // NavTree, UserMenu v patce.
+  // Vlastní zůstává: fetch navigace per mode, loading/error. Stav připnutý /
+  // skrytý / vysunutý (#218) drží SidebarShell a `sidebarPanelStore` —
+  // sidebar je jedna instance pro všechny tři, takže rozbalení stromu
+  // i načtený strom Nastavení přežijí skrytí.
   import { get } from '../../api/client.js';
   import { navigationStore } from '../../stores/navigation.svelte.js';
   import { layoutStore } from '../../stores/layout.svelte.js';
@@ -10,16 +13,17 @@
   import { sectionBadgesStore } from '../../stores/sectionBadges.svelte.js';
   import { chatStore } from '../../stores/chat.svelte.js';
   import { chatPanelStore } from '../../stores/chatPanel.svelte.js';
+  import { sidebarPanelStore } from '../../stores/sidebarPanel.svelte.js';
+  import { shortcutLabel, PALETTE_SHORTCUT_KEY, SIDEBAR_SHORTCUT_KEY } from '../../utils/shellShortcuts.js';
   import { t } from '../../i18n/index.js';
   import Icon from '../ui/Icon.svelte';
   import BrandingHeader from '../chrome/BrandingHeader.svelte';
   import ModeBackBar from '../chrome/ModeBackBar.svelte';
   import NavTree from '../chrome/NavTree.svelte';
-  import NavIconStrip from '../chrome/NavIconStrip.svelte';
   import UserMenu from '../chrome/UserMenu.svelte';
   import {
     iconCollapse,
-    iconExpand,
+    iconPin,
     iconClose,
     iconSearch,
     iconSpinner,
@@ -27,12 +31,20 @@
     iconChat,
   } from '../../icons.js';
 
-  // `collapsed` je bindable — AppShell ho zrcadlí kvůli pozici ThemePanel
-  // (panel se renderuje v AppShellu, ne tady; drawer má transform, který
-  // by position:fixed panel uvěznil). Panel custom vzhledu už neotevírá
-  // sidebar (dropdown vzhledu zanikl) — otevírá ho ThemeField na stránce
-  // Nastavení účtu → Základní.
-  let { onNavigate, onOpenThemePanel, collapsed = $bindable(false) } = $props();
+  let {
+    onNavigate,
+    onOpenThemePanel,
+    // Vysunutý přes obsah (#218 D217): v hlavičce je Připnout místo Skrýt.
+    peek = false,
+    // Kreslená šířka v rem; `null` = výchozí token (drawer na telefonu má
+    // šířku draweru). Jde na kořen jako `--shpd-sidebar-width`, takže ji
+    // dědí i fixní nabídka UserMenu v patce.
+    width = null,
+    // Sidebar je schovaný (skrytý stav bez vysunutí) — zůstává v DOM, jen
+    // se nekreslí. Uživatelské menu se odpojí, aby po sobě nenechalo
+    // otevřenou vrstvu.
+    concealed = false,
+  } = $props();
 
   // App strom vlastní navigationStore (loadAppNavTree volá AppShell —
   // strom potřebují všechny shelly). Lokální fetch zůstává jen pro
@@ -105,13 +117,13 @@
     onNavigate?.(navItem);
   }
 
-  function toggleCollapse() {
-    collapsed = !collapsed;
-  }
-
   // Trigger command palety — tooltip nese zkratku dle platformy (R5/D5).
-  const isMac = /Mac|iPhone|iPad/.test(navigator.platform ?? '');
-  const searchTitle = t('palette.trigger') + ' · ' + (isMac ? '⌘K' : 'Ctrl+K');
+  const searchTitle = t('palette.trigger') + ' · ' + shortcutLabel(PALETTE_SHORTCUT_KEY);
+  const hideTitle = t('sidebar.hide', { shortcut: shortcutLabel(SIDEBAR_SHORTCUT_KEY) });
+
+  // Text u Připnout jen od výchozí šířky — užšímu sidebaru by z hlavičky
+  // vytlačil název aplikace (zbyla by z něj jedna litera).
+  const pinLabelShown = $derived(width == null || width >= sidebarPanelStore.limits.defaultWidth);
 
   function openPalette() {
     paletteStore.openPalette();
@@ -141,38 +153,34 @@
 <nav
   class="shpd-sidebar"
   data-testid="sidebar"
-  class:shpd-sidebar--collapsed={collapsed}
+  class:shpd-sidebar--concealed={concealed}
+  style:--shpd-sidebar-width={width != null ? `${width}rem` : null}
 >
   <div class="shpd-sidebar__header">
-    {#if !collapsed || layoutStore.isMobile}
-      <BrandingHeader />
-    {/if}
+    <BrandingHeader />
     <div class="shpd-sidebar__header-actions">
-      {#if !collapsed || layoutStore.isMobile}
-        <!-- Lupa = trigger command palety; ve sbaleném desktopu se
-             přesouvá nad NavIconStrip (v hlavičce není místo). -->
+      <!-- Lupa = trigger command palety. -->
+      <button
+        class="shpd-sidebar__toggle"
+        onclick={openPalette}
+        title={searchTitle}
+        aria-label={searchTitle}
+      >
+        <Icon icon={iconSearch} size="sm" />
+      </button>
+      {#if hasChat}
         <button
           class="shpd-sidebar__toggle"
-          onclick={openPalette}
-          title={searchTitle}
-          aria-label={searchTitle}
+          onclick={toggleChatPanel}
+          title={t('chat.panel.title')}
+          aria-label={t('chat.panel.title')}
         >
-          <Icon icon={iconSearch} size="sm" />
+          <Icon icon={iconChat} size="sm" />
         </button>
-        {#if hasChat}
-          <button
-            class="shpd-sidebar__toggle"
-            onclick={toggleChatPanel}
-            title={t('chat.panel.title')}
-            aria-label={t('chat.panel.title')}
-          >
-            <Icon icon={iconChat} size="sm" />
-          </button>
-        {/if}
       {/if}
       {#if layoutStore.isMobile}
-        <!-- Na mobilu nahrazuje collapse toggle ✕, které zavře drawer.
-             Collapse nedává v draweru smysl (je buď otevřený, nebo zavřený). -->
+        <!-- Na mobilu je místo skrytí ✕, které zavře drawer — skrytý stav
+             se na telefonu nepoužívá (drawer je buď otevřený, nebo zavřený). -->
         <button
           class="shpd-sidebar__toggle"
           onclick={() => layoutStore.closeDrawer()}
@@ -180,52 +188,47 @@
         >
           <Icon icon={iconClose} size="sm" />
         </button>
+      {:else if peek}
+        <!-- Vysunutý sidebar: Připnout ho vrátí natrvalo (#218 U3). -->
+        <button
+          class="shpd-sidebar__pin"
+          data-testid="sidebar-pin"
+          onclick={() => sidebarPanelStore.pin()}
+          title={t('sidebar.pin')}
+          aria-label={t('sidebar.pin')}
+        >
+          <Icon icon={iconPin} size="sm" />
+          {#if pinLabelShown}<span>{t('sidebar.pin')}</span>{/if}
+        </button>
       {:else}
-        <button class="shpd-sidebar__toggle" onclick={toggleCollapse} title={collapsed ? t('sidebar.expand') : t('sidebar.collapse')}>
-          <Icon icon={collapsed ? iconExpand : iconCollapse} size="sm" />
+        <button
+          class="shpd-sidebar__toggle"
+          data-testid="sidebar-hide"
+          onclick={() => sidebarPanelStore.hide()}
+          title={hideTitle}
+          aria-label={hideTitle}
+        >
+          <Icon icon={iconCollapse} size="sm" />
         </button>
       {/if}
     </div>
   </div>
 
   {#if navigationStore.mode !== 'app'}
-    <ModeBackBar compact={collapsed} />
+    <ModeBackBar />
   {/if}
 
   <div class="shpd-sidebar__nav">
     {#if loading}
       <div class="shpd-sidebar__status">
         <Icon icon={iconSpinner} spin size="sm" />
-        {#if !collapsed}<span>{t('common.loading')}</span>{/if}
+        <span>{t('common.loading')}</span>
       </div>
     {:else if error}
       <div class="shpd-sidebar__status shpd-sidebar__status--error">
         <span class="shpd-sidebar__status-icon"><Icon icon={iconWarning} size="sm" /></span>
-        {#if !collapsed}<span>{error}</span>{/if}
+        <span>{error}</span>
       </div>
-    {:else if collapsed}
-      <!-- Trigger palety ve sbaleném pásu ikon — nad navigací. -->
-      <div class="shpd-sidebar__search-strip">
-        <button
-          class="shpd-sidebar__toggle"
-          onclick={openPalette}
-          title={searchTitle}
-          aria-label={searchTitle}
-        >
-          <Icon icon={iconSearch} size="sm" />
-        </button>
-        {#if hasChat}
-          <button
-            class="shpd-sidebar__toggle"
-            onclick={toggleChatPanel}
-            title={t('chat.panel.title')}
-            aria-label={t('chat.panel.title')}
-          >
-            <Icon icon={iconChat} size="sm" />
-          </button>
-        {/if}
-      </div>
-      <NavIconStrip tree={navTree} activeId={navigationStore.activeId} onNavigate={handleItemClick} />
     {:else}
       <!-- Badge stavů sekcí jen v app módu — settings/account strom je nemá. -->
       <NavTree
@@ -237,7 +240,9 @@
     {/if}
   </div>
 
-  <UserMenu compact={collapsed} {onOpenThemePanel} />
+  {#if !concealed}
+    <UserMenu {onOpenThemePanel} />
+  {/if}
 </nav>
 
 <style>
@@ -252,32 +257,26 @@
     background: var(--shpd-sidebar-bg-image, var(--shpd-color-bg-sidebar));
     color: var(--shpd-color-text-sidebar);
     flex-shrink: 0;
-    transition: width 0.2s ease;
+    /* Šířka nemá `transition` — při tažení hrany by se za ukazatelem
+       opožďovala (design-system §8 Nastavitelné panely). */
     overflow: hidden;
   }
 
-  .shpd-sidebar--collapsed {
-    width: var(--shpd-sidebar-width-collapsed);
-    /* Ve sbaleném stavu povolíme overflow, aby user-menu dropdown
-       (side varianta v UserMenu) mohl vyčnívat doprava ven ze
-       48px proužku. V rozbaleném stavu zůstává `overflow: hidden`
-       z `.shpd-sidebar` kvůli skrývání labelů během toggle transition. */
-    overflow: visible;
+  /* Skrytý sidebar zůstává v DOM (stav stromu, načtená navigace), jen se
+     nekreslí. */
+  .shpd-sidebar--concealed {
+    display: none;
   }
 
   .shpd-sidebar__header {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: var(--shpd-space-sm);
     height: var(--shpd-header-height);
     padding: 0 var(--shpd-space-md);
     flex-shrink: 0;
     border-bottom: 1px solid var(--shpd-color-bg-sidebar-border);
-  }
-
-  .shpd-sidebar--collapsed .shpd-sidebar__header {
-    justify-content: center;
-    padding: 0;
   }
 
   .shpd-sidebar__nav {
@@ -291,12 +290,6 @@
     align-items: center;
     gap: 0.125rem;
     flex-shrink: 0;
-  }
-
-  .shpd-sidebar__search-strip {
-    display: flex;
-    justify-content: center;
-    padding-top: var(--shpd-space-sm);
   }
 
   .shpd-sidebar__toggle {
@@ -313,6 +306,25 @@
 
   .shpd-sidebar__toggle:hover {
     color: var(--shpd-color-text-sidebar);
+    background-color: var(--shpd-color-bg-sidebar-hover);
+  }
+
+  /* Připnout ve vysunutém sidebaru — ikona s textem. */
+  .shpd-sidebar__pin {
+    display: flex;
+    align-items: center;
+    gap: var(--shpd-space-xs);
+    height: 1.75rem;
+    padding: 0 var(--shpd-space-sm);
+    color: var(--shpd-color-text-sidebar);
+    font-size: var(--shpd-font-size-sm);
+    white-space: nowrap;
+    border-radius: var(--shpd-radius-sm);
+    transition: background-color 0.15s;
+    flex-shrink: 0;
+  }
+
+  .shpd-sidebar__pin:hover {
     background-color: var(--shpd-color-bg-sidebar-hover);
   }
 

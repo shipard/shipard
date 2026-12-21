@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 587 tasků: **naplánováno** 4 · **částečně** 35 · **zrušeno** 1 · **hotovo** 547.
+Celkem 588 tasků: **naplánováno** 4 · **částečně** 35 · **zrušeno** 1 · **hotovo** 548.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se

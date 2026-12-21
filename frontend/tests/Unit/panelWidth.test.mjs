@@ -8,6 +8,7 @@ import {
   panelLayout,
   clampPanelWidth,
   dragPanelWidth,
+  dragCollapsed,
   keyPanelWidth,
 } from '../../src/utils/panelWidth.js';
 
@@ -135,6 +136,15 @@ test('dragPanelWidth: posun ukazatele v px na rem, v mezích', () => {
   assert.equal(dragPanelWidth(25, 4000, 16, bounds), 50);
   assert.equal(dragPanelWidth(25, 0, 16, bounds), 25);
   assert.equal(dragPanelWidth(25, 160, 0, bounds), 25, 'neplatné písmo → šířka ze začátku');
+});
+
+test('dragCollapsed: poloha ukazatele pod prahem skrytí, bez prahu nikdy (#218 U5)', () => {
+  assert.equal(dragCollapsed(25, -320, 16, 10), true, 'ukazatel na 5rem');
+  assert.equal(dragCollapsed(25, -240, 16, 10), false, 'přesně na prahu');
+  assert.equal(dragCollapsed(25, -100, 16, 10), false);
+  assert.equal(dragCollapsed(25, -4000, 16, null), false, 'táhlo bez skrývání');
+  assert.equal(dragCollapsed(25, -4000, 16, undefined), false);
+  assert.equal(dragCollapsed(25, -4000, 0, 10), false, 'neplatné písmo → neskrývat');
 });
 
 test('keyPanelWidth: šipky, Shift, Home, End', () => {

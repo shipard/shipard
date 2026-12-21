@@ -27,6 +27,17 @@ export const VIEWER_LIST_WIDTH = '25rem';
 export const VIEWER_LIST_MIN_WIDTH = '20rem';
 export const VIEWER_DETAIL_MIN_WIDTH = '30rem';
 
+// Šířka sidebaru (#218 D219, U5). Výchozí šířka je táž jako token
+// `--shpd-sidebar-width` ve `styles/variables.css` (ten platí, dokud sidebar
+// nenastaví svou šířku inline — drawer na telefonu, ostatní shelly).
+// Táhlem ji jde měnit od `12.5rem` do `25rem`, nejvýš na polovinu okna;
+// tažení pod polovinu minima sidebar skryje do proužku. Kreslenou šířku
+// počítá `sidebarLayout()` (utils/sidebarPanel.js), uloženou drží
+// `stores/sidebarPanel.svelte.js`. Hodnoty hlídá check-css-units.py.
+export const SIDEBAR_WIDTH = '16.25rem';
+export const SIDEBAR_MIN_WIDTH = '12.5rem';
+export const SIDEBAR_MAX_WIDTH = '25rem';
+
 // Nejmenší šířka detailu záznamu, při které se vedle údajů vejde náhled
 // přílohy (#202 D162): údaje aspoň `36rem` (řádky dokladu zůstávají
 // tabulkou, práh D43) a náhled stránky A4 zhruba `30rem`. Řídí se šířkou

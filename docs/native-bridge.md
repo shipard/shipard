@@ -216,9 +216,12 @@ U64). Aplikace si bere tyto zkratky s ⌘:
   ([markdown.md](markdown.md)).
 - **⌘K / Ctrl+K patří paletě příkazů webové aplikace** a aplikace ho
   nepoužije.
+- **⌘B / Ctrl+B patří webové aplikaci** — skrývá a zobrazuje sidebar
+  (#218 D218) — a aplikace ho nepoužije.
 - Seznam je ve webové části jako `NATIVE_RESERVED_SHORTCUTS`
-  (`frontend/src/native/contract.js`) a test hlídá, že klávesa palety mezi
-  nimi není — pojistka proti kolizi v obou směrech. Nová zkratka aplikace
+  (`frontend/src/native/contract.js`) a test hlídá, že klávesa palety ani
+  klávesa sidebaru mezi nimi nejsou — pojistka proti kolizi v obou
+  směrech. Nová zkratka aplikace
   se zapisuje nejdřív sem.
 
 ## 3. Metody
@@ -1090,6 +1093,7 @@ Neznámý příkaz dá značku `unknown` s hex bajty a dekódování pokračuje.
 | 1 | 2026-12-20 | Webová strana seznamu zdrojů dat hotová (task 9a): `frontend/src/native/hostingList.js`, portál a odhlášení, simulace s capability `hosting` a karta na stránce Most (§9a). Kontrakt beze změny. |
 | 1 | 2026-12-20 | `auth.external` — průběh na serveru a ve webové aplikaci (§3.9, #177 U79–U84): parametr `native` startu (výzva PKCE S256), návrat na `shipard://auth?login=oidc&code=…` nebo `?login_error=…`, výměna kódu s `verifier`, přes most jdou všichni poskytovatelé kromě Shipard ID; `url` jen na originu volající stránky (zpřísnění — dosud povolený origin). Tři řádky v §9. Tvar volání metody se nemění, před implementací klienta, verze beze změny. |
 | 1 | 2026-12-20 | Server a webová strana `auth.external` hotové (task 7a): `NativeHandoff` a sloupec `native_challenge` transakce, `frontend/src/native/externalAuth.js` a přihlašovací obrazovka, karta rozboru `callbackUrl` na stránce Most (§9a). Kontrakt beze změny. |
+| 1 | 2026-12-21 | ⌘B / Ctrl+B patří webové aplikaci (§2.7, #218 D218 — skrytí sidebaru); aplikace zkratku nepoužije. Seznam vyhrazených zkratek se nemění, verze beze změny. |
 
 ---
 

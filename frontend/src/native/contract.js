@@ -33,7 +33,8 @@ export const METHODS = [
  * Klávesy, které si s ⌘ bere nativní aplikace (§2.7, #177 U64): webová
  * aplikace je nepoužívá s `metaKey` ani s `ctrlKey`. Hodnoty jsou `event.key`
  * (`=` je klávesa, na které je `+` bez Shiftu). ⌘K / Ctrl+K patří paletě
- * příkazů webové aplikace a v seznamu být nesmí — hlídá contract.test.mjs.
+ * příkazů webové aplikace a ⌘B / Ctrl+B jejímu sidebaru (#218) — v seznamu
+ * být nesmí (`utils/shellShortcuts.js`), hlídá contract.test.mjs.
  */
 export const NATIVE_RESERVED_SHORTCUTS = [
   'o', // Otevřít zdroj dat…

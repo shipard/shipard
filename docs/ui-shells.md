@@ -106,7 +106,7 @@ neimplementují znovu:
 | Primitiv | Obsah (dnes v Sidebaru) |
 |---|---|
 | `NavTree` | rekurzivní renderer stromu (skupiny, leafy, aktivní stav) |
-| `NavIconStrip` | plochý pás ikon leafů (collapsed režim, `flattenLeaves`) |
+| `SidebarStrip` | proužek skrytého sidebaru — najetí vysune, klik připne, tažení zobrazí (#218; pás ikon `NavIconStrip` zanikl) |
 | `NavFlyoutStrip` | pás uzlů úrovně 2 s Popover flyouty úrovně 3 (classic, Fáze 4) |
 | `UserMenu` | avatar + dropdown (Nastavení účtu/aplikace, jazyk, odhlásit); `direction="down"` pro top bar |
 | `BrandingHeader` | ikona aplikace + logo |
@@ -161,7 +161,7 @@ sekce**, žádný nový subsystém (rozhodnuto: začít jednoduše).
 - **Pilot v současném sidebaru** (badge u skupin, tečka v barvě severity
   + počet, cap 99+) — ověření užitečnosti bez čekání na nové shelly.
   `_top` se v sidebaru nerenderuje (položky jsou trvale viditelné);
-  collapsed pás zůstává bez badge. Classic shell (Fáze 4) badge kreslí
+  skrytý sidebar je jen proužek bez badge (#218). Classic shell (Fáze 4) badge kreslí
   na položkách horního menu a `_top` badge na domečku. Wild shell
   (Fáze 6) je kreslí jako pilulku s počtem na ikonách railu — vč. `_top`
   na domečku.

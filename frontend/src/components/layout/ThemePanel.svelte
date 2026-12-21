@@ -4,8 +4,8 @@
   // tokeny se aplikují okamžitě (live preview); persistence je vedlejší
   // efekt — žádné tlačítko Uložit/Použít.
   //
-  // Desktop: fixed panel přilehlý k sidebaru (pozice reaguje na
-  // collapsed stav). Mobil: strukturní přepnutí — obsah se renderuje
+  // Desktop: fixed panel přilehlý k sidebaru (pozice reaguje na jeho
+  // šířku a skrytí). Mobil: strukturní přepnutí — obsah se renderuje
   // uvnitř <Modal> (fullscreen automaticky). Stejný vzor jako
   // FormInline / FormStateBar.
   //
@@ -21,7 +21,7 @@
   import { iconClose } from '../../icons.js';
 
   // `leftOffset` — CSS délka levého okraje panelu na desktopu; hlásí ji
-  // aktivní shell přes AppShell (sidebar dle collapsed stavu, classic
+  // aktivní shell přes AppShell (sidebar podle své šířky a stavu, classic
   // konstantou šířky pásu). CSS string místo čísla, ať zůstane calc()
   // nad tokeny.
   let {
