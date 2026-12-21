@@ -42,6 +42,9 @@ class UsersSignInTest extends TestCase
             'is_active' => 1, 'is_admin' => 0, 'is_system' => 0, 'has_password' => $hasPassword ? 1 : 0,
         ]);
         $db->method('fetchAll')->willReturnCallback(function (string $sql, mixed ...$params) use ($identities): array {
+            if (str_contains($sql, 'core_system_auth_tokens')) {
+                return []; // tab Pozvánky — hlídá UsersInvitationsTabTest
+            }
             $this->assertStringContainsString('core_system_user_identities', $sql);
             $this->assertSame([5], $params, 'identity jen uživatele z detailu');
             return $identities;

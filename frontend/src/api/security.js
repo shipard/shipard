@@ -25,8 +25,3 @@ export function deleteSession(id) {
 export function revokeOtherSessions() {
   return post('/_auth/sessions/revoke-others', {});
 }
-
-/** Admin: pošle (nebo přepošle) pozvánkový mail uživateli. */
-export function inviteUser(userId) {
-  return post(`/_users/${userId}/invite`, {});
-}

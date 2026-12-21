@@ -210,8 +210,31 @@
             "class": "Shipard\\Module\\Core\\System\\UsersViewer"
         }
     ],
-    // Odpojit účet poskytovatele přihlášení v detailu uživatele (#44 D11).
+    // Akce v detailu uživatele: pozvánka e-mailem, odkazem a její zrušení
+    // (#220 D6 — logika ve službě `Core\\Auth\\Invitations`) a Odpojit účet
+    // poskytovatele přihlášení (#44 D11). Všechny jen pro administrátora.
     "recordActions": [
+        {
+            "id": "sendInvitation",
+            "table": "core_system_users",
+            "class": "Shipard\\Module\\Core\\System\\Actions\\SendInvitationAction",
+            "admin": true,
+            "order": 70
+        },
+        {
+            "id": "createInvitationLink",
+            "table": "core_system_users",
+            "class": "Shipard\\Module\\Core\\System\\Actions\\CreateInvitationLinkAction",
+            "admin": true,
+            "order": 80
+        },
+        {
+            "id": "revokeInvitation",
+            "table": "core_system_users",
+            "class": "Shipard\\Module\\Core\\System\\Actions\\RevokeInvitationAction",
+            "admin": true,
+            "order": 90
+        },
         {
             "id": "unlinkIdentity",
             "table": "core_system_users",

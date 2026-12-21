@@ -1,21 +1,25 @@
 ---
 title: Uživatelé a pozvánky
-summary: Jak administrátor přidá uživatele, pošle mu pozvánku a jak si pozvaný zvolí, čím se bude přihlašovat — heslem, nebo účtem poskytovatele.
-keywords: [uživatelé, uživatele, nový uživatel, přidat uživatele, založit uživatele, pozvánka, pozvánku, pozvat kolegu, poslat pozvánku, přihlášení, přihlašování, heslo, nastavit heslo, zapomenuté heslo, přihlášení přes Google, přihlášení účtem, poskytovatel přihlášení, připojit účet, odpojit účet, odpojení účtu, odpojit můj účet, Shipard účet, portál hostingu, moje zdroje dat, zdroj dat není na portálu, čím se uživatel přihlašuje, způsoby přihlášení, účet není připojený, účet už patří jinému uživateli, potvrzení připojení účtu, jiný e-mail účtu, připojit cizí účet, pozvánka v cizím prohlížeči, pozvánka už neplatí, odkaz vypršel, administrátor, deaktivovat uživatele, přístup do aplikace]
+summary: Jak administrátor přidá uživatele, pošle mu pozvánku e-mailem nebo mu předá odkaz pozvánky, kde vidí historii pozvánek a jak si pozvaný zvolí, čím se bude přihlašovat — heslem, nebo účtem poskytovatele.
+keywords: [uživatelé, uživatele, nový uživatel, přidat uživatele, založit uživatele, pozvánka, pozvánku, pozvat kolegu, poslat pozvánku, odkaz pozvánky, vytvořit odkaz pozvánky, pozvánka nedorazila, pozvánka nepřišla, pojistka pošty, zrušit pozvánku, historie pozvánek, stav pozvánky, přihlášení, přihlašování, heslo, nastavit heslo, zapomenuté heslo, přihlášení přes Google, přihlášení účtem, poskytovatel přihlášení, připojit účet, odpojit účet, odpojení účtu, odpojit můj účet, Shipard účet, portál hostingu, moje zdroje dat, zdroj dat není na portálu, čím se uživatel přihlašuje, způsoby přihlášení, účet není připojený, účet už patří jinému uživateli, potvrzení připojení účtu, jiný e-mail účtu, připojit cizí účet, pozvánka v cizím prohlížeči, pozvánka už neplatí, odkaz vypršel, administrátor, deaktivovat uživatele, přístup do aplikace]
 related: [co-dnes-nejde.md, zaciname.md, o-zdroji-dat.md, slovnicek.md]
 ---
 
 # Uživatelé a pozvánky
 
 Uživatele zdroje dat přidává **administrátor** v Nastavení aplikace. Nový
-uživatel dostane e-mailem pozvánku a na její stránce si sám zvolí, čím se
-bude přihlašovat: heslem, nebo účtem u poskytovatele přihlášení (například
+uživatel dostane pozvánku — e-mailem, nebo jako odkaz, který mu
+administrátor předá sám — a na její stránce si zvolí, čím se bude
+přihlašovat: heslem, nebo účtem u poskytovatele přihlášení (například
 firemním účtem), pokud ho zdroj dat povoluje.
 
 ## Kdy to potřebuješ
 
 - Chceš do Shipardu pustit kolegu nebo účetní.
 - Pozvaný hlásí, že mu odkaz z e-mailu nefunguje nebo vypršel.
+- Pozvánka e-mailem nedorazila, nebo ji zdroj dat poslat nemůže, a chceš
+  uživateli předat odkaz jinou cestou.
+- Chceš vědět, jestli uživatel pozvánku dostal a přijal, nebo ji zrušit.
 - Někdo se chce přihlašovat účtem poskytovatele místo hesla, nebo naopak.
 - Při přihlášení účtem poskytovatele se objevila hláška, že účet není
   připojený nebo že už patří jinému uživateli.
@@ -33,9 +37,70 @@ firemním účtem), pokud ho zdroj dat povoluje.
 4. Nech zaškrtnuté **Aktivní**. **Administrátor** zaškrtni jen tomu, kdo má
    spravovat nastavení a uživatele. Ulož.
 5. V seznamu vyber nového uživatele a v jeho detailu klikni na **Poslat
-   pozvánku**. Aplikace potvrdí hláškou „Pozvánka byla odeslána.“
+   pozvánku**. Aplikace potvrdí hláškou „Pozvánka byla odeslána na …“
+   s jeho e-mailem.
 
 Heslo uživateli nenastavuješ ty — zvolí si ho sám z pozvánky.
+
+Když zdroj dat odchozí poštu zadržuje nebo přesměrovává (ve stavovém řádku
+je štítek **Pojistka pošty**), aplikace se před odesláním zeptá a řekne,
+co se s pozvánkou stane:
+
+- „Pojistka pošty na tomto zdroji dat poštu zadržuje. Pozvánka uživateli
+  nedorazí.“ — e-mail by neodešel. Místo něj vytvoř odkaz pozvánky (další
+  kapitola).
+- „Pojistka pošty pozvánku přesměruje na …“ — e-mail dostane uvedená
+  adresa, ne uživatel.
+
+Po odeslání hláška řekne, jak to dopadlo: pozvánka odešla, pojistka ji
+přesměrovala, pojistka ji zachytila („uživateli nedorazí“), nebo čeká ve
+frontě odchozí pošty a odejde za chvíli.
+
+### Pozvánka odkazem (administrátor)
+
+Odkaz pozvánky se hodí, když e-mail nedorazil, když pošta ze zdroje dat
+neodchází (zkušební zdroj dat, převod dat), nebo když chceš pozvánku
+poslat jinou cestou.
+
+1. V detailu uživatele klikni na **Vytvořit odkaz pozvánky** a potvrď.
+2. Otevře se okno s odkazem. Tlačítkem **Kopírovat** ho vezmi do schránky
+   a pošli uživateli — nejlépe cestou, kterou čte jen on.
+3. Okno zavři tlačítkem **Zavřít**.
+
+Odkaz vede na stejnou stránku pozvánky jako odkaz z e-mailu, platí 7 dní
+a jde použít jednou. **Aplikace ho ukáže jen v tomto okně** — po zavření
+ho už nikde nenajdeš, ani v historii pozvánek. Když ho nestihneš
+zkopírovat, vytvoř nový. Kdo odkaz má, nastaví si k účtu heslo nebo
+připojí svůj účet poskytovatele, proto ho neposílej do společných
+konverzací.
+
+### Historie pozvánek a zrušení pozvánky (administrátor)
+
+V detailu uživatele je záložka **Pozvánky**. Za každou pozvánku ukazuje,
+kdy a kdo ji vytvořil, **Kanál** (E-mail, nebo Odkaz), **Doručení**
+e-mailu, do kdy platí, a **Stav**. Samotný odkaz v ní není.
+
+Doručení e-mailu:
+
+- **Odesláno** — e-mail odešel na adresu uživatele.
+- **Přesměrováno** — pojistka pošty ho poslala na jinou adresu.
+- **Zachyceno pojistkou** — e-mail neodešel, uživatel nic nedostal.
+- **Ve frontě** — čeká na odeslání.
+- **Selhalo** — odeslat se nepodařilo ani opakovaně.
+
+Stav pozvánky:
+
+- **Čeká** — platí a uživatel ji ještě nepoužil.
+- **Přijata — heslem** / **Přijata — účtem poskytovatele** — uživatel ji
+  použil a takhle si zvolil přihlášení. U starších pozvánek je jen
+  **Přijata**.
+- **Prošlá** — uplynulo 7 dní.
+- **Nahrazená** — přestala platit, protože vznikla novější pozvánka.
+- **Zrušená** — zrušil ji administrátor.
+
+Čekající pozvánku zrušíš tlačítkem **Zrušit pozvánku** v detailu
+uživatele. Odkaz z e-mailu ani předaný odkaz pak už nepůjde použít.
+Tlačítko je vidět, jen když uživatel čekající pozvánku má.
 
 ### Co udělá pozvaný
 
@@ -108,12 +173,24 @@ administrátora zdroje dat.
 ## Na co narazíš
 
 - **Pozvánka platí 7 dní a jde použít jednou.** Nová pozvánka tu předchozí
-  ruší — pošli ji znovu tlačítkem **Poslat pozvánku**.
-- **Tlačítko Poslat pozvánku v detailu není.** Uživatel nemá e-mail, není
-  **Aktivní**, nebo je to **Systémový uživatel**.
+  ruší, ať je e-mailem, nebo odkazem — platí vždy jen ta poslední.
+- **Tlačítka Poslat pozvánku a Vytvořit odkaz pozvánky v detailu nejsou.**
+  Uživatel nemá e-mail, není **Aktivní**, nebo je to **Systémový
+  uživatel**. Ani odkazem nejde pozvat uživatele bez e-mailu.
+- **Pozvánka nedorazila.** Podívej se na záložku **Pozvánky**. Doručení
+  **Zachyceno pojistkou** nebo **Přesměrováno** znamená, že zdroj dat poštu
+  uživatelům neposílá — předej pozvánku odkazem. U **Odesláno** ať se
+  uživatel podívá do nevyžádané pošty; u **Selhalo** se obrať na správce
+  serveru a mezitím použij odkaz.
+- **„Odchozí pošta není na tomto zdroji dat nastavená…“** Zdroj dat nemá
+  nastaveného odesílatele, e-mailem pozvat nejde. Odkaz pozvánky vytvořit
+  jde.
+- **Odkaz pozvánky jsem zavřel a nezkopíroval.** Znovu ho zobrazit nejde.
+  Vytvoř nový; ten předchozí tím přestane platit.
+- **Pojistku pošty v aplikaci nevypneš.** Nastavuje ji správce serveru.
 - **„Odkaz je neplatný nebo vypršel.“** Pozvánka je použitá, starší než
-  7 dní, nebo ji nahradila novější. Stránka to napíše hned po otevření.
-  Pomůže nová pozvánka.
+  7 dní, nahradila ji novější, nebo ji administrátor zrušil. Stránka to
+  napíše hned po otevření. Pomůže nová pozvánka.
 - **„E-mail účtu se liší od e-mailu, na který přišla pozvánka.“** Varování
   na stránce **Připojit účet**. Poskytovatel mohl bez ptaní použít účet,
   který je v prohlížeči právě přihlášený — třeba účet kolegy na sdíleném

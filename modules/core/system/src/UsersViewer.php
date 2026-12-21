@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Shipard\Module\Core\System;
 
+use Shipard\Core\Auth\AuthTokenService;
 use Shipard\Core\Auth\UserIdentities;
 use Shipard\Core\Viewer\Detail\DetailHeader;
 use Shipard\Core\Viewer\TableViewer;
@@ -11,13 +12,16 @@ use Shipard\Core\Viewer\TableViewer;
 /**
  * Uživatelé (core_system_users) — settings viewer, admin only (systémovou
  * tabulku hlídá TableAccessGuard). `password_hash` je sensitive: nikdy se
- * nečte hodnota, jen indikátor `IS NOT NULL`. Detail akce `invite` →
- * `POST /_users/{id}/invite` pošle pozvánkový mail (volba způsobu
- * přihlášení, #44 D8); funguje i opakovaně — starý token se zneplatní.
+ * nečte hodnota, jen indikátor `IS NOT NULL`.
  *
  * Přehled ukazuje **způsoby přihlášení** uživatele (#44 D4): heslo jako
  * příznak a připojené účty poskytovatelů ze služby `UserIdentities`.
- * Odpojit účet je akce záznamu modulu (`Actions\UnlinkIdentityAction`).
+ * Tab **Pozvánky** (#220 D4) je historie pozvánek uživatele bez odkazu —
+ * kdy, kdo, kanál, doručení, platnost a odvozený stav.
+ *
+ * Viewer vlastní akce detailu nemá: Poslat pozvánku, Vytvořit odkaz
+ * pozvánky, Zrušit pozvánku a Odpojit účet jsou akce záznamu modulu
+ * (`Actions\`, deklarace `recordActions`).
  */
 class UsersViewer extends TableViewer
 {
@@ -130,18 +134,130 @@ class UsersViewer extends TableViewer
             ['label' => $this->columnLabel('is_admin', 'Administrator'), 'value' => $this->yesNoText(!empty($record['is_admin']))],
         ];
 
-        return [[
-            'id'      => 'overview',
-            'label'   => $this->defaultOverviewLabel(),
-            'content' => [
-                'type'   => 'properties',
-                'groups' => [
-                    ['title' => $this->sharedText('groupIdentity', 'Identity'), 'items' => $identity],
-                    ['title' => $this->text('groupAccount', 'Account'), 'items' => $account],
-                    ['title' => $this->text('groupSignIn', 'Sign-in'), 'items' => $this->signInItems($record)],
+        return [
+            [
+                'id'      => 'overview',
+                'label'   => $this->defaultOverviewLabel(),
+                'content' => [
+                    'type'   => 'properties',
+                    'groups' => [
+                        ['title' => $this->sharedText('groupIdentity', 'Identity'), 'items' => $identity],
+                        ['title' => $this->text('groupAccount', 'Account'), 'items' => $account],
+                        ['title' => $this->text('groupSignIn', 'Sign-in'), 'items' => $this->signInItems($record)],
+                    ],
                 ],
             ],
-        ]];
+            [
+                'id'      => 'invitations',
+                'label'   => $this->detailTabLabel('core.system.viewerDetailLabels', 'invitations', 'Invitations'),
+                'content' => $this->invitationsContent((int) ($record['id'] ?? 0)),
+            ],
+        ];
+    }
+
+    /**
+     * Historie pozvánek uživatele (#220 D4), nejnovější nahoře: evidence
+     * tokenů účelu pozvánky bez hashe a bez odkazu. Tab má i neaktivní
+     * uživatel — je to historie. Řádky z doby před evidencí nemají kanál,
+     * doručení ani způsob přijetí a ukazují „—“.
+     *
+     * @return array<string, mixed> blok `table`, bez pozvánek blok `empty`
+     */
+    private function invitationsContent(int $userId): array
+    {
+        $history = (new AuthTokenService($this->db))->history($userId, AuthTokenService::PURPOSE_INVITE);
+        if ($history === []) {
+            return [
+                'type' => 'empty',
+                'text' => $this->text('invitations.empty', 'The user has not been sent any invitation yet.'),
+            ];
+        }
+
+        $now = time();
+        $rows = [];
+        foreach ($history as $invitation) {
+            $createdBy = trim((string) ($invitation['created_by_name'] ?? ''));
+            $rows[] = [
+                'created'   => $this->formatDateTime($invitation['created'] ?? null),
+                'createdBy' => $createdBy !== '' ? $createdBy : null,
+                'channel'   => $this->invitationChannel($invitation),
+                'delivery'  => $this->invitationDelivery($invitation),
+                'expires'   => $this->formatDateTime($invitation['expires'] ?? null),
+                'state'     => $this->invitationState($invitation, $now),
+            ];
+        }
+
+        return [
+            'type'    => 'table',
+            'columns' => [
+                ['id' => 'created', 'label' => $this->text('invitations.created', 'Created')],
+                ['id' => 'createdBy', 'label' => $this->text('invitations.createdBy', 'Created by')],
+                ['id' => 'channel', 'label' => $this->text('invitations.channel', 'Channel')],
+                ['id' => 'delivery', 'label' => $this->text('invitations.delivery', 'Delivery')],
+                ['id' => 'expires', 'label' => $this->text('invitations.expires', 'Valid until')],
+                ['id' => 'state', 'label' => $this->sharedText('state', 'State')],
+            ],
+            'rows'    => $rows,
+        ];
+    }
+
+    /** @param array<string, mixed> $invitation */
+    private function invitationChannel(array $invitation): ?string
+    {
+        return match ($invitation['channel'] ?? null) {
+            AuthTokenService::CHANNEL_EMAIL => $this->text('invitations.channel.email', 'E-mail'),
+            AuthTokenService::CHANNEL_LINK  => $this->text('invitations.channel.link', 'Link'),
+            default                         => null,
+        };
+    }
+
+    /**
+     * Doručení pozvánky e-mailem, jak ho zapsala fronta pošty; odkaz se
+     * nedoručuje.
+     *
+     * @param array<string, mixed> $invitation
+     */
+    private function invitationDelivery(array $invitation): ?string
+    {
+        if (($invitation['channel'] ?? null) !== AuthTokenService::CHANNEL_EMAIL) {
+            return null;
+        }
+
+        return match ($invitation['delivery'] ?? null) {
+            AuthTokenService::DELIVERY_SENT       => $this->text('invitations.delivery.sent', 'Sent'),
+            AuthTokenService::DELIVERY_REDIRECTED => $this->text('invitations.delivery.redirected', 'Redirected'),
+            AuthTokenService::DELIVERY_DROPPED    => $this->text('invitations.delivery.dropped', 'Held back by the mail safety'),
+            AuthTokenService::DELIVERY_QUEUED     => $this->text('invitations.delivery.queued', 'In the queue'),
+            AuthTokenService::DELIVERY_FAILED     => $this->text('invitations.delivery.failed', 'Failed'),
+            default                               => null,
+        };
+    }
+
+    /**
+     * Stav pozvánky se neukládá, odvozuje se: přijatá (podle způsobu) →
+     * zrušená (podle důvodu) → prošlá → čeká.
+     *
+     * @param array<string, mixed> $invitation
+     */
+    private function invitationState(array $invitation, int $now): string
+    {
+        if (($invitation['used_at'] ?? null) !== null) {
+            return match ($invitation['used_via'] ?? null) {
+                AuthTokenService::VIA_PASSWORD => $this->text('invitations.state.acceptedPassword', 'Accepted — with a password'),
+                AuthTokenService::VIA_IDENTITY => $this->text('invitations.state.acceptedIdentity', 'Accepted — with a provider account'),
+                default                        => $this->text('invitations.state.accepted', 'Accepted'),
+            };
+        }
+        if (($invitation['revoked_at'] ?? null) !== null) {
+            return ($invitation['revoke_reason'] ?? null) === AuthTokenService::REASON_REPLACED
+                ? $this->text('invitations.state.replaced', 'Replaced')
+                : $this->text('invitations.state.revoked', 'Revoked');
+        }
+
+        $expires = strtotime((string) ($invitation['expires'] ?? ''));
+        return $expires !== false && $expires < $now
+            ? $this->text('invitations.state.expired', 'Expired')
+            : $this->text('invitations.state.pending', 'Pending');
     }
 
     /**
@@ -188,25 +304,6 @@ class UsersViewer extends TableViewer
         }
 
         return $items;
-    }
-
-    /**
-     * Pozvánku lze poslat jen aktivnímu ne-systémovému účtu s e-mailem —
-     * stejná pravidla vynucuje POST /_users/{id}/invite.
-     */
-    protected function detailActions(array $record): array
-    {
-        if (empty($record['is_active']) || !empty($record['is_system'])
-            || trim((string) ($record['email'] ?? '')) === '') {
-            return [];
-        }
-
-        return [[
-            'id'      => 'invite',
-            'label'   => $this->text('sendInvitation', 'Send invitation'),
-            'kind'    => 'button',
-            'variant' => 'secondary',
-        ]];
     }
 
     /**

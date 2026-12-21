@@ -284,6 +284,10 @@ Důsledky:
 - **Zdroj dat nikdy nic nepovolí.** Je-li pojistka serveru zapnutá, sekce
   zdroje dat se nečte vůbec — kopie ostrého zdroje se sekcí `off` nebo
   s vlastním cílem přesměrování na vývojovém serveru dál nic neposílá.
+- **Pojistka platí i pro pozvánky a obnovu hesla** (#220 D1) — systémová
+  pošta výjimku nemá. Pod pojistkou administrátor pozvánku předá odkazem:
+  akce Poslat pozvánku předem řekne, co pojistka se zprávou udělá, a akce
+  Vytvořit odkaz pozvánky poštu neposílá vůbec (`docs/auth.md` → Pozvánka).
 - **`mode: off` v sekci zdroje dat se bere jako chybějící sekce**: platí
   pravidlo 3 nebo 4. Zdroj dat v režimu převodu tak `off` nevypne —
   cesta, jak z převáděného zdroje dat poštu pustit, je `redirect` nebo

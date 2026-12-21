@@ -16,6 +16,12 @@
             "name": "Attachments",
             "name:cs": "Přílohy",
             "name:en": "Attachments"
+        },
+        // Tab Pozvánky v detailu uživatele (`UsersViewer`, #220 D4).
+        "invitations": {
+            "name": "Invitations",
+            "name:cs": "Pozvánky",
+            "name:en": "Invitations"
         }
     },
 
@@ -74,7 +80,7 @@
         // UsersViewer — texty jen pro Uživatele (nejsou sdílené): štítek účtu
         // bez hesla v řádku seznamu, skupina Účet, skupina Přihlášení (heslo
         // jen jako příznak nastaveno / nenastaveno a připojené účty
-        // poskytovatelů, #44 D4), akce detailu Poslat pozvánku.
+        // poskytovatelů, #44 D4).
         "noPassword": { "name": "no password", "name:cs": "bez hesla", "name:en": "no password" },
         "groupAccount": { "name": "Account", "name:cs": "Účet", "name:en": "Account" },
         "groupSignIn": { "name": "Sign-in", "name:cs": "Přihlášení", "name:en": "Sign-in" },
@@ -90,7 +96,206 @@
             "name:cs": "{provider} (není v nastavení přihlášení)",
             "name:en": "{provider} (not in sign-in settings)"
         },
-        "sendInvitation": { "name": "Send invitation", "name:cs": "Poslat pozvánku", "name:en": "Send invitation" },
+        // Tab Pozvánky v detailu uživatele (`UsersViewer`, #220 D4): historie
+        // pozvánek bez odkazu — sloupce, kanál, doručení a odvozený stav.
+        "invitations.created": {
+            "name": "Created",
+            "name:cs": "Vytvořeno",
+            "name:en": "Created"
+        },
+        "invitations.createdBy": {
+            "name": "Created by",
+            "name:cs": "Vytvořil",
+            "name:en": "Created by"
+        },
+        "invitations.channel": {
+            "name": "Channel",
+            "name:cs": "Kanál",
+            "name:en": "Channel"
+        },
+        "invitations.delivery": {
+            "name": "Delivery",
+            "name:cs": "Doručení",
+            "name:en": "Delivery"
+        },
+        "invitations.expires": {
+            "name": "Valid until",
+            "name:cs": "Platí do",
+            "name:en": "Valid until"
+        },
+        "invitations.empty": {
+            "name": "The user has not been sent any invitation yet.",
+            "name:cs": "Uživatel zatím nedostal žádnou pozvánku.",
+            "name:en": "The user has not been sent any invitation yet."
+        },
+        "invitations.channel.email": {
+            "name": "E-mail",
+            "name:cs": "E-mail",
+            "name:en": "E-mail"
+        },
+        "invitations.channel.link": {
+            "name": "Link",
+            "name:cs": "Odkaz",
+            "name:en": "Link"
+        },
+        "invitations.delivery.sent": {
+            "name": "Sent",
+            "name:cs": "Odesláno",
+            "name:en": "Sent"
+        },
+        "invitations.delivery.redirected": {
+            "name": "Redirected",
+            "name:cs": "Přesměrováno",
+            "name:en": "Redirected"
+        },
+        "invitations.delivery.dropped": {
+            "name": "Held back by the mail safety",
+            "name:cs": "Zachyceno pojistkou",
+            "name:en": "Held back by the mail safety"
+        },
+        "invitations.delivery.queued": {
+            "name": "In the queue",
+            "name:cs": "Ve frontě",
+            "name:en": "In the queue"
+        },
+        "invitations.delivery.failed": {
+            "name": "Failed",
+            "name:cs": "Selhalo",
+            "name:en": "Failed"
+        },
+        "invitations.state.pending": {
+            "name": "Pending",
+            "name:cs": "Čeká",
+            "name:en": "Pending"
+        },
+        "invitations.state.acceptedPassword": {
+            "name": "Accepted — with a password",
+            "name:cs": "Přijata — heslem",
+            "name:en": "Accepted — with a password"
+        },
+        "invitations.state.acceptedIdentity": {
+            "name": "Accepted — with a provider account",
+            "name:cs": "Přijata — účtem poskytovatele",
+            "name:en": "Accepted — with a provider account"
+        },
+        "invitations.state.accepted": {
+            "name": "Accepted",
+            "name:cs": "Přijata",
+            "name:en": "Accepted"
+        },
+        "invitations.state.expired": {
+            "name": "Expired",
+            "name:cs": "Prošlá",
+            "name:en": "Expired"
+        },
+        "invitations.state.replaced": {
+            "name": "Replaced",
+            "name:cs": "Nahrazená",
+            "name:en": "Replaced"
+        },
+        "invitations.state.revoked": {
+            "name": "Revoked",
+            "name:cs": "Zrušená",
+            "name:en": "Revoked"
+        },
+
+        // Akce záznamu pozvánek (`Actions\\SendInvitationAction`,
+        // `CreateInvitationLinkAction`, `RevokeInvitationAction`, #220 D2–D4, D6).
+        "invitation.send.label": {
+            "name": "Send invitation",
+            "name:cs": "Poslat pozvánku",
+            "name:en": "Send invitation"
+        },
+        "invitation.send.confirmDropped": {
+            "name": "The mail safety on this data source holds mail back. The invitation will not reach the user. You can create a link with Create invitation link and hand it over another way.",
+            "name:cs": "Pojistka pošty na tomto zdroji dat poštu zadržuje. Pozvánka uživateli nedorazí. Odkaz můžete vytvořit akcí Vytvořit odkaz pozvánky a předat ho jinak.",
+            "name:en": "The mail safety on this data source holds mail back. The invitation will not reach the user. You can create a link with Create invitation link and hand it over another way."
+        },
+        "invitation.send.confirmRedirected": {
+            "name": "The mail safety will redirect the invitation to {address}.",
+            "name:cs": "Pojistka pošty pozvánku přesměruje na {address}.",
+            "name:en": "The mail safety will redirect the invitation to {address}."
+        },
+        "invitation.send.sent": {
+            "name": "The invitation has been sent to {email}.",
+            "name:cs": "Pozvánka byla odeslána na {email}.",
+            "name:en": "The invitation has been sent to {email}."
+        },
+        "invitation.send.redirected": {
+            "name": "The mail safety redirected the invitation to {address}.",
+            "name:cs": "Pojistka pošty pozvánku přesměrovala na {address}.",
+            "name:en": "The mail safety redirected the invitation to {address}."
+        },
+        "invitation.send.dropped": {
+            "name": "The mail safety held the invitation back, it will not reach the user. Use Create invitation link.",
+            "name:cs": "Pojistka pošty pozvánku zachytila, uživateli nedorazí. Použijte Vytvořit odkaz pozvánky.",
+            "name:en": "The mail safety held the invitation back, it will not reach the user. Use Create invitation link."
+        },
+        "invitation.send.queued": {
+            "name": "The invitation is waiting in the outbound mail queue.",
+            "name:cs": "Pozvánka čeká ve frontě odchozí pošty.",
+            "name:en": "The invitation is waiting in the outbound mail queue."
+        },
+        "invitation.send.mailNotConfigured": {
+            "name": "Outbound mail is not set up on this data source, the invitation cannot be sent. You can create an invitation link instead.",
+            "name:cs": "Odchozí pošta není na tomto zdroji dat nastavená, pozvánku nejde poslat. Můžete místo toho vytvořit odkaz pozvánky.",
+            "name:en": "Outbound mail is not set up on this data source, the invitation cannot be sent. You can create an invitation link instead."
+        },
+        "invitation.link.label": {
+            "name": "Create invitation link",
+            "name:cs": "Vytvořit odkaz pozvánky",
+            "name:en": "Create invitation link"
+        },
+        "invitation.link.confirm": {
+            "name": "A new invitation link will be created; the previous pending invitation will stop working.",
+            "name:cs": "Vytvoří se nový odkaz pozvánky; předchozí čekající pozvánka přestane platit.",
+            "name:en": "A new invitation link will be created; the previous pending invitation will stop working."
+        },
+        "invitation.link.created": {
+            "name": "The invitation link has been created.",
+            "name:cs": "Odkaz pozvánky je vytvořený.",
+            "name:en": "The invitation link has been created."
+        },
+        "invitation.link.notice": {
+            "name": "The link is valid until {date} and can be used once. Whoever has it gets access to the account — send it only to the user. The link will not be shown anywhere again.",
+            "name:cs": "Odkaz platí do {date} a jde použít jednou. Kdo ho má, získá přístup k účtu — pošlete ho jen uživateli. Odkaz se už nikde znovu nezobrazí.",
+            "name:en": "The link is valid until {date} and can be used once. Whoever has it gets access to the account — send it only to the user. The link will not be shown anywhere again."
+        },
+        "invitation.revoke.label": {
+            "name": "Revoke invitation",
+            "name:cs": "Zrušit pozvánku",
+            "name:en": "Revoke invitation"
+        },
+        "invitation.revoke.confirm": {
+            "name": "The invitation will stop working. Neither the link from the e-mail nor a link handed over can be used any more.",
+            "name:cs": "Pozvánka přestane platit. Odkaz z e-mailu ani předaný odkaz už nepůjde použít.",
+            "name:en": "The invitation will stop working. Neither the link from the e-mail nor a link handed over can be used any more."
+        },
+        "invitation.revoke.done": {
+            "name": "The invitation has been revoked.",
+            "name:cs": "Pozvánka je zrušená.",
+            "name:en": "The invitation has been revoked."
+        },
+        "invitation.revoke.nothing": {
+            "name": "The user has no pending invitation any more.",
+            "name:cs": "Uživatel už žádnou čekající pozvánku nemá.",
+            "name:en": "The user has no pending invitation any more."
+        },
+        "invitation.refused.noEmail": {
+            "name": "The user has no e-mail address.",
+            "name:cs": "Uživatel nemá e-mail.",
+            "name:en": "The user has no e-mail address."
+        },
+        "invitation.refused.notActive": {
+            "name": "The user is not active.",
+            "name:cs": "Uživatel není aktivní.",
+            "name:en": "The user is not active."
+        },
+        "invitation.refused.notFound": {
+            "name": "The user no longer exists.",
+            "name:cs": "Uživatel už neexistuje.",
+            "name:en": "The user no longer exists."
+        },
 
         // Akce záznamu Odpojit účet (`Actions\UnlinkIdentityAction`, #44 D11).
         "unlink.label": { "name": "Unlink account", "name:cs": "Odpojit účet", "name:en": "Unlink account" },

@@ -687,6 +687,10 @@ o ISDOC dodavatele požádat.
   (například firemním) se jde do zdroje dat přihlásit, nastavuje správce
   serveru. Uživatele a pozvánky si administrátor spravuje sám — viz
   [Uživatelé a pozvánky](uzivatele.md).
+- **Odkaz pozvánky se znovu nezobrazí a uživatele bez e-mailu pozvat
+  nejde.** Odkaz ukáže aplikace jen jednou, při vytvoření; pozvánka
+  e-mailem i odkazem chce u uživatele vyplněný e-mail. Hromadné pozvánky
+  nejsou.
 - **Historii připojení a odpojení účtů v aplikaci neuvidíš.** Detail
   uživatele ukazuje, čím se přihlašuje teď; kdy a kdo který účet připojil
   nebo odpojil, přečte jen správce serveru.

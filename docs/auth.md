@@ -802,9 +802,44 @@ Endpoint: 404 `NOT_FOUND`, `400 BAD_REQUEST` (neaktivní nebo systémový
 uživatel), `400 NO_EMAIL`, chybějící `mail.defaultFrom` → `500
 MAIL_NOT_CONFIGURED` (na rozdíl od forgotu se chyba adminovi přizná).
 Úspěch vrací `{status: "ok", delivery}` — stav doručení po synchronním
-pokusu. V UI: detail uživatele v Nastavení (UsersViewer, akce „Poslat
-pozvánku“). Doporučený onboarding: `user-create` **bez** `--password`
-(NULL hash = bez lokálního loginu) → pozvánka.
+pokusu. Aplikace endpoint nevolá — pozvánky obsluhují akce záznamu (níže).
+Doporučený onboarding: `user-create` **bez** `--password` (NULL hash = bez
+lokálního loginu) → pozvánka.
+
+**Akce v detailu uživatele** (#220 D2–D4, D6) jsou akce záznamu modulu
+`core.system` (`recordActions`, jen administrátor, v pořadí před Odpojit
+účet) — pevné id `invite` ve `Viewer.svelte` zaniklo a `UsersViewer`
+vlastní akce detailu nemá:
+
+| Akce | Kdy je vidět | Co dělá |
+|------|--------------|---------|
+| `sendInvitation` Poslat pozvánku | aktivní ne-systémový uživatel s e-mailem | `Invitations::send()`. Potvrzení **jen když pojistka pošty zasáhne** (`safetyFor()`): zachycení radí odkaz, přesměrování jmenuje cílovou adresu. Výsledek podle doručení: `sent` úspěch, `redirected` info s adresou, `dropped` varování, jinak „čeká ve frontě“ |
+| `createInvitationLink` Vytvořit odkaz pozvánky | totéž | `Invitations::createLink()` s adresou zdroje dat z kontextu akce (`baseUrl`; bez ní `LogicException`, ne odkaz bez adresy). Potvrzení vždy — nová pozvánka ruší čekající. Výsledek nese obsah: blok `code` s odkazem (`copy: true`) a hlášku o platnosti; okno výsledku je **jediné místo**, kde se odkaz ukáže |
+| `revokeInvitation` Zrušit pozvánku (`danger`) | uživatel má čekající pozvánku — i neaktivní | `Invitations::revoke()`; nic čekajícího = chyba formuláře |
+
+Společný základ je `Actions\InvitationAction` (podmínka „jde pozvat“,
+služba `Invitations` z kontextu akce, texty z katalogu
+`core.system.viewerDetailLabels` → `texts`, klíče `invitation.*`).
+`InvitationException` (uživatel se od vykreslení detailu změnil)
+a chybějící `mail.defaultFrom` končí chybou formuláře 422, ne chybou
+serveru. Odkaz pozvánky se neloguje — z výsledku akce server zapisuje jen
+úroveň (`docs/modules.md` → Obsah výsledku).
+
+**Tab Pozvánky** (druhý tab detailu, i u neaktivního uživatele) je
+tabulka z `AuthTokenService::history()` — nejnovější první, bez odkazu
+a bez hashe: Vytvořeno, Vytvořil, Kanál, Doručení (jen u e-mailu), Platí
+do, Stav. Stav se odvozuje při čtení (`UsersViewer::invitationState()`):
+
+| Řádek evidence | Stav |
+|----------------|------|
+| `used_at` + `used_via` `password` / `identity` / prázdné (starší řádek) | Přijata — heslem / Přijata — účtem poskytovatele / Přijata |
+| `revoked_at` + `revoke_reason` `replaced` / jinak | Nahrazená / Zrušená |
+| `expires` v minulosti | Prošlá |
+| jinak | Čeká |
+
+Řádek z doby před evidencí (bez vydavatele, kanálu a doručení) má v těch
+sloupcích pomlčku. Texty sloupců, kanálů, doručení a stavů jsou klíče
+`invitations.*` téhož katalogu.
 
 Odkaz v e-mailu vede na stránku pozvánky (`auth_action=invite`), kde si
 pozvaný zvolí heslo, nebo účet poskytovatele — viz Pozvánka s volbou
@@ -970,7 +1005,8 @@ curl -si "http://127.0.0.1/{ds-id}/api/v1/_auth/oidc/start?provider=keycloak-dev
 | `src/Core/Auth/PasswordPolicy.php` | Politika hesel (≥12 znaků, ≠ login) |
 | `src/Api/Controller/PasswordController.php` | Forgot/reset/change, token-info, invite, sessions endpointy |
 | `src/Core/Mail/MailTemplate.php` | Minimální renderer mailových šablon (strtr) |
-| `modules/core/system/src/UsersViewer.php` | Settings viewer uživatelů: způsoby přihlášení v Přehledu + akce invite |
+| `modules/core/system/src/UsersViewer.php` | Settings viewer uživatelů: způsoby přihlášení v Přehledu, tab Pozvánky (historie a stav pozvánek) |
+| `modules/core/system/src/Actions/InvitationAction.php`, `SendInvitationAction.php`, `CreateInvitationLinkAction.php`, `RevokeInvitationAction.php` | Akce záznamu Poslat pozvánku, Vytvořit odkaz pozvánky a Zrušit pozvánku (`recordActions`, jen administrátor) |
 | `modules/core/system/src/Actions/UnlinkIdentityAction.php` | Akce záznamu Odpojit účet (`recordActions`, jen administrátor) |
 | `modules/core/system/src/SignInProviders.php` | Název poskytovatele z politiky pro detail a dialog |
 | `src/Core/Auth/AuthPolicy.php`, `OidcProviderConfig.php` | Politika + validace konfigurace |

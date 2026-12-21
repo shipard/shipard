@@ -1,6 +1,6 @@
 # Pozvánka odkazem, historie pozvánek a pozvánka pod pojistkou pošty
 
-**Stav:** částečně — commity 1–3 hotové 2026-12-21 (evidence pozvánek, služba `Invitations`, posluchač doručení, `delivery` v odpovědi endpointu; jednorázový obsah zprávy ve frontě a úklid dosavadních řádků při `ds-upgrade`; obsah výsledku akce záznamu s oknem výsledku a `baseUrl` v kontextu akce; ověřeno i proti databázi zdroje dat `4l3j-z` pod pojistkou `drop`, bod 5 ověření pro pozvánku); zbývá commit 4 (akce a tab Pozvánky), nápověda a ověření v aplikaci — okno výsledku zatím neběželo v prohlížeči, první akce s obsahem přijde commitem 4; nasazení vyžaduje `ds-upgrade` (nové sloupce `core_system_auth_tokens` a `core_mail_outbox`) — rozhodnutí D1–D10 potvrzená 2026-12-21 (#220)
+**Stav:** hotovo — 2026-12-21 (#220 D1–D10; 4 commity); ověření 1–5 prošlo v prohlížeči na zdroji dat `4l3j-z` pod pojistkou `drop` (přijetí účtem poskytovatele proti místnímu hostingu), režimy přesměrování a vypnuté pojistky jen testy; nasazení vyžaduje `ds-upgrade` (nové sloupce `core_system_auth_tokens` a `core_mail_outbox`, texty a akce v konfiguraci)
 
 > Task pro Claude Code (4 commity). Issue #220. Navazuje na hotové tasky
 > `tasks/users-invite-identity.md`, `tasks/users-invite-confirm.md`
@@ -361,14 +361,14 @@ pravidlo 1 — pozvánka e-mailem se tam vždy zachytí):
 
 ## Hotovo když
 
-- [ ] tokeny se ruší místo mazání, kontroly platnosti znají zrušení, `used_via`, pozvánky přežijí `prune`
-- [ ] služba `Invitations`, posluchač doručení s `auth:invitation:<id>`, endpoint vrací `delivery`
-- [ ] jednorázový obsah zprávy ve frontě, vyčištění dosavadních řádků v `ds-upgrade`
-- [ ] výsledek akce záznamu s obsahem v okně, `baseUrl` v kontextu
-- [ ] akce Poslat pozvánku / Vytvořit odkaz pozvánky / Zrušit pozvánku, pevné id `invite` pryč, tab Pozvánky
-- [ ] `docs/auth.md`, `docs/mail/outbound.md`, `docs/modules.md`, `docs/rest-api.md`, nápověda, stav tasku, `tasks-index.py`, `help-index.py`
-- [ ] cílené testy, pak `vendor/bin/phpunit`, `npm test`, `npm run check:i18n`, `npm run build`
-- [ ] ověření 1–5 na dev zdroji dat `free`
+- [x] tokeny se ruší místo mazání, kontroly platnosti znají zrušení, `used_via`, pozvánky přežijí `prune`
+- [x] služba `Invitations`, posluchač doručení s `auth:invitation:<id>`, endpoint vrací `delivery`
+- [x] jednorázový obsah zprávy ve frontě, vyčištění dosavadních řádků v `ds-upgrade`
+- [x] výsledek akce záznamu s obsahem v okně, `baseUrl` v kontextu
+- [x] akce Poslat pozvánku / Vytvořit odkaz pozvánky / Zrušit pozvánku, pevné id `invite` pryč, tab Pozvánky
+- [x] `docs/auth.md`, `docs/mail/outbound.md`, `docs/modules.md`, `docs/rest-api.md`, nápověda, stav tasku, `tasks-index.py`, `help-index.py`
+- [x] cílené testy, pak `vendor/bin/phpunit`, `npm test`, `npm run check:i18n`, `npm run build`
+- [x] ověření 1–5 na dev zdroji dat `free`
 
 ## Odchylky při implementaci
 
@@ -410,6 +410,23 @@ Commit 3:
   `null` zůstává v detailu vieweru a na stránce modulu.
 - Čisté složení okna je `actionResultWindow()` vedle `applyActionResult()`;
   ta dostává akci třetím argumentem (titulek okna).
+
+Commit 4:
+
+- Tab Pozvánky čte historii přímo z `AuthTokenService::history()`, ne přes
+  `Invitations::history()` — viewer nemá konfiguraci serveru, kterou
+  služba pozvánek potřebuje jen pro poštu.
+- Tři akce mají společný základ `Actions\InvitationAction` (podmínka „jde
+  pozvat“, služba, texty, převod `InvitationException` na chybu
+  formuláře). Konstruktor bere nepovinnou továrnu služby — testy jí
+  podstrčí frontu pošty, deklarace v `module.jsonc` argument nedává.
+- Poslat pozvánku bez nastaveného odesílatele (`mail.defaultFrom`) končí
+  chybou formuláře s radou vytvořit odkaz, ne chybou serveru.
+- Výsledek Vytvořit odkaz pozvánky má zprávu „Odkaz pozvánky je
+  vytvořený.“ a upozornění o platnosti jako blok `notice` (tón `warning`),
+  ne `hint`.
+- Testovací fronta pošty `InvitationQueue` je sdílená fixtura
+  (`tests/Fixtures/Core/Auth/`) pro testy služby i akcí.
 
 ## Mimo rozsah
 

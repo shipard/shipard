@@ -90,11 +90,10 @@ class UnlinkIdentityActionTest extends TestCase
     {
         $actions = JsoncParser::parseFile(dirname(__DIR__, 5) . '/modules/core/system/module.jsonc')['recordActions'];
 
-        $this->assertCount(1, $actions);
-        $this->assertSame('unlinkIdentity', $actions[0]['id']);
-        $this->assertSame(self::TABLE, $actions[0]['table']);
-        $this->assertSame(UnlinkIdentityAction::class, $actions[0]['class']);
-        $this->assertTrue($actions[0]['admin']);
+        $action = array_column($actions, null, 'id')['unlinkIdentity'];
+        $this->assertSame(self::TABLE, $action['table']);
+        $this->assertSame(UnlinkIdentityAction::class, $action['class']);
+        $this->assertTrue($action['admin']);
     }
 
     public function testActionIsOfferedOnlyWithLinkedAccount(): void

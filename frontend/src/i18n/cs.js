@@ -369,7 +369,6 @@ export default {
   'recordAction.fieldError.not_in_options': 'Hodnota není v nabídce',
   'recordAction.fieldError.file_too_large': 'Soubor je příliš velký',
   'recordAction.fieldError.file_upload_failed': 'Soubor se nepodařilo nahrát',
-  'viewer.detail.inviteSent': 'Pozvánka byla odeslána.',
   'viewer.detail.filingFilesCreated': 'Soubory podání byly vytvořeny: {names}. Najdete je v záložce Přílohy.',
   'viewer.detail.reloadFilingHeaderConfirm': 'Načíst hlavičku podání znovu z podacích údajů registrace? Ruční úpravy v záložce Hlavička se přepíšou.',
   'print.preview.title': 'Tisk',
@@ -379,7 +378,6 @@ export default {
   'print.preview.languageAuto': 'Automaticky',
   'print.download': 'Stáhnout',
   'viewer.detail.filingAccounted': 'Účetní doklad přiznání byl založen jako koncept — zkontrolujte ho a uzavřete.',
-  'viewer.detail.inviteFailed': 'Nepodařilo se poslat pozvánku: {msg}',
   'viewer.detail.deleteTagRuleConfirm': 'Opravdu smazat toto pravidlo? Smazání je trvalé; pravidlo může znovu vzniknout učením.',
   'viewer.detail.mailBody': 'Tělo zprávy',
 

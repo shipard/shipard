@@ -360,7 +360,6 @@ export default {
   'recordAction.fieldError.not_in_options': 'The value is not one of the options',
   'recordAction.fieldError.file_too_large': 'The file is too large',
   'recordAction.fieldError.file_upload_failed': 'The file could not be uploaded',
-  'viewer.detail.inviteSent': 'Invitation sent.',
   'viewer.detail.filingFilesCreated': 'Filing files created: {names}. You will find them in the Attachments tab.',
   'viewer.detail.reloadFilingHeaderConfirm': 'Reload the filing header from the registration filing details? Manual edits in the Header tab will be overwritten.',
   'print.preview.title': 'Print',
@@ -370,7 +369,6 @@ export default {
   'print.preview.languageAuto': 'Automatic',
   'print.download': 'Download',
   'viewer.detail.filingAccounted': 'The VAT return accounting document was created as a draft — review it and confirm it.',
-  'viewer.detail.inviteFailed': 'Failed to send invitation: {msg}',
   'viewer.detail.deleteTagRuleConfirm': 'Really delete this rule? Deletion is permanent; the rule can be re-learned.',
   'viewer.detail.mailBody': 'Message body',
 

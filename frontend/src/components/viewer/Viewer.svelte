@@ -12,7 +12,6 @@
   import { createdDocId, errorText } from './detailActionResult.js';
   import { recomposeFiling, generateFilingFiles, reloadFilingHeader, lockReportPeriod, accountFiling } from '../../api/vat.js';
   import { importStatement, reaccountTransaction } from '../../api/bank.js';
-    import { inviteUser } from '../../api/security.js';
   import { fileFromMessage } from '../../api/registry.js';
   import ViewerRow from './ViewerRow.svelte';
   import ViewerGrid from './ViewerGrid.svelte';
@@ -1178,15 +1177,6 @@
       } else {
         alert(translateError(result?.error));
       }
-      return;
-    }
-    // Poslat pozvánku uživateli (UsersViewer, admin) — mail s odkazem na
-    // stránku pozvánky, kde si pozvaný zvolí způsob přihlášení (#44 D8).
-    // Opakované volání přepošle (starý token zaniká).
-    if (actionId === 'invite') {
-      const result = await inviteUser(recordId);
-      if (result?.success) alert(t('viewer.detail.inviteSent'));
-      else alert(t('viewer.detail.inviteFailed', { msg: translateError(result?.error) }));
       return;
     }
 
