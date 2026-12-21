@@ -640,6 +640,44 @@ Pokud `row.avatar` chybí, fallback na `row.icon` (emoji nebo unicode glyph).
   pozadí (`var(--shpd-color-primary)`)
 - Neaktivní položky mají hover s lehkou bílou (`var(--shpd-color-bg-sidebar-hover)`)
 
+**Tři stavy** (#218 D216–D223; jen sidebar shell na desktopu — telefon,
+classic a wild se nemění):
+
+| Stav | Co je vidět | Jak se do něj dostat |
+|---|---|---|
+| **připnutý** | sidebar v toku vedle obsahu, v nastavené šířce | výchozí; **Připnout**, klik na proužek, Ctrl+B / ⌘B, tažení z proužku |
+| **skrytý** | jen proužek `--shpd-sidebar-strip-width` (`0.5rem`) u levého okraje | **Skrýt sidebar** v hlavičce, Ctrl+B / ⌘B, tažení hrany pod polovinu minima |
+| **vysunutý** | skrytý + sidebar jako překryv přes obsah | najetí myší nebo perem na proužek po dobu 300 ms |
+
+- **Sbalení je úplné skrytí** (D216) — pás ikon zanikl. Obsah dostane
+  celou šířku kromě proužku.
+- **Proužek** je tlačítko přes celou výšku v barvě sidebaru (vlastní
+  vzhled barví i ten), bez ikony, s nápovědou „Zobrazit sidebar (Ctrl+B)“.
+  Při najetí se nemění. Klik ho připne hned, i před uplynutím prodlevy.
+- **Vysunutý sidebar** (D217) leží nad obsahem a obsah neposouvá
+  (`z-index` 950 — nad drawerem detailu, pod modaly a paletou), má stín
+  a krátké vysunutí zleva (150 ms, při `prefers-reduced-motion` bez
+  animace). Schová ho odjetí ukazatele na 300 ms, výběr položky navigace,
+  Esc, klik mimo, otevření palety a bočního chatu. **Dokud je nad ním
+  otevřená jiná vrstva** (uživatelské menu, panel vzhledu), nezavírá se —
+  zavře se až po ní, pokud ukazatel není nad sidebarem. Dotyk sidebar
+  nevysouvá, jen klik.
+- **Hlavička:** připnutý má vedle lupy a chatu tlačítko **Skrýt sidebar**,
+  vysunutý **Připnout** (ikona připínáčku s textem; v sidebaru užším než
+  výchozí šířka jen ikona — text by z hlavičky vytlačil název aplikace).
+- **Zkratka Ctrl+B / ⌘B** (D218) přepíná připnutý ↔ skrytý, z vysunutého
+  připne. Platí i v polích formuláře a v hledání; nereaguje jen
+  v `contenteditable` (editor formátovaného textu má tutéž zkratku pro
+  tučné písmo), s Altem a Shiftem a mimo sidebar shell.
+- **Šířka** (D219) se mění táhlem na pravé hraně — *Nastavitelné panely*
+  níže: výchozí `16.25rem`, nejméně `12.5rem`, nejvýš `25rem` a zároveň
+  polovina okna. Dlouhé názvy položek se zalamují (D220).
+- **Paměť** (D221): skrytý / připnutý a šířka se pamatují pro zařízení
+  a zdroj dat; vysunutí je vždy dočasné. Na telefonu se uložený stav
+  nečte ani nemění.
+- Po skrytí z klávesnice nebo tlačítkem dostane fokus proužek, aby
+  nezůstal na prvku, který není vidět.
+
 ### Mobilní drawer
 
 Na ≤ 48rem (768 px při výchozím písmu; breakpoint shellu, viz
@@ -855,9 +893,9 @@ nápovědný řádek poslední; oba jsou mimo volby (`aria-live="polite"`).
 
 Rozhodnutí D186 z #212 (upřesnění U1, U3, U5–U7 v
 `tasks/design-system-list-width.md`). Panel, jehož šířku si uživatel mění
-tažením hrany — dnes **seznam vieweru**, později sidebar. Táhlo, výpočet
-šířky a ukládání jsou jedna implementace; nový panel dostane jen vlastní
-klíč a meze.
+tažením hrany — **seznam vieweru** a **sidebar** (#218 D219). Táhlo,
+výpočet šířky a ukládání jsou jedna implementace; nový panel dostane jen
+vlastní klíč a meze.
 
 **Kdy panel smí mít táhlo:** trvalý panel vedle obsahu, u kterého na
 velikosti monitoru záleží (seznam vedle detailu, navigace). Ne drawer,
@@ -871,7 +909,9 @@ kde je panel i jeho soused vidět vedle sebe — ne na telefonu.
 - Při najetí, tažení a fokusu se čára zvýrazní na 2 px barvou
   `--shpd-color-primary`, kurzor `col-resize`. Fokus z klávesnice má navíc
   obrys `--shpd-color-border-focus` (dovnitř plochy — obal panelů mívá
-  `overflow: hidden`).
+  `overflow: hidden`). Na tmavé ploše by primární barva nebyla vidět:
+  rodič táhla ji přepíše proměnnou `--shpd-panel-resizer-color` — sidebar
+  na `--shpd-color-text-sidebar-muted` (#218 D223).
 - Nápověda (`title`) říká, co hrana umí: „Šířka seznamu — táhněte myší,
   dvojklik vrátí výchozí“.
 - **Šířka panelu nemá `transition`** — tažení by se za ukazatelem
@@ -897,6 +937,17 @@ kde je panel i jeho soused vidět vedle sebe — ne na telefonu.
   `shpd-panel-resizing` a `styles/base.css` podle ní vypne `<iframe>`
   klepnutí, zakáže označování textu a nastaví kurzor všude.
 
+**Skrytí tažením** (#218 U5, jen panel, který ho zapne — dnes sidebar):
+táhlo s prahem `collapseBelow` hlásí, když ukazatel klesne pod něj.
+Sidebar má práh **polovinu minima** (`6.25rem`): mezi minimem a prahem
+drží nejmenší šířku, pod prahem se živě skryje, návrat nad práh ho zase
+ukáže. Puštění pod prahem je volba „skrýt“ — **uložená šířka se nemění**
+a po zobrazení se vrátí. Esc vrací stav i šířku před tažením. Opačný směr
+je **tažení z proužku**: pohyb přes `0.25rem` sidebar zobrazí v šířce
+podle ukazatele (v mezích) a puštění ho připne. Prvek, který drží
+ukazatel (táhlo, proužek), se po dobu tažení neodpojuje z DOM — odpojení
+by tažení zrušilo.
+
 **Ukládání** (U3): `localStorage`, klíč panelu na dev serveru s příponou
 `:{id zdroje dat}` (seznam vieweru `shpd_viewer_list_width`). Hodnota je
 šířka **v rem** jako číslo na dvě desetinná místa — při větším písmu
@@ -904,7 +955,9 @@ prohlížeče roste panel s textem (§10 *Pevné rozměry*). **Výchozí šířk
 žádný klíč**: dvojklik klíč smaže, takže změna výchozí šířky platí pro
 každého, kdo šířku neměnil. Neplatná hodnota (nečíslo, ≤ 0) je jako žádný
 klíč, hodnota pod minimem se zvedne na minimum, nad stropem se při čtení
-neořezává. Nedostupné úložiště = šířka platí jen pro sezení.
+neořezává. Nedostupné úložiště = šířka platí jen pro sezení. Sidebar má
+klíč `shpd_sidebar_width` a vedle něj příznak `shpd_sidebar_hidden`
+(`1` = skrytý, připnutý = žádný klíč; `utils/storedFlag.js`).
 
 **Ořez podle místa** (U1) — kreslená šířka se počítá ze **šířky
 kontejneru** (tělo vieweru) a uložené šířky, všechno v rem:
@@ -922,14 +975,21 @@ uložená šířka se jím nikdy nepřepisuje a po rozšíření okna se vrátí
 (D184). **Měří se kontejner, ne panel ani soused:** jejich šířka závisí
 na výsledku a měření by dalo zpětnou vazbu.
 
+Sidebar má ořez jednodušší (`sidebarLayout()`): strop je
+`min(25rem, okno / 2)`, nejméně minimum; souseda neměří a úzký režim
+nemá — pod breakpointem shellu ho nahradí drawer.
+
 **Sdílený prvek** (U7):
 
 | Soubor | Role |
 |---|---|
-| `components/ui/PanelResizer.svelte` | jen táhlo a ovládání — propy `width`, `min`, `max` (rem jako čísla), `label`, `title`, `controls`; `onInput(width)` živě při tažení, `onCommit(width \| null)` volba uživatele (`null` = výchozí), `onCancel()` tažení bez volby. Šířku drží, měří a ukládá rodič. V rodiči je samostatný prvek **mezi** panely (nulová šířka ve flexu), ne potomek panelu — ten mívá `overflow: hidden`. Strana panelu je zatím jen vlevo od táhla |
-| `utils/panelWidth.js` | čisté funkce: `panelLayout(uložená, kontejner, meze)` → `{ width, narrow, max }`, krok klávesnice, tažení, převody px ↔ rem |
+| `components/ui/PanelResizer.svelte` | jen táhlo a ovládání — propy `width`, `min`, `max` (rem jako čísla), `label`, `title`, `controls`; `onInput(width)` živě při tažení, `onCommit(width \| null)` volba uživatele (`null` = výchozí), `onCancel()` tažení bez volby; nepovinně `collapseBelow` (rem) a `onCollapse(live)` — `true` živě pod prahem, `false` puštění pod prahem (místo `onCommit`), návrat nad práh hlásí `onInput`. Šířku drží, měří a ukládá rodič. V rodiči je samostatný prvek **mezi** panely (nulová šířka ve flexu), ne potomek panelu — ten mívá `overflow: hidden`. Strana panelu je zatím jen vlevo od táhla |
+| `utils/panelWidth.js` | čisté funkce: `panelLayout(uložená, kontejner, meze)` → `{ width, narrow, max }`, krok klávesnice, tažení, `dragCollapsed()` (ukazatel pod prahem skrytí), převody px ↔ rem |
 | `utils/storedPanelWidth.js` | čtení a zápis šířky pod klíčem s validací výše |
 | `stores/viewerListWidth.svelte.js` | uložená šířka seznamu vieweru jako `$state` a jeho meze |
+| `utils/sidebarPanel.js` | čisté funkce sidebaru: meze, `sidebarLayout()`, `stripDragState()` (tažení z proužku), čtení a zápis stavu a šířky |
+| `stores/sidebarPanel.svelte.js` | skrytý / připnutý a uložená šířka sidebaru jako `$state` — `hide()`, `pin()`, `toggle()`, `setWidth()` |
+| `components/chrome/SidebarStrip.svelte` | proužek skrytého sidebaru: najetí, klik a tažení hlásí shellu |
 
 ### Karty
 
@@ -1495,7 +1555,8 @@ vrstvu; body scroll lock se uvolňuje až při zavření posledního modalu.
 Rozhodnutí D121–D124 z #160. **Vrstva** je všechno, co se dá zavřít: modal,
 bublina (`Popover`, kebab, panel rozhodnutí, výběr období), nabídka pole
 (lookup, výběr více hodnot), detail v draweru, boční chat, panel vzhledu,
-uživatelské menu, paleta příkazů a drawer sidebaru na telefonu.
+uživatelské menu, paleta příkazů, drawer sidebaru na telefonu a vysunutý
+sidebar na desktopu.
 
 Vrstva je buď **dočasná** — otevře se pro jednu volbu a klik mimo ji
 zavře —, nebo **nedočasná**. Dočasnost je vlastnost vrstvy, ne jejího
@@ -1509,6 +1570,8 @@ druhu (`panel` je dočasný panel vzhledu i nedočasný detail v draweru):
 | panel vzhledu `ThemePanel` (na telefonu je to `Modal`) | drawer sidebaru na telefonu (zavírá ho klik na překryv) |
 | bubliny lišty vieweru — nabídka stavu, pole filtru, „+ Filtr“, panel úzké lišty | panel zdola `BottomSheet` (druh `modal`; zavírá ho klepnutí na pozadí) — filtry vieweru na telefonu |
 | paleta příkazů `CommandPalette` | tažení hrany panelu `PanelResizer` (druh `drag`, #212 — Esc tažení zruší; *Nastavitelné panely* výše) |
+| | vysunutý sidebar (druh `panel`, #218 — Esc ho schová; zavírá ho i klik mimo a odjetí ukazatele, ale jen když je nahoře v zásobníku) |
+| | tažení z proužku sidebaru `SidebarStrip` (druh `drag`) |
 
 - **Esc zavře jednu vrstvu — tu naposledy otevřenou** (D121). Další stisk
   zavře vrstvu pod ní. Esc v otevřené nabídce lookupu zavře nabídku,
@@ -1695,6 +1758,7 @@ používají `@container`, ne `@media`.
 | `30rem` (480 px) | `@container` | úzký obsah: sloupce pod sebe, popisky nad pole a skupina `inline` pod sebe (Popisky a pole výše, #157 D117, D119), strany dokladu pod sebe, patička dialogu zalomená, obsah vpravo volitelného řádku pod popis (`option-row`, #149 D81) |
 | `36rem` (576 px) | `@container` | složené řádky dokladu (`DocRows`, pojmenovaný kontejner `doc-rows`, #139 D45) |
 | `25rem` / `20rem` / `30rem` | JS, šířka vieweru (`VIEWER_LIST_WIDTH`, `VIEWER_LIST_MIN_WIDTH`, `VIEWER_DETAIL_MIN_WIDTH`) | viewer se seznamem: výchozí a nejmenší šířka seznamu a nejužší detail vedle něj (#212 D182, D183; D58). Viewer užší než `min(seznam, 25rem) + 30rem` — bez nastavené šířky `55rem` (880 px) — má seznam přes celou šířku a detail v draweru |
+| `16.25rem` / `12.5rem` / `25rem` | JS, šířka sidebaru (`SIDEBAR_WIDTH`, `SIDEBAR_MIN_WIDTH`, `SIDEBAR_MAX_WIDTH`) | sidebar shell na desktopu: výchozí, nejmenší a největší šířka sidebaru (#218 D219). Výchozí se musí rovnat tokenu `--shpd-sidebar-width`; tažení pod polovinu minima sidebar skryje |
 | `64rem` (1024 px) | JS, šířka sub-tabulky formuláře (`SUBTABLE_STACK_BELOW`) | řádky dokladu ve formuláři: užší sub-tabulka má popis nad čísly (#209 D174, §12 *Řádky dokladu ve formuláři*) |
 | `70rem` (1120 px) | JS, šířka detailu a karty modalu formuláře (`DETAIL_SPLIT_MIN`) | detail záznamu i editační formulář: širší detail / modal formuláře s přílohou, kterou jde zobrazit, má náhled přílohy vedle údajů / polí (#202 D162, D165, #209 D172, §12 *Široký detail s náhledem přílohy* a *Formulář s náhledem přílohy*); týž práh nad šířkou **okna** bez okrajů rozhoduje, jestli je obsahový modal — formulář i detail záznamu v modalu — velký (D171, D178, D179) |
 
@@ -1749,9 +1813,10 @@ písmo se **nenastavuje** i kvůli tomu.
 hodnotu shellu, `@container` mimo prahy výše i JS konstantu, která
 s CSS neladí nebo má jinou hodnotu než rozhodnutí (`MOBILE_BREAKPOINT`,
 `VIEWER_LIST_WIDTH`, `VIEWER_LIST_MIN_WIDTH`, `VIEWER_DETAIL_MIN_WIDTH`,
+`SIDEBAR_WIDTH`, `SIDEBAR_MIN_WIDTH`, `SIDEBAR_MAX_WIDTH`,
 `DETAIL_SPLIT_MIN`, `SUBTABLE_STACK_BELOW`, `FORM_PREVIEW_MAX_WIDTH`,
 `FORM_PREVIEW_MAX_HEIGHT`); značka `px-ok` na breakpointy neplatí.
-Hodnoty seznamu vieweru jsou rozhodnutí z #212.
+Hodnoty seznamu vieweru jsou rozhodnutí z #212, hodnoty sidebaru z #218.
 
 **Při větším písmu prohlížeče roste i shell a panely** (D46, #138 task 4).
 Layout tokeny, šířka seznamu vieweru, drawer, modaly a popovery jsou v rem
@@ -1801,7 +1866,7 @@ nikdy nepřesáhne přes navigaci vlevo od vieweru — v sidebar shellu při
 okně 800 px má viewer 540 px a drawer právě tolik. Platí i pro drawer
 tabulkových seznamů. Platí stejně ve všech shellech — práh
 přijde při jiné šířce okna (sidebar shell 1140 px, classic a wild s užším
-levým pásem dřív, sbalený sidebar také) — i při větším písmu (písmo 20 px,
+levým pásem dřív, skrytý sidebar také) — i při větším písmu (písmo 20 px,
 okno 1280 px, sidebar shell: viewer 955 px < 1100 px → drawer).
 
 Mění se jen **umístění detailu**: řádky seznamu zůstávají kartami, dotaz
@@ -2144,7 +2209,7 @@ a tečky u textu, `min-height` míst držících výšku obsahu — a stejně
 | Token | Hodnota | px při 16 px |
 |---|---|---|
 | `--shpd-sidebar-width` | `16.25rem` | 260 |
-| `--shpd-sidebar-width-collapsed` | `3rem` | 48 |
+| `--shpd-sidebar-strip-width` | `0.5rem` | 8 |
 | `--shpd-header-height` | `3.5rem` | 56 |
 | `--shpd-classic-strip-width` | `4.75rem` | 76 |
 | `--shpd-rail-width` | `4.75rem` | 76 |
@@ -2262,7 +2327,12 @@ jednotky za dosazením do `matchMedia`; tři meze seznamu vieweru tamtéž
 (#212 U2) musí být řetězce `VIEWER_LIST_WIDTH` `25rem` (výchozí šířka,
 D182), `VIEWER_LIST_MIN_WIDTH` `20rem` (nejmenší šířka, D183)
 a `VIEWER_DETAIL_MIN_WIDTH` `30rem` (nejužší detail vedle seznamu, D58) —
-práh úzkého vieweru se z nich počítá, vlastní konstantu nemá —
+práh úzkého vieweru se z nich počítá, vlastní konstantu nemá —,
+tři meze sidebaru (#218 D219) `SIDEBAR_WIDTH` `16.25rem`,
+`SIDEBAR_MIN_WIDTH` `12.5rem` a `SIDEBAR_MAX_WIDTH` `25rem` — výchozí
+šířka se navíc musí rovnat tokenu `--shpd-sidebar-width` ve
+`variables.css` (drawer na telefonu a ostatní shelly berou token,
+nastavená šířka ho na sidebaru přepisuje inline) —
 a `DETAIL_SPLIT_MIN` (práh širokého detailu s náhledem přílohy, #202
 D162) řetězec `70rem`. Stejně
 hodnoty formuláře s náhledem přílohy (#209): `SUBTABLE_STACK_BELOW` (řádky
@@ -3175,6 +3245,10 @@ stejné roli meta; kontakty netiskne.
 | `frontend/src/utils/panelWidth.js` | Čisté funkce nastavitelného panelu: `panelLayout()` (kreslená šířka, úzký kontejner, strop — #212 U1), krok klávesnice, tažení, převody px ↔ rem |
 | `frontend/src/utils/storedPanelWidth.js` | Uložená šířka panelu v `localStorage` — klíč s příponou zdroje dat, validace, výchozí šířka = žádný klíč (#212 U3) |
 | `frontend/src/stores/viewerListWidth.svelte.js` | Šířka seznamu vieweru — jedna pro všechny viewery, `$state` nad `storedPanelWidth` (#212 D180, D181) |
+| `frontend/src/utils/sidebarPanel.js` | Čisté funkce sidebaru (§8 *Sidebar*, #218): meze, `sidebarLayout()` (strop poloviny okna), `stripDragState()` (tažení z proužku), čtení a zápis skrytí a šířky |
+| `frontend/src/stores/sidebarPanel.svelte.js` | Stav sidebaru — skrytý / připnutý a uložená šířka pro zařízení a zdroj dat (#218 D221) |
+| `frontend/src/components/chrome/SidebarStrip.svelte` | Proužek skrytého sidebaru (#218 D216) — tlačítko přes celou výšku: najetí vysune, klik připne, tažení zobrazí v šířce podle ukazatele |
+| `frontend/src/utils/shellShortcuts.js` | Klávesové zkratky shellu: `isPaletteShortcut()` (Ctrl/⌘+K), `isSidebarShortcut()` (Ctrl/⌘+B, ne v `contenteditable`), `shortcutLabel()` pro nápovědy |
 | `frontend/src/components/ui/ViewToggle.svelte` | Tichý přepínač zobrazení — malé tlačítko s rámečkem (Miniatury / Velké náhledy, Skrýt / Zobrazit náhled) v sekci příloh, sloupci náhledu a liště tabu Přílohy |
 | `frontend/src/components/viewer/AttachmentGroupTitle.svelte` | Nadpis skupiny příloh — kód zdrojové zprávy jako odkaz a datum, nebo „Přílohy“; sdílí ho sekce příloh `DetailAttachments` a sloupec náhledu `AttachmentPreviewColumn`; ve formuláři (`linkable={false}`) je kód zprávy jen text |
 | `frontend/src/components/ui/AttachmentPreview.svelte` | Náhled příloh, které jdou zobrazit (PDF, obrázek), se záložkami — `attachments` (`{id, name, mime_type}`), bindable `selectedId`; sdílí ho review modal a sloupec náhledu širokého detailu (#202 D164) |

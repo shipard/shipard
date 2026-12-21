@@ -92,7 +92,7 @@ frontend/
 │   │   │   └── Modal.svelte
 │   │   ├── chrome/                     # Primitivy aplikačního chrome — shelly je komponují
 │   │   │   ├── NavTree.svelte          # Rekurzivní renderer navigačního stromu
-│   │   │   ├── NavIconStrip.svelte     # Plochý pás ikon leafů (sbalený sidebar)
+│   │   │   ├── SidebarStrip.svelte     # Proužek skrytého sidebaru — najetí vysune, klik připne, tažení zobrazí (#218)
 │   │   │   ├── NavFlyoutStrip.svelte   # Pás uzlů úrovně 2 s Popover flyouty (classic)
 │   │   │   ├── NavTabStrip.svelte      # Ikonové záložky uzlů úrovně 2 s dropdowny (wild)
 │   │   │   ├── UserMenu.svelte         # Avatar + dropdown (nastavení, jazyk, odhlásit)
@@ -147,6 +147,8 @@ frontend/
 │   │   ├── viewerSearchFocus.js        # Focus v hledání vieweru a zkratka „/“ (#215) — wantsSearchFocus(), shouldAutoFocusSearch(), isSearchShortcut(), isTouchOnly()
 │   │   ├── panelWidth.js               # Čisté funkce nastavitelného panelu — panelLayout() (šířka, úzký kontejner, strop), krok klávesnice, tažení (#212)
 │   │   ├── storedPanelWidth.js         # Uložená šířka panelu v localStorage — klíč s příponou zdroje dat, validace (#212 U3)
+│   │   ├── sidebarPanel.js             # Čisté funkce sidebaru — meze, sidebarLayout(), tažení z proužku, čtení a zápis skrytí a šířky (#218)
+│   │   ├── shellShortcuts.js           # Zkratky shellu — isPaletteShortcut() (Ctrl/⌘+K), isSidebarShortcut() (Ctrl/⌘+B), shortcutLabel()
 │   │   ├── navTree.js                  # Čisté helpery nad navigačním stromem (flattenLeaves, findLeafById, findRootSectionId)
 │   │   └── shell.js                    # resolveShell + normalizace hodnot shellu (KNOWN_SHELLS)
 │   └── styles/
@@ -567,9 +569,10 @@ Shell je Svelte komponenta registrovaná v mapě
   (`ShellField`, okamžitě) a Nastavení aplikace (`DsShellField`, přes
   Uložit) — `docs/app-settings.md`.
 - **ThemePanel** dostává levý offset jako CSS délku (`leftOffset`) —
-  hlásí ji aktivní shell přes bind (sidebar dle collapsed, classic
-  konstantou `--shpd-classic-strip-width`, wild konstantou
-  `--shpd-sidebar-width-collapsed` = šířka railu).
+  hlásí ji aktivní shell přes bind (sidebar podle stavu: připnutý
+  i vysunutý = nastavená šířka, skrytý = `--shpd-sidebar-strip-width`;
+  classic konstantou `--shpd-classic-strip-width`, wild konstantou
+  `--shpd-rail-width`).
 - **App nav strom** načítá `navigationStore.loadAppNavTree()` (trigger:
   AppShell `$effect` při vstupu do app módu) — strom potřebují všechny
   shelly i paleta, fetch nesmí záviset na namontovaném shellu. Ordering
@@ -623,15 +626,17 @@ mobilního režimu (řídí
   se zleva přes obsah (`position: fixed`, `transform: translateX`),
   zbytek ztmaví overlay. Recykluje stejný `Sidebar.svelte` jako desktop.
 - Drawer se zavírá: klikem na overlay, ✕ tlačítkem v hlavičce drawera
-  (nahrazuje desktopový collapse toggle), klávesou Esc, a klikem na
+  (nahrazuje desktopové tlačítko Skrýt sidebar), klávesou Esc, a klikem na
   položku navigace. Esc jde přes zásobník vrstev (`SidebarShell` drawer
   zapisuje jako vrstvu `drawer`): s otevřeným uživatelským menu zavře
   první stisk menu, drawer až další.
-- Sbalovací logika (`collapsed`) se na mobilu nepoužívá — drawer je buď
-  otevřený, nebo zavřený.
+- Skrytí sidebaru a jeho šířka (`sidebarPanelStore`) se na mobilu
+  nepoužívají — drawer je buď otevřený, nebo zavřený, vždy plný sidebar
+  v šířce tokenu. Uložená volba se na telefonu nečte ani nemění.
 
-Na desktopu (> 48rem) zůstává sidebar pevným sloupcem se sbalováním
-beze změny.
+Na desktopu (> 48rem) je sidebar sloupec vedle obsahu, který jde skrýt
+do proužku a jehož šířku si uživatel nastaví — *Sidebar — skrytí,
+vysunutí a šířka* níže.
 
 **Breakpoint shellu `48rem`** (#133 D42) je jediná hodnota: JS konstanta
 `MOBILE_BREAKPOINT` v `layout.svelte.js` (řetězec s jednotkou, `matchMedia`
@@ -806,20 +811,22 @@ primitivy komponují jinak, místo reimplementace:
 | Primitiv | Obsah |
 |---|---|
 | `NavTree` | rekurzivní renderer stromu (skupiny s toggle, leafy, aktivní stav); interní stav rozbalení + auto-expand cesty k aktivní položce |
-| `NavIconStrip` | plochý pás ikon leafů (`flattenLeaves`) — sbalený režim |
+| `SidebarStrip` | proužek skrytého sidebaru (`0.5rem`): najetí, klik a tažení hlásí shellu |
 | `NavFlyoutStrip` | pás uzlů úrovně 2 (classic shell): leaf naviguje, skupina otevírá Popover flyout s úrovní 3 |
 | `NavTabStrip` | horizontální ikonové záložky uzlů úrovně 2 (wild shell): leaf naviguje, skupina otevírá Popover dropdown s úrovní 3 — chování 1:1 s NavFlyoutStrip, jen orientace; o AI záložce nic neví (kreslí ji WildShell vedle) |
 | `UserMenu` | avatar + dropdown (Nastavení účtu/aplikace, jazyk, odhlásit); `compact` varianta se side-overlay dropdownem, `direction="down"` pro horizontální top bar |
 | `BrandingHeader` | ikona aplikace (branding slot) + logo/shortName, čte `appInfoStore` sám |
-| `ModeBackBar` | „← Zpět do aplikace" v settings/account módu, `compact` varianta |
+| `ModeBackBar` | „← Zpět do aplikace" v settings/account módu |
 
 Sidebaru samotnému zůstává: fetch settings/account navigace (app strom
-drží `navigationStore`), `collapsed` stav + toggle (specifikum sidebar
-shellu), loading/error stav a normalizace kliknuté položky
+drží `navigationStore`), loading/error stav a normalizace kliknuté položky
 (`handleItemClick` → `navigationStore.navigate`).
-Layout je flex column: header (BrandingHeader + toggle), volitelný
-ModeBackBar, scrollovatelný nav (`flex: 1`, NavTree/NavIconStrip),
-UserMenu v patce.
+Layout je flex column: header (BrandingHeader + lupa, chat a tlačítko
+Skrýt sidebar / Připnout), volitelný ModeBackBar, scrollovatelný nav
+(`flex: 1`, NavTree), UserMenu v patce. Propy `peek` (vysunutý —
+v hlavičce Připnout), `width` (nastavená šířka v rem; kořen ji nese jako
+inline `--shpd-sidebar-width`, takže ji dědí i podmenu `UserMenu`)
+a `concealed` (skrytý — nekreslí se).
 
 App strom drží `navigationStore` (`loadAppNavTree()`) — z něj store
 derivuje getter `activeSection` (id sekce úrovně 1, do níž patří aktivní
@@ -828,28 +835,54 @@ při navigaci, funguje i pro `navigateToViewer()` z dashboardu a deep linky.
 Tree helpery (`flattenLeaves`, `findLeafById`, `findRootSectionId`) žijí
 v `utils/navTree.js` jako čisté, unit-testované funkce.
 
-### Sidebar — kolapsibilní
+### Sidebar — skrytí, vysunutí a šířka
 
-Sidebar je kolapsibilní na úzký proužek (48px). Ve sbaleném stavu:
+Jen sidebar shell na desktopu (#218 D216–D223; pravidla a vzhled jsou
+v `docs/design-system.md` §8 *Sidebar* a *Nastavitelné panely*). Sidebar
+je **připnutý** (v toku vedle obsahu), **skrytý** (jen proužek
+`SidebarStrip`) nebo **vysunutý** (skrytý + překryv přes obsah). Pás ikon
+`NavIconStrip` zanikl.
 
-- Ikona aplikace, logo a sekce navigace (groups, sub-groups) jsou skryté
-- Klikatelné položky menu (leaves) zůstávají vidět jako plochý seznam
-  ikon (`NavIconStrip`) — `flattenLeaves(navTree)` rekurzivně vybere
-  všechny nody s `type` v depth-first pořadí. Každá ikona má `title`
-  atribut s názvem položky.
-- Aktivní položka se zvýrazní stejně jako v rozbaleném stavu
-  (oranžový accent proužek vlevo + modré primary pozadí)
-- V settings módu zůstává v hlavičce sidebaru kompaktní tlačítko zpět
-  (`ModeBackBar` s `compact`, jen ikona `iconChevronLeft`)
-- V patce zůstává jen kruhový avatar uživatele (`UserMenu` s `compact`);
-  klik otevře dropdown menu jako overlay vpravo od sidebaru
-- Rozbalení/sbalení jen přes toggle tlačítko v hlavičce. Hover myší
-  sidebar nerozbaluje (klávesová zkratka pro toggle je plánovaná do
-  budoucna).
+Kdo co drží:
 
-Stav řídí Svelte runes: `collapsed` (toggle tlačítkem); dle něj Sidebar
-přepíná `NavTree` ↔ `NavIconStrip` a předává `compact` do UserMenu
-a ModeBackBar.
+| Kde | Co |
+|---|---|
+| `stores/sidebarPanel.svelte.js` | trvalý stav: `hidden`, uložená šířka `stored`, meze `limits`; `hide()`, `pin()`, `toggle()`, `setWidth(šířka \| null)`. Čte a píše `localStorage` (`shpd_sidebar_hidden`, `shpd_sidebar_width`, na dev serveru s příponou zdroje dat) přes čisté funkce `utils/sidebarPanel.js` |
+| `shells/SidebarShell.svelte` | dočasný stav: vysunutí (`peek`), živé tažení (`live`), časovače 300 ms, měření šířky shellu (`ResizeObserver`) → `sidebarLayout()` = kreslená šířka se stropem poloviny okna |
+| `layout/AppShell.svelte` | zkratka Ctrl+B / ⌘B (`isSidebarShortcut()` z `utils/shellShortcuts.js`) — jen když je efektivní shell `sidebar` a nejde o telefon |
+| `layout/Sidebar.svelte` | tlačítka hlavičky: Skrýt sidebar (`sidebarPanelStore.hide()`), ve vysunutém Připnout (`pin()`) |
+
+- **Sidebar je jedna instance.** Skrytý se jen nekreslí (`concealed`),
+  vysunutý má obal `position: absolute` nad obsahem — rozbalení stromu
+  a načtená navigace Nastavení tak skrytí i vysunutí přežijí. `UserMenu`
+  se ve skrytém stavu odpojí, aby po sobě nenechalo otevřenou vrstvu.
+- **Vysunutí** otevře najetí ukazatele typu `mouse` / `pen` na proužek po
+  300 ms; je to nedočasná vrstva zásobníku druhu `panel`. Zavírá ho
+  odjetí (300 ms), výběr položky, Esc, klik mimo, paleta a boční chat;
+  odjetí a klik mimo jen když je vrstva nahoře (`isTop()`) — s otevřeným
+  uživatelským menu nebo panelem vzhledu se časovač natahuje znovu.
+  Animace vysunutí končí `transform: none`: zbylý `transform` by byl
+  containing block pro fixní podmenu `UserMenu`.
+- **Šířka** — `PanelResizer` na pravé hraně (připnutý i vysunutý; tažení
+  hrany vysunutého ho připne) s `collapseBelow` = polovina minima:
+  `onCollapse(true)` sidebar živě skryje, puštění pod prahem volá
+  `hide()` a šířku nemění. Táhlo i proužek zůstávají po dobu svého
+  tažení v DOM (skrytý proužek jde mimo tok s `opacity: 0`) — odpojení by
+  tažení zrušilo. Po skrytí tažením se sidebar nevysune, dokud ukazatel
+  proužek neopustí.
+- **Meze** jsou řetězce `SIDEBAR_WIDTH` / `SIDEBAR_MIN_WIDTH` /
+  `SIDEBAR_MAX_WIDTH` ve `stores/layout.svelte.js` (`16.25rem`,
+  `12.5rem`, `25rem`); hlídá je `scripts/check-css-units.py` včetně shody
+  výchozí šířky s tokenem `--shpd-sidebar-width`.
+- **Fokus:** skrytí z klávesnice nebo tlačítkem přesune fokus na proužek.
+- `data-testid`: `sidebar-hide`, `sidebar-pin`, `sidebar-strip`,
+  `sidebar-overlay` (obal sidebaru jen ve vysunutém stavu); táhlo
+  sidebaru je `.shpd-shell__sidebar [data-testid="panel-resizer"]`.
+
+Čisté funkce (`sidebarLayout()`, `stripDragState()`, čtení a zápis,
+`isSidebarShortcut()`, `dragCollapsed()`) mají testy v
+`tests/Unit/sidebarPanel.test.mjs`, `shellShortcuts.test.mjs`
+a `panelWidth.test.mjs`.
 
 ### Sidebar — dynamická navigace ze serveru
 
@@ -943,7 +976,7 @@ Signalizace „v této sekci na tebe něco čeká" (UI shells Fáze 3, issue #45
   (`sidebar.sectionBadge`). Klíč `_top` se ignoruje přirozeně (není uzlem
   stromu) — položky `_top` jsou trvale viditelné.
 - **Rozsah:** rozbalený strom — tedy i mobilní drawer (renderuje tutéž
-  `Sidebar`); collapsed pás ikon (`NavIconStrip`) zůstává bez badge.
+  `Sidebar`) i vysunutý sidebar.
   Classic shell (Fáze 4) kreslí badge na položkách horního menu
   a `_top` badge na domečku (`TopMenuBar` čte store přímo).
 
@@ -1128,15 +1161,18 @@ koncept §9). Realizováno Fází 2 UI shells (issue #45).
 
 - **Trigger:** globální zkratka `Ctrl/Cmd+K` (keydown v `AppShell`; nereaguje
   při focusu v `input`/`textarea`/`contenteditable` mimo paletu) + lupa
-  v hlavičce sidebaru (rozbalený režim a mobilní drawer — otevření palety
-  drawer zavře; ve sbaleném režimu ikona nad `NavIconStrip`). Tooltip nese
+  v hlavičce sidebaru (připnutý, vysunutý i mobilní drawer — otevření
+  palety drawer i vysunutý sidebar zavře; skrytý sidebar lupu nemá, zbývá
+  zkratka). Tooltip nese
   zkratku dle platformy (`⌘K` / `Ctrl+K`). Klávesa je v
   `utils/shellShortcuts.js` (`isPaletteShortcut(event)`): nativní
   aplikace ji nepoužije a **webová aplikace nepoužívá zkratky vyhrazené
   aplikaci** (⌘O, ⌘1–⌘9, ⌘N, ⌘W a další) — seznam je v kontraktu mostu
   [`native-bridge.md`](native-bridge.md) §2.7, viz
   [13.5 → Vyhrazené klávesové zkratky](#vyhrazené-klávesové-zkratky).
-  Nová zkratka s Ctrl / ⌘ se proti němu ověřuje.
+  Nová zkratka s Ctrl / ⌘ se proti němu ověřuje. Tamtéž je druhá zkratka
+  shellu Ctrl+B / ⌘B (`isSidebarShortcut(event)`, skrytí sidebaru —
+  *Sidebar — skrytí, vysunutí a šířka* výše).
 - **Architektura providerů** (`stores/palette.svelte.js`): zdroj nabídky =
   záznam `SOURCE_DEFS` (mód + i18n klíč skupiny + URL stromu) — v1 tři
   navigační stromy (app / settings / account) + skupina recents na prázdný
@@ -2890,7 +2926,7 @@ Dropdown vzhledu v patce sidebaru **zanikl**.
 
 ### ThemePanel
 
-`ThemePanel.svelte` — props `open`, `onClose`, `collapsed`. Obsah je
+`ThemePanel.svelte` — props `open`, `onClose`, `leftOffset`. Obsah je
 sdílená komponenta **`ThemeSwatches`** (Nastavení): přepínač báze těla
 (světlá/tmavá), **stránkovaný** grid preset swatchů (stránka 1 = plné
 barvy, stránka 2 = gradienty; šipky po stranách bez wrap-aroundu,
@@ -2902,8 +2938,8 @@ stop a interakce přepne na solid. Panel předává callbacky, které volají
 `ThemeSwatches` je **controlled** (dostane `custom` + callbacky, neimportuje
 themeStore) — stejnou komponentu používá i `DsThemeField` (DS default).
 
-- **Desktop**: fixed panel vedle sidebaru (`left` podle
-  `collapsed` stavu); zavírání ✕ / Esc / klik mimo (klik mimo = document
+- **Desktop**: fixed panel vedle sidebaru (`left` = `leftOffset`, CSS
+  délka od aktivního shellu); zavírání ✕ / Esc / klik mimo (klik mimo = document
   listener v `$effect`, stejný vzor jako user menu; Esc přes zásobník
   vrstev).
 - **Mobil** (`layoutStore.isMobile`): strukturní přepnutí — obsah se
@@ -2914,8 +2950,9 @@ Panel renderuje **AppShell**, ne Sidebar — mobilní drawer má
 má `overflow: hidden`, panel/Modal uvnitř by se ořízl. Panel otevírá
 **`ThemeField`** (Nastavení účtu → Základní) přes callback prop
 `onOpenThemePanel` probublaný z AppShellu skrz `ContentArea` →
-`SettingsPage`. Sidebar `collapsed` stav zrcadlí do AppShellu přes
-`$bindable` prop. Otevření panelu deferujeme za aktuální klik
+`SettingsPage`. Levý okraj panelu hlásí shell do AppShellu přes
+`$bindable` prop `themePanelLeftOffset` (sidebar shell podle stavu
+sidebaru — připnutý i vysunutý nastavená šířka, skrytý proužek). Otevření panelu deferujeme za aktuální klik
 (`setTimeout 0`) — viz past s click bubbling v sekci *Konvence →
 Dropdown / popover komponenty*.
 
@@ -3412,8 +3449,9 @@ tyto klávesy **nepoužívá s `metaKey` ani s `ctrlKey`**; kombinace s ⌥
 vyhrazená není (nadpisy v editoru formátovaného textu). Seznam je
 `NATIVE_RESERVED_SHORTCUTS` v `native/contract.js` (hodnoty `event.key`)
 a `contract.test.mjs` hlídá, že mezi nimi není klávesa palety příkazů
-(`PALETTE_SHORTCUT_KEY` z `utils/shellShortcuts.js`) — ⌘K / Ctrl+K patří
-webové aplikaci a aplikace ho nepoužije.
+ani klávesa sidebaru (`PALETTE_SHORTCUT_KEY`, `SIDEBAR_SHORTCUT_KEY`
+z `utils/shellShortcuts.js`) — ⌘K / Ctrl+K a ⌘B / Ctrl+B patří webové
+aplikaci a aplikace je nepoužije.
 
 ### Náhled ESC/POS (`native/escpos/`)
 

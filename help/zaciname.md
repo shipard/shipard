@@ -1,7 +1,7 @@
 ---
 title: Začínáme
 summary: Co dělat po prvním přihlášení — dokončit nastavení, dostat do Shipardu první fakturu a zorientovat se v levém panelu.
-keywords: [začínáme, začínám, první přihlášení, první spuštění, první kroky, co mám dělat, kde začít, nový zdroj dat, orientace v aplikaci, dashboard]
+keywords: [začínáme, začínám, první přihlášení, první spuštění, první kroky, co mám dělat, kde začít, nový zdroj dat, orientace v aplikaci, dashboard, levý panel, sidebar, skrýt sidebar, schovat menu, schovat levý panel, víc místa, šířka levého panelu, Ctrl+B, připnout]
 related: [prvni-nastaveni.md, posta/prijem-posty.md, posta/kontrola-vytezeni.md, faktury-prijate/dokonceni-dokladu.md, faktury-vydane/vystaveni-faktury.md, co-shipard-umi.md, seznamy.md]
 ---
 
@@ -53,6 +53,16 @@ Orientace v levém panelu:
 | **Prodej** | Faktury vydané |
 | **Účtárna** | Účetní deník, saldokonta, bankovní transakce |
 | **Základní** | Osoby (dodavatelé a odběratelé), položky, Spisovna |
+
+Levý panel jde schovat, když potřebuješ víc místa: tlačítkem **Skrýt
+sidebar** v jeho hlavičce nebo klávesami Ctrl+B (na Macu ⌘B). U levého
+okraje zůstane úzký proužek — když na něj najedeš myší, panel se na
+chvíli vysune přes obsah a po výběru agendy se zase schová. Natrvalo ho
+vrátí klik na proužek, tlačítko **Připnout** nebo znovu Ctrl+B. Šířku
+panelu změníš tažením jeho pravé hrany, dvojklik na hranu vrátí výchozí.
+Shipard si obojí pamatuje pro tenhle prohlížeč. Platí pro rozložení
+**Sidebar** na počítači; na telefonu se panel otevírá tlačítkem menu
+v horní liště.
 
 Každá agenda je seznam s lištou nahoře: vlevo stav (**Aktivní**, **Archív**,
 **Koš**), tlačítka, hledání a filtry — u dokladů třeba **Období**

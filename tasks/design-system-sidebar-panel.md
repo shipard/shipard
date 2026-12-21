@@ -1,6 +1,6 @@
 # Design system — sidebar: skrytí do proužku, vysunutí najetím, nastavitelná šířka
 
-**Stav:** naplánováno — #218 D216–D223, U1–U9 schválená 2026-12-21, čeká na implementaci
+**Stav:** částečně — kód, testy a docs hotové 2026-12-21 (#218 D216–D223, U1–U9, 3 commity; odchylky viz Odchylky), proklikáno skriptem v Chromiu na zdroji dat `free`; zbývá ruční ověření 1–10 (Firefox, Chrome, editor formátovaného textu, vlastní vzhled, telefon, classic a wild)
 
 ## Kontext / Cíl
 
@@ -250,16 +250,51 @@ Ručně (Firefox, Chrome), sidebar shell, zdroj dat `free`:
 
 ## Hotovo když
 
-- [ ] Tři stavy, proužek a vysunutí podle D216, D217, U1–U3
-- [ ] Ctrl+B / ⌘B podle D218, U4, zkratka v dokumentu vyhrazených zkratek
-- [ ] Šířka táhlem včetně skrytí tažením a tažení z proužku (D219, U5)
-- [ ] Skrytí a šířka uložené pro zařízení a zdroj dat (D221, U6)
-- [ ] Zvýraznění hrany na sidebaru světlou barvou, seznam beze změny (D223)
-- [ ] Pás ikon a `collapsed` odstraněné (U8)
-- [ ] Testy z kroku 1, `npm test`, `check:i18n`, `build`,
+- [x] Tři stavy, proužek a vysunutí podle D216, D217, U1–U3
+- [x] Ctrl+B / ⌘B podle D218, U4, zkratka v dokumentu vyhrazených zkratek
+- [x] Šířka táhlem včetně skrytí tažením a tažení z proužku (D219, U5)
+- [x] Skrytí a šířka uložené pro zařízení a zdroj dat (D221, U6)
+- [x] Zvýraznění hrany na sidebaru světlou barvou, seznam beze změny (D223)
+- [x] Pás ikon a `collapsed` odstraněné (U8)
+- [x] Testy z kroku 1, `npm test`, `check:i18n`, `build`,
       `check-css-units.py` zelené
-- [ ] Dokumentace (krok 3)
+- [x] Dokumentace (krok 3)
 - [ ] Ruční ověření 1–10
+
+## Odchylky
+
+- **Text u Připnout jen od výchozí šířky** (U3, U9). V sidebaru užším
+  než `16.25rem` má tlačítko jen ikonu připínáčku (s `title`
+  a `aria-label`) — s textem zbyla z názvu aplikace v hlavičce jedna
+  litera.
+- **Panel vzhledu u vysunutého sidebaru** (U7). `themePanelLeftOffset`
+  bere nastavenou šířku i ve vysunutém stavu, jinak by panel skončil pod
+  překryvem; U7 jmenuje jen připnutý a skrytý.
+- **Sidebar je jedna instance**, která se ve skrytém stavu nekreslí
+  (`concealed`), ne dvě (připnutá a v překryvu) — rozbalení stromu
+  a načtená navigace Nastavení tak skrytí přežijí. `UserMenu` se ve
+  skrytém stavu odpojuje.
+- **Token `--shpd-sidebar-width-collapsed` zanikl** (U8) — `SectionRail`
+  ho nepoužíval (má `--shpd-rail-width`). Zanikla i ikona `iconExpand`.
+- **`utils/paletteShortcut.js` → `utils/shellShortcuts.js`** — soubor
+  nese obě zkratky shellu a `shortcutLabel()`.
+- **Stín překryvu v tmavém vzhledu není vidět** (`--shpd-shadow-lg` je
+  černá s 10 %); sidebar je tam od obsahu odlišený světlejším pozadím.
+  Token stínu se kvůli tomu neměnil.
+
+## Ověření skriptem (2026-12-21)
+
+Chromium (Playwright), okno 1440 × 900, zdroj dat `free`, uživatel
+`e2e`: skrytí tlačítkem a Ctrl+B, proužek `8 px` a fokus na něm,
+vysunutí po 300 ms a zavření odjetím, Esc, klikem mimo, výběrem položky
+a paletou, Připnout, klik na proužek, Ctrl+B z vysunutého, tažení hrany
+(nejmenší šířka 200 px, živé skrytí pod polovinou minima a návrat,
+puštění pod prahem se zachovanou šířkou, Esc při tažení, dvojklik),
+tažení z proužku, obnovení stránky v obou stavech, Ctrl+B v hledání
+vieweru (text i fokus zůstávají), uživatelské menu a panel vzhledu nad
+vysunutým sidebarem, telefon bez proužku. Nadpisy skupin se při výchozí
+ani nejmenší šířce nezalamují (zdroj dat bez odznaků stavu — s odznakem
+zbývá ověřit ručně).
 
 ## Pasti
 
