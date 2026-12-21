@@ -6,6 +6,14 @@ sem zapisuje `Shipard\Core\Mail\MailOutboxService::enqueue()` /
 synchronní první pokus u priority zpráv). Technické záznamy jednotlivých
 pokusů jsou v [core_mail_outbox_log](core_mail_outbox_log.md).
 
+## Přístup
+
+Jen pro správce (`adminOnly`): generické CRUD, viewer i formulář vrací
+ne-správci 403 `FORBIDDEN_ADMIN_ONLY`. Tělo zprávy pozvánky a obnovy hesla
+nese odkaz s tokenem v čitelné podobě. Kód, který frontu čte pro ne-správce
+(výsledek transportu v Odeslané poště), ji čte službou, ne přes generické
+API.
+
 ## Struktura
 
 ### Původ (origin)

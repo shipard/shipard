@@ -42,7 +42,11 @@ class MailControllerSenderAddressesTest extends TestCase
         $this->assertSame('podatelna@firma.example', $data['default']);
     }
 
-    public function testAdminOnlySendersTableHidesAddressesFromNonAdmin(): void
+    /**
+     * Tabulka odesílatelů je jen pro správce, nabídku adres ale potřebuje
+     * každý, kdo odesílá doklad — endpoint má vlastní pravidlo.
+     */
+    public function testNonAdminGetsAddressesAlthoughSendersTableIsAdminOnly(): void
     {
         $def = TableDefinition::fromArray([
             'tableId'   => 423,
@@ -53,7 +57,23 @@ class MailControllerSenderAddressesTest extends TestCase
 
         $response = $this->controller(['core_mail_senders' => $def])
             ->senderAddresses(new AuthContext(true, 2, 'session', 'shpd_st_x'));
+        $data     = $response->getPayload()['data'];
 
-        $this->assertSame('FORBIDDEN_ADMIN_ONLY', $response->getPayload()['error']['code']);
+        $this->assertSame('podatelna@firma.example', $data['default']);
+        $this->assertSame(
+            ['podatelna@firma.example', 'fakturace@firma.example'],
+            array_column($data['addresses'], 'email'),
+        );
+        // Jen adresa a původ — nic ze SMTP nastavení odesílatelů.
+        foreach ($data['addresses'] as $address) {
+            $this->assertSame(['email', 'source'], array_keys($address));
+        }
+    }
+
+    public function testUnauthenticatedCallIsRejected(): void
+    {
+        $response = $this->controller()->senderAddresses(new AuthContext(false));
+
+        $this->assertSame('UNAUTHORIZED', $response->getPayload()['error']['code']);
     }
 }

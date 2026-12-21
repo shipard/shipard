@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 585 tasků: **naplánováno** 4 · **částečně** 34 · **zrušeno** 1 · **hotovo** 546.
+Celkem 586 tasků: **naplánováno** 4 · **částečně** 35 · **zrušeno** 1 · **hotovo** 546.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -48,6 +48,7 @@ nevypisují — níže je jen to, co není dokončené.
 | `local-dev-bootstrap.md` | částečně | skripty, cloud-init a docs hotové 2026-10-03 (4 commity, #96 D17–D25); ověřeno na čisté Multipass VM 26.04 (aarch64) podle `docs/local-dev.md`: cloud-init bootstrap, opakovaný běh s `--with-render --with-ssh`; zbývá WSL na Windows (čeká na Windows build `remote-dev-bridge`) |
 | `mail-import-partner-title.md` | částečně | implementace, testy a dokumentace hotové 2026-09-10 (5 commitů), backfill ověřen na dev DS; zbývá nasazení na alfu, re-import a SQL kontroly ze sekce „Ověření na alfě“ |
 | `mail-message-centric.md` | částečně | Fáze A–D v tomto repozitáři hotové (schéma, /result v4, |
+| `mail-outbound-module.md` | částečně | commit 1 (D5: fronta, log a odesílatelé jen pro správce) hotový 2026-12-21; zbývá jeho nasazení a issue, commity 2–3 (D1–D4, D6–D8) čekají na schválení návrhu |
 | `mail-preprocess.md` | částečně | Fáze 1 hotová (2026-08-29, 6 commitů), otevřený jen Bolt E2E na alfě (živý odkaz ze vzorku); Fáze 2 (`renderBodyToPdf`, `renderIfHtml`, aktivace Apple/Google) hotová 2026-08-29 — `tasks/mail-preprocess-phase2.md` |
 | `mail-safety.md` | částečně | implementace, testy a docs hotové 2026-10-05 (3 commity); `drop` ověřen na dev serveru (CLI i proklik UI); zbývá ověřit `redirect` proti skutečnému SMTP a nastavit `mail.safety` na testovacím serveru (člověk), `ds-upgrade` zdrojů dat při nasazení |
 | `markdown-editor-phase1.md` | částečně | kód, testy a dokumentace hotové 2026-12-02 (6 commitů), ručně proklikané texty na tiscích, okno Odeslat, telefon a tmavý vzhled; zbývá skutečné odeslání a vzhled v poštovních klientech, detail a formulář Odeslané pošty, převod D15 na zdroji dat se stávajícím textem e-mailu a nasazení (`ds-upgrade` všech zdrojů dat, `npm run build`) — checklist v #192 |

@@ -8,7 +8,6 @@ use Shipard\Api\AuthContext;
 use Shipard\Api\MultipartFiles;
 use Shipard\Api\Request;
 use Shipard\Api\Response;
-use Shipard\Api\TableAccessGuard;
 use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Database\DataSourceConnection;
@@ -271,17 +270,19 @@ class MailController
      * GET /_mail/sender-addresses — adresy, ze kterých zdroj dat smí
      * odesílat (#90 D39): výchozí `mail.defaultFrom` a aktivní odesílatelé.
      * Nabídka pro volbu odesílatele; SMTP údaje odesílatelů nenese.
+     *
+     * Práva: každý přihlášený uživatel. Tabulka `core_mail_senders` je jen
+     * pro správce, ale dialog Odeslat potřebuje nabídku adres u každého,
+     * kdo smí odeslat doklad — proto vlastní pravidlo místo
+     * `TableAccessGuard` nad tabulkou. Odpověď nese jen adresy
+     * (`AllowedSenders`), nic ze SMTP nastavení.
      */
     public function senderAddresses(AuthContext $auth): Response
     {
-        // Stejná práva jako čtení tabulky odesílatelů.
-        $guardErr = TableAccessGuard::guardTable(
-            'core_mail_senders',
-            $auth,
-            $this->tables['core_mail_senders'] ?? null,
-        );
-        if ($guardErr !== null) {
-            return $guardErr;
+        // Nepřihlášeného zastaví už `AuthMiddleware` (fail-closed); tady
+        // druhá pojistka pro volání mimo middleware.
+        if (!$auth->isAuthenticated) {
+            return Response::error('UNAUTHORIZED', 'Authentication required', 401);
         }
 
         $allowed = new AllowedSenders($this->db, new SettingsStore($this->db));

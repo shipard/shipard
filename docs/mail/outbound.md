@@ -81,7 +81,33 @@ název vlastní firmy (osoba s `is_own`), jinak žádné. Neúspěch není výji
 `core.mail.sendLabels`, návrh odeslání ho ukáže uživateli.
 
 `GET /_mail/sender-addresses` → `{addresses: [{email, source: default|sender}],
-default}` — nabídka povolených adres; práva jako čtení `core_mail_senders`.
+default}` — nabídka povolených adres pro dialog Odeslat. Smí ji číst
+**každý přihlášený uživatel**, i když tabulka odesílatelů je jen pro
+správce (viz Práva níže): odpověď nese jen adresy, nic ze SMTP nastavení,
+a bez ní by ne-správce doklad neodeslal.
+
+## Práva
+
+Fronta (`core_mail_outbox`), její log (`core_mail_outbox_log`) a odesílatelé
+(`core_mail_senders`) jsou **jen pro správce** — `adminOnly` v definici
+tabulky, takže generické CRUD, viewer i formulář vrací ne-správci 403
+`FORBIDDEN_ADMIN_ONLY` a položky v Nastavení nevidí:
+
+- **Fronta a log**: tělo zprávy pozvánky a obnovy hesla nese odkaz
+  s tokenem v čitelné podobě (v `core_system_auth_tokens` je jen hash).
+- **Odesílatelé**: záznam určuje, kudy pošta odchází; vlastní odesílatel
+  s cizím SMTP by odchozí poštu přesměroval.
+
+Výjimky, které tabulky nečtou přes generické API:
+
+| Cesta | Kdo | Proč |
+|---|---|---|
+| `GET /_mail/sender-addresses` | každý přihlášený | Nabídka adres pro dialog Odeslat — jen adresy (`AllowedSenders`) |
+| Výsledek transportu v Odeslané poště (`SentMessageTransportInfo`) | kdo smí číst zprávu | Čte frontu službou; ukazuje stav a pokusy, ne tělo jiné zprávy |
+| `POST /_mail/senders/{id}/password` | jen správce (session) | Jediný zápis hesla odesílatele |
+
+Kód, který ne-správci něco z těchto tabulek ukazuje, je čte **službou**
+a vrací jen to, co potřebuje — `adminOnly` se kvůli němu neodebírá.
 
 ## Konfigurace
 
