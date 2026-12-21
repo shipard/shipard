@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 586 tasků: **naplánováno** 4 · **částečně** 35 · **zrušeno** 1 · **hotovo** 546.
+Celkem 587 tasků: **naplánováno** 5 · **částečně** 35 · **zrušeno** 1 · **hotovo** 546.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -29,6 +29,7 @@ nevypisují — níže je jen to, co není dokončené.
 | `auth-phase0a-hardening.md` | naplánováno | rate limiting a evidence neúspěšných přihlášení chybí |
 | `dashboard-alert-grouping.md` | naplánováno | design schválen 2026-07-16, neimplementováno |
 | `migration-check.md` | naplánováno | návrh, čeká na schválení rozhodnutí M1–M7, pak implementace |
+| `users-invite-link.md` | naplánováno | rozhodnutí D1–D10 potvrzená 2026-12-21 (#220) |
 | `accbal-operation-first.md` | částečně | kód, testy a docs hotové 2026-09-22 (5 commitů); ověřeno na `btpg-p` po resetu + reimportu 2026-09-22 (rok 2026: 104 dluhů, přeplatky 0, uzávěrkové řádky 0, nastavení `legacy`; zbývajících 8 párů proti starému = proformy → #69 D21); zbývá `ds-upgrade` + reset/reimport a srovnání `e8w1-i` |
 | `accbal-payment-side.md` | částečně | generátor, viewer, testy a docs hotové 2026-09-22 (3 commity, bez změny schématu); zbývá `btpg-p` po `old_shipard` task 41 + reimportu: `accbal-regenerate --all`, kontrola Přijaté zálohy 2026 (bankovní 324 jako předpisy, `bal_side` 0, +) a Poskytnuté zálohy ≈ starý 17 / 178 078, výsledek do #69 |
 | `accbal-prefix-precedence.md` | částečně | generátor, testy a docs hotové 2026-09-22 (2 commity, bez změny schématu); lookup přednost neuplatňuje (skupinu nese `balance` v klíči, `docs/accbal.md` §5.1); zbývá `btpg-p`: přesun 325201/325202 do Přijatých záloh (nastavení, David) + `accbal-regenerate --all` + kontrola 13 / ≈86 a výsledek do #69 |
@@ -117,6 +118,7 @@ Nasazení, oprávnění, správa datových zdrojů, dev workflow, logování,
 | `hosting-conversion-connect.md` | Příkazy pro propojení se starým serverem v detailu starého zdroje dat (tři bloky s tlačítkem Kopírovat, příkaz pro jeden server vypíše příkaz pro druhý, údaje brány v číselníku systémů), blok `code` s `copy`, štítek Převod dat v režimu převodu před prvním snímkem (#191 D41, #185 D42) |
 | `users-invite-identity-hardening.md` | Připojení účtu pozvánkou vázané na prohlížeč (cookie s otiskem v OIDC transakci, `oidc_link_browser_mismatch`) a odpojení z portálu jen pro účet hostingu (`notHostingAccount`) — nálezy z ověření (#44 D15, D16) |
 | `users-invite-confirm.md` | Pozvánka ukáže pozvaného a neplatný odkaz pozná při otevření (`token-info`), připojení účtu pozvánkou potvrzuje uživatel s varováním o jiném e-mailu, obrazovky pozvánky mají přednost před relací v prohlížeči (#44 D17–D19) |
+| `users-invite-link.md` | Pozvánka odkazem a pod pojistkou pošty: akce Poslat pozvánku / Vytvořit odkaz pozvánky / Zrušit pozvánku jako akce záznamu, služba `Invitations`, tab Pozvánky s historií, tokeny se ruší místo mazání (`used_via`, doručení přes posluchač fronty), jednorázový obsah zprávy ve frontě, výsledek akce záznamu s obsahem a `baseUrl` v kontextu (#220 D1–D10) |
 
 ## Doplňky a moduly třetích stran
 
