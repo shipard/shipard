@@ -936,7 +936,7 @@ class OidcControllerTest extends TestCase
 
 	private function inviteToken(int $userId): string
 	{
-		return (new AuthTokenService($this->db))->issue($userId, AuthTokenService::PURPOSE_INVITE, 3600);
+		return (new AuthTokenService($this->db))->issue($userId, AuthTokenService::PURPOSE_INVITE, 3600)->plaintext;
 	}
 
 	/** @param array<string, string> $server přepis proměnných serveru (`CONTENT_TYPE`, `HTTPS`) */
@@ -1117,7 +1117,7 @@ class OidcControllerTest extends TestCase
 	public function testLinkStartRejectsPasswordResetToken(): void
 	{
 		$userId = $this->invitedUser();
-		$token = (new AuthTokenService($this->db))->issue($userId, AuthTokenService::PURPOSE_PASSWORD_RESET, 3600);
+		$token = (new AuthTokenService($this->db))->issue($userId, AuthTokenService::PURPOSE_PASSWORD_RESET, 3600)->plaintext;
 
 		$response = $this->linkStart(['token' => $token, 'provider' => 'test']);
 
@@ -1134,7 +1134,7 @@ class OidcControllerTest extends TestCase
 		$tokens->consume($used, [AuthTokenService::PURPOSE_INVITE]);
 		$this->assertSame(400, $this->getStatus($this->linkStart(['token' => $used, 'provider' => 'test'])));
 
-		$expired = $tokens->issue($userId, AuthTokenService::PURPOSE_INVITE, -10);
+		$expired = $tokens->issue($userId, AuthTokenService::PURPOSE_INVITE, -10)->plaintext;
 		$this->assertSame(400, $this->getStatus($this->linkStart(['token' => $expired, 'provider' => 'test'])));
 	}
 
@@ -1253,6 +1253,8 @@ class OidcControllerTest extends TestCase
 		$this->assertSame($userId, $event['actor_user_id']);
 
 		$this->assertNotNull($this->tokenRow()['used_at']);
+		// Přijetí účtem poskytovatele se zapíše na token pozvánky (#220 D10).
+		$this->assertSame('identity', $this->tokenRow()['used_via']);
 		$this->assertCount(1, $this->db->sessions);
 		$session = array_values($this->db->sessions)[0];
 		$this->assertSame($userId, $session['user_id']);

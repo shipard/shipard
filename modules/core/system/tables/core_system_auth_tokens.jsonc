@@ -5,6 +5,9 @@
     "name:en": "Auth tokens",
     // Jednorázové tokeny pro pozvánky a reset hesla (purpose invite |
     // password_reset). V DB pouze SHA-256 hash plaintextu — vzor API klíče.
+    // Tokeny pozvánek jsou zároveň evidence (#220 D4, D10): nemažou se, ale
+    // ruší (`revoked_*`), nesou kanál, doručení a způsob přijetí. Zapisuje
+    // jen `AuthTokenService`.
     "hideFromNavigation": true,
 
     "columns": [
@@ -61,6 +64,80 @@
             "name:cs": "Použito",
             "name:en": "Used at",
             "type": "datetime",
+            "nullable": true
+        },
+        {
+            // Kdo token vydal; NULL = systém nebo zapomenuté heslo.
+            "id": "created_by",
+            "name": "Created by",
+            "name:cs": "Vytvořil",
+            "name:en": "Created by",
+            "type": "int",
+            "nullable": true
+        },
+        {
+            // Jen pozvánka: email | link.
+            "id": "channel",
+            "name": "Channel",
+            "name:cs": "Kanál",
+            "name:en": "Channel",
+            "type": "varchar",
+            "length": 20,
+            "nullable": true
+        },
+        {
+            // Jen pozvánka e-mailem: queued | sent | redirected | dropped |
+            // failed — zapisuje posluchač výsledku transportu (#220 D8).
+            "id": "delivery",
+            "name": "Delivery",
+            "name:cs": "Doručení",
+            "name:en": "Delivery",
+            "type": "varchar",
+            "length": 20,
+            "nullable": true
+        },
+        {
+            "id": "delivery_at",
+            "name": "Delivery recorded at",
+            "name:cs": "Doručení zapsáno",
+            "name:en": "Delivery recorded at",
+            "type": "datetime",
+            "nullable": true
+        },
+        {
+            // Jak byl token spálen: password | identity.
+            "id": "used_via",
+            "name": "Used via",
+            "name:cs": "Způsob přijetí",
+            "name:en": "Used via",
+            "type": "varchar",
+            "length": 20,
+            "nullable": true
+        },
+        {
+            "id": "revoked_at",
+            "name": "Revoked at",
+            "name:cs": "Zrušeno",
+            "name:en": "Revoked at",
+            "type": "datetime",
+            "nullable": true
+        },
+        {
+            "id": "revoked_by",
+            "name": "Revoked by",
+            "name:cs": "Zrušil",
+            "name:en": "Revoked by",
+            "type": "int",
+            "nullable": true
+        },
+        {
+            // replaced (nový token téhož účelu) | revoked (Zrušit pozvánku).
+            "id": "revoke_reason",
+            "name": "Revoke reason",
+            "name:cs": "Důvod zrušení",
+            "name:en": "Revoke reason",
+            "type": "varchar",
+            "length": 20,
             "nullable": true
         }
     ],

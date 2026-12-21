@@ -32,8 +32,18 @@ class CapturingOutbox extends MailOutboxService
 
 	public function enqueueAndSend(OutboundMessage $message, ?\DateTimeImmutable $now = null): int
 	{
+		return $this->enqueue($message, $now);
+	}
+
+	/** Pozvánka zprávu zařazuje ve své transakci a posílá až po ní (#220). */
+	public function enqueue(OutboundMessage $message, ?\DateTimeImmutable $now = null): int
+	{
 		$this->sent[] = $message;
 		return count($this->sent);
+	}
+
+	public function sendNow(int $id, ?\DateTimeImmutable $now = null): void
+	{
 	}
 }
 
@@ -352,7 +362,7 @@ class PasswordControllerTest extends TestCase
 	#[DataProvider('linkPurposes')]
 	public function testTokenInfoTellsWhomTheLinkBelongsToAndKeepsTheToken(string $purpose, string $kind): void
 	{
-		$token = (new AuthTokenService($this->db))->issue($this->addUser(), $purpose, 3600);
+		$token = (new AuthTokenService($this->db))->issue($this->addUser(), $purpose, 3600)->plaintext;
 
 		$response = $this->tokenInfo($token);
 
@@ -377,9 +387,9 @@ class PasswordControllerTest extends TestCase
 	{
 		$tokens = new AuthTokenService($this->db);
 		$userId = $this->addUser();
-		$expired = $tokens->issue($userId, AuthTokenService::PURPOSE_PASSWORD_RESET, -10);
-		$replaced = $tokens->issue($userId, AuthTokenService::PURPOSE_INVITE, 3600);
-		$current = $tokens->issue($userId, AuthTokenService::PURPOSE_INVITE, 3600);
+		$expired = $tokens->issue($userId, AuthTokenService::PURPOSE_PASSWORD_RESET, -10)->plaintext;
+		$replaced = $tokens->issue($userId, AuthTokenService::PURPOSE_INVITE, 3600)->plaintext;
+		$current = $tokens->issue($userId, AuthTokenService::PURPOSE_INVITE, 3600)->plaintext;
 
 		foreach ([null, '', ['x'], 'shpd_pt_bogus', $expired, $replaced] as $token) {
 			$this->assertInvalidToken($this->tokenInfo($token));
@@ -397,7 +407,7 @@ class PasswordControllerTest extends TestCase
 	#[DataProvider('closedUsers')]
 	public function testLinkOfClosedUserIsInvalidForTheInfoAndTheReset(array $row): void
 	{
-		$token = (new AuthTokenService($this->db))->issue($this->addUser($row), AuthTokenService::PURPOSE_INVITE, 3600);
+		$token = (new AuthTokenService($this->db))->issue($this->addUser($row), AuthTokenService::PURPOSE_INVITE, 3600)->plaintext;
 
 		$this->assertInvalidToken($this->tokenInfo($token));
 		$this->assertInvalidToken($this->controller->reset(
@@ -527,8 +537,17 @@ class PasswordControllerTest extends TestCase
 		);
 
 		$this->assertSame(200, $this->getStatus($response));
+		// Fronta v testu nic neposílá — pozvánka čeká; co se s ní stane pod
+		// pojistkou pošty, hlídá InvitationsTest.
+		$this->assertSame(['status' => 'ok', 'delivery' => 'queued'], $response->getPayload()['data']);
 		$this->assertCount(1, $this->outbox->sent);
 		$this->assertSame('novy@example.com', $this->outbox->sent[0]->to);
+
+		// Evidence: kdo pozvánku vydal, kanál a původ zprávy podle id tokenu.
+		$tokenRow = array_values($this->db->authTokens)[0];
+		$this->assertSame($adminId, $tokenRow['created_by']);
+		$this->assertSame('email', $tokenRow['channel']);
+		$this->assertSame('auth:invitation:' . $tokenRow['id'], $this->outbox->sent[0]->originRef);
 
 		// Odkaz pozvánky otevírá stránku s volbou způsobu přihlášení
 		// (#44 D8) — vlastní akce, ne nastavení hesla.
@@ -546,6 +565,36 @@ class PasswordControllerTest extends TestCase
 		);
 		$this->assertSame(200, $this->getStatus($reset));
 		$this->assertTrue(password_verify('PrvniHeslo12345', (string) $this->db->users[$targetId]['password_hash']));
+
+		// Přijetí heslem se zapíše na token pozvánky (#220 D10).
+		$tokenRow = array_values($this->db->authTokens)[0];
+		$this->assertNotNull($tokenRow['used_at']);
+		$this->assertSame('password', $tokenRow['used_via']);
+	}
+
+	public function testInviteOfUnknownInactiveAndSystemUserKeepsItsErrorCodes(): void
+	{
+		$adminId = $this->addUser(['login' => 'admin', 'is_admin' => 1]);
+		$auth = $this->sessionAuth($adminId, 'shpd_st_adm', isAdmin: true);
+		$invite = fn (int $id): Response => $this->controller->invite(
+			$this->req('POST', "/_users/{$id}/invite"),
+			$auth,
+			$this->db,
+			$id,
+		);
+
+		$unknown = $invite(9999);
+		$this->assertSame(404, $this->getStatus($unknown));
+		$this->assertSame('NOT_FOUND', $this->getErrorCode($unknown));
+
+		foreach ([['login' => 'pryc', 'is_active' => 0], ['login' => 'robot', 'is_system' => 1]] as $row) {
+			$response = $invite($this->addUser($row));
+			$this->assertSame(400, $this->getStatus($response));
+			$this->assertSame('BAD_REQUEST', $this->getErrorCode($response));
+		}
+
+		$this->assertCount(0, $this->outbox->sent);
+		$this->assertCount(0, $this->db->authTokens);
 	}
 
 	public function testReinviteInvalidatesPreviousToken(): void

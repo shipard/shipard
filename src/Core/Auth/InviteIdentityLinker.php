@@ -21,7 +21,9 @@ use Shipard\Core\Database\DataSourceConnection;
  *
  * Selhání = OidcException s kódem pro obrazovku pozvánky:
  * `oidc_invite_invalid` (token mezitím použitý, prošlý, nahrazený novou
- * pozvánkou, nebo uživatel už není aktivní) a `oidc_identity_taken`.
+ * pozvánkou, zrušený, nebo uživatel už není aktivní) a `oidc_identity_taken`.
+ *
+ * Spálení zapíše na token způsob přijetí `identity` (#220 D10).
  */
 class InviteIdentityLinker
 {
@@ -60,7 +62,11 @@ class InviteIdentityLinker
 		DataSourceConnection $db,
 	): int {
 		return $db->transactional(function () use ($tokenId, $identity, $provider, $db): int {
-			$userId = (new AuthTokenService($db))->consumeById($tokenId, [AuthTokenService::PURPOSE_INVITE]);
+			$userId = (new AuthTokenService($db))->consumeById(
+				$tokenId,
+				[AuthTokenService::PURPOSE_INVITE],
+				AuthTokenService::VIA_IDENTITY,
+			);
 			if ($userId === null) {
 				throw self::invalidInvitation();
 			}

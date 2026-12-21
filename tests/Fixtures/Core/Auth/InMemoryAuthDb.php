@@ -170,23 +170,42 @@ class InMemoryAuthDb extends DataSourceConnection
 			return null;
 		}
 		if (str_contains($sql, 'core_system_auth_tokens')) {
+			if (str_contains($sql, 'SELECT delivery')) {
+				// AuthTokenService::deliveryOf() — id + purpose.
+				$row = $this->authTokens[(int) $args[1]] ?? null;
+				return $row !== null && $row['purpose'] === $args[2]
+					? ['delivery' => $row['delivery'] ?? null] : null;
+			}
+			if (str_contains($sql, 'WHERE user_id =')) {
+				// AuthTokenService::pending() — poslední čekající platný token.
+				$found = null;
+				foreach ($this->authTokens as $row) {
+					if ((int) $row['user_id'] === (int) $args[1]
+						&& $row['purpose'] === $args[2]
+						&& $this->isPending($row, $args[3])) {
+						$found = $row;
+					}
+				}
+				return $found === null ? null : [
+					'id' => $found['id'], 'created' => $found['created'],
+					'expires' => $found['expires'], 'channel' => $found['channel'] ?? null,
+				];
+			}
 			// AuthTokenService::validate() — hash + purpose IN + nepoužitý +
-			// neexpirovaný; post-consume lookup je jen WHERE token_hash.
+			// nezrušený + neexpirovaný; post-consume lookup je jen WHERE token_hash.
 			if (str_contains($sql, 'used_at IS NULL') && str_contains($sql, 'WHERE id =')) {
 				// AuthTokenService::findById()
 				$row = $this->authTokens[(int) $args[1]] ?? null;
 				return $row !== null
 					&& in_array($row['purpose'], (array) $args[2], true)
-					&& $row['used_at'] === null
-					&& $row['expires'] > $this->toDateString($args[3])
+					&& $this->isPending($row, $args[3])
 						? ['user_id' => $row['user_id']] : null;
 			}
 			if (str_contains($sql, 'used_at IS NULL')) {
 				foreach ($this->authTokens as $row) {
 					if ($row['token_hash'] === $args[1]
 						&& in_array($row['purpose'], (array) $args[2], true)
-						&& $row['used_at'] === null
-						&& $row['expires'] > $this->toDateString($args[3])) {
+						&& $this->isPending($row, $args[3])) {
 						return ['id' => $row['id'], 'user_id' => $row['user_id'], 'purpose' => $row['purpose']];
 					}
 				}
@@ -255,6 +274,22 @@ class InMemoryAuthDb extends DataSourceConnection
 				}
 				$result[] = $row;
 			}
+			return $result;
+		}
+
+		if (str_contains($sql, 'FROM core_system_auth_tokens t')) {
+			// AuthTokenService::history() — tokeny uživatele a účelu,
+			// nejnovější první, se jménem vydavatele a bez hashe.
+			$result = [];
+			foreach ($this->authTokens as $row) {
+				if ((int) $row['user_id'] !== (int) $args[1] || $row['purpose'] !== $args[2]) {
+					continue;
+				}
+				unset($row['token_hash'], $row['user_id'], $row['purpose']);
+				$row['created_by_name'] = $this->users[(int) ($row['created_by'] ?? 0)]['full_name'] ?? null;
+				$result[] = $row;
+			}
+			usort($result, static fn (array $a, array $b): int => [$b['created'], $b['id']] <=> [$a['created'], $a['id']]);
 			return $result;
 		}
 
@@ -367,17 +402,45 @@ class InMemoryAuthDb extends DataSourceConnection
 		}
 		if (str_contains($sql, 'UPDATE core_system_auth_tokens SET used_at')) {
 			// AuthTokenService::consume() / consumeById() — atomický
-			// single-use UPDATE, klíčem je hash tokenu nebo id řádku.
+			// single-use UPDATE, klíčem je hash tokenu nebo id řádku;
+			// způsob přijetí se zapisuje tamtéž.
 			$byId = str_contains($sql, 'WHERE id =');
 			$this->affectedRows = 0;
 			foreach ($this->authTokens as $id => $row) {
-				if (($byId ? (int) $row['id'] === (int) $args[2] : $row['token_hash'] === $args[2])
-					&& in_array($row['purpose'], (array) $args[3], true)
-					&& $row['used_at'] === null
-					&& $row['expires'] > $this->toDateString($args[4])) {
+				if (($byId ? (int) $row['id'] === (int) $args[3] : $row['token_hash'] === $args[3])
+					&& in_array($row['purpose'], (array) $args[4], true)
+					&& $this->isPending($row, $args[5])) {
 					$this->authTokens[$id]['used_at'] = $this->toDateString($args[1]);
+					$this->authTokens[$id]['used_via'] = $args[2];
 					$this->affectedRows++;
 				}
+			}
+			return;
+		}
+		if (str_contains($sql, 'UPDATE core_system_auth_tokens SET revoked_at')) {
+			// AuthTokenService::revokePending() — čekající tokeny uživatele
+			// a účelu (nový token, Zrušit pozvánku).
+			$this->affectedRows = 0;
+			foreach ($this->authTokens as $id => $row) {
+				if ((int) $row['user_id'] === (int) $args[4]
+					&& $row['purpose'] === $args[5]
+					&& $this->isPending($row, $args[6])) {
+					$this->authTokens[$id]['revoked_at'] = $this->toDateString($args[1]);
+					$this->authTokens[$id]['revoked_by'] = $args[2];
+					$this->authTokens[$id]['revoke_reason'] = $args[3];
+					$this->affectedRows++;
+				}
+			}
+			return;
+		}
+		if (str_contains($sql, 'UPDATE core_system_auth_tokens SET delivery')) {
+			// AuthTokenService::recordDelivery() — id + purpose.
+			$id = (int) $args[3];
+			$this->affectedRows = 0;
+			if (isset($this->authTokens[$id]) && $this->authTokens[$id]['purpose'] === $args[4]) {
+				$this->authTokens[$id]['delivery'] = $args[1];
+				$this->authTokens[$id]['delivery_at'] = $this->toDateString($args[2]);
+				$this->affectedRows = 1;
 			}
 			return;
 		}
@@ -391,20 +454,10 @@ class InMemoryAuthDb extends DataSourceConnection
 
 	public function deleteWhere(string $table, string $where, mixed ...$whereParams): void
 	{
-		if ($table === 'core_system_auth_tokens' && str_contains($where, 'user_id =')) {
-			// AuthTokenService::issue() — poslední mail platí.
-			foreach ($this->authTokens as $id => $row) {
-				if ((int) $row['user_id'] === (int) $whereParams[0]
-					&& $row['purpose'] === $whereParams[1]
-					&& $row['used_at'] === null) {
-					unset($this->authTokens[$id]);
-				}
-			}
-			return;
-		}
 		if ($table === 'core_system_auth_tokens' && str_contains($where, 'expires <')) {
+			// AuthTokenService::prune() — jen daný účel (obnova hesla).
 			foreach ($this->authTokens as $id => $row) {
-				if ($row['expires'] < $this->toDateString($whereParams[0])) {
+				if ($row['purpose'] === $whereParams[0] && $row['expires'] < $this->toDateString($whereParams[1])) {
 					unset($this->authTokens[$id]);
 				}
 			}
@@ -417,6 +470,14 @@ class InMemoryAuthDb extends DataSourceConnection
 	public function getAffectedRows(): int
 	{
 		return $this->affectedRows;
+	}
+
+	/** Nepoužitý, nezrušený a neprošlý token — pravidlo všech kontrol platnosti. */
+	private function isPending(array $row, mixed $now): bool
+	{
+		return $row['used_at'] === null
+			&& ($row['revoked_at'] ?? null) === null
+			&& $row['expires'] > $this->toDateString($now);
 	}
 
 	private function toDateString(mixed $value): string

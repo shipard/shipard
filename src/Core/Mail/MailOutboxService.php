@@ -173,16 +173,26 @@ class MailOutboxService
         $prioritized = $message->withPriority(max($message->priority, self::PRIORITY_HIGH));
 
         $id = $this->enqueue($prioritized, $now);
+        $this->sendNow($id, $now);
 
+        return $id;
+    }
+
+    /**
+     * Okamžitý synchronní pokus o odeslání zařazené zprávy — druhá půlka
+     * {@see enqueueAndSend()} pro volajícího, který zprávu zařazuje ve své
+     * transakci a poslat ji smí až po ní (pozvánka, #220). Selhání pokusu
+     * nikdy nepropaguje — zprávu převezme fronta.
+     */
+    public function sendNow(int $id, ?\DateTimeImmutable $now = null): void
+    {
         try {
             $this->attemptSend($id, $now);
         } catch (\Throwable $e) {
             // Transportní/compose chyby řeší fail větev attemptSend;
             // tohle chytá neočekávané infra chyby — request nesmí spadnout.
-            error_log("MailOutboxService::enqueueAndSend outbox #{$id}: {$e->getMessage()}");
+            error_log("MailOutboxService::sendNow outbox #{$id}: {$e->getMessage()}");
         }
-
-        return $id;
     }
 
     /**

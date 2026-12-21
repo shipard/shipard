@@ -220,6 +220,12 @@
             "order": 100
         }
     ],
+    // Doručení pozvánky e-mailem se zapisuje na token pozvánky (#220 D8):
+    // zpráva nese origin_ref `auth:invitation:<id tokenu>`. Obnova hesla
+    // (`auth:password_reset:…`) posluchače nemá.
+    "mailOutboxListeners": [
+        {"prefix": "auth:invitation:", "class": "Shipard\\Module\\Core\\System\\InvitationDeliveryListener"}
+    ],
     "settingsItems": [
         { "panel": "dsSetup", "section": "app", "order": 5 },
         { "page": "appSettings", "section": "app", "order": 10 },

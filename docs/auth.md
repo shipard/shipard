@@ -664,24 +664,51 @@ a admin modelem (0a). Rozhodnutí D19–D21.
 Tabulka `core_system_auth_tokens` (tableId 426, `keepOnReset`): `purpose`
 (`invite` | `password_reset`), `user_id`, `token_hash`, `created`, `expires`,
 `used_at`. V DB je **jen SHA-256 hash** plaintextu (vzor API klíče) —
-plaintext `shpd_pt_` + 32 B base64url jde jednorázově do mailu.
+plaintext `shpd_pt_` + 32 B base64url jde jednorázově do mailu nebo do
+odkazu pozvánky.
 
-`Shipard\Core\Auth\AuthTokenService`:
+Řádky jsou zároveň **evidence** (#220 D10) — tokeny pozvánek se nemažou.
+K tomu slouží nullable sloupce:
 
-- `issue(userId, purpose, ttl)` — smaže nepoužité tokeny stejného
-  purpose+user (poslední odeslaný mail platí) a vloží nový. TTL: reset
-  **1 h** (`RESET_TTL_SECONDS`), pozvánka **7 dní** (`INVITE_TTL_SECONDS`).
+| Sloupec | Význam |
+|---------|--------|
+| `created_by` | kdo token vydal; NULL = systém nebo zapomenuté heslo |
+| `channel` | jen pozvánka: `email` \| `link` |
+| `delivery`, `delivery_at` | jen pozvánka e-mailem: `queued` \| `sent` \| `redirected` \| `dropped` \| `failed` a kdy se stav zapsal |
+| `used_via` | jak byl token spálen: `password` \| `identity` |
+| `revoked_at`, `revoked_by`, `revoke_reason` | zrušení: `replaced` (nový token téhož účelu) \| `revoked` (Zrušit pozvánku) |
+
+Do tabulky zapisuje jen `Shipard\Core\Auth\AuthTokenService`:
+
+- `issue(userId, purpose, ttl, createdBy, channel)` — čekající tokeny
+  stejného purpose+user (nepoužité, nezrušené, neprošlé) **zruší** s důvodem
+  `replaced` (platí poslední vydaný) a vloží nový; obojí v jedné transakci.
+  Prošlý token zůstává prošlým. Vrací `IssuedToken` — id řádku, plaintext
+  a konec platnosti. TTL: reset **1 h** (`RESET_TTL_SECONDS`), pozvánka
+  **7 dní** (`INVITE_TTL_SECONDS`).
 - `validate(token, purposes)` — neburning kontrola (hash + purpose +
-  nepoužitý + neexpirovaný) → user_id. Umožňuje zkontrolovat politiku
-  hesla, aniž by chyba spálila token.
-- `consume(token, purposes)` — atomický `UPDATE … SET used_at` rozhodnutý
-  přes affected rows: single-use i při souběhu. Miss větev uklízí tokeny
-  expirované >30 dní — žádný cron není potřeba.
+  nepoužitý + nezrušený + neexpirovaný) → user_id. Umožňuje zkontrolovat
+  politiku hesla, aniž by chyba spálila token.
+- `consume(token, purposes, via)` — atomický `UPDATE … SET used_at,
+  used_via` rozhodnutý přes affected rows: single-use i při souběhu. Miss
+  větev volá `prune()`.
 - `find(token, purposes)` — jako `validate()`, vrací i id a účel tokenu
   (`{id, userId, purpose}`); `findById(tokenId, purposes)` — totéž podle
-  id, vrací user_id; `consumeById(tokenId, purposes)` — spálení podle id
-  se stejnou atomickou kontrolou, bez úklidu. Podle id pracuje připojení
+  id, vrací user_id; `consumeById(tokenId, purposes, via)` — spálení podle
+  id se stejnou atomickou kontrolou, bez úklidu. Podle id pracuje připojení
   účtu pozvánkou (#44 D9): transakce OIDC si pamatuje id tokenu, ne text.
+- `revoke(userId, purpose, by)` — zruší čekající token (důvod `revoked`),
+  vrací, jestli nějaký byl. **Zrušený token neprojde žádnou kontrolou
+  platnosti** — `find`, `findById`, `consume` ani `consumeById`.
+- `pending(userId, purpose)` — čekající platný token (nejvýš jeden),
+  `history(userId, purpose)` — evidence bez `token_hash`, nejnovější první.
+- `recordDelivery(tokenId, delivery, at)` / `deliveryOf(tokenId)` — stav
+  doručení pozvánky; jen účel `invite`, neznámé id nic nezmění.
+- `prune()` — maže jen tokeny **obnovy hesla** prošlé >30 dní (žádný cron
+  není potřeba). Pozvánky zůstávají.
+
+Způsob přijetí zapisují volající: `PasswordController::reset()` →
+`password`, `InviteIdentityLinker::link()` → `identity`.
 
 Pozvánka je technicky reset s delším TTL a jinou šablonou — obě purposes
 konzumuje stejná landing page (`/_auth/password/reset` bere obě).
@@ -720,7 +747,9 @@ první řádek `Subject:` v `.txt`, fallback jazyka na `en`). Placeholders
 `{full_name} {login} {ds_name} {link} {ttl}`; jazyk dle
 `DataSourceConfig::getDefaultLanguage()`, `ds_name` = setting `app.name`
 ?? install name. Link: `{scheme}://{host}{devPrefix}/app/?auth_action=
-set-password&token=…` (dev prefix jako u OIDC redirectů); pozvánka má
+set-password&token=…` (dev prefix jako u OIDC redirectů) — skládá ho
+jedna funkce `Core\Auth\AuthLinkUrl::of(baseUrl, akce, token)` ze základní
+adresy zdroje dat (`RequestBaseUrl`); pozvánka má
 vlastní akci `auth_action=invite` — stránka s volbou způsobu přihlášení
 (#44 D8). Text pozvánky proto neříká „nastavte si heslo“ a poskytovatele
 nevyjmenovává. Starší odkaz `set-password` s tokenem pozvánky ukáže
@@ -732,11 +761,44 @@ stránku pozvánky — o podobě rozhoduje účel tokenu z `token-info`.
 POST /_users/{id}/invite    admin only (session)
 ```
 
-Cíl musí být aktivní, ne-systémový a mít e-mail (`400 NO_EMAIL`). Vydá
-token purpose `invite` (7 dní) + šablonu pozvánky. Opakované volání
-přepošle — starý token zaniká v `issue()`. Chybějící `mail.defaultFrom`
-→ `500 MAIL_NOT_CONFIGURED` (na rozdíl od forgotu se chyba adminovi
-přizná). V UI: detail uživatele v Nastavení (UsersViewer, akce „Poslat
+Logika pozvánek je na jednom místě — služba `Shipard\Core\Auth\Invitations`
+(#220 D6); endpoint je její tenký obal pro API:
+
+- `send(userId, createdBy, baseUrl)` → `InvitationDelivery` — pozvánka
+  e-mailem. Vydání tokenu (kanál `email`, doručení `queued`) a zařazení
+  zprávy do fronty jsou **jedna transakce**, pokus o odeslání
+  (`MailOutboxService::sendNow()`) běží až po ní. Chybí-li
+  `mail.defaultFrom`, předchozí pozvánka platí dál a v evidenci nic
+  nepřibude. Výsledek se čte z řádku tokenu.
+- `createLink(userId, createdBy, baseUrl)` → `InvitationLink {url,
+  expires}` — pozvánka odkazem (kanál `link`), mail neposílá. Odkaz nese
+  plaintext tokenu a nikam se neukládá.
+- `revoke(userId, by)`, `pending(userId)`, `history(userId)` — nad
+  `AuthTokenService` s účelem `invite`.
+- `safetyFor(email, serverConfig, dsConfig)` → `InvitationSafety` — co
+  výsledná pojistka pošty zdroje dat s pozvánkou udělá (nic / přesměruje
+  s cílem / zachytí). Rozhoduje tatáž `MailSafetyGuard`, která zprávu ve
+  frontě zpracuje.
+
+Pozvat lze jen aktivního ne-systémového uživatele s e-mailem — e-mailem
+i odkazem; jinak `InvitationException` s důvodem (`userNotFound`,
+`userNotActive`, `noEmail`). Obě cesty vydávají token téhož účelu, takže
+nová pozvánka předchozí čekající ruší.
+
+**Doručení** (#220 D8): zpráva pozvánky nese `origin_ref`
+`auth:invitation:<id tokenu>` a co se s ní ve frontě stalo, zapíše na řádek
+tokenu posluchač `InvitationDeliveryListener` (`core.system`,
+`mailOutboxListeners`): `sent` bez zásahu pojistky → `sent`, přesměrování →
+`redirected`, zachycení → `dropped`, vyčerpané pokusy → `failed`, vrácení
+do fronty → `queued`. Pojistka odchozí pošty pro pozvánky platí bez
+výjimek (D1) — pod pojistkou pozvánku předá odkaz. Obnova hesla
+(`auth:password_reset:<id uživatele>`) posluchače nemá.
+
+Endpoint: 404 `NOT_FOUND`, `400 BAD_REQUEST` (neaktivní nebo systémový
+uživatel), `400 NO_EMAIL`, chybějící `mail.defaultFrom` → `500
+MAIL_NOT_CONFIGURED` (na rozdíl od forgotu se chyba adminovi přizná).
+Úspěch vrací `{status: "ok", delivery}` — stav doručení po synchronním
+pokusu. V UI: detail uživatele v Nastavení (UsersViewer, akce „Poslat
 pozvánku“). Doporučený onboarding: `user-create` **bez** `--password`
 (NULL hash = bez lokálního loginu) → pozvánka.
 
@@ -897,7 +959,10 @@ curl -si "http://127.0.0.1/{ds-id}/api/v1/_auth/oidc/start?provider=keycloak-dev
 | `src/Api/Middleware/AuthMiddleware.php` | Ověření tokenu, fail-closed bez přihlášení, seznam výjimek (`EXEMPT`, `OPTIONAL`) |
 | `tests/Unit/Api/Middleware/AuthMiddlewareTest.php` | Výčet výjimek jako výslovné očekávání, chráněné cesty všech skupin Routeru |
 | `src/Api/SessionService.php` | Mintování/invalidace `shpd_st_` sessions (login, OIDC, break-glass) + hromadné invalidace (reset/change) |
-| `src/Core/Auth/AuthTokenService.php` | Jednorázové tokeny pozvánka/reset (hash v DB, single-use; `find` s účelem pro `token-info`, `findById` / `consumeById` pro připojení účtu pozvánkou) |
+| `src/Core/Auth/AuthTokenService.php`, `IssuedToken.php` | Jednorázové tokeny pozvánka/reset (hash v DB, single-use; `find` s účelem pro `token-info`, `findById` / `consumeById` pro připojení účtu pozvánkou) a jejich evidence: rušení, kanál, doručení, způsob přijetí |
+| `src/Core/Auth/Invitations.php`, `InvitationDelivery.php`, `InvitationLink.php`, `InvitationSafety.php`, `InvitationException.php` | Služba pozvánek: e-mailem, odkazem, zrušení, čekající pozvánka, historie, pojistka pošty pro adresu |
+| `src/Core/Auth/AuthLinkUrl.php` | Odkaz s jednorázovým tokenem — pozvánka i obnova hesla |
+| `modules/core/system/src/InvitationDeliveryListener.php` | Posluchač fronty pošty: doručení pozvánky na řádek tokenu |
 | `src/Core/Auth/PasswordPolicy.php` | Politika hesel (≥12 znaků, ≠ login) |
 | `src/Api/Controller/PasswordController.php` | Forgot/reset/change, token-info, invite, sessions endpointy |
 | `src/Core/Mail/MailTemplate.php` | Minimální renderer mailových šablon (strtr) |

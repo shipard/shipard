@@ -8,7 +8,10 @@ use Shipard\Api\Request;
 use Shipard\Api\RequestBaseUrl;
 use Shipard\Api\Response;
 use Shipard\Api\SessionService;
+use Shipard\Core\Auth\AuthLinkUrl;
 use Shipard\Core\Auth\AuthTokenService;
+use Shipard\Core\Auth\InvitationException;
+use Shipard\Core\Auth\Invitations;
 use Shipard\Core\Auth\PasswordPolicy;
 use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Database\DataSourceConnection;
@@ -36,6 +39,10 @@ use Shipard\Core\Settings\DataSourceName;
  * neliší pro existující a neexistující účet. Pozvánka je technicky reset
  * s delším TTL a jinou šablonou; obě konzumuje /password/reset.
  *
+ * Pozvánku vydává služba `Core\Auth\Invitations` (#220 D6) — endpoint
+ * `invite` je její tenký obal pro API, v aplikaci ji volají akce záznamu
+ * v detailu uživatele.
+ *
  * Stránka odkazu z e-mailu se na token ptá hned při otevření (`token-info`,
  * #44 D18): platný token ukáže, pro koho je, neplatný rovnou hlášku. Token
  * se tím nespotřebuje.
@@ -59,7 +66,7 @@ class PasswordController
 		}
 
 		foreach ($this->findAccountsForReset($identifier, $db) as $user) {
-			$this->sendTokenMail($request, $db, $user, AuthTokenService::PURPOSE_PASSWORD_RESET, null);
+			$this->sendResetMail($request, $db, $user);
 		}
 
 		// Vždy stejná odpověď — existence účtu se nesmí dát odvodit.
@@ -85,7 +92,7 @@ class PasswordController
 		}
 
 		// Souběh dvou resetů rozhodne atomický consume — druhý dostane 400.
-		if ($this->tokenService($db)->consume($token, self::LINK_PURPOSES) === null) {
+		if ($this->tokenService($db)->consume($token, self::LINK_PURPOSES, AuthTokenService::VIA_PASSWORD) === null) {
 			return Response::error('INVALID_TOKEN', 'Invalid or expired token', 400);
 		}
 
@@ -161,29 +168,27 @@ class PasswordController
 			return Response::error('FORBIDDEN', 'Administrator session required', 403);
 		}
 
-		$user = $db->fetchRow(
-			'SELECT * FROM core_system_users WHERE id = %i',
-			$userId,
-		);
-		if ($user === null) {
-			return Response::error('NOT_FOUND', 'User not found', 404);
-		}
-
-		if (!$user['is_active'] || (bool) ($user['is_system'] ?? false)) {
-			return Response::error('BAD_REQUEST', 'User is not active', 400);
-		}
-		if (trim((string) ($user['email'] ?? '')) === '') {
-			return Response::error('NO_EMAIL', 'User has no e-mail address', 400);
-		}
-
-		// Re-invite funguje — issue() zneplatní předchozí nepoužitý token.
+		// Pravidla (aktivní, ne-systémový, s e-mailem) i vydání tokenu jsou
+		// ve službě; re-invite funguje — nová pozvánka předchozí ruší.
 		try {
-			$this->sendTokenMail($request, $db, $user, AuthTokenService::PURPOSE_INVITE, (int) $auth->userId);
+			$delivery = $this->invitations($db)->send(
+				$userId,
+				(int) $auth->userId,
+				RequestBaseUrl::of($request, $this->config->getId(), $this->pathAddressed),
+			);
+		} catch (InvitationException $e) {
+			return match ($e->reason) {
+				InvitationException::USER_NOT_FOUND => Response::error('NOT_FOUND', 'User not found', 404),
+				InvitationException::NO_EMAIL       => Response::error('NO_EMAIL', 'User has no e-mail address', 400),
+				default                             => Response::error('BAD_REQUEST', 'User is not active', 400),
+			};
 		} catch (MailValidationException $e) {
 			return Response::error('MAIL_NOT_CONFIGURED', $e->getMessage(), 500);
 		}
 
-		return Response::success(['status' => 'ok']);
+		// `delivery` říká, co se s pozvánkou stalo (#220 D3): odesláno,
+		// přesměrováno, zachyceno pojistkou pošty, nebo čeká ve frontě.
+		return Response::success(['status' => 'ok', 'delivery' => $delivery->delivery]);
 	}
 
 	public function sessions(Request $request, AuthContext $auth, DataSourceConnection $db): Response
@@ -293,29 +298,29 @@ class PasswordController
 	}
 
 	/**
-	 * Vydá token a zařadí mail (reset/pozvánka) do outboxu s okamžitým
-	 * pokusem o odeslání. Selhání se v reset větvi jen loguje — odpověď
-	 * forgotu nesmí prozradit existenci účtu; invite ho propaguje.
+	 * Vydá token obnovy hesla a zařadí mail do outboxu s okamžitým pokusem
+	 * o odeslání. Selhání se jen loguje — odpověď forgotu nesmí prozradit
+	 * existenci účtu.
 	 */
-	private function sendTokenMail(
-		Request $request,
-		DataSourceConnection $db,
-		array $user,
-		string $purpose,
-		?int $createdBy,
-	): void {
-		$isInvite = $purpose === AuthTokenService::PURPOSE_INVITE;
-		$ttlSeconds = $isInvite ? AuthTokenService::INVITE_TTL_SECONDS : AuthTokenService::RESET_TTL_SECONDS;
-
-		$token = $this->tokenService($db)->issue((int) $user['id'], $purpose, $ttlSeconds);
+	private function sendResetMail(Request $request, DataSourceConnection $db, array $user): void
+	{
+		$issued = $this->tokenService($db)->issue(
+			(int) $user['id'],
+			AuthTokenService::PURPOSE_PASSWORD_RESET,
+			AuthTokenService::RESET_TTL_SECONDS,
+		);
 
 		$lang = $this->config->getDefaultLanguage();
-		$rendered = $this->mailTemplate()->render($isInvite ? 'invite' : 'reset', $lang, [
+		$rendered = $this->mailTemplate()->render('reset', $lang, [
 			'full_name' => (string) $user['full_name'],
 			'login'     => (string) $user['login'],
 			'ds_name'   => DataSourceName::of($this->config, $db),
-			'link'      => $this->tokenUrl($request, $isInvite ? 'invite' : 'set-password', $token),
-			'ttl'       => $this->ttlLabel($isInvite, $lang),
+			'link'      => AuthLinkUrl::of(
+				RequestBaseUrl::of($request, $this->config->getId(), $this->pathAddressed),
+				AuthLinkUrl::ACTION_SET_PASSWORD,
+				$issued->plaintext,
+			),
+			'ttl'       => $lang === 'cs' ? '1 hodinu' : '1 hour',
 		]);
 
 		$message = new OutboundMessage(
@@ -324,16 +329,12 @@ class PasswordController
 			originModule: 'core.system',
 			bodyText: $rendered['text'],
 			bodyHtml: $rendered['html'],
-			originRef: 'auth:' . $purpose . ':' . (int) $user['id'],
-			createdBy: $createdBy,
+			originRef: 'auth:' . AuthTokenService::PURPOSE_PASSWORD_RESET . ':' . (int) $user['id'],
 		);
 
 		try {
 			$this->mailService($db)->enqueueAndSend($message);
 		} catch (MailValidationException $e) {
-			if ($isInvite) {
-				throw $e;
-			}
 			ErrorLogger::error('Password reset mail enqueue failed', [
 				'user_id' => (int) $user['id'],
 				'error'   => $e->getMessage(),
@@ -350,26 +351,6 @@ class PasswordController
 		);
 	}
 
-	/**
-	 * Absolutní odkaz z e-mailu — schéma z požadavku, prefix `/{ds-id}` při
-	 * adresování cestou. Akce `invite` otevře stránku pozvánky s volbou
-	 * způsobu přihlášení (#44 D8), `set-password` nastavení hesla.
-	 */
-	private function tokenUrl(Request $request, string $action, string $token): string
-	{
-		return RequestBaseUrl::of($request, $this->config->getId(), $this->pathAddressed)
-			. '/app/?auth_action=' . $action . '&token=' . rawurlencode($token);
-	}
-
-	private function ttlLabel(bool $isInvite, string $lang): string
-	{
-		if ($lang === 'cs') {
-			return $isInvite ? '7 dní' : '1 hodinu';
-		}
-
-		return $isInvite ? '7 days' : '1 hour';
-	}
-
 	protected function tokenService(DataSourceConnection $db): AuthTokenService
 	{
 		return new AuthTokenService($db);
@@ -378,6 +359,11 @@ class PasswordController
 	protected function mailService(DataSourceConnection $db): MailOutboxService
 	{
 		return MailServiceFactory::create($this->config, $db);
+	}
+
+	protected function invitations(DataSourceConnection $db): Invitations
+	{
+		return new Invitations($db, $this->config, mail: fn (): MailOutboxService => $this->mailService($db));
 	}
 
 	protected function mailTemplate(): MailTemplate

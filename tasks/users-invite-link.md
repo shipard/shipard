@@ -1,6 +1,6 @@
 # Pozvánka odkazem, historie pozvánek a pozvánka pod pojistkou pošty
 
-**Stav:** naplánováno — rozhodnutí D1–D10 potvrzená 2026-12-21 (#220)
+**Stav:** částečně — commit 1 hotový 2026-12-21 (evidence pozvánek, služba `Invitations`, posluchač doručení, `delivery` v odpovědi endpointu; ověřeno i proti databázi zdroje dat `4l3j-z` pod pojistkou `drop`); zbývají commity 2–4 (jednorázový obsah zprávy ve frontě, obsah výsledku akce záznamu a `baseUrl`, akce a tab Pozvánky), nápověda a ověření; nasazení vyžaduje `ds-upgrade` (nové sloupce `core_system_auth_tokens`) — rozhodnutí D1–D10 potvrzená 2026-12-21 (#220)
 
 > Task pro Claude Code (4 commity). Issue #220. Navazuje na hotové tasky
 > `tasks/users-invite-identity.md`, `tasks/users-invite-confirm.md`

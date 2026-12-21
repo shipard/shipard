@@ -405,6 +405,9 @@ enqueue → pending ──claim──▶ sending ──ok──▶ sent
   workeru jsou bezpečné.
 - `enqueueAndSend()` = priority high + synchronní první pokus v requestu
   (reset hesla nečeká na cron); selhání nepropaguje, zprávu převezme cron.
+  Kdo zprávu zařazuje ve vlastní transakci a poslat ji smí až po ní
+  (pozvánka, #220), volá půlky zvlášť: `enqueue()` s prioritou high
+  v transakci a `sendNow(id)` po ní.
 - Recovery: `sending` starší 10 minut (pád workeru) vrací `processQueue()`
   na `pending`, bez inkrementu počítadla.
 - Každý pokus zapíše řádek do `core_mail_outbox_log` (transport, výsledek,
@@ -475,8 +478,9 @@ záznamů je na provozovateli.
 ## Posluchač výsledku transportu
 
 Kdo zprávu do fronty zařadil, říkají sloupce `origin_module` (modul)
-a `origin_ref` (reference v modulu — `sentMessage:<id>`, `auth:<účel>:<id
-uživatele>`, `send-test`); v kódu `OutboundMessage::$originModule`
+a `origin_ref` (reference v modulu — `sentMessage:<id>`,
+`auth:invitation:<id tokenu>` u pozvánky, `auth:password_reset:<id
+uživatele>` u obnovy hesla, `send-test`); v kódu `OutboundMessage::$originModule`
 / `$originRef`. Není to původ záznamu: jména `source_*` patří jen kontraktu
 původu (`docs/table-definitions.md` → Původ záznamu, #185 D70), proto se
 sloupce fronty jmenují `origin_*`.
@@ -507,7 +511,10 @@ Posluchač dostane `sent`, `failed` (vyčerpané
 pokusy) a `requeued` (`mail-outbox-retry`); mezistavy ne. U `sent` dostane
 i výsledek pojistky (`MailSafetyResult`) — „odesláno“ může znamenat
 přesměrováno nebo zachyceno. Chyba posluchače stav fronty nemění. Používá
-to Odeslaná pošta — viz [sent.md](sent.md).
+to Odeslaná pošta — viz [sent.md](sent.md) — a pozvánky uživatelů:
+`InvitationDeliveryListener` (`core.system`, prefix `auth:invitation:`)
+zapisuje doručení na řádek tokenu pozvánky (#220 D8, `docs/auth.md` →
+Pozvánka). Má ho proto i zdroj dat hostingu.
 
 ## Non-goals (zatím)
 

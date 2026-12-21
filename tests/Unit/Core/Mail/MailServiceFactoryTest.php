@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Shipard\Tests\Unit\Core\Mail;
 
 use PHPUnit\Framework\TestCase;
+use Shipard\Core\Auth\Invitations;
 use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Config\ServerConfig;
 use Shipard\Core\Database\DataSourceConnection;
@@ -15,6 +16,7 @@ use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Module\Core\Attachments\AttachmentService;
 use Shipard\Module\Core\Mail\Sent\SentMessageOutboxListener;
 use Shipard\Module\Core\Mail\Sent\SentMessageStore;
+use Shipard\Module\Core\System\InvitationDeliveryListener;
 
 /**
  * Služba odchozí pošty podle aktivních modulů zdroje dat: posluchače
@@ -83,17 +85,24 @@ class MailServiceFactoryTest extends TestCase
         $service = $this->service(['install.base']);
 
         $listeners = $this->listenersOf($service);
-        $this->assertSame([SentMessageStore::ORIGIN_REF_PREFIX], array_keys($listeners));
+        $this->assertSame(
+            [Invitations::ORIGIN_REF_PREFIX, SentMessageStore::ORIGIN_REF_PREFIX],
+            array_keys($listeners),
+        );
         $this->assertInstanceOf(SentMessageOutboxListener::class, $listeners[SentMessageStore::ORIGIN_REF_PREFIX]);
+        $this->assertInstanceOf(InvitationDeliveryListener::class, $listeners[Invitations::ORIGIN_REF_PREFIX]);
         $this->assertInstanceOf(AttachmentService::class, $this->attachmentsOf($service));
     }
 
-    public function testHostingDataSourceGetsAPlainQueue(): void
+    public function testHostingDataSourceGetsTheInvitationListenerOnly(): void
     {
-        // Pozvánky a obnova hesla: fronta bez posluchačů a bez příloh.
+        // Pozvánky a obnova hesla: fronta bez příloh a bez Odeslané pošty;
+        // doručení pozvánky se zapisuje na její token (#220 D8).
         $service = $this->service(['install.hosting']);
 
-        $this->assertSame([], $this->listenersOf($service));
+        $listeners = $this->listenersOf($service);
+        $this->assertSame([Invitations::ORIGIN_REF_PREFIX], array_keys($listeners));
+        $this->assertInstanceOf(InvitationDeliveryListener::class, $listeners[Invitations::ORIGIN_REF_PREFIX]);
         $this->assertNull($this->attachmentsOf($service));
     }
 
@@ -102,6 +111,9 @@ class MailServiceFactoryTest extends TestCase
         // Příkazy a PasswordController resolver nepředávají.
         $service = $this->service(['install.base'], passModulePaths: false);
 
-        $this->assertSame([SentMessageStore::ORIGIN_REF_PREFIX], array_keys($this->listenersOf($service)));
+        $this->assertSame(
+            [Invitations::ORIGIN_REF_PREFIX, SentMessageStore::ORIGIN_REF_PREFIX],
+            array_keys($this->listenersOf($service)),
+        );
     }
 }

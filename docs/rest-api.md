@@ -172,7 +172,7 @@ http://{ip-adresa}/{ds-id}/api/v1/{tabulka}
 | `POST` | `/api/v1/_auth/password/forgot` | Zapomenuté heslo — `{identifier}` (login/e-mail), vždy 200 — **veřejné** |
 | `POST` | `/api/v1/_auth/password/reset` | Nastavení hesla tokenem z mailu (reset i pozvánka) — **veřejné** |
 | `POST` | `/api/v1/_auth/password/change` | Změna hesla — `{currentPassword, newPassword}` (session) |
-| `POST` | `/api/v1/_users/{id}/invite` | Poslání pozvánkového mailu (admin, session) |
+| `POST` | `/api/v1/_users/{id}/invite` | Poslání pozvánkového mailu (admin, session) — `{status: "ok", delivery}`, kde `delivery` je stav doručení po pokusu o odeslání: `sent` \| `redirected` \| `dropped` (pojistka odchozí pošty) \| `queued` \| `failed`; 404 `NOT_FOUND`, 400 `BAD_REQUEST` (neaktivní nebo systémový uživatel), 400 `NO_EMAIL`, 500 `MAIL_NOT_CONFIGURED` ([auth.md](auth.md) → Pozvánka) |
 | `POST` | `/api/v1/_devices/challenge` | Výzva pro podpis zařízení — `{deviceId, purpose}`; účel `register` jen se session administrátora, ostatní jen registrovanému aktivnímu zařízení, **bez session** — přihlášení je u této routy nepovinné ([native-bridge.md](native-bridge.md) §7.2, [auth.md](auth.md) → Výjimky) |
 | `POST` | `/api/v1/_devices/register` | Registrace zařízení nativní aplikace (session administrátora, podpis v těle) — 201 |
 | `GET` | `/api/v1/_devices/self` | Stav registrace zařízení — **bez session**, ověření podpisem v hlavičkách `X-Shipard-*` |
