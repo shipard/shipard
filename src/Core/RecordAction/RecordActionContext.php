@@ -25,6 +25,12 @@ use Shipard\Core\Module\ModuleExtensionContext;
  * endpoint akce při provedení; při vykreslení detailu (`available()` /
  * `describe()`) jsou prázdné — dostupnost a popis akce na nich nesmí
  * záviset.
+ *
+ * Totéž platí pro `baseUrl` (#220 D7) — základní adresu zdroje dat, jak ji
+ * vidí prohlížeč (`Api\RequestBaseUrl`: schéma, host a při adresování
+ * cestou `/<ID>`). Jádro akcí `Request` nezná; akce, která skládá odkaz
+ * (pozvánka), ho bere odtud. Při vykreslení detailu a na stránce modulu je
+ * `null`.
  */
 final class RecordActionContext extends ModuleExtensionContext
 {
@@ -42,6 +48,7 @@ final class RecordActionContext extends ModuleExtensionContext
         /** @var array<string, TableDefinition> definice tabulek zdroje dat */
         public readonly array $tables = [],
         public readonly ?DocumentEventDispatcher $dispatcher = null,
+        public readonly ?string $baseUrl = null,
     ) {
         parent::__construct($table, $db, $config, $dsConfig, $language, $tableDef);
     }

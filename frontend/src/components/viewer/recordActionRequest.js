@@ -196,17 +196,56 @@ export function resultLevel(data) {
 }
 
 /**
+ * Bloky obsahu výsledku akce (#220 D7); výsledek bez obsahu dává prázdný
+ * seznam. Co není blok (objekt), se vynechá.
+ * @param {{content?: unknown}|null|undefined} data výsledek akce
+ * @returns {object[]}
+ */
+export function resultContent(data) {
+  return Array.isArray(data?.content)
+    ? data.content.filter((block) => block !== null && typeof block === 'object' && !Array.isArray(block))
+    : [];
+}
+
+/**
+ * Co ukáže okno výsledku akce: titulek = popisek akce, zpráva s úrovní
+ * a bloky obsahu. Výsledek bez obsahu okno nemá (`null`) — oznamuje se.
+ * @param {{message?: string, level?: string, content?: unknown}|null|undefined} data
+ * @param {{label?: string}|null|undefined} [action] akce, která doběhla
+ * @returns {{title: string, message: string, level: string, content: object[]}|null}
+ */
+export function actionResultWindow(data, action = null) {
+  const content = resultContent(data);
+  if (content.length === 0) return null;
+  return {
+    title: typeof action?.label === 'string' ? action.label : '',
+    message: typeof data?.message === 'string' ? data.message : '',
+    level: resultLevel(data),
+    content,
+  };
+}
+
+/**
  * Co následuje po úspěšné akci záznamu (D14, #185 D60): oznámení se zprávou
  * akce, obnova detailu i seznamu a **hned i stavového řádku** — akce mohla
  * spustit úlohu na pozadí nebo změnit stav, který řádek ukazuje, a čekat
  * na další pravidelnou obnovu by trvalo až minutu. Platí pro každou akci.
  *
- * @param {{message?: string, level?: string}|null|undefined} data výsledek akce
+ * Výsledek s obsahem (#220 D7) se **neoznamuje** — jde do okna výsledku
+ * (`showResult`), které ho drží, dokud ho uživatel nezavře. Obnova pohledu
+ * a stavového řádku je stejná.
+ *
+ * @param {{message?: string, level?: string, content?: unknown}|null|undefined} data výsledek akce
  * @param {{notify: (message: string, options: {level: string}) => void,
+ *          showResult: (result: {title: string, message: string, level: string, content: object[]}) => void,
  *          refreshView: () => void, refreshStatus: () => void}} effects
+ * @param {{label?: string}|null} [action] akce, která doběhla (titulek okna)
  */
-export function applyActionResult(data, { notify, refreshView, refreshStatus }) {
-  if (data?.message) {
+export function applyActionResult(data, { notify, showResult, refreshView, refreshStatus }, action = null) {
+  const result = actionResultWindow(data, action);
+  if (result !== null) {
+    showResult(result);
+  } else if (data?.message) {
     notify(data.message, { level: resultLevel(data) });
   }
   refreshView();

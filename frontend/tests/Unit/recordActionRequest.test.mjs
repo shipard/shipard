@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  applyActionResult, clientErrors, dialogFields, errorText, initialValues, isInvalid,
-  requestBody, requestValues, responseErrors, resultLevel,
+  actionResultWindow, applyActionResult, clientErrors, dialogFields, errorText, initialValues, isInvalid,
+  requestBody, requestValues, resultContent, responseErrors, resultLevel,
 } from '../../src/components/viewer/recordActionRequest.js';
 
 // Dialog se všemi typy polí (#172 D13) — stejný jako fixtura backendu.
@@ -207,6 +207,7 @@ function recordedEffects() {
     calls,
     effects: {
       notify: (message, options) => calls.push(['notify', message, options]),
+      showResult: (result) => calls.push(['showResult', result]),
       refreshView: () => calls.push(['refreshView']),
       refreshStatus: () => calls.push(['refreshStatus']),
     },
@@ -236,4 +237,59 @@ test('applyActionResult: bez zprávy se neoznamuje, obnovuje se vždy', () => {
     applyActionResult(data, effects);
     assert.deepEqual(calls, [['refreshView'], ['refreshStatus']]);
   }
+});
+
+// ── výsledek s obsahem (#220 D7) ─────────────────────────────────────────
+
+const LINK_RESULT = {
+  message: 'Odkaz platí 7 dní a jde použít jednou.',
+  level: 'warning',
+  content: [
+    { type: 'code', text: 'https://firma.example.test/app/?auth_action=invite&token=abc', copy: true },
+    { type: 'hint', text: 'Po zavření okna už odkaz nepůjde zobrazit.' },
+  ],
+};
+
+test('applyActionResult: s obsahem okno výsledku místo oznámení, obnova beze změny', () => {
+  const { calls, effects } = recordedEffects();
+  applyActionResult(LINK_RESULT, effects, { id: 'core.system.createInvitationLink', label: 'Vytvořit odkaz pozvánky' });
+
+  assert.deepEqual(calls, [
+    ['showResult', {
+      title: 'Vytvořit odkaz pozvánky',
+      message: 'Odkaz platí 7 dní a jde použít jednou.',
+      level: 'warning',
+      content: LINK_RESULT.content,
+    }],
+    ['refreshView'],
+    ['refreshStatus'],
+  ]);
+});
+
+test('applyActionResult: prázdný obsah je výsledek bez obsahu — oznámení', () => {
+  for (const content of [[], null, 'text', [null, 'text', []]]) {
+    const { calls, effects } = recordedEffects();
+    applyActionResult({ message: 'Hotovo.', level: 'success', content }, effects, { label: 'Akce' });
+    assert.deepEqual(calls, [['notify', 'Hotovo.', { level: 'success' }], ['refreshView'], ['refreshStatus']]);
+  }
+});
+
+test('actionResultWindow: bez obsahu žádné okno', () => {
+  assert.equal(actionResultWindow({ message: 'Hotovo.', level: 'success' }, { label: 'Akce' }), null);
+  assert.equal(actionResultWindow(null), null);
+});
+
+test('actionResultWindow: titulek z popisku akce, neznámá úroveň je success', () => {
+  const content = [{ type: 'text', text: 'Obsah' }];
+  assert.deepEqual(actionResultWindow({ message: 'Hotovo.', level: 'danger', content }, { label: 'Akce' }), {
+    title: 'Akce', message: 'Hotovo.', level: 'success', content,
+  });
+  assert.deepEqual(actionResultWindow({ content }), { title: '', message: '', level: 'success', content });
+});
+
+test('resultContent: jen bloky', () => {
+  assert.deepEqual(resultContent({ content: [{ type: 'text' }, null, 'x', [], { type: 'code' }] }), [
+    { type: 'text' }, { type: 'code' },
+  ]);
+  assert.deepEqual(resultContent({}), []);
 });

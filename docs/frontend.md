@@ -2146,7 +2146,14 @@ analyzovat u Došlé pošty jsou proto tady, ne v liště):
   i seznam — a **hned i obnova stavového řádku**
   (`statusItemsStore.refresh()`, #185 D60): akce mohla spustit úlohu na
   pozadí. Platí pro každou akci záznamu; pořadí drží čistá funkce
-  `applyActionResult()`. Chyba mimo 422 → `alert(translateError(...))`; u 409
+  `applyActionResult()`. **Výsledek s obsahem** (`content`, #220 D7) se
+  neoznamuje: `actionResultWindow()` z něj složí `{title, message, level,
+  content}` (titulek = popisek akce) a `ActionHost` ho ukáže v
+  `viewer/RecordActionResultDialog.svelte` — zpráva jako `Notice` podle
+  úrovně, bloky sdílenou `ContentBlock` (blok `code` s `copy` má tlačítko
+  Kopírovat), tlačítko Zavřít. Obsah drží jen stav `ActionHost` po dobu
+  otevření okna — do žádného store ani `localStorage` nejde; obnova
+  pohledu a stavového řádku běží stejně, hned po akci. Chyba mimo 422 → `alert(translateError(...))`; u 409
   `RECORD_ACTION_NOT_AVAILABLE` a 404 se navíc zavře dialog a obnoví
   detail. Obecné texty dialogu a kódy chyb polí jsou v `i18n/cs.js` /
   `en.js` (`recordAction.*`, `error.RECORD_ACTION_*`); texty akce posílá
@@ -2182,8 +2189,9 @@ a hostitel ji řeší sám (pevná id detailu, `open_form`, `select_row`).
   volané akce — hostitel jím blokuje tlačítko a dokud něco běží, další
   akce záznamu se nespustí. Klíč dává `keyOf` (výchozí `action.id`,
   stránka modulu `actionKey`).
-- **Po akci:** oznámení (`noticeStore`), `onChanged()` — hostitel načte
-  svůj pohled znovu — a obnova stavového řádku
+- **Po akci:** oznámení (`noticeStore`) — u výsledku s obsahem okno
+  výsledku `RecordActionResultDialog` (#220 D7) —, `onChanged()` — hostitel
+  načte svůj pohled znovu — a obnova stavového řádku
   (`applyActionResult()`). Chyba mimo 422 → `alert(translateError(...))`;
   u `RECORD_ACTION_NOT_AVAILABLE`, `RECORD_ACTION_NOT_FOUND`
   a `RECORD_NOT_FOUND` se navíc zavře dialog a volá `onChanged()`.

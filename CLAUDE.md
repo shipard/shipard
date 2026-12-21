@@ -365,6 +365,13 @@ smí názvy nést — tam jsou potřeba k práci.
   `economy.periodicInvoicing`, deklarace u zdroje). Kontext akce nese
   nepovinně i `documents` / `tables` / `dispatcher` pro akce, které
   zakládají doklady (jen při provedení, ne při vykreslení detailu; #175 U3)
+  a stejně nepovinně `baseUrl` — základní adresu zdroje dat z požadavku
+  pro akci, která skládá odkaz (#220 D7). **Výsledek akce smí nést obsah**
+  (`RecordActionResult::withContent()` — bloky sdíleného obsahu, bez
+  `actions`): frontend ho místo oznámení ukáže v okně výsledku
+  (`RecordActionResultDialog.svelte`, drží ho jen `ActionHost` do zavření),
+  server z výsledku loguje jen úroveň a blok mimo kontrakt je výjimka,
+  ne tiše zahozený obsah
 - **Stránky modulů skládané serverem** (#194 D1–D6,
   `tasks/content-pages.md`): **nová stránka = deklarace + třída v PHP** —
   žádná komponenta frontendu, endpoint ani texty v i18n frontendu na míru

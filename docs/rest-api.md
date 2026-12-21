@@ -451,6 +451,10 @@ serveru), `checkbox` `true` / `false`, `select` hodnota z nabídky;
 nevyplněné `null`, prázdný řetězec nebo chybějící klíč.
 
 Odpověď `200` — `{"message": "…", "level": "success" | "info" | "warning"}`.
+Výsledek s obsahem (#220 D7) nese navíc `content` — seznam bloků sdíleného
+obsahu (`[{"type": "code", "text": "…", "copy": true}, …]`), který frontend
+ukáže v okně výsledku místo oznámení. Klíč chybí, když akce obsah nevrací.
+Do logu jde z výsledku jen úroveň.
 
 | Stav | Kód | Kdy |
 |------|-----|-----|

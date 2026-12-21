@@ -1,6 +1,6 @@
 # Pozvánka odkazem, historie pozvánek a pozvánka pod pojistkou pošty
 
-**Stav:** částečně — commity 1 a 2 hotové 2026-12-21 (evidence pozvánek, služba `Invitations`, posluchač doručení, `delivery` v odpovědi endpointu; jednorázový obsah zprávy ve frontě a úklid dosavadních řádků při `ds-upgrade`; ověřeno i proti databázi zdroje dat `4l3j-z` pod pojistkou `drop`, bod 5 ověření pro pozvánku); zbývají commity 3–4 (obsah výsledku akce záznamu a `baseUrl`, akce a tab Pozvánky), nápověda a ověření v aplikaci; nasazení vyžaduje `ds-upgrade` (nové sloupce `core_system_auth_tokens` a `core_mail_outbox`) — rozhodnutí D1–D10 potvrzená 2026-12-21 (#220)
+**Stav:** částečně — commity 1–3 hotové 2026-12-21 (evidence pozvánek, služba `Invitations`, posluchač doručení, `delivery` v odpovědi endpointu; jednorázový obsah zprávy ve frontě a úklid dosavadních řádků při `ds-upgrade`; obsah výsledku akce záznamu s oknem výsledku a `baseUrl` v kontextu akce; ověřeno i proti databázi zdroje dat `4l3j-z` pod pojistkou `drop`, bod 5 ověření pro pozvánku); zbývá commit 4 (akce a tab Pozvánky), nápověda a ověření v aplikaci — okno výsledku zatím neběželo v prohlížeči, první akce s obsahem přijde commitem 4; nasazení vyžaduje `ds-upgrade` (nové sloupce `core_system_auth_tokens` a `core_mail_outbox`) — rozhodnutí D1–D10 potvrzená 2026-12-21 (#220)
 
 > Task pro Claude Code (4 commity). Issue #220. Navazuje na hotové tasky
 > `tasks/users-invite-identity.md`, `tasks/users-invite-confirm.md`
@@ -398,6 +398,18 @@ Commit 2:
   na další pokus, `failed`) — tělo drží a přijdou o něj, až odejdou.
 - Pravidlo (text náhrady, sloupce, úklid) je v jedné třídě
   `Core\Mail\TransientBody`.
+
+Commit 3:
+
+- Blok `actions` výsledek akce odmítá (výjimka jako u bloku mimo
+  kontrakt) — výsledek další akci nespouští a okno výsledku bloky kreslí
+  jen ke čtení.
+- `RecordActionController` dostává příznak adresování cestou novým
+  posledním argumentem konstruktoru; kontext nese `baseUrl` po celý
+  průchod endpointem (i pro `available()` a `describe()` volané v něm) —
+  `null` zůstává v detailu vieweru a na stránce modulu.
+- Čisté složení okna je `actionResultWindow()` vedle `applyActionResult()`;
+  ta dostává akci třetím argumentem (titulek okna).
 
 ## Mimo rozsah
 

@@ -770,6 +770,22 @@ public function execute(string $table, array $record, RecordActionInput $input, 
   s chybami polí; klíč `_form` je chyba bez vazby na pole. Jiná výjimka je
   chyba serveru. Transakci si řídí akce sama.
 
+**Obsah výsledku** (#220 D7). Výsledek smí nést seznam bloků sdíleného
+obsahu (`DetailContent::SHARED_TYPES`, stejné bloky jako detail a stránka
+modulu) — `RecordActionResult::success($zpráva)->withContent([...])` nebo
+argument `content`. Frontend pak výsledek **neoznámí**, ale ukáže v okně:
+titulek je popisek akce, zpráva hláška podle úrovně, pod ní bloky (blok
+`code` s `copy: true` má tlačítko Kopírovat) a tlačítko Zavřít. Je to
+místo pro to, co se ukazuje jednou — odkaz pozvánky, vygenerovaný klíč:
+
+- obsah drží jen okno, po zavření zmizí; frontend ho neukládá a server ho
+  **neloguje** (do logu jde z výsledku jen úroveň, zpráva ne);
+- blok mimo kontrakt (typ vázaný na viewer, `code.copy` jiné než boolean)
+  je **výjimka při složení výsledku**, tedy 500 `RECORD_ACTION_FAILED` —
+  obsah se nikdy tiše nezahodí. Text výjimky obsah bloku nenese;
+- blok `actions` do výsledku nepatří — výsledek další akci nespouští;
+- výsledek bez obsahu se chová jako dřív (oznámení).
+
 **Záznam je holý řádek tabulky** (`SELECT *` podle id, včetně sloupců
 z rozšíření) — stejný v detailu i při provedení, bez JOINů vieweru:
 endpoint viewer nemá a `available()` musí pokaždé vidět totéž.
@@ -783,6 +799,12 @@ a `dispatcher` (`DocumentEventDispatcher`) — z nich akce složí ukládací
 služby (`DocumentApplier::create()`, #175 U3). Vyplňuje je endpoint akce
 při provedení; při vykreslení detailu jsou prázdné, takže `available()`
 a `describe()` na nich nesmí záviset.
+
+Totéž platí pro **`baseUrl`** (#220 D7) — základní adresu zdroje dat, jak
+ji vidí prohlížeč (`Api\RequestBaseUrl`: schéma a host požadavku, při
+adresování cestou i `/<ID>`; bez lomítka na konci). Akce, která skládá
+odkaz do aplikace, ho bere odtud — jádro akcí `Request` nezná. Vyplňuje ho
+jen endpoint akce; v detailu vieweru a na stránce modulu je `null`.
 
 **Pole dialogu** (D13) vznikají továrnami `RecordActionField`:
 

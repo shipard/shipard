@@ -10,7 +10,8 @@
    * heslo ani vybraný soubor nepřežijí mezi akcemi. Po dobu volání je
    * odeslání zablokované a dialog nejde zavřít (Esc, ×, Zrušit).
    *
-   * Výsledek hlásí rodiči: `onDone(data)` po úspěchu (`{message, level}`),
+   * Výsledek hlásí rodiči: `onDone(data)` po úspěchu (`{message, level}`,
+   * s obsahem výsledku i `content` — okno výsledku otevírá rodič, #220 D7),
    * `onFailed(result)` u chyby mimo validaci (rodič ji ohlásí a rozhodne,
    * jestli dialog zavře).
    */

@@ -14,6 +14,7 @@ use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Database\TableDefinition;
 use Shipard\Core\Module\ModuleDefinition;
 use Shipard\Core\Module\ModuleUiExtensions;
+use Shipard\Module\Test\UiExtensions\FixtureContentAction;
 use Shipard\Module\Test\UiExtensions\FixtureDialogAction;
 use Shipard\Module\Test\UiExtensions\FixturePingAction;
 use Shipard\Tests\Unit\Core\Module\UiExtensionFixtures;
@@ -46,6 +47,7 @@ final class RecordActionControllerTest extends TestCase
         $this->setUpUiExtensionFixtures();
         FixturePingAction::$executions = [];
         FixtureDialogAction::$lastInput = null;
+        FixtureContentAction::$executedBaseUrl = null;
     }
 
     protected function tearDown(): void
@@ -72,6 +74,7 @@ final class RecordActionControllerTest extends TestCase
         ?ModuleUiExtensions $extensions = null,
         ?array $tables = null,
         ?ServerConfig $serverConfig = null,
+        bool $pathAddressed = false,
     ): RecordActionController {
         $db = $this->createMock(DataSourceConnection::class);
         $db->method('fetchRow')->willReturn($record);
@@ -84,6 +87,7 @@ final class RecordActionControllerTest extends TestCase
             $this->uiDataSource(),
             $serverConfig,
             'cs',
+            pathAddressed: $pathAddressed,
         );
     }
 
@@ -631,6 +635,78 @@ final class RecordActionControllerTest extends TestCase
         $this->assertNull($context->documents);
         $this->assertNull($context->dispatcher);
         $this->assertNotSame([], $context->tables);
+    }
+
+    // ── obsah výsledku a adresa zdroje dat (#220 D7) ────────────────────────
+
+    /** Požadavek tak, jak ho pošle prohlížeč: host a https. */
+    private static function browserJson(string $host): Request
+    {
+        return Request::fromArray('POST', '/api/v1/_ui/record-action/x/7/y', [], '', [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_HOST' => $host,
+            'HTTPS' => 'on',
+        ]);
+    }
+
+    public function testResultContentIsInTheResponse(): void
+    {
+        $response = $this->controller(extensions: $this->single('FixtureContentAction'))
+            ->run(self::UI_TABLE, 7, 'test.uiExtensions.run', self::admin(), self::browserJson('firma.example.test'));
+
+        $this->assertSame(200, $response->getStatus());
+        $this->assertSame([
+            'message' => 'Link created',
+            'level' => 'info',
+            'content' => [
+                ['type' => 'code', 'text' => 'https://firma.example.test/app/?token=' . FixtureContentAction::SECRET, 'copy' => true],
+                ['type' => 'hint', 'text' => 'Shown once.'],
+            ],
+        ], $response->getPayload()['data']);
+    }
+
+    public function testBaseUrlOfDomainAddressedDataSourceReachesTheContext(): void
+    {
+        $this->controller(extensions: $this->single('FixtureContentAction'))
+            ->run(self::UI_TABLE, 7, 'test.uiExtensions.run', self::admin(), self::browserJson('firma.example.test'));
+
+        $this->assertSame('https://firma.example.test', FixtureContentAction::$executedBaseUrl);
+    }
+
+    public function testBaseUrlOfPathAddressedDataSourceCarriesItsId(): void
+    {
+        $this->controller(extensions: $this->single('FixtureContentAction'), pathAddressed: true)
+            ->run(self::UI_TABLE, 7, 'test.uiExtensions.run', self::admin(), self::browserJson('10.0.0.7:8443'));
+
+        $this->assertSame('https://10.0.0.7:8443/abcd-efgh-ijkl-mnop', FixtureContentAction::$executedBaseUrl);
+    }
+
+    public function testLogCarriesOnlyTheLevelOfTheResult(): void
+    {
+        $this->controller(extensions: $this->single('FixtureContentAction'))
+            ->run(self::UI_TABLE, 7, 'test.uiExtensions.run', self::admin(), self::browserJson('firma.example.test'));
+
+        $this->assertSame(
+            [['user' => 1, 'action' => 'test.uiExtensions.run', 'table' => self::UI_TABLE, 'record' => 7, 'result' => 'info']],
+            $this->actionLog(),
+        );
+        $log = implode("\n", $this->uiLogLines());
+        $this->assertStringNotContainsString(FixtureContentAction::SECRET, $log, 'obsah výsledku');
+        $this->assertStringNotContainsString('Link created', $log, 'zpráva výsledku');
+        $this->assertStringNotContainsString('firma.example.test', $log, 'adresa z obsahu');
+    }
+
+    public function testContentOutsideTheContractIs500AndStaysOutOfTheLog(): void
+    {
+        $response = $this->controller(['kind' => 'broken'] + self::RECORD, $this->single('FixtureContentAction'))
+            ->run(self::UI_TABLE, 7, 'test.uiExtensions.run', self::admin(), self::browserJson('firma.example.test'));
+
+        $this->assertSame(500, $response->getStatus());
+        $this->assertSame('RECORD_ACTION_FAILED', self::error($response)['code']);
+        $this->assertSame('failed', $this->actionLog()[0]['result']);
+        $log = implode("\n", $this->uiLogLines());
+        $this->assertStringContainsString('code.copy must be a boolean', $log, 'příčina je v logu');
+        $this->assertStringNotContainsString(FixtureContentAction::SECRET, $log, 'obsah bloku v logu není');
     }
 
     /** Kopie definice tabulky s `adminOnly: true`. */

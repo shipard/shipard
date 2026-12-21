@@ -392,7 +392,7 @@ function dispatch(
 		'docs'    => dispatchDocs($route, $request, $db, $configRuntime, $resolved, $documentRegistry, $tables, $documentEventDispatcher),
 		'miniApps' => dispatchMiniApps($route, $request, $auth, $db, $configRuntime, $resolved->config, resolveLanguage($request, $resolved->config)),
 		'pages' => dispatchPages($route, $auth, $db, $viewerRegistry, $configRuntime, $resolved->config, $serverConfig, resolveLanguage($request, $resolved->config), $tables),
-		'recordAction' => dispatchRecordAction($route, $request, $auth, $tables, $db, $viewerRegistry, $configRuntime, $resolved->config, $serverConfig, resolveLanguage($request, $resolved->config), $documentRegistry, $documentEventDispatcher),
+		'recordAction' => dispatchRecordAction($route, $request, $auth, $tables, $db, $viewerRegistry, $configRuntime, $resolved->config, $serverConfig, resolveLanguage($request, $resolved->config), $documentRegistry, $documentEventDispatcher, $resolved->isPathAddressed()),
 		'bank'    => dispatchBank($route, $request, $auth, $tables, $db, $resolved, $configRuntime, $documentRegistry ?? new \Shipard\Core\Document\DocumentRegistry(), $documentEventDispatcher, $journalEventDispatcher, $openItemLookup, $journalContributors),
 		'personsRegistry' => dispatchPersonsRegistry($route, $request, $tables, $db, $configRuntime, $resolved, $documentRegistry ?? new \Shipard\Core\Document\DocumentRegistry(), $serverConfig),
 		'hostingPortal' => dispatchHostingPortal($route, $request, $auth, $db, $tables, $resolved, $modulePathResolver, $configRuntime, $documentRegistry ?? new \Shipard\Core\Document\DocumentRegistry()),
@@ -660,6 +660,7 @@ function dispatchRecordAction(
 	string $language,
 	?\Shipard\Core\Document\DocumentRegistry $documentRegistry = null,
 	?\Shipard\Core\Document\DocumentEventDispatcher $documentEventDispatcher = null,
+	bool $pathAddressed = false,
 ): Response {
 	// Akce záznamu s obsluhou v modulu (#172 D12–D15). Registr rozšíření je
 	// týž, ze kterého detail vieweru akce vypisuje — jen aktivní moduly.
@@ -675,6 +676,8 @@ function dispatchRecordAction(
 		$language,
 		$documentRegistry,
 		$documentEventDispatcher,
+		// Základní adresa zdroje dat do kontextu akce (#220 D7).
+		$pathAddressed,
 	);
 	return match ($route->action) {
 		'run'   => $ctrl->run((string) $route->table, (int) $route->id, (string) $route->key, $auth, $request),

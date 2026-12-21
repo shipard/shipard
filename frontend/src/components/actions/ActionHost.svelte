@@ -5,7 +5,8 @@
   //   - read-only náhled záznamu v modalu (`open_detail`),
   //   - akce záznamu s obsluhou v modulu (`record_action`, #172 D12–D14):
   //     s dialogem obecný RecordActionDialog, s potvrzením ConfirmDialog,
-  //     jinak rovnou volání.
+  //     jinak rovnou volání; výsledek s obsahem ukáže okno výsledku
+  //     RecordActionResultDialog místo oznámení (#220 D7).
   // Kterou cestou akce půjde, říká čistá `actionHandler()`.
   //
   // Hostitel drží instanci (`bind:this`) a volá `run(action)`; `false` =
@@ -21,6 +22,7 @@
   //   onChanged     () => void — akce proběhla, nebo pro záznam už neplatí:
   //                 hostitel načte svůj pohled znovu
   import RecordActionDialog from '../viewer/RecordActionDialog.svelte';
+  import RecordActionResultDialog from '../viewer/RecordActionResultDialog.svelte';
   import ViewerDetailModal from '../viewer/ViewerDetailModal.svelte';
   import ConfirmDialog from '../ui/ConfirmDialog.svelte';
   import { runRecordAction } from '../../api/recordActions.js';
@@ -47,6 +49,11 @@
   let pendingConfirm = $state(null);
   // Read-only náhled jiného záznamu — { viewerId, recordId, tabId } | null.
   let detailModal = $state(null);
+  // Výsledek akce s obsahem (#220 D7) — { title, message, level, content }
+  // | null. Žije jen tady, dokud je okno otevřené: zavřením se zahodí a do
+  // žádného store ani úložiště prohlížeče nejde (bývá v něm jednorázový
+  // odkaz).
+  let resultWindow = $state(null);
 
   /**
    * Provede akci. Vrací false, když ji spouštěč nezná.
@@ -98,22 +105,24 @@
     }
     pendingConfirm = null;
     if (result?.success) {
-      handleDone(result.data);
+      handleDone(result.data, action);
     } else {
       handleFailed(result);
     }
   }
 
-  // Úspěch: oznámení se zprávou akce, vždy nové načtení pohledu hostitele
-  // (D14) a hned i stavového řádku (#185 D60) — akce mohla spustit úlohu
+  // Úspěch: oznámení se zprávou akce — nebo okno výsledku, když výsledek
+  // nese obsah (#220 D7) —, vždy nové načtení pohledu hostitele (D14)
+  // a hned i stavového řádku (#185 D60) — akce mohla spustit úlohu
   // na pozadí.
-  function handleDone(data) {
+  function handleDone(data, action) {
     dialog = null;
     applyActionResult(data, {
       notify: (message, options) => noticeStore.show(message, options),
+      showResult: (result) => { resultWindow = result; },
       refreshView: onChanged,
       refreshStatus: () => statusItemsStore.refresh(),
-    });
+    }, action);
   }
 
   // Chyba mimo chyby polí dialogu. Akce, která pro záznam už není (409),
@@ -141,7 +150,7 @@
 <RecordActionDialog
   open={dialog !== null}
   action={dialog?.action ?? null}
-  onDone={handleDone}
+  onDone={(data) => handleDone(data, dialog?.action ?? null)}
   onFailed={handleFailed}
   onClose={() => { dialog = null; }}
 />
@@ -155,3 +164,4 @@
   onCancel={() => { pendingConfirm = null; }}
   testid="record-action-confirm"
 />
+<RecordActionResultDialog result={resultWindow} onClose={() => { resultWindow = null; }} />

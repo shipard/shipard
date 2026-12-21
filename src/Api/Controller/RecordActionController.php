@@ -6,6 +6,7 @@ namespace Shipard\Api\Controller;
 
 use Shipard\Api\AuthContext;
 use Shipard\Api\Request;
+use Shipard\Api\RequestBaseUrl;
 use Shipard\Api\Response;
 use Shipard\Api\TableAccessGuard;
 use Shipard\Core\Config\ConfigRuntime;
@@ -42,14 +43,20 @@ use Shipard\Core\RecordAction\RecordActionValidationException;
  *     `RECORD_ACTION_INVALID` s `details[] {field, code, message}`;
  *  5. `execute()`; chyba vstupu z akce — 422 téhož tvaru; jiná výjimka —
  *     500 `RECORD_ACTION_FAILED` bez podrobností;
- *  6. 200 `{message, level}`.
+ *  6. 200 `{message, level}`, s obsahem výsledku navíc `content` — seznam
+ *     bloků sdíleného obsahu pro okno výsledku (#220 D7).
  *
  * Akce je mutace: v `ReadOnlyPolicy` controller záměrně není, zdroj dat jen
  * pro čtení dá 403 `DS_READ_ONLY` ještě před controllerem. Zámky záznamu
  * (`documentLockProviders`) endpoint neuplatňuje — rozhoduje akce.
  *
  * Každý pokus za dohledáním akce jde do logu (uživatel, akce, tabulka,
- * záznam, výsledek); hodnoty polí ani jméno souboru nikdy.
+ * záznam, výsledek); hodnoty polí ani jméno souboru nikdy. Z výsledku jde
+ * do logu jen úroveň — zpráva ani obsah ne (obsah bývá to, co se ukazuje
+ * jednou, např. odkaz pozvánky).
+ *
+ * Kontext akce nese při provedení základní adresu zdroje dat z požadavku
+ * (`RecordActionContext::$baseUrl`, #220 D7).
  */
 final class RecordActionController
 {
@@ -66,6 +73,7 @@ final class RecordActionController
         private readonly string $language = 'en',
         private readonly ?DocumentRegistry $documents = null,
         private readonly ?DocumentEventDispatcher $dispatcher = null,
+        private readonly bool $pathAddressed = false,
     ) {
     }
 
@@ -126,6 +134,9 @@ final class RecordActionController
             $this->documents,
             $this->tables,
             $this->dispatcher,
+            $this->dsConfig === null
+                ? null
+                : RequestBaseUrl::of($request, $this->dsConfig->getId(), $this->pathAddressed),
         );
 
         // Výjimku akce zaloguje a spolkne `call()` — tady z ní zbývá `null`.
