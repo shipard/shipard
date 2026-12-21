@@ -54,7 +54,7 @@ import {
   faList,
   faBars,
   faAnglesLeft,
-  faAnglesRight,
+  faThumbtack,
   faAnglesDown,
   faAnglesUp,
   faSitemap,
@@ -188,8 +188,8 @@ export const iconChevronDown = faChevronDown;
 export const iconChevronUp = faChevronUp;
 export const iconMenu = faBars;
 export const iconClose = faXmark; // ✕ — zavření drawera / panelu (význam „zavřít", odlišný od iconCancel)
-export const iconCollapse = faAnglesLeft;
-export const iconExpand = faAnglesRight;
+export const iconCollapse = faAnglesLeft; // skrýt sidebar
+export const iconPin = faThumbtack; // připnout vysunutý sidebar
 export const iconExpandAll = faAnglesDown; // strom vieweru — rozbalit všechny uzly
 export const iconCollapseAll = faAnglesUp; // strom vieweru — sbalit všechny uzly
 export const iconHome = faHouse; // 🏠 — domeček `_top` v horním menu classic shellu

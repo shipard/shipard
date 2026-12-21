@@ -2,7 +2,7 @@
   /**
    * Táhlo nastavitelného panelu (#212 D185, D186, U5–U7) — svislá hrana
    * mezi panelem vlevo a jeho sousedem. Kreslí a obsluhuje jen táhlo:
-   * šířku drží, měří a ukládá rodič (dnes seznam vieweru, později sidebar).
+   * šířku drží, měří a ukládá rodič (seznam vieweru, sidebar).
    * Pravidla: docs/design-system.md §8 Nastavitelné panely.
    *
    * Všechny šířky jsou v rem jako čísla. Rodič dostává:
@@ -13,10 +13,25 @@
    *    dobu vrstva zásobníku `utils/layerStack.js` —, klik bez pohybu,
    *    přerušené tažení): rodič zahodí živou šířku a nic neukládá.
    *
+   * Skrytí tažením (#218 U5) je nepovinné — bez `collapseBelow` se táhlo
+   * chová jako u seznamu vieweru. S ním:
+   *  - ukazatel klesne pod `collapseBelow` → `onCollapse(true)`: rodič panel
+   *    živě schová;
+   *  - ukazatel se vrátí nad práh → `onInput(width)` (i když se šířka
+   *    nezměnila): rodič panel zase ukáže;
+   *  - puštění pod prahem → `onCollapse(false)`: volba uživatele „skrýt“,
+   *    šířka se nemění a `onCommit` se nevolá;
+   *  - Esc a přerušené tažení → `onCancel()` jako vždy.
+   * Mezi prahem a minimem zůstává panel na minimu.
+   *
+   * Barvu zvýraznění hrany dává CSS proměnná `--shpd-panel-resizer-color`
+   * (bez ní `--shpd-color-primary`) — na tmavém panelu ji rodič přepíše
+   * (#218 D223).
+   *
    * V rodiči je táhlo samostatný prvek MEZI panely (nulová šířka ve
    * flexu) — uvnitř panelu s `overflow: hidden` by se plocha táhla ořízla.
    */
-  import { dragPanelWidth, keyPanelWidth, roundRem } from '../../utils/panelWidth.js';
+  import { dragCollapsed, dragPanelWidth, keyPanelWidth, roundRem } from '../../utils/panelWidth.js';
   import { openLayer } from '../../utils/layerStack.js';
 
   let {
@@ -34,6 +49,10 @@
     onInput = null,
     onCommit = null,
     onCancel = null,
+    /** Práh skrytí tažením v rem; `null` = táhlo panel neskrývá. */
+    collapseBelow = null,
+    /** `(live: boolean)` — viz komentář nahoře. */
+    onCollapse = null,
   } = $props();
 
   // Třída na <html> po dobu tažení (styles/base.css): vložené dokumenty
@@ -45,8 +64,8 @@
   let dragging = $state(false);
 
   // Stav tažení — obyčejný objekt, nic se z něj nekreslí:
-  // { pointerId, startX, startWidth, rootFontSize, width, pendingX, frame,
-  //   layer }
+  // { pointerId, startX, startWidth, rootFontSize, width, collapsed,
+  //   pendingX, frame, layer }
   let drag = null;
 
   function handlePointerDown(event) {
@@ -60,6 +79,7 @@
       startWidth: width,
       rootFontSize,
       width,
+      collapsed: false,
       pendingX: event.clientX,
       frame: null,
       // Tažení je po svou dobu vrstva zásobníku (#160 D121): Esc ho zruší
@@ -86,13 +106,22 @@
   function applyMove() {
     if (drag === null) return;
     drag.frame = null;
-    const next = dragPanelWidth(
-      drag.startWidth,
-      drag.pendingX - drag.startX,
-      drag.rootFontSize,
-      { min, max },
-    );
-    if (next !== drag.width) {
+    const delta = drag.pendingX - drag.startX;
+    const next = dragPanelWidth(drag.startWidth, delta, drag.rootFontSize, { min, max });
+    const collapsed = dragCollapsed(drag.startWidth, delta, drag.rootFontSize, collapseBelow);
+    if (collapsed !== drag.collapsed) {
+      // Přechod přes práh skrytí: dolů rodič panel schová, nahoru ho ukáže
+      // v šířce podle ukazatele — i kdyby se šířka nezměnila.
+      drag.collapsed = collapsed;
+      drag.width = next;
+      if (collapsed) {
+        onCollapse?.(true);
+      } else {
+        onInput?.(next);
+      }
+      return;
+    }
+    if (!collapsed && next !== drag.width) {
       drag.width = next;
       onInput?.(next);
     }
@@ -112,8 +141,9 @@
 
   /**
    * Konec tažení. `commit` = řádné puštění: poslední poloha ukazatele se
-   * ještě započítá a šířka jiná než na začátku je volba uživatele. Jinak
-   * (Esc, přerušení, klik bez pohybu) se nic neukládá.
+   * ještě započítá a šířka jiná než na začátku je volba uživatele; puštění
+   * pod prahem skrytí je volba „skrýt“ a šířku nemění. Jinak (Esc,
+   * přerušení, klik bez pohybu) se nic neukládá.
    */
   function finishDrag(commit) {
     const state = drag;
@@ -129,6 +159,10 @@
     dragging = false;
     cleanupDrag(state);
 
+    if (commit && state.collapsed) {
+      onCollapse?.(false);
+      return;
+    }
     const finalWidth = roundRem(state.width);
     if (commit && finalWidth !== roundRem(state.startWidth)) {
       onCommit?.(finalWidth);
@@ -240,7 +274,7 @@
   .shpd-panel-resizer__handle:hover::after,
   .shpd-panel-resizer__handle:focus-visible::after,
   .shpd-panel-resizer__handle--dragging::after {
-    border-left-color: var(--shpd-color-primary);
+    border-left-color: var(--shpd-panel-resizer-color, var(--shpd-color-primary));
   }
 
   /* Obrys dovnitř — tělo vieweru má `overflow: hidden` a obrys vně plochy

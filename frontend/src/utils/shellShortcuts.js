@@ -42,3 +42,15 @@ export function isSidebarShortcut(event, target = event?.target ?? null) {
   if (event.altKey === true || event.shiftKey === true) return false;
   return target?.isContentEditable !== true;
 }
+
+/**
+ * Zkratka pro popisek a nápovědu podle platformy: `⌘B` na Macu, `Ctrl+B`
+ * jinde.
+ *
+ * @param {string} key `event.key` zkratky
+ * @param {string} [platform] `navigator.platform`
+ */
+export function shortcutLabel(key, platform = globalThis.navigator?.platform ?? '') {
+  const letter = String(key).toUpperCase();
+  return /Mac|iPhone|iPad/.test(platform) ? `⌘${letter}` : `Ctrl+${letter}`;
+}

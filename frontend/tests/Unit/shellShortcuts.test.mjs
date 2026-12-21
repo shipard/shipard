@@ -5,6 +5,7 @@ import {
   SIDEBAR_SHORTCUT_KEY,
   isPaletteShortcut,
   isSidebarShortcut,
+  shortcutLabel,
 } from '../../src/utils/shellShortcuts.js';
 
 // Zkratka sidebaru (#218 D218, U4) — čistá funkce nad událostí a jejím cílem.
@@ -68,4 +69,12 @@ test('zkratka palety a sidebaru se nepletou', () => {
   assert.equal(isPaletteShortcut({ key: 'b', ctrlKey: true }), false);
   assert.equal(isSidebarShortcut({ key: 'k', ctrlKey: true, target: body }), false);
   assert.equal(isPaletteShortcut({ key: 'k', metaKey: true }), true);
+});
+
+test('popisek zkratky podle platformy', () => {
+  assert.equal(shortcutLabel('b', 'MacIntel'), '⌘B');
+  assert.equal(shortcutLabel('k', 'iPad'), '⌘K');
+  assert.equal(shortcutLabel('b', 'Linux x86_64'), 'Ctrl+B');
+  assert.equal(shortcutLabel('b', 'Win32'), 'Ctrl+B');
+  assert.equal(shortcutLabel('b', ''), 'Ctrl+B');
 });

@@ -291,7 +291,6 @@
 
   /* Layout — v rem (#133 D46): shell roste s písmem prohlížeče. */
   --shpd-sidebar-width: 16.25rem;          /* 260px při 16px */
-  --shpd-sidebar-width-collapsed: 3rem;    /*  48px */
   /* Proužek skrytého sidebaru u levého okraje (#218 D216). */
   --shpd-sidebar-strip-width: 0.5rem;      /*   8px */
   --shpd-header-height: 3.5rem;            /*  56px */

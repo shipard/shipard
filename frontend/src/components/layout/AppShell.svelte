@@ -1,6 +1,6 @@
 <script>
   // AppShell — globální starosti nad shelly (UI shells Fáze 4): resolver
-  // shellu, load app navigace, Ctrl/Cmd+K, badge polling, ThemePanel,
+  // shellu, load app navigace, Ctrl/Cmd+K, Ctrl/Cmd+B, badge polling, ThemePanel,
   // CommandPalette, ChatPanel. Samotný layout chrome (sidebar/drawer,
   // resp. horní menu) kreslí komponenty v components/shells/.
   //
@@ -21,7 +21,8 @@
   import { shellStore } from '../../stores/shell.svelte.js';
   import { statusItemsStore } from '../../stores/statusItems.svelte.js';
   import { applyStatusBarOffset } from '../../utils/statusBarOffset.js';
-  import { isPaletteShortcut } from '../../utils/shellShortcuts.js';
+  import { sidebarPanelStore } from '../../stores/sidebarPanel.svelte.js';
+  import { isPaletteShortcut, isSidebarShortcut } from '../../utils/shellShortcuts.js';
 
   // Resolver shellu (R2): alternativní shell jen na desktopu v app módu —
   // mobil (D5) i settings/account módy (D6) jedou vždy v sidebar-style
@@ -47,7 +48,7 @@
   // hidden, takže panel/Modal renderovaný uvnitř by se ořízl. Otevírá ho
   // ThemeField (Nastavení účtu → Základní) přes onOpenThemePanel probublaný
   // skrz shell → ContentArea; levý offset (CSS délka) hlásí aktivní shell
-  // přes bind — sidebar dle collapsed, classic konstantou šířky pásu.
+  // přes bind — sidebar podle své šířky a stavu, classic konstantou šířky pásu.
   let themePanelOpen = $state(false);
   let themePanelLeftOffset = $state('calc(var(--shpd-sidebar-width) + var(--shpd-space-sm))');
 
@@ -61,8 +62,21 @@
   // neexistuje, focus test je v1 dostatečný). Klávesa je v
   // utils/shellShortcuts.js — nativní aplikace ji nepoužije a webová
   // aplikace nepoužije zkratky vyhrazené aplikaci (native-bridge.md §2.7).
+  //
+  // Ctrl/Cmd+B skryje nebo připne sidebar (#218 D218) — jen v sidebar
+  // shellu na desktopu; z vysunutého stavu připne. Na rozdíl od palety
+  // funguje i v poli (po otevření vieweru je focus v hledání, #215),
+  // nereaguje jen v editoru formátovaného textu, kde je Ctrl+B tučné písmo
+  // (`isSidebarShortcut` čte cíl události). `preventDefault()` i při držené
+  // klávese — Firefox by jinak otevřel postranní panel záložek.
   $effect(() => {
     function onKeyDown(e) {
+      if (isSidebarShortcut(e)) {
+        if (shellName !== 'sidebar' || layoutStore.isMobile) return;
+        e.preventDefault();
+        if (!e.repeat) sidebarPanelStore.toggle();
+        return;
+      }
       if (!isPaletteShortcut(e)) return;
       const el = document.activeElement;
       if (el && !paletteStore.open

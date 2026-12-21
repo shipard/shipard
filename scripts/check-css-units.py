@@ -208,7 +208,7 @@ SIZE_PROP_RE = re.compile(
 TAG_OPEN_RE = re.compile(r"<(?P<name>[A-Za-z][\w.:-]*)")
 
 # Layout token (#133 D46, D47): `--shpd-sidebar-width`, `--shpd-header-height`,
-# `--shpd-sidebar-width-collapsed` — jen ve `styles/variables.css`.
+# `--shpd-sidebar-strip-width` — jen ve `styles/variables.css`.
 LAYOUT_TOKEN_RE = re.compile(
     r"(?<![\w-])(?P<name>--shpd-(?:[\w]+-)*(?:width|height)(?:-[\w-]+)?)\s*:\s*(?P<value>[^;{}]*)"
 )
