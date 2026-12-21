@@ -1,6 +1,6 @@
 # Viewer — focus v hledání po otevření a zkratka „/“
 
-**Stav:** částečně — implementace 2026-12-21 (#215 D210–D215, U1–U5; odchylky viz Jak to dopadlo), ručně ověřeno ve Firefoxu a na telefonu 2026-12-21; zbývá proklik opravy kompaktního rozložení (návrat do sekce po AI záložce)
+**Stav:** hotovo — 2026-12-21 (#215 D210–D215, U1–U5, 3 commity vč. dvou oprav po prokliku; odchylky viz Jak to dopadlo), ručně ověřeno ve Firefoxu a na telefonu 2026-12-21 včetně oprav, #215 uzavřené
 
 ## Kontext / Cíl
 
@@ -148,7 +148,7 @@ Ručně (Firefox, Chrome; telefon), zdroj dat `free`:
 - [x] Zkratka `/` (D215, U3)
 - [x] Testy (U4), `npm test`, `build` zelené
 - [x] Dokumentace (U5)
-- [ ] Ruční ověření 1–9 (Firefox, telefon)
+- [x] Ruční ověření 1–9 (Firefox a telefon 2026-12-21, výsledek v Ověřeno ručně)
 
 ## Pasti
 
@@ -252,3 +252,7 @@ Firefox a telefon, ukázkový zdroj dat:
 - bod 9: mezi plnou a úzkou lištou text i focus zůstávají. Zúžení až na
   telefonní šířku vymění shell a viewer se vytvoří znovu (zmizí text,
   filtry i výběr) — chování z doby před tímto taskem, rozhodnuto neřešit.
+- opravy proklikané 2026-12-21: v kompaktním rozložení návrat do sekce
+  po AI záložce dává focus; klik na aktivní záložku (seznam se znovu
+  načte) dává focus v klasickém i kompaktním rozložení. Klik na sekci,
+  která už je vidět, focus nechá na tlačítku sekce (neřeší se).
