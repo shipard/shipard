@@ -1,6 +1,6 @@
 # Viewer — focus v hledání po otevření a zkratka „/“
 
-**Stav:** hotovo — 2026-12-21 (#215 D210–D215, U1–U5; odchylky viz Jak to dopadlo), čeká ruční ověření ve Firefoxu a na telefonu (body 7 a 8)
+**Stav:** částečně — implementace 2026-12-21 (#215 D210–D215, U1–U5; odchylky viz Jak to dopadlo), ručně ověřeno ve Firefoxu a na telefonu 2026-12-21; zbývá proklik opravy kompaktního rozložení (návrat do sekce po AI záložce)
 
 ## Kontext / Cíl
 
@@ -216,6 +216,14 @@ rychlé hledání na `/` (bod 7) — a skutečný telefon a tablet (bod 8).
   portál, takže se neprojeví.
 - **Zkratka navíc ignoruje** držené `/` (`repeat`) a stisk, který už
   spotřeboval někdo jiný (`defaultPrevented`).
+- **Oprava po prokliku 2026-12-21 — kompaktní rozložení (wild shell):**
+  návrat do sekce, jejíž viewer byl schovaný pod AI záložkou, focus
+  nedával — poslední záložka sekce byla už aktivní položka, wild shell
+  nenavigoval a viewer se neinicializoval. Nově okamžitý požadavek
+  `searchFocusRequest` (`requestSearchFocus()`, `searchFocusDelivery()`,
+  `shouldRefocusShownViewer()`); totéž pro `navigate()` na už aktivní
+  položku, kde hint dřív zůstával viset. Klik na sekci, která už je vidět,
+  dál nic nedělá.
 - **Stará odpověď meta focus nedává:** kdo během načítání přejde jinam,
   tomu se focus nevrací (pořadové číslo inicializace ve `Viewer.svelte`).
 
@@ -227,3 +235,19 @@ rychlé hledání na `/` (bod 7) — a skutečný telefon a tablet (bod 8).
   aktivní položkou, nic nenaviguje a viewer se jen znovu ukáže, jak byl —
   bez focusu (návrat, D211). Klik na tu záložku z AI asistenta naviguje
   a focus dá.
+
+## Ověřeno ručně (2026-12-21)
+
+Firefox a telefon, ukázkový zdroj dat:
+
+- body 1–3, 5–8 v pořádku — sidebar (nápovědný řádek až po kliknutí),
+  paleta, Nastavení (zpět do aplikace bez focusu), prokliky z upozornění,
+  Přehledu firmy a majetku bez focusu, rychlý klik na řádek, zkratka `/`
+  (v modalech a formulářích nereaguje — Firefox tam otevře své rychlé
+  hledání, jako před tímto taskem), telefon bez klávesnice; boční chat
+  a tabulka s detailem v draweru v pořádku;
+- bod 4: klasické rozložení v pořádku; v kompaktním návrat do sekce po
+  AI záložce focus nedával — opraveno (Jak to dopadlo);
+- bod 9: mezi plnou a úzkou lištou text i focus zůstávají. Zúžení až na
+  telefonní šířku vymění shell a viewer se vytvoří znovu (zmizí text,
+  filtry i výběr) — chování z doby před tímto taskem, rozhodnuto neřešit.

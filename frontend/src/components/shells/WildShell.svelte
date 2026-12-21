@@ -20,6 +20,7 @@
   import { wildShellStore } from '../../stores/wildShell.svelte.js';
   import { resolveLanding } from '../../utils/wildLanding.js';
   import { findLeafById, flattenLeaves, opensWindow } from '../../utils/navTree.js';
+  import { shouldRefocusShownViewer } from '../../utils/viewerSearchFocus.js';
   import { iconChat } from '../../icons.js';
   import { t } from '../../i18n/index.js';
 
@@ -137,6 +138,10 @@
   // Klik na rail (R6/D3/D7): obnov poslední stav sekce, první vstup → AI
   // záložka; domeček → poslední `_top` leaf, jinak dashboard.
   function handleSelectSection(sectionId) {
+    // Stav před přepnutím — viewer schovaný pod AI záložkou nebo v jiné
+    // sekci se při návratu jen ukáže, bez navigace (focus níže).
+    const previousSection = wildShellStore.browsingSection;
+    const wasAiTab = onAiTab;
     wildShellStore.setBrowsing(sectionId);
     const nodes = sectionId === null
       ? tree.filter((n) => n?.type)
@@ -164,8 +169,18 @@
     }
     if (!leaf) return; // prázdná sekce — server ji nevrací, defenzivně
     wildShellStore.recordTab(sectionId, leaf.id);
-    // Už aktivní leaf → jen prohlížení, bez redundantního navigate.
-    if (leaf.id !== navigationStore.activeId) navigateLeaf(leaf);
+    // Už aktivní leaf → jen prohlížení, bez redundantního navigate. Viewer
+    // se neinicializuje, takže focus do hledání (#215 D210) dostane
+    // požadavkem — jen když se znovu ukazuje, ne při kliku na tutéž sekci.
+    if (leaf.id !== navigationStore.activeId) {
+      navigateLeaf(leaf);
+    } else if (shouldRefocusShownViewer({
+      sameLeaf: true,
+      sectionChanged: sectionId !== previousSection,
+      wasAiTab,
+    })) {
+      navigationStore.requestSearchFocus();
+    }
   }
 </script>
 

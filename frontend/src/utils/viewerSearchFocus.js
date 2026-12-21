@@ -46,6 +46,35 @@ export function wantsSearchFocus(item, focusSearch) {
 }
 
 /**
+ * Jak doručit focus po `navigate()` (D210, proklik #215): nová položka
+ * viewer inicializuje a hint vyzvedne (`pending`); táž položka (klik na
+ * už aktivní záložku, viewer schovaný pod AI záložkou wild shellu) se
+ * neinicializuje — hint by nikdo nevyzvedl a zůstal by viset, proto
+ * okamžitý požadavek (`request`).
+ *
+ * @param {string|number|null|undefined} currentId id aktivní položky před navigací
+ * @param {{id?: string|number, type?: string} | null | undefined} item
+ * @param {boolean} focusSearch volba volajícího `navigate()`
+ * @returns {'pending'|'request'|'none'}
+ */
+export function searchFocusDelivery(currentId, item, focusSearch) {
+  if (!wantsSearchFocus(item, focusSearch)) return 'none';
+  return currentId != null && currentId === item?.id ? 'request' : 'pending';
+}
+
+/**
+ * Má klik na sekci v liště wild shellu poslat focus viewru, který už je
+ * aktivní (proklik #215)? Jen když ho uživatel znovu ukazuje — byl
+ * schovaný pod AI záložkou nebo se přepíná z jiné sekce. Klik na sekci,
+ * která už je vidět, nemění nic.
+ *
+ * @param {{sameLeaf: boolean, sectionChanged: boolean, wasAiTab: boolean}} state
+ */
+export function shouldRefocusShownViewer({ sameLeaf, sectionChanged, wasAiTab }) {
+  return sameLeaf === true && (sectionChanged === true || wasAiTab === true);
+}
+
+/**
  * Je zařízení jen dotykové (D213)? Tablet s klávesnicí a trackpadem ani
  * úzké okno na počítači dotykové nejsou.
  *

@@ -1288,6 +1288,19 @@
     if (allowed) barRef?.focusSearch({ silent: true });
   }
 
+  // Okamžitý požadavek na focus (#215, proklik): táž položka se znovu
+  // ukázala bez inicializace — sekce wild shellu po AI záložce, klik na
+  // aktivní záložku. Reaguje jen na změnu čísla po mountu; viewer bez meta
+  // (ještě se načítá) focus dostane z hintu inicializace.
+  let seenSearchFocusRequest = untrack(() => navigationStore.searchFocusRequest);
+  $effect(() => {
+    const request = navigationStore.searchFocusRequest;
+    if (request === seenSearchFocusRequest) return;
+    seenSearchFocusRequest = request;
+    if (untrack(() => meta) == null) return;
+    focusSearchAfterOpen(initSeq);
+  });
+
   // Zkratka `/` skočí do hledání odkudkoli ve vieweru (D215). Posluchač má
   // jen vykreslený viewer; viewer skrytý pod záložkou AI wild shellu focus
   // nedostane (`focusSearch` vrátí false) a stisk nechá být. `preventDefault`

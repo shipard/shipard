@@ -13,7 +13,7 @@ import { get } from '../api/client.js';
 import { findLeafById, findRootSectionId, opensWindow } from '../utils/navTree.js';
 import { openMiniApp } from '../miniApps/route.js';
 import { recordRecent } from '../utils/recents.js';
-import { wantsSearchFocus } from '../utils/viewerSearchFocus.js';
+import { searchFocusDelivery, wantsSearchFocus } from '../utils/viewerSearchFocus.js';
 import { authStore } from './auth.svelte.js';
 
 let mode = $state('app');
@@ -40,6 +40,10 @@ let pendingReportParams = $state(null);
 // na který se uživatel vrátí); proklik (navigateTo*) a přepnutí módu ho
 // nulují. Viewer ho vyzvedne při inicializaci jako pendingRecordId.
 let pendingSearchFocus = $state(false);
+// Okamžitý požadavek na focus do hledání pro viewer, který se
+// neinicializuje (táž položka znovu ukázaná — AI záložka wild shellu,
+// klik na aktivní záložku). Viewer sleduje změnu čísla (proklik #215).
+let searchFocusRequest = $state(0);
 // Deep-link stash z main.js (před mountem, přežije login obrazovku) —
 // nereaktivní: čte se jednou po loadu app navigace.
 let pendingReportDeepLink = null;
@@ -106,7 +110,9 @@ function navigate(item, { focusSearch = true } = {}) {
   pendingViewGroup = null;
   pendingFilters = null;
   pendingReportParams = null;
-  pendingSearchFocus = wantsSearchFocus(normalized, focusSearch);
+  const delivery = searchFocusDelivery(currentActiveItem()?.id, normalized, focusSearch);
+  pendingSearchFocus = delivery === 'pending';
+  if (delivery === 'request') searchFocusRequest += 1;
   if (mode === 'settings') {
     settingsActiveItem = normalized;
   } else if (mode === 'account') {
@@ -228,6 +234,15 @@ function consumePendingSearchFocus() {
   const pending = pendingSearchFocus;
   pendingSearchFocus = false;
   return pending;
+}
+
+/**
+ * Focus do hledání aktivního vieweru, který se znovu ukazuje bez
+ * inicializace (sekce wild shellu po AI záložce, proklik #215). Jen když
+ * aktivní položka je viewer; podmínky D213, D214 hlídá viewer.
+ */
+function requestSearchFocus() {
+  if (wantsSearchFocus(currentActiveItem(), true)) searchFocusRequest += 1;
 }
 
 /** main.js: stash deep-linku reportu před mountem (URL se nečistí). */
@@ -482,6 +497,7 @@ export const navigationStore = {
   get pendingViewGroup() { return pendingViewGroup; },
   get pendingFilters() { return pendingFilters; },
   get pendingSearchFocus() { return pendingSearchFocus; },
+  get searchFocusRequest() { return searchFocusRequest; },
   navigate,
   navigateToViewer,
   navigateToPanel,
@@ -494,6 +510,7 @@ export const navigationStore = {
   consumePendingViewGroup,
   consumePendingFilters,
   consumePendingSearchFocus,
+  requestSearchFocus,
   setPendingReportDeepLink,
   consumePendingReportParams,
   activateReportDeepLink,

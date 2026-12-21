@@ -1732,6 +1732,15 @@ Volající `navigate()` (sidebar, tři shelly, paleta) se o focus nestarají —
 výchozí hodnota parametru stačí. Ve wild shellu nic nenaviguje klik na už
 aktivní sekci a přistání na záložce AI asistenta; hint se tam nenastaví.
 
+**Táž položka znovu ukázaná** se neinicializuje, takže hint by nikdo
+nevyzvedl. `navigate()` na už aktivní položku (`searchFocusDelivery()` →
+`request`) a wild shell při návratu do sekce, jejíž viewer byl schovaný
+pod AI záložkou nebo v jiné sekci (`shouldRefocusShownViewer()` →
+`navigationStore.requestSearchFocus()`), proto zvýší počítadlo
+`searchFocusRequest`. `Viewer.svelte` reaguje na jeho změnu po mountu
+stejnou cestou jako po inicializaci (`focusSearchAfterOpen`, stejné
+podmínky níže); klik na sekci, která už je vidět, nic nepošle.
+
 **Automatický focus.** `Viewer.svelte` po `fetchMeta()` a `tick()` zavolá
 `ViewerBar.focusSearch({ silent: true })`, když to dovolí
 `shouldAutoFocusSearch({ pending, touchOnly, activeElement, hasLayer })`.
