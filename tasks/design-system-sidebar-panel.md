@@ -1,6 +1,6 @@
 # Design system — sidebar: skrytí do proužku, vysunutí najetím, nastavitelná šířka
 
-**Stav:** částečně — kód, testy a docs hotové 2026-12-21 (#218 D216–D223, U1–U9, 3 commity; odchylky viz Odchylky), proklikáno skriptem v Chromiu na zdroji dat `free`; zbývá ruční ověření 1–10 (Firefox, Chrome, editor formátovaného textu, vlastní vzhled, telefon, classic a wild)
+**Stav:** hotovo — 2026-12-21 (#218 D216–D223, U1–U9, 3 commity; odchylky viz Odchylky), ručně ověřeno ve Firefoxu a Chromu 2026-12-21 (body 1–10), #218 uzavřené; odlišení sidebaru v tmavém vzhledu → #221
 
 ## Kontext / Cíl
 
@@ -259,7 +259,34 @@ Ručně (Firefox, Chrome), sidebar shell, zdroj dat `free`:
 - [x] Testy z kroku 1, `npm test`, `check:i18n`, `build`,
       `check-css-units.py` zelené
 - [x] Dokumentace (krok 3)
-- [ ] Ruční ověření 1–10
+- [x] Ruční ověření 1–10
+
+## Ověřeno ručně (2026-12-21)
+
+Firefox a Chrome, body 1–10 z Ověření — v pořádku:
+
+1. skrytí tlačítkem a Ctrl+B / ⌘B, proužek, návrat klikem i zkratkou;
+   Firefox neotevře panel záložek;
+2. vysunutí najetím, překryv přes obsah, schování odjetím, Esc
+   a výběrem položky, Připnout;
+3. vysunutý sidebar drží s otevřeným uživatelským menu; paleta a chat
+   ho zavřou;
+4. tažení hrany: meze, světlé zvýraznění, dvojklik, skrytí pod polovinou
+   minima a návrat v témže tažení, šířka po znovuzobrazení, Esc;
+5. tažení z proužku i z hrany vysunutého sidebaru připne v nové šířce;
+6. obnovení stránky drží stav i šířku, jiný zdroj dat má vlastní;
+7. Ctrl+B s fokusem v hledání vieweru (text i fokus zůstanou);
+   v editoru formátovaného textu (e-mail, komentář v Úkolech) tučné
+   písmo a sidebar beze změny;
+8. Zpět v Nastavení ve skrytém i vysunutém stavu, vlastní vzhled
+   (i gradient), panel vzhledu u okraje v obou stavech;
+9. nadpis sekce s odznakem v nejužším sidebaru na jednom řádku;
+10. telefon (hamburger otevře celý sidebar i s uloženým skrytým stavem),
+    wild shell včetně Nastavení (Ctrl+B a pamatování).
+
+**Mimo rozsah:** v tmavém vzhledu se sidebar (připnutý i vysunutý) málo
+odlišuje od seznamu a detailu — stín překryvu tam není vidět a pozadí jsou
+blízko. Platilo i před #218, řeší se samostatně v #221.
 
 ## Odchylky
 
