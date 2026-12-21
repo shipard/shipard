@@ -81,8 +81,11 @@
   // Slovo, které uživatel zkusil použít (Enter) — nejednoznačná hodnota
   // pak dostane vysvětlení i pod kurzorem.
   let attempted = $state(null);
-  // Programový focus (#215) nabídku neotevírá (U8).
-  let silent = false;
+  // Tichý focus (#215 D214): focus z kódu nabídku ani nápovědný řádek
+  // neotevře — trvá, dokud uživatel do pole nesáhne (klik, psaní, šipka)
+  // nebo ho neopustí. Návrat do okna prohlížeče pošle poli `focus` znovu
+  // a nabídku otevřít taky nesmí.
+  let quiet = false;
 
   // --- Dohledání záznamu pro filtr `lookup` ---
   // `lookupState.key` říká, ke kterému filtru a textu výsledky patří:
@@ -306,6 +309,7 @@
   function handleInput(e) {
     const raw = e.currentTarget.value;
     cursor = e.currentTarget.selectionStart;
+    quiet = false;
     dismissed = false;
     attempted = null;
     pendingCommit = null;
@@ -351,6 +355,7 @@
     if (index.empty) return;
     if (!menuVisible) {
       if (dismissed) {
+        quiet = false;
         dismissed = false;
         e.preventDefault();
       }
@@ -366,11 +371,14 @@
 
   function handleFocus() {
     focused = true;
-    dismissed = silent;
+    dismissed = quiet;
     syncCursor();
   }
 
   function handleBlur() {
+    // Okno prohlížeče ztratilo focus = pole zůstává aktivním prvkem
+    // a tichý focus trvá; opuštění pole ho ukončí.
+    if (document.activeElement !== inputEl) quiet = false;
     focused = false;
     activeIndex = -1;
     attempted = null;
@@ -381,17 +389,46 @@
 
   function handleClick() {
     syncCursor();
+    quiet = false;
     dismissed = false;
   }
 
+  /** Je pole vidět? Viewer skrytý pod záložkou AI wild shellu focus nedostane. */
+  function visible() {
+    return inputEl != null && inputEl.getClientRects().length > 0;
+  }
+
   /**
-   * Focus z kódu (po otevření vieweru, #215): nabídku ani nápovědný řádek
-   * neotevře, dokud uživatel nezačne psát nebo do pole neklikne.
+   * Focus z kódu (po otevření vieweru, #215 D214): nabídku ani nápovědný
+   * řádek neotevře, dokud uživatel nezačne psát nebo do pole neklikne.
+   *
+   * @returns {boolean} má pole focus?
    */
   export function focusSilently() {
-    silent = true;
-    inputEl?.focus();
-    silent = false;
+    if (!visible()) return false;
+    if (document.activeElement === inputEl) return true;
+    quiet = true;
+    inputEl.focus();
+    if (document.activeElement !== inputEl) quiet = false;
+    return document.activeElement === inputEl;
+  }
+
+  /**
+   * Focus na žádost uživatele (zkratka `/`, #215 D215): chová se jako
+   * kliknutí do pole — prázdné pole ukáže nápovědný řádek — a text označí,
+   * aby šlo rovnou psát nový.
+   *
+   * @returns {boolean} má pole focus?
+   */
+  export function focusAndSelect() {
+    if (!visible()) return false;
+    quiet = false;
+    inputEl.focus();
+    if (document.activeElement !== inputEl) return false;
+    inputEl.select();
+    syncCursor();
+    dismissed = false;
+    return true;
   }
 </script>
 

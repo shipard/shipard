@@ -761,6 +761,41 @@ stránky pod sebou, zavírá ho Esc a klepnutí na ztmavené pozadí a fokus
 vrací na prvek, který ho otevřel. Patří jen na telefon — na širší
 obrazovce je to bublina nebo modal.
 
+**Focus a zkratka „/“** (D210–D215 z #215). Kdo otevře seznam, chce
+nejčastěji hledat — kurzor je proto rovnou v poli hledání.
+
+- **Focus dostane viewer otevřený navigací** (D210): klik v sidebaru,
+  paleta příkazů, menu Nastavení, záložka a přepnutí sekce ve wild shellu.
+  Stejně tak načtení stránky rovnou na vieweru (D212).
+- **Ne při prokliku a návratu** (D211): viewer otevřený z jiného záznamu
+  (dashboard, chat, Přehled firmy, akce detailu) ukazuje vybraný záznam
+  a focus mu nepatří; viewer, na který se uživatel vrací přepnutím
+  Aplikace ↔ Nastavení, zůstává, jak ho opustil.
+- **Ne na dotykovém zařízení bez myši** (D213, `hover: none` a `pointer:
+  coarse`) — klávesnice by zakryla seznam. Rozhoduje dotyk, ne šířka: úzké
+  okno na počítači a tablet s klávesnicí a trackpadem focus dostanou.
+- **Až po vykreslení lišty a jen když nepřekáží** (D214): focus se dává po
+  načtení definice vieweru a podmínky se čtou v tu chvíli — ne, když
+  uživatel mezitím klikl do obsahu nebo píše do pole, a ne pod vrstvou,
+  která stránku překrývá (modal, paleta, bublina, nabídka). Detail
+  v draweru a boční chat nevadí: pracuje se vedle nich.
+- **Automatický focus je tichý**: nápovědný řádek klíčových slov neotevře,
+  dokud uživatel nezačne psát nebo do pole neklikne — ani po návratu do
+  okna prohlížeče.
+- **Zkratka `/`** (D215) skočí do hledání odkudkoli ve vieweru. Chová se
+  jako kliknutí do pole: prázdné pole ukáže nápovědný řádek, text v poli
+  se označí, aby šlo rovnou psát nový. Neplatí při psaní do pole, výběru
+  nebo editoru, s Ctrl / Alt / Cmd (Shift ano — na české klávesnici je `/`
+  přes Shift) a pod vrstvou, která stránku překrývá. Ve wild shellu ji
+  bere jen viditelný viewer, ne viewer schovaný pod záložkou AI asistenta.
+- **Klávesnicí:** kdo prochází menu Tabem a Enterem, skončí po otevření
+  v hledání — focus jde do hlavního obsahu; Shift+Tab ho vrátí do
+  navigace.
+
+Pole hledání je v plné i kompaktní liště tentýž prvek — přepnutí režimu
+lišty (načtení filtrů, filtr nastavený slovem, změna šířky) mu nebere
+focus ani rozepsaný text.
+
 ### Klíčová slova v hledání
 
 Rozhodnutí D202–D209 z #214 (upřesnění U1–U12 v

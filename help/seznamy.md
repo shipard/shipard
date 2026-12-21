@@ -1,7 +1,7 @@
 ---
 title: Práce se seznamy
 summary: Jak v seznamu dokladů, osob nebo účetních zápisů najít, co hledáš — stav, hledání, filtry a období v liště nad seznamem, a jak filtr napsat přímo do hledání.
-keywords: [seznamy, seznamu, lišta, filtry, filtrovat, filtr napsat do hledání, klíčová slova v hledání, psát filtr, obdobi:, typ:, partner:, je:archiv, je:po-splatnosti, vyfiltrovat, zúžit seznam, hledání v seznamu, hledat doklad, období, faktury za měsíc, faktury za čtvrtletí, faktury za rok, faktury partnera, doklady partnera, podle partnera, jen firmy, fyzické osoby, typ osoby, stav, archiv, archív, koš, smazané doklady, zrušit filtr, zrušit všechny filtry, proč nevidím doklad, chybí doklad v seznamu, prázdný seznam, filtr na telefonu, tlačítko otevřít je šedé]
+keywords: [seznamy, seznamu, lišta, filtry, filtrovat, filtr napsat do hledání, klíčová slova v hledání, psát filtr, obdobi:, typ:, partner:, je:archiv, je:po-splatnosti, vyfiltrovat, zúžit seznam, hledání v seznamu, hledat doklad, období, faktury za měsíc, faktury za čtvrtletí, faktury za rok, faktury partnera, doklady partnera, podle partnera, jen firmy, fyzické osoby, typ osoby, stav, archiv, archív, koš, smazané doklady, zrušit filtr, zrušit všechny filtry, proč nevidím doklad, chybí doklad v seznamu, prázdný seznam, filtr na telefonu, tlačítko otevřít je šedé, kurzor v hledání, hned psát, klávesová zkratka, lomítko, skočit do hledání]
 related: [zaciname.md, co-shipard-umi.md, co-dnes-nejde.md, uctarna/strediska.md, slovnicek.md]
 ---
 
@@ -31,6 +31,8 @@ a v ní stav, tlačítka, hledání a filtry.
    dvojklik na řádek.
 4. **Do pole Hledat… napiš část toho, co hledáš** — číslo dokladu,
    název partnera, text. Podle čeho se hledá, záleží na agendě.
+   Když seznam otevřeš z menu, je kurzor v poli hned — stačí psát.
+   Odjinud do něj skočíš klávesou **/** (lomítko).
 5. **Filtr nastavíš kliknutím na jeho tlačítko.** Faktury a ostatní
    doklady mají **Období** a **Partner**, Osoby **Typ osoby**, účetní
    deník **Období**, **Účet** a **Partner**. Klikni, vyber hodnotu —
@@ -129,6 +131,17 @@ filtr změníš tlačítkem, text v poli se nemění.
 **Filtry se nepamatují.** Když odejdeš do jiné agendy a vrátíš se,
 seznam je zase ve výchozím stavu.
 
+**Kurzor v hledání není vždy.** Je tam po otevření seznamu z menu,
+z palety příkazů nebo ze záložky. Když tě do seznamu přivede odkaz na
+konkrétní záznam — karta na Dashboardu, číslo v **Přehledu firmy** —,
+ukáže se ten záznam a kurzor v hledání není. Stejně tak po návratu
+z Nastavení. Klávesa **/** tě do hledání dostane vždy; text, který
+v poli byl, se označí a první písmeno ho přepíše.
+
+**Klávesa / nefunguje, když zrovna píšeš** — do pole, do komentáře, do
+formuláře — a když je otevřené okno formuláře nebo nabídka. Tam je
+lomítko obyčejný znak.
+
 **Doklad s datem mimo založená účetní období** v žádném roce ani měsíci
 nenajdeš — ukáže ho jen období **Vše**.
 
@@ -138,7 +151,9 @@ něm říká, kolik filtrů je nastaveno; po kliknutí najdeš uvnitř i stav.
 **Na telefonu** je tlačítko filtrů vedle hledání a otevře panel zdola —
 nastav, co potřebuješ, a zavři ho tlačítkem **Hotovo**. Nastavené filtry
 jsou pod hledáním jako štítky, křížkem na štítku filtr zrušíš. Tlačítka
-agendy jsou na telefonu v horním pruhu.
+agendy jsou na telefonu v horním pruhu. Kurzor se na telefonu a tabletu
+ovládaném prstem do hledání sám nedává — klávesnice by zakryla seznam;
+klepni do pole.
 
 **Tlačítka v liště patří celému seznamu.** Co se týká jednoho záznamu —
 třeba **Přeúčtovat** u dokladu nebo **Znovu analyzovat** u zprávy v Došlé

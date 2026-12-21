@@ -29,6 +29,11 @@
    *
    * Lišta nemá `overflow: hidden` — bubliny se kreslí do těla stránky, ale
    * fokusový rámeček tlačítek ořezaný být nesmí.
+   *
+   * Akce, hledání a přepínače jsou v plné i kompaktní liště tytéž prvky —
+   * kreslí se jednou, mimo větev režimu. Pole hledání tak přepnutí režimu
+   * přežije i s focusem a rozepsaným slovem (#215): lišta se po načtení
+   * filtrů nebo po nastavení filtru z hledání smí přepnout pod rukama.
    */
   import { untrack } from 'svelte';
   import Button from '../ui/Button.svelte';
@@ -176,7 +181,28 @@
     moreOpen = false;
     panelOpen = false;
   });
+
+  // Skutečné pole hledání (ne měřicí kopie) — plná, kompaktní i telefonní lišta.
+  let searchRef = $state(null);
+
+  /**
+   * Focus do pole hledání (#215). `silent` = focus z kódu po otevření
+   * vieweru: nápovědný řádek neotevře (D214). Bez něj jako kliknutí do pole
+   * s označeným textem (zkratka `/`, D215).
+   *
+   * @returns {boolean} má pole focus? (false = pole není vidět)
+   */
+  export function focusSearch({ silent = false } = {}) {
+    if (!searchRef) return false;
+    return silent ? searchRef.focusSilently() : searchRef.focusAndSelect();
+  }
 </script>
+
+{#snippet viewGroupMenu(measure)}
+  {#if viewGroups.length > 0}
+    <ViewerViewGroupMenu groups={viewGroups} value={activeViewGroup} {measure} onChange={onViewGroupChange} />
+  {/if}
+{/snippet}
 
 {#snippet actionButtons(measure)}
   {#if actions.length > 0}
@@ -201,17 +227,27 @@
   <!-- Pole hledání s klíčovými slovy filtrů (#214). Úzká lišta a telefon:
        nabídku pod polem kotví lišta — je přes celou její šířku. -->
   <div class="shpd-viewer-bar__search">
-    <ViewerSearchField
-      value={search}
-      {filters}
-      {values}
-      {viewGroups}
-      onInput={onSearchInput}
-      onClear={onSearchClear}
-      onKeywords={onSearchKeywords}
-      {measure}
-      wide={!measure && (phone || compact)}
-    />
+    {#if measure}
+      <ViewerSearchField
+        value={search}
+        {filters}
+        {values}
+        {viewGroups}
+        measure
+      />
+    {:else}
+      <ViewerSearchField
+        bind:this={searchRef}
+        value={search}
+        {filters}
+        {values}
+        {viewGroups}
+        onInput={onSearchInput}
+        onClear={onSearchClear}
+        onKeywords={onSearchKeywords}
+        wide={phone || compact}
+      />
+    {/if}
   </div>
 {/snippet}
 
@@ -248,17 +284,9 @@
   {/if}
 {/snippet}
 
-<!-- Plná lišta. `measure` = neviditelná kopie pro měření: stejné prvky,
-     bez testid, bez kotvy a bez bubliny „+ Filtr“. -->
-{#snippet fullBar(measure)}
-  {#if viewGroups.length > 0}
-    <ViewerViewGroupMenu groups={viewGroups} value={activeViewGroup} {measure} onChange={onViewGroupChange} />
-  {/if}
-
-  {@render actionButtons(measure)}
-  {@render searchField(measure)}
-  {@render toggles(measure)}
-
+<!-- Tlačítka filtrů plné lišty a „+ Filtr“. `measure` = neviditelná kopie
+     pro měření: stejné prvky, bez testid, bez kotvy a bez bubliny. -->
+{#snippet filterButtons(measure)}
   {#each barButtons as f (f.id)}
     <ViewerFilterButton
       filter={f}
@@ -365,7 +393,11 @@
   <div class="shpd-viewer-bar-host" bind:this={hostEl}>
     <!-- Neviditelná plná lišta — jen pro měření přirozené šířky (U10). -->
     <div class="shpd-viewer-bar shpd-viewer-bar--measure" bind:this={measureEl} aria-hidden="true" inert>
-      {@render fullBar(true)}
+      {@render viewGroupMenu(true)}
+      {@render actionButtons(true)}
+      {@render searchField(true)}
+      {@render toggles(true)}
+      {@render filterButtons(true)}
     </div>
 
     <div
@@ -374,10 +406,14 @@
       data-testid="viewer-bar"
       data-bar-mode={compact ? 'compact' : 'full'}
     >
+      <!-- Stav je v kompaktní liště v panelu filtrů. -->
+      {#if !compact}
+        {@render viewGroupMenu(false)}
+      {/if}
+      {@render actionButtons(false)}
+      {@render searchField(false)}
+      {@render toggles(false)}
       {#if compact}
-        {@render actionButtons(false)}
-        {@render searchField(false)}
-        {@render toggles(false)}
         {#if hasPanel}
           <button
             type="button"
@@ -398,7 +434,7 @@
           </button>
         {/if}
       {:else}
-        {@render fullBar(false)}
+        {@render filterButtons(false)}
       {/if}
     </div>
   </div>

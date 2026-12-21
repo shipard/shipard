@@ -144,6 +144,7 @@ frontend/
 │   │   ├── attachmentTypes.js          # opensInTab() — co se smí otevřít v nové záložce z blob: adresy
 │   │   ├── markdown/                   # Jádro editoru Markdownu (#192) — schema.js, convert.js (Markdown ↔ dokument), commands.js, plugins.js, spanGrid.js, editor.js, render.js, entitiesShim.js
 │   │   ├── layerStack.js               # Zásobník vrstev — openLayer(), jediný posluchač Esc (#160 D121), dočasnost vrstvy a příznak data-transient-layer (D124)
+│   │   ├── viewerSearchFocus.js        # Focus v hledání vieweru a zkratka „/“ (#215) — wantsSearchFocus(), shouldAutoFocusSearch(), isSearchShortcut(), isTouchOnly()
 │   │   ├── panelWidth.js               # Čisté funkce nastavitelného panelu — panelLayout() (šířka, úzký kontejner, strop), krok klávesnice, tažení (#212)
 │   │   ├── storedPanelWidth.js         # Uložená šířka panelu v localStorage — klíč s příponou zdroje dat, validace (#212 U3)
 │   │   ├── navTree.js                  # Čisté helpery nad navigačním stromem (flattenLeaves, findLeafById, findRootSectionId)
@@ -1702,11 +1703,79 @@ zásobníku. Pravidla, která drží:
 - **Nápovědný řádek** se třemi příklady se ukáže po kliknutí nebo
   tabulátoru do prázdného pole a pod nabídkou — jen u vieweru s filtrem
   s klíčem. Focus z kódu ho otevřít nesmí: pro něj má komponenta
-  `focusSilently()` (#215).
+  `focusSilently()` — *Focus v hledání a zkratka „/“* níže.
 
 Testovací značky: `viewer-search` (pole), `viewer-search-menu`,
 `viewer-search-option`, `viewer-search-note` (vysvětlení),
 `viewer-search-hint` (nápovědný řádek).
+
+### Focus v hledání a zkratka „/“
+
+Viewer otevřený navigací dá po načtení focus do pole hledání a zkratka
+`/` do něj skočí odkudkoli ve vieweru (#215 D210–D215,
+`tasks/viewer-search-focus.md`). Pravidla pro uživatele jsou v
+[`design-system.md`](design-system.md) §8 *Lišta vieweru a filtry*; tady
+je, kde co žije.
+
+**Hint navigace.** `navigationStore` drží vedle `pendingRecordId`
+jednorázový hint `pendingSearchFocus`:
+
+| Kdo | Co s hintem udělá |
+|---|---|
+| `navigate(item, { focusSearch = true })` | nastaví ho, **jen když položka otevře viewer** (`type: 'viewer'`) — hint pro stránku nebo dashboard by nikdo nevyzvedl a dostal by ho viewer, na který se uživatel vrátí |
+| `ensureDefaultActiveItem()` | nastaví ho, když je výchozí položka po načtení viewer (D212) |
+| `navigateToViewer`, `navigateToPanel`, `navigateToReport`, `navigateToPage` | vynulují — proklik focus nedává |
+| `enterSettings`, `exitSettings`, `enterAccount`, `exitAccount`, `exitToApp` | vynulují — přepnutí módu je návrat, ne navigace (paleta přepíná mód před `navigate()`) |
+| `Viewer.svelte` při inicializaci nového `tab` | vyzvedne a vynuluje (`consumePendingSearchFocus()`, v `untrack()` jako ostatní hinty) |
+
+Volající `navigate()` (sidebar, tři shelly, paleta) se o focus nestarají —
+výchozí hodnota parametru stačí. Ve wild shellu nic nenaviguje klik na už
+aktivní sekci a přistání na záložce AI asistenta; hint se tam nenastaví.
+
+**Automatický focus.** `Viewer.svelte` po `fetchMeta()` a `tick()` zavolá
+`ViewerBar.focusSearch({ silent: true })`, když to dovolí
+`shouldAutoFocusSearch({ pending, touchOnly, activeElement, hasLayer })`.
+Podmínky se čtou až v tu chvíli, ne při navigaci:
+
+- `touchOnly` = `isTouchOnly()` — `matchMedia('(hover: none) and
+  (pointer: coarse)')`, ne `layoutStore.isMobile`;
+- `activeElement` — focus se dá, když je to `body`, nebo prvek, který
+  není pole (`INPUT`, `TEXTAREA`, `SELECT`, `contenteditable`) a neleží
+  v obsahu aplikace. Obsah je `<main data-content-area>` v
+  `ContentArea.svelte` (`CONTENT_AREA_ATTRIBUTE`); cokoli mimo něj je
+  navigace, odkud uživatel přišel — sidebar, pás a záložky shellů;
+- `hasLayer` = `hasBlockingLayer()` z `utils/layerStack.js` — každá
+  vrstva kromě nedočasného panelu (detail v draweru, boční chat), vedle
+  kterého se pracuje.
+
+Odpověď `fetchMeta()` navigace, kterou mezitím nahradila další, focus
+nedává (pořadové číslo inicializace `initSeq`).
+
+**Zkratka.** Posluchač `keydown` na `document` má jen vykreslený
+`Viewer.svelte`: `isSearchShortcut(event, activeElement)` (klávesa
+`SEARCH_SHORTCUT_KEY`, bez Ctrl / Alt / Meta, Shift povolený, ne při psaní,
+ne `isComposing`, `repeat` ani `defaultPrevented`) a `!hasBlockingLayer()`
+→ `ViewerBar.focusSearch()`. `preventDefault()` se volá **jen když pole
+focus dostalo** — zastaví rychlé hledání Firefoxu i vepsání znaku; viewer
+schovaný pod záložkou AI wild shellu (`display: none`) stisk nechá být.
+
+**Komponenty.** `ViewerBar.focusSearch({ silent })` vrací, zda pole focus
+má (`false` = pole není vidět), a volá `ViewerSearchField`:
+
+- `focusSilently()` — tichý focus trvá, dokud uživatel do pole nesáhne
+  (klik, psaní, šipka) nebo ho neopustí; návrat do okna prohlížeče
+  nabídku neotevře;
+- `focusAndSelect()` — jako kliknutí do pole, text se označí.
+
+`bind:this` má jen skutečné pole, ne pole měřicí kopie lišty. Akce,
+hledání a přepínače kreslí lišta **mimo větev režimu** (plná ×
+kompaktní), takže pole hledání přepnutí režimu přežije i s focusem
+a rozepsaným slovem — jinak by ho zahodilo načtení filtrů po otevření.
+
+Čisté funkce jsou v `utils/viewerSearchFocus.js` (test
+`viewerSearchFocus.test.mjs` — i že se zkratka nepotká se zkratkami
+vyhrazenými nativní aplikaci, [`native-bridge.md`](native-bridge.md)
+§2.7).
 
 ### Formát řádku (`renderRow()`)
 
@@ -1987,7 +2056,8 @@ analyzovat u Došlé pošty jsou proto tady, ne v liště):
   vestavěných akcí, takže propadá na generickou obsluhu podle `kind`.
 - `kind: "open_viewer"` — cross-viewer navigace: `viewerId` + `recordId` →
   `navigationStore.navigateToViewer()` (cílový viewer záznam předvybere
-  přes `pendingRecordId`). Volitelně `viewGroup` (chip, na kterém se má
+  přes `pendingRecordId`; focus do hledání proklik nedává — *Focus
+  v hledání a zkratka „/“* výše). Volitelně `viewGroup` (chip, na kterém se má
   cílový viewer otevřít — `pendingViewGroup`) a `filters` (`{filterId:
   value}` custom filtrů cílového vieweru — `pendingFilters`; viewer je
   slije s výchozími hodnotami filtrů (`default`, pending vítězí) do

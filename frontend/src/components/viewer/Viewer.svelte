@@ -57,7 +57,9 @@
   import { listToolbarActions, recordToolbarActions } from '../../utils/viewerToolbar.js';
   import { iconTable, iconList, iconTree } from '../../icons.js';
   import { formatAmount } from '../../utils/formatNumber.js';
-  import { untrack } from 'svelte';
+  import { untrack, tick } from 'svelte';
+  import { hasBlockingLayer } from '../../utils/layerStack.js';
+  import { isSearchShortcut, isTouchOnly, shouldAutoFocusSearch } from '../../utils/viewerSearchFocus.js';
 
   let { tab } = $props();
 
@@ -1261,6 +1263,44 @@
     // Viz docs/edit-forms.md sekce 19.
   }
 
+  // --- Focus v hledání (#215 D210–D215) ---
+  // Lišta vieweru a pořadí inicializace — obojí nereaktivní: čte se jen
+  // v obsluze události a po `await`, nikdy v šabloně ani v $effectu.
+  let barRef = null;
+  let initSeq = 0;
+
+  /**
+   * Viewer otevřený navigací dá focus do hledání — až po načtení meta
+   * a vykreslení lišty, a jen když uživatel mezitím neklikl jinam, není
+   * otevřená vrstva a zařízení není jen dotykové (D213, D214). Podmínky
+   * se čtou v okamžiku focusu, ne při navigaci. `seq` zahodí odpověď
+   * navigace, kterou už nahradila další.
+   */
+  async function focusSearchAfterOpen(seq) {
+    await tick();
+    if (seq !== initSeq) return;
+    const allowed = shouldAutoFocusSearch({
+      pending: true,
+      touchOnly: isTouchOnly(),
+      activeElement: document.activeElement,
+      hasLayer: hasBlockingLayer(),
+    });
+    if (allowed) barRef?.focusSearch({ silent: true });
+  }
+
+  // Zkratka `/` skočí do hledání odkudkoli ve vieweru (D215). Posluchač má
+  // jen vykreslený viewer; viewer skrytý pod záložkou AI wild shellu focus
+  // nedostane (`focusSearch` vrátí false) a stisk nechá být. `preventDefault`
+  // zastaví rychlé hledání Firefoxu i vepsání znaku do pole.
+  $effect(() => {
+    function onKeyDown(e) {
+      if (!isSearchShortcut(e, document.activeElement) || hasBlockingLayer()) return;
+      if (barRef?.focusSearch()) e.preventDefault();
+    }
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  });
+
   // Re-initialize ONLY when the navigation item changes.
   // IMPORTANT: this $effect must not read any $state other than the tab
   // props on the next lines. Trackuje IDENTITU POLOŽKY (tab.id), ne jen
@@ -1326,9 +1366,16 @@
     // (defaulty zná jen meta); pending vítězí.
     const pendingFilters = untrack(() => navigationStore.consumePendingFilters());
 
+    // Hint focusu do hledání (#215) — nastaví ho jen navigace (sidebar,
+    // paleta, menu Nastavení, záložka wild shellu), ne proklik ani návrat;
+    // stejný jednorázový kontrakt a untrack() důvody jako pendingRecord.
+    const pendingSearchFocus = untrack(() => navigationStore.consumePendingSearchFocus());
+    const seq = ++initSeq;
+
     // Sequence: meta first (sets activeBottomTab from bottomTabs), then rows
     // with that filter, then optional pending-record detail.
     fetchMeta(viewerId).then(() => {
+      if (pendingSearchFocus) focusSearchAfterOpen(seq);
       // Efektivní layout pro initial fetch. Čtení meta/isMobile tady už
       // netrackuje ($effect trackuje jen synchronní čtení), ale isMobile
       // bereme přes untrack pro jistotu konzistence s disciplínou souboru.
@@ -1547,6 +1594,7 @@
        telefonu jsou akce v horním pruhu (publikované přes layout store)
        a lišta je řádek hledání s tlačítkem Filtr (panel zdola). -->
   <ViewerBar
+    bind:this={barRef}
     viewerId={tab.viewerId}
     viewGroups={barViewGroups}
     {activeViewGroup}

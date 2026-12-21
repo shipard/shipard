@@ -1,6 +1,6 @@
 # Viewer — focus v hledání po otevření a zkratka „/“
 
-**Stav:** naplánováno — design #215 D210–D215 a upřesnění U1–U5 schválené 2026-12-21, čeká na implementaci
+**Stav:** hotovo — 2026-12-21 (#215 D210–D215, U1–U5; odchylky viz Jak to dopadlo), čeká ruční ověření ve Firefoxu a na telefonu (body 7 a 8)
 
 ## Kontext / Cíl
 
@@ -142,13 +142,13 @@ Ručně (Firefox, Chrome; telefon), zdroj dat `free`:
 
 ## Hotovo když
 
-- [ ] Focus po otevření navigací, ne po prokliku a návratu (D210–D212, U1)
-- [ ] Ne na dotyku, ne po kliknutí jinam, ne při vrstvě, bez nápovědného
+- [x] Focus po otevření navigací, ne po prokliku a návratu (D210–D212, U1)
+- [x] Ne na dotyku, ne po kliknutí jinam, ne při vrstvě, bez nápovědného
       řádku (D213, D214, U2)
-- [ ] Zkratka `/` (D215, U3)
-- [ ] Testy (U4), `npm test`, `build` zelené
-- [ ] Dokumentace (U5)
-- [ ] Ruční ověření 1–9
+- [x] Zkratka `/` (D215, U3)
+- [x] Testy (U4), `npm test`, `build` zelené
+- [x] Dokumentace (U5)
+- [ ] Ruční ověření 1–9 (Firefox, telefon)
 
 ## Pasti
 
@@ -168,3 +168,62 @@ Ručně (Firefox, Chrome; telefon), zdroj dat `free`:
 - **Detail s rozepsaným komentářem** (`detailDirty`) — zkratka `/` je
   v `TEXTAREA`, takže se neuplatní; automatický focus nastává jen
   při otevření nového vieweru, kdy detail rozepsaný není.
+
+## Jak to dopadlo
+
+Implementováno 2026-12-21. Automaticky ověřeno: `npm test` (977 testů,
+z toho 18 v `viewerSearchFocus.test.mjs` a dva nové v
+`layerStack.test.mjs`), `build`, kontroly CSS, `help-index.py --check`
+a scénář v prohlížeči nad demo sadou (Chromium, uživatel `e2e`, 46
+kontrol): body 1–7 a 9 z oddílu Ověření, bod 8 v emulaci dotykového
+zařízení (`hover: none` a `pointer: coarse`). Ručně zbývá Firefox —
+rychlé hledání na `/` (bod 7) — a skutečný telefon a tablet (bod 8).
+
+**Odchylky a upřesnění proti zadání:**
+
+- **Hint jen pro položku, která otevře viewer, a nuluje ho přepnutí
+  módu** (U1). `navigate()` se volá i pro stránku nastavení, dashboard
+  a chat; hint by tam nikdo nevyzvedl a dostal by ho viewer, na který se
+  uživatel vrátí (viewer → Nastavení → stránka Aplikace → zpět = focus
+  proti D211). Rozhoduje `wantsSearchFocus()`; `enterSettings`,
+  `exitSettings`, `enterAccount`, `exitAccount` a `exitToApp` hint nulují.
+- **Pole hledání je v liště jedna instance** (U2, past Pozdní focus).
+  Lišta ho kreslila ve dvou větvích režimu (plná × kompaktní); přepnutí
+  režimu přichází z `ResizeObserver` až po načtení filtrů, tedy po focusu,
+  a pole by zahodilo. Akce, hledání a přepínače se teď kreslí mimo větev
+  režimu — focus i rozepsaný text přepnutí přežijí (i když lištu přepne
+  filtr nastavený slovem, #214).
+- **Vrstva, která překrývá práci — `hasBlockingLayer()`, ne
+  `hasAnyLayer()`** (U2, U3). Detail v draweru a boční chat jsou
+  v zásobníku vrstvy, ale pracuje se vedle nich (#160 D122, D123):
+  s otevřeným chatem by viewer focus nikdy nedostal a `/` by nefungovalo
+  v mřížce s otevřeným detailem. Nepočítá se proto nedočasný `panel`;
+  modal, bublina, nabídka, paleta, panel vzhledu, drawer sidebaru i tažení
+  hrany panelu focus zastaví.
+- **„Prvek navigace“ = mimo obsah a není to pole** (U2). Místo značek na
+  sidebaru, pásu classic shellu, railu a záložkách wild shellu nese jednu
+  značku obsah (`<main data-content-area>`): focus uvnitř obsahu nebo
+  v poli kdekoli = uživatel dělá něco jiného.
+- **Tichý focus trvá, dokud uživatel do pole nesáhne** (D214). Návrat do
+  okna prohlížeče pošle poli `focus` znovu — nápovědný řádek by se otevřel
+  po každém přepnutí oken. `ViewerSearchField` si tichý focus pamatuje do
+  kliknutí, psaní, šipky nebo opuštění pole.
+- **Viewer skrytý pod záložkou AI wild shellu** (U3) zůstává namontovaný
+  (`display: none`) i s posluchačem zkratky. `focusSearch()` vrací, zda
+  pole focus dostalo, a `preventDefault()` se volá jen tehdy.
+- **D212 platí hned:** `ensureDefaultActiveItem()` nastaví hint, když je
+  výchozí položka po načtení viewer. Dnes je výchozí dashboard nebo
+  portál, takže se neprojeví.
+- **Zkratka navíc ignoruje** držené `/` (`repeat`) a stisk, který už
+  spotřeboval někdo jiný (`defaultPrevented`).
+- **Stará odpověď meta focus nedává:** kdo během načítání přejde jinam,
+  tomu se focus nevrací (pořadové číslo inicializace ve `Viewer.svelte`).
+
+**Co se chová, jak říká zadání, a stojí za zmínku:**
+
+- Klik na už otevřenou položku sidebaru viewer znovu inicializuje
+  (hledání a výběr se vynulují jako dřív) — focus proto dostane.
+- Wild shell: přepnutí na sekci, jejíž zapamatovaná záložka je pořád
+  aktivní položkou, nic nenaviguje a viewer se jen znovu ukáže, jak byl —
+  bez focusu (návrat, D211). Klik na tu záložku z AI asistenta naviguje
+  a focus dá.

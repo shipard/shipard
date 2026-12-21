@@ -13,6 +13,7 @@ import { get } from '../api/client.js';
 import { findLeafById, findRootSectionId, opensWindow } from '../utils/navTree.js';
 import { openMiniApp } from '../miniApps/route.js';
 import { recordRecent } from '../utils/recents.js';
+import { wantsSearchFocus } from '../utils/viewerSearchFocus.js';
 import { authStore } from './auth.svelte.js';
 
 let mode = $state('app');
@@ -32,6 +33,13 @@ let pendingFilters     = $state(null);
 // (?report=…&fy=…). Konzumuje se po resolvu katalogu, manuální navigace
 // ho vyprazdňuje jako ostatní pendingy.
 let pendingReportParams = $state(null);
+// Jednorázový hint pro Viewer.svelte (#215 D210–D212): viewer otevřený
+// navigací (sidebar, paleta, menu Nastavení, záložka wild shellu) dá po
+// načtení focus do hledání. Nastavuje ho jen navigate() a jen pro položku,
+// která viewer otevře (jinak by ho nikdo nevyzvedl a dostal by ho viewer,
+// na který se uživatel vrátí); proklik (navigateTo*) a přepnutí módu ho
+// nulují. Viewer ho vyzvedne při inicializaci jako pendingRecordId.
+let pendingSearchFocus = $state(false);
 // Deep-link stash z main.js (před mountem, přežije login obrazovku) —
 // nereaktivní: čte se jednou po loadu app navigace.
 let pendingReportDeepLink = null;
@@ -66,7 +74,7 @@ const DASHBOARD_ITEM = Object.freeze({
   filter: null,
 });
 
-function navigate(item) {
+function navigate(item, { focusSearch = true } = {}) {
   // Miniaplikace (#184 U5) se otevírá v novém okně na vlastní adrese —
   // aktivní položka, čekající nápovědy ani nedávné položky se nemění.
   // Jediné místo: tudy jde klik ve všech shellech i výběr v paletě.
@@ -98,6 +106,7 @@ function navigate(item) {
   pendingViewGroup = null;
   pendingFilters = null;
   pendingReportParams = null;
+  pendingSearchFocus = wantsSearchFocus(normalized, focusSearch);
   if (mode === 'settings') {
     settingsActiveItem = normalized;
   } else if (mode === 'account') {
@@ -132,6 +141,8 @@ function navigate(item) {
 function navigateToViewer(viewerId, recordId = null, viewGroup = null, filters = null) {
   pendingRecordId = recordId;
   pendingViewGroup = viewGroup;
+  // Proklik z jiného záznamu — focus do hledání ne (#215 D211).
+  pendingSearchFocus = false;
   pendingFilters = filters != null && typeof filters === 'object' && Object.keys(filters).length > 0
     ? { ...filters }
     : null;
@@ -165,6 +176,7 @@ function navigateToViewer(viewerId, recordId = null, viewGroup = null, filters =
  */
 function navigateToPanel(panelId, label = null) {
   enterSettings();
+  pendingSearchFocus = false;
   settingsActiveItem = {
     id: 'panel:' + panelId,
     label: label ?? panelId,
@@ -206,6 +218,16 @@ function consumePendingFilters() {
   const filters = pendingFilters;
   pendingFilters = null;
   return filters;
+}
+
+/**
+ * Viewer.svelte při inicializaci vyzvedne hint focusu do hledání (#215)
+ * a vynuluje ho — stejný jednorázový kontrakt jako recordId.
+ */
+function consumePendingSearchFocus() {
+  const pending = pendingSearchFocus;
+  pendingSearchFocus = false;
+  return pending;
 }
 
 /** main.js: stash deep-linku reportu před mountem (URL se nečistí). */
@@ -274,6 +296,7 @@ function navigateToReport(reportId, params = null) {
     return false;
   }
   mode = 'app';
+  pendingSearchFocus = false;
   pendingReportParams = params != null && typeof params === 'object' ? { ...params } : null;
   appActiveItem = {
     id: leaf.id,
@@ -305,7 +328,7 @@ function navigateToPage(pageId) {
     return false;
   }
   mode = 'app';
-  navigate(leaf);
+  navigate(leaf, { focusSearch: false });
   return true;
 }
 
@@ -392,6 +415,8 @@ function ensureDefaultActiveItem(navTree = null) {
     appActiveItem = { ...DASHBOARD_ITEM };
     return;
   }
+  // Načtení stránky rovnou na vieweru je taky otevření navigací (#215 D212).
+  pendingSearchFocus = wantsSearchFocus(leaf, true);
   appActiveItem = {
     id: leaf.id,
     label: leaf.label,
@@ -407,26 +432,34 @@ function ensureDefaultActiveItem(navTree = null) {
   };
 }
 
+// Přepnutí módu je návrat na dřív otevřenou položku, ne navigace —
+// vrácený viewer focus do hledání nedostane (#215 D211). Hint se nuluje
+// ve všech pěti přepínačích; paleta přepíná mód PŘED navigate().
 function enterSettings() {
   mode = 'settings';
+  pendingSearchFocus = false;
 }
 
 function exitSettings() {
   mode = 'app';
+  pendingSearchFocus = false;
 }
 
 function enterAccount() {
   mode = 'account';
+  pendingSearchFocus = false;
 }
 
 function exitAccount() {
   mode = 'app';
+  pendingSearchFocus = false;
 }
 
 // Společný návrat do aplikace z libovolného sekundárního módu
 // (settings i account) — back-bar v sidebaru volá tento helper.
 function exitToApp() {
   mode = 'app';
+  pendingSearchFocus = false;
 }
 
 export const navigationStore = {
@@ -448,6 +481,7 @@ export const navigationStore = {
   get pendingRecordId() { return pendingRecordId; },
   get pendingViewGroup() { return pendingViewGroup; },
   get pendingFilters() { return pendingFilters; },
+  get pendingSearchFocus() { return pendingSearchFocus; },
   navigate,
   navigateToViewer,
   navigateToPanel,
@@ -459,6 +493,7 @@ export const navigationStore = {
   consumePendingRecordId,
   consumePendingViewGroup,
   consumePendingFilters,
+  consumePendingSearchFocus,
   setPendingReportDeepLink,
   consumePendingReportParams,
   activateReportDeepLink,

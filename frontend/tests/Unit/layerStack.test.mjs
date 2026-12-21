@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import {
   openLayer,
   hasLayer,
+  hasBlockingLayer,
   hasTransientLayer,
   handleEscape,
   TRANSIENT_ATTRIBUTE,
@@ -169,6 +170,44 @@ test('depth počítá vrstvy téhož druhu, hasLayer hlídá druh', () => {
   assert.equal(hasLayer('modal'), false);
   popover.remove();
   assert.equal(hasLayer('popover'), false);
+});
+
+test('hasBlockingLayer: vrstva, která překrývá práci, i odebraná ze středu', () => {
+  assert.equal(hasBlockingLayer(), false);
+
+  const modal = openLayer({ kind: 'modal', transient: false, onEscape: noop });
+  assert.equal(hasBlockingLayer(), true);
+  const menu = openLayer({ kind: 'menu', transient: true, onEscape: noop });
+  assert.equal(hasBlockingLayer(), true);
+
+  modal.remove();
+  assert.equal(hasBlockingLayer(), true, 'nabídka zůstává');
+  menu.remove();
+  menu.remove();
+  assert.equal(hasBlockingLayer(), false);
+});
+
+test('hasBlockingLayer: každý druh vrstvy kromě panelu, vedle kterého se pracuje', () => {
+  const blocking = [
+    ['modal', false], ['popover', true], ['menu', true], ['palette', true],
+    ['drawer', false], ['drag', false],
+    // Panel vzhledu je dočasný — zavírá ho klik mimo, stránku překrývá.
+    ['panel', true],
+  ];
+  for (const [kind, transient] of blocking) {
+    const layer = openLayer({ kind, transient, onEscape: noop });
+    assert.equal(hasBlockingLayer(), true, kind);
+    layer.remove();
+  }
+
+  // Detail v draweru a boční chat: pracuje se vedle nich (#160 D122, D123).
+  const chat = openLayer({ kind: 'panel', transient: false, onEscape: noop });
+  assert.equal(hasBlockingLayer(), false);
+  const popover = openLayer({ kind: 'popover', transient: true, onEscape: noop });
+  assert.equal(hasBlockingLayer(), true, 'bublina nad panelem');
+  popover.remove();
+  chat.remove();
+  assert.equal(hasBlockingLayer(), false);
 });
 
 test('dočasnost je povinná u každé vrstvy', () => {

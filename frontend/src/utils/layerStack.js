@@ -98,6 +98,19 @@ export function hasLayer(kind) {
 }
 
 /**
+ * Je otevřená vrstva, která překrývá práci na stránce pod sebou? Focus
+ * z kódu a klávesová zkratka stránky (hledání vieweru, #215 D214, D215) se
+ * pod ní neuplatní.
+ *
+ * Počítá se každá vrstva kromě postranního panelu, vedle kterého se pracuje
+ * — nedočasný `panel`: detail v draweru a boční chat (D122, D123). Ten
+ * stránku nepřekrývá: s otevřeným chatem se dál hledá v seznamu.
+ */
+export function hasBlockingLayer() {
+  return stack.some((l) => !(l.kind === 'panel' && !l.transient));
+}
+
+/**
  * Je otevřená dočasná vrstva, kterou má zavřít klik mimo (D124)?
  *
  * Počítají se jen dočasné vrstvy **nad posledním modalem**. Bublina, ze

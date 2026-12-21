@@ -37,7 +37,9 @@
   );
 </script>
 
-<main class="shpd-content">
+<!-- `data-content-area` (CONTENT_AREA_ATTRIBUTE, utils/viewerSearchFocus.js):
+     focus uvnitř obsahu = uživatel po navigaci klikl jinam (#215 D214). -->
+<main class="shpd-content" data-content-area>
   {#if activeItem?.type === 'dashboard'}
     <Dashboard item={activeItem} />
   {:else if activeItem?.type === 'chat'}
