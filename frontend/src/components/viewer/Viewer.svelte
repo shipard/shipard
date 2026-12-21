@@ -1289,8 +1289,7 @@
   }
 
   // Okamžitý požadavek na focus (#215, proklik): táž položka se znovu
-  // ukázala bez inicializace — sekce wild shellu po AI záložce, klik na
-  // aktivní záložku. Reaguje jen na změnu čísla po mountu; viewer bez meta
+  // ukázala bez inicializace — sekce wild shellu po AI záložce. Reaguje jen na změnu čísla po mountu; viewer bez meta
   // (ještě se načítá) focus dostane z hintu inicializace.
   let seenSearchFocusRequest = untrack(() => navigationStore.searchFocusRequest);
   $effect(() => {

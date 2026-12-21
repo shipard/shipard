@@ -13,7 +13,7 @@ import { get } from '../api/client.js';
 import { findLeafById, findRootSectionId, opensWindow } from '../utils/navTree.js';
 import { openMiniApp } from '../miniApps/route.js';
 import { recordRecent } from '../utils/recents.js';
-import { searchFocusDelivery, wantsSearchFocus } from '../utils/viewerSearchFocus.js';
+import { wantsSearchFocus } from '../utils/viewerSearchFocus.js';
 import { authStore } from './auth.svelte.js';
 
 let mode = $state('app');
@@ -40,9 +40,11 @@ let pendingReportParams = $state(null);
 // na který se uživatel vrátí); proklik (navigateTo*) a přepnutí módu ho
 // nulují. Viewer ho vyzvedne při inicializaci jako pendingRecordId.
 let pendingSearchFocus = $state(false);
-// Okamžitý požadavek na focus do hledání pro viewer, který se
-// neinicializuje (táž položka znovu ukázaná — AI záložka wild shellu,
-// klik na aktivní záložku). Viewer sleduje změnu čísla (proklik #215).
+// Okamžitý požadavek na focus do hledání pro viewer, který se znovu
+// ukazuje bez navigace (sekce wild shellu po AI záložce) — viewer se
+// neinicializuje a hint by nikdo nevyzvedl. Viewer sleduje změnu čísla
+// (proklik #215). Klik na už aktivní položku navigaci dělá (nový objekt
+// položky viewer inicializuje znovu) a hint vyzvedne.
 let searchFocusRequest = $state(0);
 // Deep-link stash z main.js (před mountem, přežije login obrazovku) —
 // nereaktivní: čte se jednou po loadu app navigace.
@@ -110,9 +112,7 @@ function navigate(item, { focusSearch = true } = {}) {
   pendingViewGroup = null;
   pendingFilters = null;
   pendingReportParams = null;
-  const delivery = searchFocusDelivery(currentActiveItem()?.id, normalized, focusSearch);
-  pendingSearchFocus = delivery === 'pending';
-  if (delivery === 'request') searchFocusRequest += 1;
+  pendingSearchFocus = wantsSearchFocus(normalized, focusSearch);
   if (mode === 'settings') {
     settingsActiveItem = normalized;
   } else if (mode === 'account') {

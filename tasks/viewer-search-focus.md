@@ -220,10 +220,11 @@ rychlé hledání na `/` (bod 7) — a skutečný telefon a tablet (bod 8).
   návrat do sekce, jejíž viewer byl schovaný pod AI záložkou, focus
   nedával — poslední záložka sekce byla už aktivní položka, wild shell
   nenavigoval a viewer se neinicializoval. Nově okamžitý požadavek
-  `searchFocusRequest` (`requestSearchFocus()`, `searchFocusDelivery()`,
-  `shouldRefocusShownViewer()`); totéž pro `navigate()` na už aktivní
-  položku, kde hint dřív zůstával viset. Klik na sekci, která už je vidět,
-  dál nic nedělá.
+  `searchFocusRequest` (`requestSearchFocus()`,
+  `shouldRefocusShownViewer()`). Klik na už aktivní záložku navigaci dělá
+  (viewer se inicializuje znovu) a focus dostane z hintu. Klik na sekci,
+  která už je vidět, nic nedělá — focus zůstane na tlačítku sekce
+  (rozhodnuto neřešit).
 - **Stará odpověď meta focus nedává:** kdo během načítání přejde jinam,
   tomu se focus nevrací (pořadové číslo inicializace ve `Viewer.svelte`).
 

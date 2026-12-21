@@ -11,7 +11,6 @@ import {
   isTouchOnly,
   shouldAutoFocusSearch,
   isSearchShortcut,
-  searchFocusDelivery,
   shouldRefocusShownViewer,
 } from '../../src/utils/viewerSearchFocus.js';
 import { NATIVE_RESERVED_SHORTCUTS } from '../../src/native/contract.js';
@@ -181,16 +180,6 @@ test('zkratka hledání se nepotká se zkratkami nativní aplikace', () => {
     assert.equal(isSearchShortcut({ key: reserved, ctrlKey: true }, body), false);
   }
   assert.equal(isSearchShortcut(key({ metaKey: true }), body), false);
-});
-
-test('searchFocusDelivery: nová položka hint, táž položka okamžitý požadavek', () => {
-  const viewer = { id: 'docs', type: 'viewer' };
-  assert.equal(searchFocusDelivery('persons', viewer, true), 'pending');
-  assert.equal(searchFocusDelivery(null, viewer, true), 'pending');
-  // Klik na aktivní záložku / viewer schovaný pod AI záložkou — bez inicializace.
-  assert.equal(searchFocusDelivery('docs', viewer, true), 'request');
-  assert.equal(searchFocusDelivery('docs', viewer, false), 'none');
-  assert.equal(searchFocusDelivery('x', { id: 'dashboard', type: 'dashboard' }, true), 'none');
 });
 
 test('shouldRefocusShownViewer: jen znovu ukázaný viewer (sekce po AI, jiná sekce)', () => {
