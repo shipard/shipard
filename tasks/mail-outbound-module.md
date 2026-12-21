@@ -1,6 +1,6 @@
 # Odchozí pošta jako samostatný modul jádra a fronta jen pro správce (#??? D1–D13)
 
-**Stav:** částečně — commity 1–2 hotové 2026-12-21 (D5: fronta, log a odesílatelé jen pro správce; modul `core.mailOutbound`, D1–D4, D6, D7, D9–D13); zbývá nasazení a issue, proklik v aplikaci a commit 3 (dokumentace, D8)
+**Stav:** částečně — kód i dokumentace hotové 2026-12-21 ve třech commitech (D1–D13); zbývá odeslání a nasazení, issue (až po nasazení commitu 1) a proklik v aplikaci s ne-správcem a na zdroji dat hostingu
 
 > Task pro Claude Code (3 commity). Design: issue #??? (založit po nasazení
 > commitu 1 — D5 je bezpečnostní oprava, veřejný text ji popíše až po
@@ -296,6 +296,12 @@ a proklik s ne-správcem v aplikaci.
 
 ### Commit 3 — `docs(mail): odchozí pošta jako samostatný modul (#??? D8)`
 
+**Hotovo 2026-12-21.** Navíc proti D8: `modules/core/mailOutbound/README.md`,
+odkaz z README modulu `core.mail` a řádek `doctor` v `docs/cli.md` (zdroj
+dat bez modulu). Oddíl Práva říká, proč jsou tabulky jen pro správce
+(fronta drží těla zpráv s jednorázovými odkazy, odesílatel určuje cestu
+pošty); dřívější stav nepopisuje — to patří do issue po nasazení.
+
 - Dokumentace podle D8, `php scripts/modules-index.php`,
   `python3 scripts/tasks-index.py`, hlavička `**Stav:**`.
 - `docs/mail/outbound.md` → oddíl Práva: doplnit plné zdůvodnění D5
@@ -322,5 +328,5 @@ a proklik s ne-správcem v aplikaci.
 - [x] Běžný zdroj dat (`install.base`): beze změny chování — odeslání faktury
       e-mailem, Odeslaná pošta s výsledkem transportu, `doctor` bez nových
       nálezů.
-- [ ] `vendor/bin/phpunit` (cíleně, pak celá sada) a pre-commit kontroly
+- [x] `vendor/bin/phpunit` (cíleně, pak celá sada) a pre-commit kontroly
       prošly; hlavička `**Stav:**` aktualizovaná.

@@ -95,8 +95,10 @@ posluchače pro řádky, jejichž `origin_ref` začíná prefixem, při:
 
 Mezistavy (další pokus po chybě) posluchač nedostává — zpráva je vidí jako
 `queued`. Stav fronty je v tu chvíli už zapsaný; výjimka posluchače se jen
-zaloguje a workera neshodí. `SentMessageOutboxListener` registruje
-`MailServiceFactory` pro prefix `sentMessage:`. Stav transportu přepisuje
+zaloguje a workera neshodí. `SentMessageOutboxListener` deklaruje modul
+`core.mail` polem `mailOutboxListeners` pro prefix `sentMessage:`
+a `MailServiceFactory` ho registruje ve zdroji dat, kde je modul aktivní
+(`outbound.md` → Posluchač výsledku transportu). Stav transportu přepisuje
 jen výsledek **posledního** řádku fronty (`last_outbox_id`) — opožděný
 výsledek staršího průchodu novější nepřebije; počet odeslání roste vždy.
 

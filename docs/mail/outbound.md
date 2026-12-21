@@ -1,11 +1,43 @@
 # Odchozí pošta — fronta, transporty, senders
 
-Obecná služba odchozí pošty modulu `core.mail`: fronta v DB s logem
-doručení, per-sender SMTP transporty a relay fallback. Používá ji auth
+Obecná služba odchozí pošty — modul jádra **`core.mailOutbound`**: fronta
+v DB s logem doručení, per-sender SMTP transporty a relay fallback. Používá ji auth
 flow (pozvánky, reset hesla — Fáze 0b) a odesílání dokladů (Odeslaná
 pošta, [sent.md](sent.md)), později alerty. Spec: `tasks/mail-outbound.md`
 (rozhodnutí D22–D27). Na dev a testovacích serverech chrání skutečné
 příjemce [pojistka](#pojistka-odchozí-pošty-mailsafety) (`mail.safety`, #95).
+
+## Modul `core.mailOutbound`
+
+Odchozí pošta je samostatný modul jádra se závislostí jen na `core.system`.
+Má ho každý zdroj dat s agendou pošty (`core.mail` na něm závisí) **i zdroj
+dat hostingu** (`install.hosting`) — pozvánky a obnova hesla účtů portálu
+potřebují frontu, agendu pošty ne.
+
+| Co | Kde |
+|---|---|
+| Tabulky `core_mail_outbox`, `core_mail_outbox_log`, `core_mail_senders` | `modules/core/mailOutbound/tables/` |
+| Viewer Odesílatelé pošty (`core.mail.senders`), stránka Odchozí pošta (`mail.defaultFrom`) | `module.jsonc`, `src/SendersViewer.php` |
+| Příkazy `mail-outbox-run`, `mail-outbox-retry`, `mail-send-test` | `src/Command/` |
+| Úloha cronu `mail-outbox-run` (slot `minute`, `order` 100 — první ve slotu) | `module.jsonc` → `cronJobs` |
+| Upozornění `core.mail.outbox_health`, katalog `core.mail.safetyActions` | `module.jsonc` |
+| Služba, transporty, pojistka | jádro — `src/Core/Mail/` |
+
+**Jména se nezměnila.** Tabulky, viewer, upozornění, katalog a klíč
+nastavení nesou `core_mail_*` / `core.mail.*` / `mail.*` z doby, kdy odchozí
+pošta patřila modulu `core.mail` — vědomá výjimka z pojmenování
+`{skupina}_{modul}_`, bez migrace dat (`docs/table-definitions.md` § 1).
+Nové věci modulu se jmenují po něm (`core.mailOutbound.viewerDetailLabels`).
+
+Co služba umí navíc, říkají **aktivní moduly zdroje dat**
+(`MailServiceFactory`):
+
+- **Přílohy zprávy** jen se zapnutým `core.attachments`. Modul odchozí
+  pošty na něm nezávisí; zpráva s přílohou ve zdroji dat bez něj skončí
+  chybou složení zprávy (`MailComposeException`), nikdy tichým vynecháním.
+  Pozvánka ani obnova hesla přílohy nemají.
+- **Posluchače výsledku transportu** deklarují moduly —
+  [níže](#posluchač-výsledku-transportu).
 
 ## Architektura
 
@@ -27,8 +59,11 @@ TransportResolver ──▶ SMTP
 
 Třídy žijí v `src/Core/Mail/` (`Shipard\Core\Mail`), wiring dělá
 `MailServiceFactory::create($dsConfig, $db)` — jediné místo, kde se mergí
-relay konfigurace (DS override ?? server default) a kde služba dostane
-výslednou pojistku zdroje dat (`MailSafetyConfig::forDataSource()`).
+relay konfigurace (DS override ?? server default), kde služba dostane
+výslednou pojistku zdroje dat (`MailSafetyConfig::forDataSource()`) a kde
+se podle aktivních modulů připojí přílohy a posluchači. Volající, který má
+`ModulePathResolver` (API), ho předá čtvrtým parametrem; ostatním si ho
+továrna složí ze `server.json`.
 
 - **Kdo posílá** rozhoduje volající: explicitní `from` v `OutboundMessage`,
   jinak DS default ze settings klíče **`mail.defaultFrom`** (Nastavení →
@@ -108,6 +143,8 @@ Výjimky, které tabulky nečtou přes generické API:
 
 Kód, který ne-správci něco z těchto tabulek ukazuje, je čte **službou**
 a vrací jen to, co potřebuje — `adminOnly` se kvůli němu neodebírá.
+Platí to i pro nové čtenáře: fronta je úložiště těl zpráv včetně
+jednorázových odkazů, ne agenda pro uživatele.
 
 ## Konfigurace
 
@@ -377,12 +414,14 @@ enqueue → pending ──claim──▶ sending ──ok──▶ sent
 
 ## Cron
 
-`mail-outbox-run` běží každou minutu na všech DS přes systémový dispatcher
+`mail-outbox-run` běží každou minutu na všech DS s modulem
+`core.mailOutbound` přes systémový dispatcher — úlohu deklaruje modul
+(`cronJobs`, `order` 100, takže běží před úlohami analýzy pošty)
 — slot `minute` generovaného `/etc/cron.d/shipard` (`shpd-server cron
 --slot=minute`; soubor spravuje `shpd-server upgrade`, živost hlídá
 `shpd-server doctor`). Žádná ruční cron konfigurace není potřeba —
 detaily viz [`../cli.md`](../cli.md) § `cron`. Slot `daily` navíc denně
-pouští `mail-idempotency-prune`.
+pouští `mail-idempotency-prune` (úloha `core.mail`, příjem pošty).
 
 Exit kód workeru je SUCCESS i při selhaných zprávách (selhání reportuje
 alert check a doctor, cron nesmí spamovat MAILTO); FAILURE jen při infra
@@ -442,9 +481,29 @@ uživatele>`, `send-test`); v kódu `OutboundMessage::$originModule`
 původu (`docs/table-definitions.md` → Původ záznamu, #185 D70), proto se
 sloupce fronty jmenují `origin_*`.
 
-Kdo chce znát výsledek, zaregistruje se podle
-prefixu `origin_ref`: `MailOutboxService::addOriginListener($prefix,
-OutboxOriginListener)`. Posluchač dostane `sent`, `failed` (vyčerpané
+Kdo chce znát výsledek, **deklaruje posluchače ve svém modulu** — fronta
+patří jádru a o původcích zpráv neví:
+
+```jsonc
+// module.jsonc modulu, který zprávy zařazuje
+"mailOutboxListeners": [
+    {"prefix": "sentMessage:", "class": "Shipard\\Module\\Core\\Mail\\Sent\\SentMessageOutboxListener"}
+]
+```
+
+`prefix` je začátek `origin_ref`, `class` třída s rozhraním
+`OutboxOriginListener` v namespace svého modulu. Vytváří se
+`new $class($db)` — jediný povinný argument konstruktoru je
+`DataSourceConnection`, další smí být jen nepovinné (pro testy).
+`MailServiceFactory` zaregistruje posluchače **aktivních modulů zdroje
+dat** (`Core\Mail\OutboxListeners::register()` →
+`MailOutboxService::addOriginListener()`); zdroj dat bez modulu posluchače
+nemá. Chyba deklarace — třída mimo kontrakt, stejný prefix ve dvou
+aktivních modulech — je výjimka při skládání služby, posluchač se nikdy
+tiše nevynechá. Pravidla nad stromem modulů hlídá `OutboxListenersTest`
+(`OutboxListeners::violations()`).
+
+Posluchač dostane `sent`, `failed` (vyčerpané
 pokusy) a `requeued` (`mail-outbox-retry`); mezistavy ne. U `sent` dostane
 i výsledek pojistky (`MailSafetyResult`) — „odesláno“ může znamenat
 přesměrováno nebo zachyceno. Chyba posluchače stav fronty nemění. Používá
