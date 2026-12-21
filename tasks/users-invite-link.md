@@ -1,6 +1,6 @@
 # Pozvánka odkazem, historie pozvánek a pozvánka pod pojistkou pošty
 
-**Stav:** hotovo — 2026-12-21 (#220 D1–D10; 4 commity); ověření 1–5 prošlo v prohlížeči na zdroji dat `4l3j-z` pod pojistkou `drop` (přijetí účtem poskytovatele proti místnímu hostingu), režimy přesměrování a vypnuté pojistky jen testy; nasazení vyžaduje `ds-upgrade` (nové sloupce `core_system_auth_tokens` a `core_mail_outbox`, texty a akce v konfiguraci)
+**Stav:** hotovo — 2026-12-21 (#220 D1–D10; 4 commity); ověření 1–5 v prohlížeči pod pojistkou `drop`, režimy přesměrování a vypnuté pojistky testy; nasazené (`ds-upgrade`, `npm run build`) a ověřené na produkčním hostingu 2026-12-21, #220 uzavřené
 
 > Task pro Claude Code (4 commity). Issue #220. Navazuje na hotové tasky
 > `tasks/users-invite-identity.md`, `tasks/users-invite-confirm.md`
