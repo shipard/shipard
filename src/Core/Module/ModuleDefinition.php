@@ -141,6 +141,8 @@ class ModuleDefinition
         public readonly array $hostingAddressKeyOwners = [],
         /** @var list<array{id: string, class: class-string}> zdroje záznamů lookupu mail-routeru (#191 D30) */
         public readonly array $hostingMailLookupSources = [],
+        /** @var list<array{prefix: string, class: class-string}> posluchači výsledku transportu odchozí pošty podle prefixu `origin_ref` */
+        public readonly array $mailOutboxListeners = [],
         /** @var array<string, string> jazyk → název z `name:<jazyk>` (#178 U13); čte {@see self::localizedName()} */
         public readonly array $names = [],
         /** @var array<string, string> jazyk → popis z `description:<jazyk>`; čte {@see self::localizedDescription()} */
@@ -827,6 +829,43 @@ class ModuleDefinition
         $hostingAddressKeyOwners = self::parseIdClassList($data, 'hostingAddressKeyOwners');
         $hostingMailLookupSources = self::parseIdClassList($data, 'hostingMailLookupSources');
 
+        // mailOutboxListeners — posluchači výsledku transportu odchozí pošty:
+        // {prefix, class}. Fronta zavolá třídu pro zprávy, jejichž
+        // `origin_ref` začíná prefixem (`Core\Mail\OutboxListeners`).
+        $mailOutboxListeners = [];
+        if (array_key_exists('mailOutboxListeners', $data)) {
+            if (!is_array($data['mailOutboxListeners']) || !array_is_list($data['mailOutboxListeners'])) {
+                throw new \InvalidArgumentException(
+                    "Module '{$data['id']}': mailOutboxListeners must be a JSON array",
+                );
+            }
+            foreach ($data['mailOutboxListeners'] as $idx => $listener) {
+                if (!is_array($listener)) {
+                    throw new \InvalidArgumentException(
+                        "Module '{$data['id']}': mailOutboxListeners[{$idx}] must be an object",
+                    );
+                }
+                $prefix = $listener['prefix'] ?? null;
+                if (!is_string($prefix) || trim($prefix) === '') {
+                    throw new \InvalidArgumentException(
+                        "Module '{$data['id']}': mailOutboxListeners[{$idx}].prefix must be a non-empty string",
+                    );
+                }
+                if (!isset($listener['class']) || !is_string($listener['class']) || $listener['class'] === '') {
+                    throw new \InvalidArgumentException(
+                        "Module '{$data['id']}': mailOutboxListeners[{$idx}] requires 'class'",
+                    );
+                }
+                if (isset($mailOutboxListeners[$prefix])) {
+                    throw new \InvalidArgumentException(
+                        "Module '{$data['id']}': mailOutboxListeners has duplicate prefix '{$prefix}'",
+                    );
+                }
+                $mailOutboxListeners[$prefix] = ['prefix' => $prefix, 'class' => $listener['class']];
+            }
+            $mailOutboxListeners = array_values($mailOutboxListeners);
+        }
+
         // importPlanSteps — kroky plánu převodu dat, které modul přidává
         // (#185 D125). Jádro hlídá jen obálku: seznam objektů, `id`
         // identifikátor, `areas` pole. Význam polí kroku a jeho oblastí zná
@@ -1298,6 +1337,7 @@ class ModuleDefinition
             importTransports: $importTransports,
             hostingAddressKeyOwners: $hostingAddressKeyOwners,
             hostingMailLookupSources: $hostingMailLookupSources,
+            mailOutboxListeners: $mailOutboxListeners,
             importPlanSteps: $importPlanSteps,
             importRecordFormats: $importRecordFormats,
             aiFunctions: $aiFunctions,

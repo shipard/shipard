@@ -378,7 +378,7 @@ function dispatch(
 		'alerts' => dispatchAlerts($route, $request, $db, $alertCheckRegistry, $configRuntime, resolveLanguage($request, $resolved->config), $resolved->config),
 		'reports' => dispatchReports($route, $request, $db, $configRuntime, $modulePathResolver, $resolved, resolveLanguage($request, $resolved->config), $auth),
 		'prints' => dispatchPrints($route, $request, $auth, $tables, $db, $modulePathResolver, $resolved, resolveLanguage($request, $resolved->config), $serverConfig, $configRuntime),
-		'sentMessages' => dispatchSentMessages($route, $auth, $tables, $db, $resolved, $configRuntime, $serverConfig),
+		'sentMessages' => dispatchSentMessages($route, $auth, $tables, $db, $resolved, $configRuntime, $serverConfig, $modulePathResolver),
 		'setup' => dispatchSetup($route, $request, $auth, $db, $alertCheckRegistry, $configRuntime, $modulePathResolver, resolveLanguage($request, $resolved->config), $tables, $resolved->config, $documentRegistry ?? new \Shipard\Core\Document\DocumentRegistry(), $documentEventDispatcher),
 		'dsAbout' => dispatchDsAbout($route, $auth, $db, $configRuntime, $resolved->config, resolveLanguage($request, $resolved->config), $tables),
 		'addons' => dispatchAddons($route, $request, $auth, $db, $configRuntime, $resolved->config, $modulePathResolver, $serverConfig, resolveLanguage($request, $resolved->config)),
@@ -1069,13 +1069,14 @@ function dispatchSentMessages(
 	\Shipard\Api\ResolvedDataSource $resolved,
 	?\Shipard\Core\Config\ConfigRuntime $configRuntime,
 	?ServerConfig $serverConfig,
+	?ModulePathResolver $modulePathResolver = null,
 ): Response {
 	$store = new \Shipard\Module\Core\Mail\Sent\SentMessageStore($db);
 	$ctrl  = new \Shipard\Api\Controller\SentMessagesController(
 		$store,
 		new \Shipard\Module\Core\Mail\Sent\SentMessageTransport(
 			$store,
-			\Shipard\Core\Mail\MailServiceFactory::create($resolved->config, $db, $serverConfig),
+			\Shipard\Core\Mail\MailServiceFactory::create($resolved->config, $db, $serverConfig, $modulePathResolver),
 		),
 		new \Shipard\Module\Core\Mail\Sent\SentMessageTransportInfo($db, $configRuntime),
 		// Import ze starého systému (#104): přílohy zprávy zakládá

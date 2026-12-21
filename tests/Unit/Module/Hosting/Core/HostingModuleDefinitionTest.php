@@ -226,6 +226,6 @@ class HostingModuleDefinitionTest extends TestCase
         $module = ModuleLoader::loadModule(dirname(__DIR__, 5) . '/modules/install/hosting');
 
         $this->assertSame('install.hosting', $module->id);
-        $this->assertSame(['core.system', 'core.alerts', 'hosting.core'], $module->dependencies);
+        $this->assertSame(['core.system', 'core.alerts', 'core.mailOutbound', 'hosting.core'], $module->dependencies);
     }
 }

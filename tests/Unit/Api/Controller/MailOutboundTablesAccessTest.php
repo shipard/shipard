@@ -161,7 +161,7 @@ class MailOutboundTablesAccessTest extends TestCase
             name: 'Mail senders',
             table: 'core_mail_senders',
             class: null,
-            moduleId: 'core.mail',
+            moduleId: 'core.mailOutbound',
             icon: null,
         ));
         $ctrl   = new ViewerController();

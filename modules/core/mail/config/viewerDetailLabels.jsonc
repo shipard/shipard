@@ -7,7 +7,7 @@
     // inside the Content tab.
     //
     // Section `texts` holds the texts of all core.mail viewers
-    // (IncomingMessagesViewer, MailboxesViewer, SendersViewer,
+    // (IncomingMessagesViewer, MailboxesViewer,
     // AIProfilesViewer, SenderRulesViewer, PreprocessRulesViewer,
     // SentMessagesViewer) — list
     // rows and detail (#133 D66). Bare `name` is the English variant and
@@ -129,18 +129,6 @@
         "conditionDomain": { "name": "domain: {value}", "name:cs": "doména: {value}", "name:en": "domain: {value}" },
         "conditionSubject": { "name": "subject: {value}", "name:cs": "předmět: {value}", "name:en": "subject: {value}" },
         "conditionBody": { "name": "body: {value}", "name:cs": "tělo: {value}", "name:en": "body: {value}" },
-        // Odesílatelé (`SendersViewer`): skupina i položka s adresou serveru.
-        "smtp": { "name": "SMTP", "name:cs": "SMTP", "name:en": "SMTP" },
-        // Odesílatelé: štítky hesla v řádku seznamu, položky skupiny SMTP
-        // (uživatel, heslo jen jako příznak nastaveno / nenastaveno) a akce
-        // detailu Nastavit heslo.
-        "passwordSet": { "name": "password set", "name:cs": "heslo nastaveno", "name:en": "password set" },
-        "noPassword": { "name": "no password", "name:cs": "bez hesla", "name:en": "no password" },
-        "username": { "name": "Username", "name:cs": "Uživatel", "name:en": "Username" },
-        "password": { "name": "Password", "name:cs": "Heslo", "name:en": "Password" },
-        "valueSet": { "name": "set", "name:cs": "nastaveno", "name:en": "set" },
-        "valueNotSet": { "name": "not set", "name:cs": "nenastaveno", "name:en": "not set" },
-        "setPassword": { "name": "Set password", "name:cs": "Nastavit heslo", "name:en": "Set password" },
 
         // --- Odeslaná pošta (`SentMessagesViewer`) ---
         // Podtitulek detailu: „Komu: adresy“ (titulek bez předmětu = `noSubject`).

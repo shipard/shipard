@@ -26,7 +26,8 @@ class CronJobRegistryTest extends TestCase
      */
     private const EXPECTED = [
         'minute' => [
-            ['mail-outbox-run', 'core.mail', ['active']],
+            // fronta odchozí pošty první (`order` 100) — i na hostingu bez `core.mail`
+            ['mail-outbox-run', 'core.mailOutbound', ['active']],
             ['mail-analysis-reap', 'core.mail', ['active']],
             ['mail-preprocess --sweep', 'core.mail', ['active']],
             ['mail-analyze --sweep', 'core.mail', ['active']],

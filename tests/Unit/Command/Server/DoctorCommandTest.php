@@ -154,6 +154,11 @@ class TestableDoctorCommand extends DoctorCommand
     {
         return $this->checkDataSourceMailSafety($spec, $config, $output);
     }
+
+    public function checkMailOutboundPublic(PermissionSpec $spec, array $config, OutputInterface $output): int
+    {
+        return $this->checkMailOutbound($spec, $config, $output);
+    }
 }
 
 class DoctorCommandTest extends TestCase
@@ -1960,6 +1965,28 @@ class DoctorCommandTest extends TestCase
 
         $section = substr($tester->getDisplay(), (int) strpos($tester->getDisplay(), 'Outbound mail'));
         $this->assertStringContainsString('Mail safety: drop — nothing is sent', $section);
+    }
+
+    public function testOutboundMailSkipsDataSourceWithoutTheOutboundModule(): void
+    {
+        $spec = $this->makeSpec();
+        // Bez modulu odchozí pošty frontu nemá; s ním se doctor ptá databáze
+        // (tady nedostupné → skipped) a moduly, které určit nejde, sekci
+        // nevyřadí.
+        $this->createDataSourceFixture($spec, 'test-0001-test-0001', extra: ['modules' => ['core.alerts']]);
+        $this->createDataSourceFixture($spec, 'test-0002-test-0002', extra: ['modules' => ['install.hosting']]);
+        $this->createDataSourceFixture($spec, 'cccc-cccc-cccc-cccc');
+
+        $command = new TestableDoctorCommand($this->tempConfigPath, $spec);
+        $output  = new \Symfony\Component\Console\Output\BufferedOutput();
+        $errors  = $command->checkMailOutboundPublic($spec, ['mode' => 'development'], $output);
+        $out     = $output->fetch();
+
+        $this->assertSame(0, $errors);
+        $this->assertStringContainsString('  - test-0001-test-0001: outbound mail module not active', $out);
+        $this->assertStringNotContainsString('test-0002-test-0002: outbound mail module not active', $out);
+        $this->assertStringContainsString('test-0002-test-0002: skipped (', $out);
+        $this->assertStringContainsString('cccc-cccc-cccc-cccc: skipped (', $out);
     }
 
     // ── Pojistka pošty zdrojů dat (#191 D32, D33) ────────────────────

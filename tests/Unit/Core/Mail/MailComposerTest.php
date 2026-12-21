@@ -122,6 +122,22 @@ class MailComposerTest extends TestCase
         $this->assertSame('faktura.pdf', $parts[0]->getFilename());
     }
 
+    public function testMessageWithoutAttachmentsNeedsNoAttachmentService(): void
+    {
+        // Zdroj dat bez modulu příloh (hosting): pozvánka i obnova hesla projdou.
+        $email = (new MailComposer(null))->compose($this->baseRow());
+
+        $this->assertSame([], $email->getAttachments());
+    }
+
+    public function testAttachmentWithoutTheAttachmentsModuleThrows(): void
+    {
+        $this->expectException(MailComposeException::class);
+        $this->expectExceptionMessageMatches('/module core\.attachments is not active/');
+
+        (new MailComposer(null))->compose($this->baseRow(['attachments' => '[9]']));
+    }
+
     public function testMissingAttachmentRowThrows(): void
     {
         $attachments = $this->createMock(AttachmentService::class);

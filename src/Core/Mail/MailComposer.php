@@ -14,12 +14,13 @@ use Symfony\Component\Mime\Email;
  * (`email_from_name`), „Komu“ a kopie jako seznamy adres (`AddressList`).
  * Text + HTML tělo (obě → multipart/alternative), přílohy resolve přes
  * core.attachments.
- * Chybějící příloha = výjimka (fail pokusu), nikdy tiché vynechání.
+ * Chybějící příloha = výjimka (fail pokusu), nikdy tiché vynechání — stejně
+ * jako zpráva s přílohou ve zdroji dat bez modulu příloh (služba `null`).
  */
 class MailComposer
 {
     public function __construct(
-        private readonly AttachmentService $attachments,
+        private readonly ?AttachmentService $attachments,
     ) {
     }
 
@@ -55,7 +56,15 @@ class MailComposer
             $email->html($bodyHtml);
         }
 
-        foreach ($this->decodeAttachmentIds($id, $row['attachments'] ?? null) as $attachmentId) {
+        $attachmentIds = $this->decodeAttachmentIds($id, $row['attachments'] ?? null);
+        if ($attachmentIds !== [] && $this->attachments === null) {
+            throw new MailComposeException(
+                "Outbox #{$id}: message has attachments but module core.attachments"
+                . ' is not active in this data source',
+            );
+        }
+
+        foreach ($attachmentIds as $attachmentId) {
             $attachment = $this->attachments->getAttachment($attachmentId);
             if ($attachment === null || (int) ($attachment['is_deleted'] ?? 0) === 1) {
                 throw new MailComposeException("Outbox #{$id}: attachment {$attachmentId} not found");

@@ -10,6 +10,8 @@
     "dependencies": [
         "core.system",
         "core.attachments",
+        // Fronta odchozí pošty, odesílatelé a jejich příkazy.
+        "core.mailOutbound",
         "core.ai",
         "base.persons"
     ],
@@ -20,9 +22,6 @@
         "Shipard\\Module\\Core\\Mail\\Command\\MailRouterBootstrapCommand",
         "Shipard\\Module\\Core\\Mail\\Command\\MailRouterSetupCommand",
         "Shipard\\Module\\Core\\Mail\\Command\\MailIdempotencyPruneCommand",
-        "Shipard\\Module\\Core\\Mail\\Command\\MailOutboxRunCommand",
-        "Shipard\\Module\\Core\\Mail\\Command\\MailOutboxRetryCommand",
-        "Shipard\\Module\\Core\\Mail\\Command\\MailSendTestCommand",
         "Shipard\\Module\\Core\\Mail\\Command\\MailAnalysisReapCommand",
         "Shipard\\Module\\Core\\Mail\\Command\\MailPreprocessCommand",
         "Shipard\\Module\\Core\\Mail\\Command\\MailAnalyzeCommand",
@@ -33,13 +32,12 @@
     ],
 
     // Úlohy cronu (#172 D6). Pořadí ve slotu `minute` je pořadí deklarace:
-    // fronta odchozí pošty, uvolnění vypršelých claimů analýzy, pak záchranné
-    // sweepy — primární spouštěč předzpracování i analýzy je odpojený proces
+    // uvolnění vypršelých claimů analýzy, pak záchranné sweepy (fronta
+    // odchozí pošty běží před nimi — úloha `core.mailOutbound`) — primární spouštěč předzpracování i analýzy je odpojený proces
     // po příjmu zprávy (tasks/mail-preprocess.md D8,
     // tasks/mail-analysis-inprocess.md D14). Úklid idempotenčních klíčů běží
     // i ve stavu jen ke čtení.
     "cronJobs": [
-        {"command": "mail-outbox-run", "slot": "minute"},
         {"command": "mail-analysis-reap", "slot": "minute"},
         {"command": "mail-preprocess --sweep", "slot": "minute"},
         {"command": "mail-analyze --sweep", "slot": "minute"},
@@ -79,9 +77,6 @@
         "core_mail_incoming_idempotency",
         "core_mail_ai_profiles",
         "core_mail_analysis_claims",
-        "core_mail_senders",
-        "core_mail_outbox",
-        "core_mail_outbox_log",
         "core_mail_sender_rules",
         "core_mail_preprocess_rules",
         "core_mail_sent_messages"
@@ -90,12 +85,10 @@
     // ds-reset chrání AI profily — je to konfigurace (vč. admin úprav
     // name/is_default/is_active a lokálně laděného promptu), ne migrovaná
     // data. Backendy chrání analogicky core.ai.
-    // Senders jsou konfigurace (transporty per from adresa); outbox a log
-    // jsou data — při resetu se mažou. Sender rules (pravidla došlé pošty)
-    // jsou rovněž konfigurace, stejně jako pravidla předzpracování.
+    // Sender rules (pravidla došlé pošty) jsou rovněž konfigurace, stejně
+    // jako pravidla předzpracování. Odesílatele chrání `core.mailOutbound`.
     "keepOnReset": [
         "core_mail_ai_profiles",
-        "core_mail_senders",
         "core_mail_sender_rules",
         "core_mail_preprocess_rules"
     ],
@@ -103,41 +96,16 @@
     // core_mail_incoming_messages má viewer core.mail.incoming (Došlá pošta)
     // a zůstává v hlavní navigaci — do settings nepatří.
     // AI backendy se přesunuly do core.ai (i jejich settingsItem + keepOnReset).
+    // Odesílatelé, fronta, její log a stránka Odchozí pošta (pořadí 70–85)
+    // patří `core.mailOutbound`.
     "settingsItems": [
         { "viewer": "core.mail.mailboxes",          "section": "other", "subsection": "other.mail", "order": 10 },
         { "table": "core_mail_message_analyses",    "section": "other", "subsection": "other.mail", "order": 20 },
         { "table": "core_mail_incoming_idempotency","section": "other", "subsection": "other.mail", "order": 30 },
         { "viewer": "core.mail.aiProfiles",         "section": "other", "subsection": "other.mail", "order": 50 },
         { "table": "core_mail_analysis_claims",     "section": "other", "subsection": "other.mail", "order": 60 },
-        { "viewer": "core.mail.senders",            "section": "other", "subsection": "other.mail", "order": 70 },
-        { "table": "core_mail_outbox",              "section": "other", "subsection": "other.mail", "order": 75 },
-        { "table": "core_mail_outbox_log",          "section": "other", "subsection": "other.mail", "order": 80 },
-        { "page": "mailOutbound",                   "section": "other", "subsection": "other.mail", "order": 85 },
         { "viewer": "core.mail.senderRules",        "section": "other", "subsection": "other.mail", "order": 90 },
         { "viewer": "core.mail.preprocessRules",    "section": "other", "subsection": "other.mail", "order": 95 }
-    ],
-
-    "settingsPages": [
-        {
-            "id": "mailOutbound",
-            "name": "Outbound mail",
-            "name:cs": "Odchozí pošta",
-            "name:en": "Outbound mail",
-            "icon": "mail-out",
-            "fields": [
-                {
-                    "id": "mail.defaultFrom",
-                    "type": "text",
-                    "name": "Default from address",
-                    "name:cs": "Výchozí adresa odesílatele",
-                    "name:en": "Default from address",
-                    "hint": "Used when the caller does not specify a from address.",
-                    "hint:cs": "Použije se, když volající neurčí adresu odesílatele.",
-                    "hint:en": "Used when the caller does not specify a from address.",
-                    "maxLength": 200
-                }
-            ]
-        }
     ],
 
     "viewers": [
@@ -178,15 +146,6 @@
             "table": "core_mail_mailboxes",
             "class": "Shipard\\Module\\Core\\Mail\\MailboxesViewer",
             "detailHeader": {"title": "{name}", "subtitle": "{mailbox_id}"}
-        },
-        {
-            "id": "core.mail.senders",
-            "name": "Mail senders",
-            "name:cs": "Odesílatelé pošty",
-            "name:en": "Mail senders",
-            "icon": "address-book",
-            "table": "core_mail_senders",
-            "class": "Shipard\\Module\\Core\\Mail\\SendersViewer"
         },
         {
             "id": "core.mail.aiProfiles",
@@ -268,6 +227,13 @@
         {"table": "core_mail_incoming_messages", "class": "Shipard\\Module\\Core\\Mail\\IncomingMessageAttachmentGroups"}
     ],
 
+    // Odeslaná pošta si propisuje výsledek transportu z fronty (#90 D43):
+    // posluchač zpráv s `origin_ref` začínajícím prefixem. Prefix je
+    // `SentMessageStore::ORIGIN_REF_PREFIX`.
+    "mailOutboxListeners": [
+        {"prefix": "sentMessage:", "class": "Shipard\\Module\\Core\\Mail\\Sent\\SentMessageOutboxListener"}
+    ],
+
     "attachmentGuards": [
         {
             "table": "core_mail_sent_messages",
@@ -276,20 +242,6 @@
     ],
 
     "alertChecks": [
-        {
-            "id": "core.mail.outbox_health",
-            "name": "Outbound mail queue health",
-            "name:cs": "Zdraví fronty odchozí pošty",
-            "name:en": "Outbound mail queue health",
-            "description": "Failed outbound messages in the last 24 h and stuck pending messages (worker or relay down).",
-            "description:cs": "Selhané odchozí zprávy za posledních 24 h a zaseklé pending zprávy (worker nebo relay leží).",
-            "description:en": "Failed outbound messages in the last 24 h and stuck pending messages (worker or relay down).",
-            "class": "Shipard\\Core\\Mail\\MailOutboxAlertCheck",
-            "severity": "warning",
-            "interval": "15m",
-            "navSection": "_top",
-            "tags": ["mail"]
-        },
         {
             "id": "core.mail.analysis_stalled",
             "name": "Mail analysis stalled",
@@ -432,10 +384,6 @@
         {
             "id": "core.mail.sentChannels",
             "file": "config/sentChannels.jsonc"
-        },
-        {
-            "id": "core.mail.safetyActions",
-            "file": "config/safetyActions.jsonc"
         }
     ]
 }

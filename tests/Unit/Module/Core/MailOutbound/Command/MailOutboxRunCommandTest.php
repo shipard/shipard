@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Shipard\Tests\Unit\Module\Core\Mail\Command;
+namespace Shipard\Tests\Unit\Module\Core\MailOutbound\Command;
 
 use PHPUnit\Framework\TestCase;
-use Shipard\Module\Core\Mail\Command\MailOutboxRunCommand;
+use Shipard\Module\Core\MailOutbound\Command\MailOutboxRunCommand;
 use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Mail\MailOutboxService;

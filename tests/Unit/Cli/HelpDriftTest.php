@@ -25,7 +25,7 @@ class HelpDriftTest extends TestCase
     private const IGNORED = ['help', 'list', 'completion', '_complete'];
 
     /** Moduly zdroje dat hostingu (`install.hosting` rozvinutý resolverem). */
-    private const HOSTING_MODULES = ['core.system', 'core.alerts', 'world.base', 'hosting.core', 'install.hosting'];
+    private const HOSTING_MODULES = ['core.system', 'core.alerts', 'core.mailOutbound', 'world.base', 'hosting.core', 'install.hosting'];
 
     public function testDsHelpListsAllCoreCommands(): void
     {
@@ -53,10 +53,12 @@ class HelpDriftTest extends TestCase
             $active = $this->moduleCommandNames(self::HOSTING_MODULES);
             $this->assertContains('hosting-oidc-init', $active);
             $this->assertContains('alerts-run', $active);
+            // Odchozí pošta patří i hostingu (pozvánky, obnova hesla).
+            $this->assertContains('mail-outbox-run', $active);
 
             $inactive = array_values(array_diff($this->moduleCommandNames(self::allModuleIds()), $active));
             $this->assertContains('vat-periods-ensure', $inactive);
-            $this->assertContains('mail-outbox-run', $inactive);
+            $this->assertContains('mail-analyze', $inactive);
             $this->assertSame([], $this->listedAmong($display, $inactive), 'příkazy neaktivních modulů v nápovědě nejsou');
         });
     }

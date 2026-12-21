@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Shipard\Tests\Unit\Module\Core\Mail\Sent;
 
 use PHPUnit\Framework\TestCase;
+use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Mail\MailSafetyResult;
 use Shipard\Core\Mail\OutboxOriginListener;
 use Shipard\Module\Core\Mail\Sent\SentMessageOutboxListener;
@@ -25,7 +26,7 @@ class SentMessageOutboxListenerTest extends TestCase
         $store->expects($this->once())->method('markSafety')->with(7, 31, null, null);
         $store->expects($this->never())->method('markFailed');
 
-        (new SentMessageOutboxListener($store))
+        (new SentMessageOutboxListener($this->createMock(DataSourceConnection::class), $store))
             ->outboxStateChanged('sentMessage:7', 31, OutboxOriginListener::STATE_SENT, $this->at());
     }
 
@@ -43,7 +44,7 @@ class SentMessageOutboxListenerTest extends TestCase
             $store->expects($this->once())->method('markSent')->with(7, 31, $this->at());
             $store->expects($this->once())->method('markSafety')->with(7, 31, $action, $target);
 
-            (new SentMessageOutboxListener($store))->outboxStateChanged(
+            (new SentMessageOutboxListener($this->createMock(DataSourceConnection::class), $store))->outboxStateChanged(
                 'sentMessage:7',
                 31,
                 OutboxOriginListener::STATE_SENT,
@@ -60,7 +61,7 @@ class SentMessageOutboxListenerTest extends TestCase
         $store->expects($this->once())->method('markFailed')->with(7, 31, 'Mailbox unavailable', $this->at());
         $store->expects($this->never())->method('markSafety');
 
-        (new SentMessageOutboxListener($store))->outboxStateChanged(
+        (new SentMessageOutboxListener($this->createMock(DataSourceConnection::class), $store))->outboxStateChanged(
             'sentMessage:7',
             31,
             OutboxOriginListener::STATE_FAILED,
@@ -74,7 +75,7 @@ class SentMessageOutboxListenerTest extends TestCase
         $store = $this->createMock(SentMessageStore::class);
         $store->expects($this->once())->method('markRequeued')->with(7, 31, $this->at());
 
-        (new SentMessageOutboxListener($store))
+        (new SentMessageOutboxListener($this->createMock(DataSourceConnection::class), $store))
             ->outboxStateChanged('sentMessage:7', 31, OutboxOriginListener::STATE_REQUEUED, $this->at());
     }
 
@@ -83,7 +84,7 @@ class SentMessageOutboxListenerTest extends TestCase
         $store = $this->createMock(SentMessageStore::class);
         $store->expects($this->never())->method('markSent');
 
-        (new SentMessageOutboxListener($store))
+        (new SentMessageOutboxListener($this->createMock(DataSourceConnection::class), $store))
             ->outboxStateChanged('sentMessage:x', 31, OutboxOriginListener::STATE_SENT, $this->at());
     }
 }

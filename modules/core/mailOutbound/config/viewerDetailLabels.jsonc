@@ -1,0 +1,20 @@
+{
+    // core.mailOutbound.viewerDetailLabels
+    //
+    // Texty vieweru Odesílatelé pošty (`SendersViewer`). Viewer má jen
+    // sdílený tab Přehled, sekce `tabs` proto chybí.
+    "texts": {
+        // Skupina i položka s adresou serveru.
+        "smtp": { "name": "SMTP", "name:cs": "SMTP", "name:en": "SMTP" },
+        // Štítky hesla v řádku seznamu, položky skupiny SMTP (uživatel,
+        // heslo jen jako příznak nastaveno / nenastaveno) a akce detailu
+        // Nastavit heslo.
+        "passwordSet": { "name": "password set", "name:cs": "heslo nastaveno", "name:en": "password set" },
+        "noPassword": { "name": "no password", "name:cs": "bez hesla", "name:en": "no password" },
+        "username": { "name": "Username", "name:cs": "Uživatel", "name:en": "Username" },
+        "password": { "name": "Password", "name:cs": "Heslo", "name:en": "Password" },
+        "valueSet": { "name": "set", "name:cs": "nastaveno", "name:en": "set" },
+        "valueNotSet": { "name": "not set", "name:cs": "nenastaveno", "name:en": "not set" },
+        "setPassword": { "name": "Set password", "name:cs": "Nastavit heslo", "name:en": "Set password" }
+    }
+}
