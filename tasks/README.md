@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 588 tasků: **naplánováno** 4 · **částečně** 35 · **zrušeno** 1 · **hotovo** 548.
+Celkem 589 tasků: **naplánováno** 5 · **částečně** 35 · **zrušeno** 1 · **hotovo** 548.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -28,6 +28,7 @@ nevypisují — níže je jen to, co není dokončené.
 | `ai-profile-sync-in-ds-upgrade.md` | naplánováno | sync není v `DsUpgradeCommand` |
 | `auth-phase0a-hardening.md` | naplánováno | rate limiting a evidence neúspěšných přihlášení chybí |
 | `dashboard-alert-grouping.md` | naplánováno | design schválen 2026-07-16, neimplementováno |
+| `design-system-dark-sidebar.md` | naplánováno | #221 (D224–D227, U1–U6 schválené 2026-12-22) |
 | `migration-check.md` | naplánováno | návrh, čeká na schválení rozhodnutí M1–M7, pak implementace |
 | `accbal-operation-first.md` | částečně | kód, testy a docs hotové 2026-09-22 (5 commitů); ověřeno na `btpg-p` po resetu + reimportu 2026-09-22 (rok 2026: 104 dluhů, přeplatky 0, uzávěrkové řádky 0, nastavení `legacy`; zbývajících 8 párů proti starému = proformy → #69 D21); zbývá `ds-upgrade` + reset/reimport a srovnání `e8w1-i` |
 | `accbal-payment-side.md` | částečně | generátor, viewer, testy a docs hotové 2026-09-22 (3 commity, bez změny schématu); zbývá `btpg-p` po `old_shipard` task 41 + reimportu: `accbal-regenerate --all`, kontrola Přijaté zálohy 2026 (bankovní 324 jako předpisy, `bal_side` 0, +) a Poskytnuté zálohy ≈ starý 17 / 178 078, výsledek do #69 |
@@ -261,6 +262,7 @@ v [`docs/design-system.md`](../docs/design-system.md).
 | `viewer-filter-bar.md` | Lišta vieweru přes seznam i detail: stav v rozbalovacím tlačítku, akce seznamu nezávislé na výběru řádku, filtry jako tlačítka s umístěním (`placement`) a „+ Filtr“, období z reportů (typ `period`), úzká lišta a panel filtrů na telefonu, nové filtry doklady a Osoby (#213, D187–D201) |
 | `viewer-search-keywords.md` | Klíčová slova v hledání vieweru: klíče v definicích filtrů s překladem a anglickým aliasem (`keyword`, katalog `filterKeywords`), `je:` pro zaškrtávací filtry a stavy, slovo nastaví filtr a z pole zmizí, nabídka klíčů a hodnot, nápovědný řádek (#214, D202–D209) |
 | `viewer-search-focus.md` | Focus v hledání vieweru po otevření z navigace (ne po prokliku a návratu, ne na dotykovém zařízení, ne při vrstvě), jednorázový hint `pendingSearchFocus`, zkratka `/` (#215, D210–D215) |
+| `design-system-dark-sidebar.md` | Tmavý vzhled: světlejší sidebar, světlá hrana mezi sidebarem a obsahem (vlastní vzhled bez ní), výraznější stín jen u vysunutého sidebaru, tlumený text sidebaru v kontrole kontrastu (#221, D224–D227) |
 
 ## Mobilní (responzivní) UI
 
