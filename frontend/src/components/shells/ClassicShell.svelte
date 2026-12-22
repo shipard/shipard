@@ -94,6 +94,8 @@
     width: var(--shpd-classic-strip-width);
     flex-shrink: 0;
     background: var(--shpd-sidebar-bg-image, var(--shpd-color-bg-sidebar));
+    /* Hrana vůči obsahu jako u sidebaru (#221 D225) — jen tmavý vzhled. */
+    border-right: 1px solid var(--shpd-color-sidebar-edge);
     overflow: hidden;
   }
 

@@ -110,7 +110,28 @@ test('vrácené klíče jsou podmnožinou SIDEBAR_TOKEN_NAMES', () => {
   }
 });
 
-test('gradient má všech 9 tokenů, solid 8 (bez bg-image)', () => {
-  assert.equal(Object.keys(deriveSidebarTokens(gradient(['#00345C', '#0E4F5C']), 'light', 100)).length, 9);
-  assert.equal(Object.keys(deriveSidebarTokens(solid('#00345C'), 'light', 100)).length, 8);
+test('gradient má všech 10 tokenů, solid 9 (bez bg-image)', () => {
+  assert.equal(Object.keys(deriveSidebarTokens(gradient(['#00345C', '#0E4F5C']), 'light', 100)).length, 10);
+  assert.equal(Object.keys(deriveSidebarTokens(solid('#00345C'), 'light', 100)).length, 9);
+});
+
+test('hrana sidebaru je průhledná pro světlou i tmavou bázi (#221 D225)', () => {
+  // Tmavá báze by bez tokenu zdědila světlou hranu z [data-theme="dark"].
+  for (const base of ['light', 'dark']) {
+    for (const sidebar of [
+      solid('#00345C'),
+      solid('#E3D5B8'),
+      gradient(['#00345C', '#0E4F5C']),
+      gradient(['#DBE4EE', '#E3D5B8']),
+    ]) {
+      for (const opacity of [100, 40, 0]) {
+        assert.equal(
+          deriveSidebarTokens(sidebar, base, opacity)['--shpd-color-sidebar-edge'],
+          'transparent',
+          `${sidebar.type}, báze ${base}, opacity ${opacity}`,
+        );
+      }
+    }
+  }
+  assert.ok(SIDEBAR_TOKEN_NAMES.includes('--shpd-color-sidebar-edge'), 'přepnutí na vestavěný vzhled token vyčistí');
 });

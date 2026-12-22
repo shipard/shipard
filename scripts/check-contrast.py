@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Kontrast hlídaných dvojic tokenů v obou vzhledech (#153 D88–D95, #156 D109–D112).
+"""Kontrast hlídaných dvojic tokenů v obou vzhledech (#153 D88–D95, #156 D109–D112, #221 D227).
 
 Tónové tokeny jsou laděné na pozadí stránky. Jinde — na sidebaru, na
 tónovaném podkladu, na vybraném řádku a v tmavém vzhledu — kontrast
@@ -108,6 +108,12 @@ def _pairs() -> list[Pair]:
     add(["text"], ["bg-selected", "bg-selected-hover"], TEXT, "D91 vybraný řádek")
     # Sidebar: text i ikona chyby v barvě textu sidebaru (D89).
     add(["text-sidebar"], ["bg-sidebar"], TEXT, "D89 sidebar")
+    # Tlumený text sidebaru (nadpisy skupin, ikony hlavičky) a nabídka nad
+    # sidebarem (#221 D227). Na ploše nabídky je tlumenou barvou jen šipka
+    # podnabídky, ne text — proto práh značky.
+    add(["text-sidebar-muted"], ["bg-sidebar"], TEXT, "D227 tlumený text sidebaru")
+    add(["text-sidebar"], ["bg-sidebar-elevated"], TEXT, "D227 nabídka nad sidebarem")
+    add(["text-sidebar-muted"], ["bg-sidebar-elevated"], MARK, "D227 šipka podnabídky")
     # Text na tónovaném podkladu jen přes Badge — dvojice stavů (D90).
     for state in STATES:
         add([f"state-{state}-text"], [f"state-{state}-bg"], TEXT, "D90 Badge")

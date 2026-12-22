@@ -480,7 +480,9 @@
     left: 0;
     height: auto;
     z-index: 950;
-    box-shadow: var(--shpd-shadow-lg);
+    /* Vlastní token (#221 D226): v tmavém vzhledu výraznější stín,
+       `--shpd-shadow-lg` na tmavé bázi není vidět. */
+    box-shadow: var(--shpd-shadow-sidebar);
     animation: shpd-sidebar-peek-in 0.15s ease-out;
   }
 
