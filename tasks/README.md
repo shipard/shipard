@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 589 tasků: **naplánováno** 4 · **částečně** 35 · **zrušeno** 1 · **hotovo** 549.
+Celkem 589 tasků: **naplánováno** 4 · **částečně** 36 · **zrušeno** 1 · **hotovo** 548.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -37,6 +37,7 @@ nevypisují — níže je jen to, co není dokončené.
 | `addons-settings-page.md` | částečně | kód, testy a dokumentace hotové 2026-11-29 (6 commitů); zbývá proklik stránky s přihlášením (ne-admin, read-only, blok s neodeslanou tržbou, Nedokončeno naostro) a `ds-upgrade` zdrojů dat |
 | `ai-bedrock-eu.md` | částečně | kroky 1–5 hotové 2026-10-11 (5 commitů, celá sada 9 027 testů; `ds-upgrade` jen `4l3j`); ověření 1–7 s reálným klíčem odloženo: přihlášení klíčem i tvar chyb ověřeny, ale testovací účet AWS nemá přístup k žádnému modelu Anthropicu (403 „not available for this account“ i přímo v konzoli AWS) — řeší se na straně AWS; po zpřístupnění stačí `shpd-ds ai-test` a body 2–5, 7, výsledek do #85 |
 | `auth-fail-closed.md` | částečně | kód, testy a dokumentace hotové 2026-11-30 (3 commity); ověřeno 2026-11-30 (body 1–3 na zdroji dat `free` vlastní maticí požadavků, body 4–6 ručně v Chromu, Safari a aplikaci na Macu); zbývá nasazení a veřejná issue (D5) |
+| `design-system-dark-sidebar.md` | částečně | D224–D227 (U1–U6) hotové a ručně ověřené 2026-12-22 (2 commity, #221; odchylky v „Poznámky k implementaci“); zbývá oprava z ověření D228–D229 (kapitola „Oprava po ověření“) |
 | `dev-https.md` | částečně | kód, testy a dokumentace hotové 2026-11-27 (6 commitů, celá sada 13 686 testů); na dev serveru ověřeno 2026-11-27: `sudo shpd-server dev-https`, https na IP i na jméno v prohlížeči, `doctor`, testovací kolo přes https na IP (20/20 karet); IPv6 jen na vyžádání v `tasks/dev-https-ipv6.md` (#183 D8); zbývá vypnutí všech https vstupů na serveru (odstranění site) a bootstrap na čisté VM a ve WSL |
 | `doc-number-release-on-data-save.md` | částečně | kód + testy hotové 2026-08-13; zbývá D2 (reset test DS), ruční proklik a read-only verifikace na alfě |
 | `doc-proforma-out.md` | částečně | kód hotový 2026-09-23 (4 commity, #79 D1), `ds-upgrade` |

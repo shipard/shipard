@@ -1,6 +1,6 @@
 # Tmavý vzhled — sidebar odlišený od obsahu
 
-**Stav:** hotovo — 2026-12-22 (2 commity, #221 D224–D227, U1–U6; ručně ověřeno v prohlížeči; odchylky v „Poznámky k implementaci“)
+**Stav:** částečně — D224–D227 (U1–U6) hotové a ručně ověřené 2026-12-22 (2 commity, #221; odchylky v „Poznámky k implementaci“); zbývá oprava z ověření D228–D229 (kapitola „Oprava po ověření“)
 
 ## Kontext / Cíl
 
@@ -139,7 +139,8 @@ Ručně (Firefox, Chrome), zdroj dat `free`, tmavý vzhled:
 - [x] `check-contrast.py` s novými dvojicemi, bez nových výjimek (U5)
 - [x] `npm test`, `build` a kontroly CSS zelené
 - [x] Dokumentace (U6)
-- [x] Ruční ověření 1–8
+- [x] Ruční ověření 1–8 (výsledek v „Ověřeno ručně“; z bodu 4 vznikla oprava)
+- [ ] Oprava po ověření: D228, D229, U7–U9 a její ruční ověření
 
 ## Poznámky k implementaci
 
@@ -151,6 +152,82 @@ Ručně (Firefox, Chrome), zdroj dat `free`, tmavý vzhled:
   8,99 (dřív 11,06). Pravidla D88 a D89 se nemění.
 - **Aktivní položka** (mimo rozsah): plocha `primary` má vůči novému
   sidebaru 1,84 : 1 místo 2,26; světlý vzhled má 1,52.
+
+## Ověřeno ručně (2026-12-22)
+
+Firefox na jednom notebooku, Edge na druhém a telefon:
+
+- body 1–3 a 5–8 v pořádku — šedá i hrana sedí na všech zařízeních, aktivní
+  položka je dost odlišená, vlastní vzhled bez hrany (i Grafit na tmavé
+  bázi), hrana v classic a wild shellu a v draweru na telefonu, světlý
+  vzhled beze změny;
+- bod 4: zvýraznění vybrané volby a položky pod kurzorem v uživatelském
+  menu i hover v celém sidebaru skoro splývá s podkladem (1,19–1,20 : 1);
+  menu snese o stupeň světlejší plochu → **Oprava po ověření**.
+
+Neověřovalo se: chyba načtení navigace a hlavička miniaplikace.
+
+## Oprava po ověření (D228, D229)
+
+Jen tmavý vzhled. **Světlý a vlastní vzhled (i s tmavou bází) se nemění.**
+
+- ✓ **D228** Zvýraznění v sidebaru je v tmavém vzhledu 12% bílá (dnes 6 %)
+  — hover v celém sidebaru i hover a vybraná volba v uživatelském menu,
+  sdílejí jeden token.
+- ✓ **D229** Plocha uživatelského menu a podnabídek je `#474e5f` (dnes
+  `#424959`, mění U1).
+
+Upřesnění:
+
+- **U7 Hodnoty** (blok `[data-theme="dark"]`):
+
+  | Token | Dnes | Nově | Kontrast |
+  |---|---|---|---|
+  | `--shpd-color-bg-sidebar-hover` | `rgb(255 255 255 / 0.06)` | `rgb(255 255 255 / 0.12)` | 1,44 : 1 na sidebaru, 1,39 na ploše menu |
+  | `--shpd-color-bg-sidebar-elevated` | `#424959` | `#474e5f` | 1,33 na sidebaru (dnes 1,22) |
+
+  Text na zvýrazněném řádku má 6,24 : 1 v sidebaru a 4,88 v menu.
+- **U8 Šipka podnabídky na zvýrazněném řádku** má v tmavém vzhledu barvu
+  běžného textu sidebaru — tlumená by měla 2,59 : 1, pod prahem značky 3.
+  Token `--shpd-color-sidebar-arrow-hover`: `:root`
+  `var(--shpd-color-text-sidebar-muted)` (beze změny, 3,45), tmavý blok
+  `var(--shpd-color-text-sidebar)`; `deriveSidebarTokens()` vrací vždy
+  `var(--shpd-color-text-sidebar-muted)` a token je
+  v `SIDEBAR_TOKEN_NAMES` — stejný vzor jako hrana (U2). Bere ho
+  `.shpd-usermenu__menu-item-chevron` v řádku `:hover` a `--active`.
+- **U9 Kontrola kontrastu** — `check-contrast.py` umí dvojici na pozadí
+  složeném z průhledné vrstvy nad plochou (`bg-sidebar-hover` nad
+  `bg-sidebar` a nad `-elevated`). Nové dvojice, oba vzhledy, bez výjimek:
+
+  | Popředí | Podklad | Práh | Světlý / tmavý |
+  |---|---|---|---|
+  | `text-sidebar` | hover nad `bg-sidebar` | 4,5 | 8,66 / 6,24 |
+  | `text-sidebar` | hover nad `-elevated` | 4,5 | 6,30 / 4,88 |
+  | `sidebar-arrow-hover` | hover nad `-elevated` | 3 | 3,45 / 4,88 |
+
+**Postup:** `variables.css` (hodnoty, token, poměry v komentářích) →
+`themeColor.js` a `themeColor.test.mjs` (počty 10 → 11 a 9 → 10, šipka je
+`var(--shpd-color-text-sidebar-muted)` pro obě báze) → `UserMenu.svelte` →
+`check-contrast.py` → `docs/design-system.md` (§3 *Sidebar* včetně tmavého
+vzhledu, §8 *Sidebar*, *User dropdown*, §9 odvozované tokeny). `npm test`,
+`npm run build`, kontroly CSS a kontrastu, `tasks-index.py`.
+
+**Commit:** `fix(frontend): tmavý vzhled — výraznější zvýraznění v sidebaru a menu (#221, D228, D229)`
+
+**Ruční ověření** (dělá člověk — Claude Code ho neodškrtává, stav tasku
+nechá „částečně“):
+
+1. Tmavý vzhled: položka pod kurzorem v sidebaru, ikony v hlavičce
+   a tlačítko uživatele jsou zřetelně zvýrazněné, aktivní položka zůstává
+   nejvýraznější.
+2. Uživatelské menu a podnabídky Vzhled, Rozložení a Jazyk: plocha se od
+   sidebaru odliší, vybraná volba a položka pod kurzorem jsou znát, šipka
+   na zvýrazněném řádku je čitelná.
+3. Classic a wild shell, telefon (lišta, drawer, menu jako akordeon).
+4. Světlý a vlastní vzhled (obě báze) beze změny.
+
+**Mimo rozsah:** oranžové zatržítko vybrané volby (2,30 : 1 na zvýrazněném
+řádku v tmavém vzhledu, 2,25 ve světlém) — volbu nese i pozadí řádku.
 
 ## Pasti
 
