@@ -81,6 +81,18 @@ na `primary-soft`. **Hover odkazu barvu nemění**, jen podtrhne.
 | `--shpd-color-bg-sidebar-border` | `rgb(255 255 255 / 0.10)` | Děliče v sidebaru |
 | `--shpd-color-sidebar-active-bg` | `var(--shpd-color-primary)` | Pozadí aktivní položky sidebaru; custom téma přepisuje na neutrální alpha |
 | `--shpd-color-sidebar-active-bg-hover` | `var(--shpd-color-primary-hover)` | Hover na aktivní položce |
+| `--shpd-color-sidebar-edge` | `transparent` | Hrana mezi sidebarem a obsahem (#221 D225) — viditelná jen v tmavém vzhledu (`var(--shpd-color-border-strong)`), vlastní vzhled ji přepisuje na `transparent` (§8 Sidebar) |
+
+**Tmavý vzhled** (#221 D224, D227) má sidebar světlejší než obsah:
+`--shpd-color-bg-sidebar` `#363c4a` (1,35 : 1 na `bg`, 1,53 na
+`bg-secondary`), plocha nabídky nad ním `--shpd-color-bg-sidebar-elevated`
+`#424959` (1,22 : 1 na sidebaru) a tlumený text
+`--shpd-color-text-sidebar-muted` `#a3abb8`. Barva sama sidebar od obsahu
+neoddělí, proto má tmavý vzhled navíc hranu `#4a4f5c` (1,83 : 1 na `bg`).
+Text sidebaru hlídá `check-contrast.py` v obou vzhledech: běžný na
+sidebaru 10,88 / 8,99 : 1 a na ploše nabídky 7,72 / 7,35, tlumený na
+sidebaru 5,95 / 4,77; na ploše nabídky je tlumenou barvou jen šipka
+podnabídky (4,22 / 3,90 : 1, práh značky 3 : 1).
 
 ### Text
 
@@ -195,7 +207,7 @@ v obou vzhledech, a značka bez textu nemá být tak těžká jako malé písmo:
   **pozadí bez tónového textu** (podbarvení plochy, řádku).
 - **Na ploše, která není pozadí stránky** — sidebar, aktivní položka
   navigace, aktivní chip — neplatí žádná z rolí: `-text` světlého vzhledu
-  dá na `#00345c` jen 2,6 : 1, tečka v ploše tónu 2,5–2,8 a na aktivní
+  dá na `#00345c` jen 2,6 : 1, tečka v ploše tónu 2,2–2,6 a na aktivní
   položce 1,2–1,7; vlastní vzhled navíc barvu sidebaru mění. Proto:
   - **značka má obrys** (D88): `box-shadow: 0 0 0 1px
     var(--shpd-color-text-on-fill)` — čára `1px` (D96, nahrazuje
@@ -212,7 +224,7 @@ v obou vzhledech, a značka bez textu nemá být tak těžká jako malé písmo:
     má vůči `bg-selected` ve světlém vzhledu jen 2,1–2,5;
   - **text i ikona mají barvu textu sidebaru** (D89): chyba načtení
     navigace nese význam tvarem ikony a textem, ne tónem
-    (`--shpd-color-text-sidebar`, 10,9 / 11,1 : 1).
+    (`--shpd-color-text-sidebar`, 10,9 / 9,0 : 1).
 - **Výjimky** z prahů — vyjmenované i v `scripts/check-contrast.py`
   (konstanta `EXCEPTIONS`):
   - **D94** — okraj tlačítka `danger` pod kurzorem v tmavém vzhledu má
@@ -528,7 +540,8 @@ upraven). Rozvržení a písmo hlavičky: §12 Detail záznamu.
    `bg-hover` / `bg-secondary`, bílý text na plochách, značku vůči obrysu
    (D88, D99), `primary-text` na pozadích stránky a `primary-soft` (D92),
    obrys fokusu (D95), běžný a sekundární text, text na vybraném řádku
-   (D91), text sidebaru (D89), dvojice `Badge` (`state-…`, D90)
+   (D91), text sidebaru (D89) včetně tlumeného a textu na ploše nabídky
+   nad sidebarem (#221 D227), dvojice `Badge` (`state-…`, D90)
    a `Notice` (`alert-…`). `--list` vypíše všechny dvojice s poměrem —
    čísla v tomto dokumentu jsou z něj. Výjimky jsou pojmenovaná konstanta
    s důvodem (§3 Stavové → Výjimky); výjimka, kterou dvojice už
@@ -639,6 +652,18 @@ Pokud `row.avatar` chybí, fallback na `row.icon` (emoji nebo unicode glyph).
 - Aktivní položka má oranžový **3px proužek vlevo** (`::before`) + plné modré
   pozadí (`var(--shpd-color-primary)`)
 - Neaktivní položky mají hover s lehkou bílou (`var(--shpd-color-bg-sidebar-hover)`)
+- **Hrana vůči obsahu** (#221 D225): `border-right: 1px solid
+  var(--shpd-color-sidebar-edge)` na sidebaru (připnutý, vysunutý i drawer
+  na telefonu), na proužku skrytého sidebaru, na svislém pásu classic
+  shellu a na railu wild shellu. Viditelná je **jen v tmavém vzhledu** —
+  světlý vzhled a vlastní vzhled (i s tmavou bází) odliší sidebar barvou
+  a token je `transparent`. Průhledná hrana není nulová: `1px` zůstává
+  v barvě sidebaru a plocha aktivní položky končí o 1 px dřív; šířka
+  sidebaru se nemění (`border-box`). Hrana se nekreslí `inset` stínem —
+  aktivní položka by čáru přerušila. **Vodorovné lišty** (horní menu,
+  záložky wild shellu, lišta na telefonu, hlavička miniaplikace) hranu
+  nemají: nesou `border-bottom` v `--shpd-color-bg-sidebar-border`, který
+  na tmavém sidebaru vyjde skoro stejně (`#464c58`).
 
 **Tři stavy** (#218 D216–D223; jen sidebar shell na desktopu — telefon,
 classic a wild se nemění):
@@ -656,6 +681,10 @@ classic a wild se nemění):
   Při najetí se nemění. Klik ho připne hned, i před uplynutím prodlevy.
 - **Vysunutý sidebar** (D217) leží nad obsahem a obsah neposouvá
   (`z-index` 950 — nad drawerem detailu, pod modaly a paletou), má stín
+  z vlastního tokenu `--shpd-shadow-sidebar` (#221 D226: ve světlém
+  vzhledu `--shpd-shadow-lg`, na tmavé bázi `0 0 24px rgb(0 0 0 / 0.5)` —
+  10% černý stín na ní není vidět; řídí se bází, platí tedy i pro vlastní
+  vzhled s tmavou bází, a nebere ho žádná jiná vrstva)
   a krátké vysunutí zleva (150 ms, při `prefers-reduced-motion` bez
   animace). Schová ho odjetí ukazatele na 300 ms, výběr položky navigace,
   Esc, klik mimo, otevření palety a bočního chatu. **Dokud je nad ním
@@ -2024,6 +2053,11 @@ bez závislostí) odvodí tokeny z **efektivní barvy**:
 | `--shpd-color-bg-sidebar-border` | `rgb(255 255 255 / 0.10)` / `rgb(0 0 0 / 0.10)` |
 | `--shpd-color-sidebar-active-bg` | `rgb(255 255 255 / 0.16)` / `rgb(0 0 0 / 0.10)` |
 | `--shpd-color-sidebar-active-bg-hover` | `rgb(255 255 255 / 0.22)` / `rgb(0 0 0 / 0.15)` |
+| `--shpd-color-sidebar-edge` | `transparent` vždy — vlastní vzhled hranu vůči obsahu nemá (#221 D225); tmavá báze by ji jinak zdědila z bloku `[data-theme="dark"]` |
+
+Token hrany je i v `SIDEBAR_TOKEN_NAMES`, takže ho přepnutí na vestavěný
+vzhled vyčistí a tmavý vzhled hranu zase ukáže. Stín vysunutého sidebaru
+(`--shpd-shadow-sidebar`) se neodvozuje — řídí se bází.
 
 Větvení světlý/tmavý sidebar: `L >= 0.65` (efektivní barvy) → světlý
 sidebar, tmavý text. Světlé barvy i gradienty tak dostanou čitelný
@@ -2074,9 +2108,11 @@ z velké části recyklují solid paletu:
 
 - **Pozadí je tmavá šedá, ne čistá černá** (`#232730` pro obsah,
   `#1a1d23` pro "podloží"). Černé pozadí je příliš ostré a unavuje oči.
-- **Sidebar je SVĚTLEJŠÍ než obsah** (`#2a2e38` vs `#232730`) — obsah
-  dominuje, sidebar ustupuje. Naopak než v light módu, kde je sidebar
-  tmavší než obsah.
+- **Sidebar je SVĚTLEJŠÍ než obsah** (`#363c4a` vs `#232730`, 1,35 : 1;
+  #221 D224) — obsah dominuje, sidebar ustupuje. Naopak než v light módu,
+  kde je sidebar tmavší než obsah. Tak malý rozdíl sám nestačí, proto má
+  sidebar v tmavém vzhledu **světlou hranu** vůči obsahu (D225) a vysunutý
+  přes obsah **výraznější stín** (D226) — §8 Sidebar.
 - **Brand modrá je posunutá ztlumeným směrem** (z `#005089` na `#2d6890`)
   — aby fungovala na tmavém pozadí jako akcent, ale nebila do očí
   na aktivní položce sidebaru.

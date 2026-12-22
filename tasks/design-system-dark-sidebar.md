@@ -1,6 +1,6 @@
 # Tmavý vzhled — sidebar odlišený od obsahu
 
-**Stav:** naplánováno — #221 (D224–D227, U1–U6 schválené 2026-12-22)
+**Stav:** hotovo — 2026-12-22 (2 commity, #221 D224–D227, U1–U6; ručně ověřeno v prohlížeči; odchylky v „Poznámky k implementaci“)
 
 ## Kontext / Cíl
 
@@ -133,13 +133,24 @@ Ručně (Firefox, Chrome), zdroj dat `free`, tmavý vzhled:
 
 ## Hotovo když
 
-- [ ] Hodnoty tmavého vzhledu (D224, D227, U1)
-- [ ] Hrana jen v tmavém vzhledu, vlastní vzhled bez ní (D225, U2, U3)
-- [ ] Stín vysunutého sidebaru, ostatní stíny beze změny (D226, U4)
-- [ ] `check-contrast.py` s novými dvojicemi, bez nových výjimek (U5)
-- [ ] `npm test`, `build` a kontroly CSS zelené
-- [ ] Dokumentace (U6)
-- [ ] Ruční ověření 1–8
+- [x] Hodnoty tmavého vzhledu (D224, D227, U1)
+- [x] Hrana jen v tmavém vzhledu, vlastní vzhled bez ní (D225, U2, U3)
+- [x] Stín vysunutého sidebaru, ostatní stíny beze změny (D226, U4)
+- [x] `check-contrast.py` s novými dvojicemi, bez nových výjimek (U5)
+- [x] `npm test`, `build` a kontroly CSS zelené
+- [x] Dokumentace (U6)
+- [x] Ruční ověření 1–8
+
+## Poznámky k implementaci
+
+- **Stín v dokumentaci:** `docs/design-system.md` nemá tabulku stínů
+  (U6 „u stínů“) — token `--shpd-shadow-sidebar` je popsaný v §8 *Sidebar*
+  u vysunutého stavu.
+- **Přepočítané poměry v §3 *Stavové*:** tečka tónu bez obrysu má vůči
+  sidebaru 2,2–2,6 : 1 (dřív 2,5–2,8), text sidebaru v tmavém vzhledu
+  8,99 (dřív 11,06). Pravidla D88 a D89 se nemění.
+- **Aktivní položka** (mimo rozsah): plocha `primary` má vůči novému
+  sidebaru 1,84 : 1 místo 2,26; světlý vzhled má 1,52.
 
 ## Pasti
 
