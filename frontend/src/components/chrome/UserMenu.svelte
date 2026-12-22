@@ -573,8 +573,9 @@
     background-color: var(--shpd-color-bg-sidebar-hover);
   }
 
-  /* Aktivní varianta položky (zatím používá jen volba jazyka).
-   * Lehké zvýraznění pozadí + zatržítko vpravo říká "toto je vybraná volba". */
+  /* Aktivní varianta položky — vybraná volba podnabídky (se zatržítkem
+   * vpravo) a položka s otevřenou podnabídkou. Zvýraznění sdílí token
+   * s položkou pod kurzorem v celém sidebaru (#221 D228). */
   .shpd-usermenu__menu-item--active {
     background-color: var(--shpd-color-bg-sidebar-hover);
   }
@@ -641,6 +642,14 @@
     align-items: center;
     color: var(--shpd-color-text-sidebar-muted);
     flex-shrink: 0;
+  }
+
+  /* Na zvýrazněném řádku (pod kurzorem, otevřená podnabídka) má šipka
+     vlastní token: v tmavém vzhledu barvu běžného textu sidebaru, jinde
+     tlumenou (#221 U8). */
+  .shpd-usermenu__menu-item:hover .shpd-usermenu__menu-item-chevron,
+  .shpd-usermenu__menu-item--active .shpd-usermenu__menu-item-chevron {
+    color: var(--shpd-color-sidebar-arrow-hover);
   }
 
   /* Plný (nesbalený) sidebar má overflow:hidden (skrývání

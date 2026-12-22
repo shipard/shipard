@@ -7,7 +7,8 @@
  * (o stupeň světlejší v OKLCH) a sada text/hover/border/active tokenů
  * podle luminance efektivní barvy — světlé sidebary dostanou tmavý
  * text, tmavé světlý. Hrana mezi sidebarem a obsahem je ve vlastním
- * vzhledu vždy průhledná (#221 D225).
+ * vzhledu vždy průhledná (#221 D225) a šipka podnabídky na zvýrazněném
+ * řádku menu vždy tlumená (#221 U8).
  *
  * Opacity míchá barvu/stopy směrem k pozadí báze aplikace (BASE_BG)
  * v OKLab — lineární interpolace bez hue wraparound problémů.
@@ -27,6 +28,7 @@ export const SIDEBAR_TOKEN_NAMES = [
   '--shpd-color-sidebar-active-bg',
   '--shpd-color-sidebar-active-bg-hover',
   '--shpd-color-sidebar-edge',
+  '--shpd-color-sidebar-arrow-hover',
   '--shpd-sidebar-bg-image',
 ];
 
@@ -170,6 +172,11 @@ export function deriveSidebarTokens(sidebar, base, opacity) {
        odliší barva (#221 D225). Token se vrací pro každou bázi: tmavá
        by jinak zdědila světlou hranu z bloku [data-theme="dark"]. */
     '--shpd-color-sidebar-edge': 'transparent',
+    /* Šipka podnabídky na zvýrazněném řádku menu zůstává ve vlastním
+       vzhledu tlumená (#221 U8) — výraznější zvýraznění, kvůli kterému ji
+       tmavý vzhled přebarvuje, vlastní vzhled nemá. Stejný důvod jako
+       u hrany: tmavá báze by jinak zdědila hodnotu tmavého bloku. */
+    '--shpd-color-sidebar-arrow-hover': 'var(--shpd-color-text-sidebar-muted)',
   };
 
   if (isGradient) {

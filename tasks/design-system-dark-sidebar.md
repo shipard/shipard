@@ -1,6 +1,6 @@
 # Tmavý vzhled — sidebar odlišený od obsahu
 
-**Stav:** částečně — D224–D227 (U1–U6) hotové a ručně ověřené 2026-12-22 (2 commity, #221; odchylky v „Poznámky k implementaci“); zbývá oprava z ověření D228–D229 (kapitola „Oprava po ověření“)
+**Stav:** hotovo — 2026-12-22 (3 commity, #221 D224–D229, U1–U9; ručně ověřeno v prohlížeči včetně opravy z ověření; odchylky v „Poznámky k implementaci“)
 
 ## Kontext / Cíl
 
@@ -140,7 +140,7 @@ Ručně (Firefox, Chrome), zdroj dat `free`, tmavý vzhled:
 - [x] `npm test`, `build` a kontroly CSS zelené
 - [x] Dokumentace (U6)
 - [x] Ruční ověření 1–8 (výsledek v „Ověřeno ručně“; z bodu 4 vznikla oprava)
-- [ ] Oprava po ověření: D228, D229, U7–U9 a její ruční ověření
+- [x] Oprava po ověření: D228, D229, U7–U9 a její ruční ověření
 
 ## Poznámky k implementaci
 
@@ -228,6 +228,25 @@ nechá „částečně“):
 
 **Mimo rozsah:** oranžové zatržítko vybrané volby (2,30 : 1 na zvýrazněném
 řádku v tmavém vzhledu, 2,25 ve světlém) — volbu nese i pozadí řádku.
+
+**Poznámky k implementaci opravy** (2026-12-22; `npm test`, `build`,
+kontroly CSS a kontrastu zelené):
+
+- **Dvojice z U1 se světlejší plochou menu posunuly:** běžný text na ploše
+  menu má v tmavém vzhledu 6,78 : 1 (dřív 7,35), tlumená šipka podnabídky
+  na nezvýrazněném řádku 3,60 (dřív 3,90, práh 3). Obě dál procházejí.
+- **Tlumené ikony na zvýrazněném podkladu v sidebaru** (šipka u tlačítka
+  uživatele pod kurzorem) mají v tmavém vzhledu 3,31 : 1 místo 3,98 — nad
+  prahem značky; ikony v hlavičce a nástroje horního menu berou pod
+  kurzorem barvu běžného textu.
+- **`check-contrast.py`:** dvojice má nepovinnou plochu pod průhledným
+  pozadím (`Pair.over`); dvojice s plochou nemůže mít výjimku
+  (`EXCEPTIONS` plochu nezná).
+
+**Ověřeno ručně (2026-12-22):** Firefox na jednom počítači, Edge na
+druhém a Chrome na telefonu — uživatelské menu i podnabídky v pořádku,
+zvýraznění pod kurzorem také, vše je čitelné a plochy se od sebe dobře
+odliší.
 
 ## Pasti
 

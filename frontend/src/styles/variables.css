@@ -168,6 +168,13 @@
      `transparent` i na tmavé bázi (deriveSidebarTokens). */
   --shpd-color-sidebar-edge: transparent;
 
+  /* Šipka podnabídky na zvýrazněném řádku uživatelského menu — pod
+     kurzorem a u otevřené podnabídky (#221 U8). Tady tlumená barva
+     (3,45 : 1 na zvýrazněném řádku); tmavý vzhled ji přepisuje na běžný
+     text sidebaru a vlastní vzhled vrací tlumenou — viz
+     deriveSidebarTokens(). */
+  --shpd-color-sidebar-arrow-hover: var(--shpd-color-text-sidebar-muted);
+
   /* --shpd-sidebar-bg-image (gradient custom tématu) se tu ZÁMĚRNĚ
      nedeklaruje — existuje pouze jako inline property z theme storu.
      Fallback var(--shpd-sidebar-bg-image, ...) v Sidebar.svelte funguje
@@ -412,15 +419,21 @@
 
   /* Sidebar — SVĚTLEJŠÍ než obsah, obsah dominuje (#221 D224, D227):
      `bg-sidebar` má 1,35 : 1 na `bg` a 1,53 na `bg-secondary`, plocha
-     nabídky nad ním (`-elevated`) 1,22 na `bg-sidebar`. Děliče
-     (`-border`) na něm vyjdou na `#464c58` — skoro jako hrana. */
+     nabídky nad ním (`-elevated`) 1,33 na `bg-sidebar` (#221 D229).
+     Děliče (`-border`) na něm vyjdou na `#464c58` — skoro jako hrana.
+     Zvýraznění (`-hover`, #221 D228) je 12% bílá: 1,44 : 1 na sidebaru
+     a 1,39 na ploše nabídky — sdílí ho položka pod kurzorem v celém
+     sidebaru i vybraná volba v uživatelském menu. */
   --shpd-color-bg-sidebar:          #363c4a;
-  --shpd-color-bg-sidebar-elevated: #424959;
-  --shpd-color-bg-sidebar-hover:    rgb(255 255 255 / 0.06);
+  --shpd-color-bg-sidebar-elevated: #474e5f;
+  --shpd-color-bg-sidebar-hover:    rgb(255 255 255 / 0.12);
   --shpd-color-bg-sidebar-border:   rgb(255 255 255 / 0.08);
   /* Světlá hrana mezi sidebarem a obsahem (#221 D225): 1,83 : 1 na `bg`.
      Vlastní vzhled s tmavou bází ji přepisuje na `transparent`. */
   --shpd-color-sidebar-edge:        var(--shpd-color-border-strong);
+  /* Šipka podnabídky na zvýrazněném řádku menu (#221 U8): tlumená by
+     tu měla 2,59 : 1, běžný text sidebaru má 4,88. */
+  --shpd-color-sidebar-arrow-hover: var(--shpd-color-text-sidebar);
 
   /* Výběr záznamu v seznamu */
   --shpd-color-bg-selected:       #2c3850;
@@ -430,8 +443,9 @@
   --shpd-color-text:               #e6e8eb;
   --shpd-color-text-secondary:     #9ba3af;
   /* Na `bg-sidebar` 8,99 : 1 a 4,77 (tlumený), na `bg-sidebar-elevated`
-     7,35 a 3,90 — tam je tlumenou barvou jen šipka podnabídky (#221 D227,
-     hlídá check-contrast.py). */
+     6,78 a 3,60 — tam je tlumenou barvou jen šipka podnabídky (#221 D227,
+     D229). Na zvýrazněném řádku má text 6,24 v sidebaru a 4,88 v menu
+     (D228). Hlídá check-contrast.py. */
   --shpd-color-text-sidebar:       #e6e8eb;
   --shpd-color-text-sidebar-muted: #a3abb8;
   /* Stejná hodnota jako ve světlém motivu — plné barvy jsou i v tmavém
