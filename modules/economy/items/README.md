@@ -150,7 +150,9 @@ otázku „jak se tohle zboží daní“, která přežije změnu sazeb. Kód DP
 ze skupiny určuje až k zemi a datu.
 
 - **Základní skupiny** dodává Shipard: `standard`, `reduced`,
-  `exemptWithCredit`, `exempt`. V číselníku jsou jako řádky se
+  `exemptWithCredit`, `exempt` a `outOfScope` („Mimo DPH“, D13 — kauce,
+  vratné obaly, poukazy: řádek není plněním a do rekapitulace nejde).
+  V číselníku jsou jako řádky se
   `system_code` (položka tak odkazuje vždy na tutéž tabulku), ale
   **přiřazení kódů mají v konfiguraci země** — sekce `itemVatGroups`
   v [`world.vat`](../../world/vat/README.md), ne v databázi. Změna
@@ -173,7 +175,10 @@ drží v paměti instance; `preload()` načte víc skupin dvěma dotazy.
 Číselník je v Nastavení → Položky a skrývá se jako agenda DPH
 (`VatAgendaNavGate`). Základní skupiny země zdroje dat zakládá
 `VatGroupsProvisioner` při `ds-upgrade` — i pod `skipProvisioning`,
-v režimu převodu ne. Pravidla dokumentů a tvary tabulek:
+v režimu převodu ne: tam je doplní plnič `vatGroups` oblasti Daňové
+skupiny, který volá `plan()` a `create()` téhož provisioneru (U34,
+`docs/import-converter.md` § 6a). Skupina přidaná do konfigurace později
+se existujícím zdrojům dat doplní za dosavadní. Pravidla dokumentů a tvary tabulek:
 [economy_items_vat_groups](tables/economy_items_vat_groups.md),
 [economy_items_vat_group_rows](tables/economy_items_vat_group_rows.md).
 
@@ -183,8 +188,22 @@ je v `docs.core` (`DocRowDefaults::vatCodeFor()`), jedním kódem pro
 formulář řádku, pokyn výměnného formátu a periodickou fakturaci; skupina
 bez kódu k datu nechá řádek bez kódu a doklad nejde potvrdit. Řádek
 předpisu periodické fakturace kód ze skupiny neukládá — určí ho až faktura
-k svému datu. Viz `docs/vat-calculation.md` § 1.2. Výměnný formát položek,
-datové sady a převod skupinu zatím neznají (třetí task #223).
+k svému datu. Viz `docs/vat-calculation.md` § 1.2.
+
+**Ven a dovnitř** (#223 D9, U29–U35):
+
+- **výměnný formát položky** nese skupinu kódem (`vatGroup`) a cenu
+  s DPH (`salesPriceWithVat`); neznámá skupina je chyba
+  `vat_group_not_found`, chybějící pole a `null` hodnotu nemění
+  (`docs/exchange-format-items.md` § 3);
+- **datové sady** nesou jen vlastní skupiny a jejich řádky
+  (`setup/vat_groups.jsonc`, `setup/vat_groups_rows.jsonc`); základní
+  založí `ds-upgrade`. Položka z nabídky osnovy, která dostala skupinu
+  nebo cenu, se exportuje do `items/` (`ProvisionedItemsDetector`,
+  `docs/datasets.md`);
+- **převod** má v kroku Položky oblast Daňové skupiny; položky na základní
+  skupinu odkazují systémovým kódem (`@system_code:reduced` —
+  `exchangeLookupColumns` tabulky). Vlastní skupiny převod nezakládá.
 
 ## Cena
 

@@ -85,8 +85,9 @@ Plný popis atributů `vatCodes` viz `docs/docs-mvp.md` sekce 4.
 
 ### Základní daňové skupiny položek (#223)
 
-Položka v `economy.items` nese **daňovou skupinu**, ne kód DPH. Čtyři
-základní skupiny dodává Shipard a jejich přiřazení kódů žije **tady
+Položka v `economy.items` nese **daňovou skupinu**, ne kód DPH. Pět
+základních skupin (`standard`, `reduced`, `exemptWithCredit`, `exempt`,
+`outOfScope`) dodává Shipard a jejich přiřazení kódů žije **tady
 v konfiguraci země**, ne v databázi — změna legislativy se dostane ke všem
 zdrojům dat vydáním:
 
@@ -109,7 +110,9 @@ zdrojům dat vydáním:
 - **Kódy, které smí skupina nést**, říká jen `itemVatCodes()`: tuzemský
   výstup, ne skrytý, ne tuzemské přenesení daňové povinnosti (závisí na
   odběrateli a chce předmět plnění). „Mimo DPH“ v nabídce je a je poslední
-  — smí ho nést vlastní skupina, základní ne.
+  — smí ho nést vlastní skupina i základní: skupina `outOfScope` (D13)
+  dává `cz-000` pro kauce, vratné obaly a poukazy. Je v konfiguraci
+  poslední, aby ji existující zdroje dat dostaly za ostatní základní.
 - **Země bez konfigurace DPH není výjimka**: `getItemVatGroups()` vrací
   prázdné pole, `itemVatGroupCode()` `null`, `itemVatCodes()` nic.
 - `vatPctAt()` je sazba kódu k datu **bez výjimky** (`null` = bez sazby) —
@@ -117,7 +120,8 @@ zdrojům dat vydáním:
   položky; výpočet dokladu dál volá `resolveVatPct()`.
 
 `validateCountryConfig()` u skupin hlídá: název a aspoň jeden kód; kód
-existuje a skupina ho nést smí; data platnosti mají tvar a pořadí; intervaly
+existuje a skupina ho nést smí (kód kategorie `outOfScope` směr ani místo
+nemá a projde, pokud není skrytý); data platnosti mají tvar a pořadí; intervaly
 jedné skupiny se nepřekrývají; kód má sazbu na začátku intervalu (interval
 bez začátku ke svému konci) a interval bez konce má i sazbu bez konce —
 jinak by skupina dala kód, ke kterému doklad sazbu nenajde.

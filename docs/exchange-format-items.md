@@ -114,6 +114,9 @@ Zbytek pojmosloví (Canonical, Schema, Resolve, Apply, Lineage) viz
 
   // ── Cena ────────────────────────────────────────────────────────────────
   "salesPriceNoVat": 1000.00,             // number >= 0 nebo null (necenený)
+  "salesPriceWithVat": 1210.00,           // number >= 0 nebo null; stačí jedna z cen (#223)
+  "vatGroup":        "standard",          // kód daňové skupiny (základní i vlastní) nebo null;
+                                          //   neznámý kód = chyba vat_group_not_found (viz §3)
   "unit":            "h",                 // ISO code, lokální zkratka nebo název;
                                           //   UnitResolver mapuje na core_units.id
 
@@ -200,6 +203,33 @@ jinak než v původním DS. `accountingAccount` je **číslo** účtu (ne id) �
 proti taxonomii dělá `ItemDocument`). U `mergeAdd` se obě doplní jen do
 prázdných sloupců, `fullSync`/`updateHeader` přepisují. Opačný směr:
 `ItemExporter` (`modules/core/exchange/src/Export/`).
+
+### `vatGroup` / `salesPriceWithVat` — daňová skupina a cena s DPH
+
+Obě pole přidal #223 (D9, U29–U31), verze formátu se nezměnila a obě jsou
+nepovinná.
+
+- **`vatGroup`** je **kód** daňové skupiny (`economy_items_vat_groups.code`):
+  základní skupina kódem z konfigurace země (`standard`, `reduced`,
+  `exemptWithCredit`, `exempt`, `outOfScope`), vlastní svým kódem
+  (`knihy`). Hledá ho `Resolve\VatGroupCodeResolver` — podle kódu, pak
+  podle systémového kódu. Skupina v koši se počítá jako neznámá,
+  archivovaná platí.
+- **Neznámá skupina je chyba**, ne varování jako u účtu: nález
+  `vat_group_not_found` na cestě `vatGroup`, `/apply` končí 422
+  `validation_failed` a nic se neuloží. Položka uložená bez skupiny by se
+  tiše prodávala se základní sazbou. Stejně jako účet se skupina dohledává
+  až v `/apply` (před transakcí); `/validate` a `/preview` ji nehledají.
+- **`salesPriceWithVat`** jde do `economy_items.sales_price_with_vat`.
+  Stačí jedna z cen — druhou dopočítá doklad sazbou kódu řádku
+  (`docs/vat-calculation.md` § 1.2). Záporná cena je `price_negative`.
+- **Chybějící pole a `null` hodnotu nemění** — skupinu ani cenu importem
+  vymazat nejde. Vyplněná hodnota se při aktualizaci řídí strategií (§ 9):
+  `mergeAdd` doplní jen prázdný sloupec, `updateHeader` a `fullSync`
+  přepisují.
+- **Export:** `ItemExporter` píše `salesPriceWithVat` vždy a `vatGroup`
+  kódem skupiny (`null` = položka bez skupiny). Položka ve skupině v koši
+  nebo ve skupině bez kódu se exportuje bez klíče `vatGroup` s varováním.
 
 ## 4. Životní cyklus
 
@@ -657,6 +687,8 @@ v praxi tyto statusy:
 | `code_conflict` | error | Vyplněný `code` v payloadu kolikuje s jiným itemem. |
 | `supplier_unknown` | warning | Supplier v supplierCodes[] canCreate + `userAction = null`, sub-záznam SKIP. |
 | `header_ambiguous` | error | ItemResolver `name` LIKE vrátí víc kandidátů + `userAction = null`. |
+| `price_negative` | error | `salesPriceNoVat` nebo `salesPriceWithVat` je záporná. |
+| `vat_group_not_found` | error | Kód v `vatGroup` nemá živou daňovou skupinu (neexistuje nebo je v koši). Jen v `/apply`. |
 
 ## 9. Merge strategie
 
@@ -675,11 +707,11 @@ payload matchnul? Strategie je řízena polem `applyOptions.mergeStrategy`.
 Pole se aktualizuje právě tehdy, když v DB je `NULL` / prázdné a payload
 ho má vyplněné:
 
-- `description`, `sku`, `ean`, `salesPriceNoVat`, `validFrom`, `validTo`
-  — fill if empty.
+- `description`, `sku`, `ean`, `salesPriceNoVat`, `salesPriceWithVat`,
+  `validFrom`, `validTo` — fill if empty.
 - `name`, `code` — **netýká se** (`name` je NOT NULL; `code` je
   business unique klíč, nepřepisuje se ani prázdné → vyplněné).
-- `item_kind`, `unit` — fill if empty.
+- `item_kind`, `unit`, `vat_group` — fill if empty.
 
 ### `fullSync` přepsání
 
@@ -706,7 +738,7 @@ POST /api/v1/_exchange/items/item/apply
   ├─ 2. ItemValidator (dynamická validace)
   │      - name required (error)
   │      - unit required (error)
-  │      - salesPriceNoVat >= 0 (error pokud záporné)
+  │      - salesPriceNoVat, salesPriceWithVat >= 0 (error pokud záporné)
   │      - kind alespoň jeden hint (error kind_required)
   │      - code pattern (max 25 znaků, žádné whitespace)
   │
@@ -716,6 +748,9 @@ POST /api/v1/_exchange/items/item/apply
   │      - UnitResolver: unit
   │      - SupplierCodesResolver per supplierCodes[]
   │      - Code conflict probe (viz §7.5)
+  │
+  ├─ 3c. Daňová skupina (VatGroupCodeResolver) — vatGroup → vat_group;
+  │      neznámý kód = issue vat_group_not_found (error)
   │
   ├─ 4. Reconcile s klientským _resolve
   │      - validate userAction (header, kind, supplierCodes[].supplier)
@@ -829,7 +864,7 @@ Validate + resolve + reconcile + uložit (transakční).
 |---|---|---|
 | `400` | `INVALID_JSON` | Payload není validní JSON. |
 | `400` | `SCHEMA_VIOLATION` | JSON Schema reject. |
-| `422` | `validation_failed` | ItemValidator vrátil error issue (kind_required, kind_unresolved, kind_ambiguous, header_ambiguous, …). |
+| `422` | `validation_failed` | ItemValidator vrátil error issue (kind_required, kind_unresolved, kind_ambiguous, header_ambiguous, …) nebo `vatGroup` nemá živou skupinu (`vat_group_not_found`). |
 | `409` | `item_exists` | `mergeStrategy: createOnly` + header `matched`. |
 | `409` | `code_conflict` | `code` v payloadu kolikuje s jiným itemem v DB. |
 | `500` | `INTERNAL_ERROR` | `ItemApplier` nenavázán (deployment bez economy modulu). |

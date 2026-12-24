@@ -16,7 +16,7 @@ prošel validací.
 | `code` | varchar(25), UNIQUE | Kód skupiny — přirozený klíč záznamu (`exchangeKey`), viz níže |
 | `system_code` | varchar(25), nullable, UNIQUE | Vyplněný = **základní skupina** dodaná Shipardem; `NULL` = vlastní |
 | `notice` | varchar(250), nullable | Poznámka |
-| `sort_order` | smallint, default 1000 | Pořadí v číselníku a v nabídce na položce; základní skupiny mají 10–40 |
+| `sort_order` | smallint, default 1000 | Pořadí v číselníku a v nabídce na položce; základní skupiny mají 10–50 |
 | `source_kind` | enumString(40), systémový | Původ záznamu — druh zdroje |
 | `source_ref` | varchar(60), systémový | Původ záznamu — klíč ve zdroji |
 
@@ -26,7 +26,7 @@ prošel validací.
 řádků přiřazení** (U1): kódy DPH má v konfiguraci země — sekce
 `itemVatGroups` v [`world.vat`](../../../world/vat/README.md). Položka tak
 odkazuje vždy na tutéž tabulku a změna legislativy nepotřebuje migraci.
-Dnes: `standard`, `reduced`, `exemptWithCredit`, `exempt`.
+Dnes: `standard`, `reduced`, `exemptWithCredit`, `exempt`, `outOfScope`.
 
 - `system_code` nejde nastavit ani změnit (`invalid_value`) — zakládá ho
   jen `VatGroupsProvisioner`,
@@ -52,6 +52,12 @@ pořadí `ds-upgrade`; kód doplní `VatGroupDocument::beforeSave()` přes
 
 Formulář kód nové skupiny navrhne, jakmile má název.
 
+Vedle kódu jde skupinu hledat **systémovým kódem**
+(`exchangeLookupColumns: ["system_code"]` — reference
+`"@system_code:reduced"`): tak na základní skupinu odkazuje převod.
+Datové sady nesou jen vlastní skupiny (`setup/vat_groups.jsonc`,
+`docs/datasets.md`).
+
 ## Koš a archiv
 
 Skupinu, kterou nese položka mimo koš, nejde smazat (`in_use`, U7).
@@ -66,7 +72,9 @@ dává beze změny.
 dat** ve stavu V pořádku — idempotentně podle `system_code` (existující
 řádek, i v koši, se nezakládá znovu; obsazený kód se přeskočí). Běží
 i pod `skipProvisioning`; **v režimu převodu nezakládá nic** (U4) — tam
-je založí převod. Země bez konfigurace DPH nedostane žádnou.
+je založí převod: plnič `vatGroups` oblasti Daňové skupiny volá
+`VatGroupsProvisioner::plan()` a `create()` (U34), pravidlo „která skupina
+chybí“ zůstává v provisioneru. Země bez konfigurace DPH nedostane žádnou.
 
 ## Indexy
 

@@ -100,7 +100,7 @@ Volitelná pole z #103 F2 (`tasks/testing-phase2.md`):
 
 `ds-reset` + provisionery obnoví jednotky, druhy položek, účtový rozvrh,
 fiskální roky, DPH období, číselné řady, default mailbox a účetní skupiny
-majetku — ale jen když znají rozhodovací parametry DS, a neobnoví číselníky,
+majetku a základní daňové skupiny položek — ale jen když znají rozhodovací parametry DS, a neobnoví číselníky,
 které jsou uživatelská data. Sada proto nese (`SetupExporter::TABLES`):
 
 | Soubor | Tabulka | Klíč | Poznámka |
@@ -119,6 +119,8 @@ které jsou uživatelská data. Sada proto nese (`SetupExporter::TABLES`):
 | `asset_accounting_groups.jsonc` | `economy_assets_accounting_groups` | `code` | účetní skupiny majetku (#131 fáze 2c, D39): účty osnovy číslem; skupiny zakládá i `AccountingGroupsProvisioner` (jen ty s úplnými účty v osnově), upsert podle kódu je jen srovná — dump proto nese všechny, které na zdroji dat jsou |
 | `asset_type_groups.jsonc` | `economy_assets_type_groups` | `name` | skupiny typů majetku |
 | `asset_types.jsonc` | `economy_assets_types` | `name` | typy majetku: skupina typů názvem, výchozí účetní skupina kódem; sekce `assets/` odkazuje typ názvem a účetní skupinu kódem |
+| `vat_groups.jsonc` | `economy_items_vat_groups` | `code` | jen **vlastní** daňové skupiny položek (`system_code IS NULL`, #223 U32) — položky v sadě na ně odkazují polem `vatGroup` kódem. Základní skupiny (`standard`, `reduced`, …) založí `ds-upgrade` a sada je nenese; přejmenování základní skupiny se proto nepřenáší |
+| `vat_groups_rows.jsonc` | `economy_items_vat_group_rows` | `vat_group` + `country` + `valid_from` | přiřazení kódů DPH vlastním skupinám (U33): skupina kódem, jen řádky skupin, které nese `vat_groups.jsonc`. **Prázdná platnost od je platná hodnota klíče** — řádek bez ní se přenáší a páruje jako každý jiný. Soubor se seeduje abecedně až za `vat_groups.jsonc` |
 
 Řádky = sloupce tabulky bez `id`, `docStateMain` a auditních sloupců. Seed =
 upsert přes `TableGateway` podle klíče. Soubory pro tabulky, které na
@@ -127,10 +129,25 @@ cílovém DS nejsou (jiná sada modulů), se přeskočí.
 Sloupec **Klíč** je klíč upsertu řádku souboru. U tabulky s přirozeným
 klíčem v definici (`exchangeKey`, `docs/table-definitions.md` § 4) ho
 `SetupExporter::upsertKey()` bere odtud; výslovný `key` v mapě
-`SetupExporter::TABLES` má jen `settings` (pseudo-tabulka nastavení
-`exchangeKey` nemá). Každá položka mapy má právě jedno z toho (test).
+`SetupExporter::TABLES` mají jen `settings` (pseudo-tabulka nastavení
+`exchangeKey` nemá) a `vat_groups_rows` (řádek skupiny přirozený klíč
+nemá). Každá položka mapy má právě jedno z toho (test).
 Registrace DPH se do #166 D16 párovala složeným klíčem (země, název); od
 zavedení kódu se páruje jím, a řádek souboru proto `code` nést musí.
+
+Položka mapy smí sadu omezit na **část tabulky** — obecně, ne výjimkou
+pro jednu tabulku (#223):
+
+- `where` — pevný filtr sloupce: číslo (`is_system = 0`), nebo `null`
+  = sloupec je prázdný (`system_code IS NULL`);
+- `within` — podřízená tabulka (`sloupec s odkazem → sekce`): sada nese
+  jen řádky nadřazených záznamů, které nese sekce nadřazené tabulky.
+  Podmínky nadřazené sekce se berou z její položky mapy, takže filtr
+  „jen vlastní skupiny“ je napsaný jednou;
+- `nullableKey` — sloupce klíče upsertu, u kterých je prázdná hodnota
+  platnou hodnotou klíče. Jinak je řádek bez hodnoty klíče bez identity
+  a nepřenáší se (dump varuje); seed takový sloupec páruje přes
+  `IS NULL` a klíč smí v řádku souboru chybět.
 
 **Cizí klíče přes přirozený klíč** (`SetupReferences`, #131 fáze 2b D29)
 — fasáda sad nad obecným `ReferenceResolver` (#166 D8,
@@ -140,7 +157,7 @@ hodnota překládá tam (dump) a zpět (seed):
 - tabulka sekce setup (`SetupExporter::TABLES`) s `exchangeKey` v definici
   → hodnota klíče (druh zakázky názvem, bankovní účet kódem, středisko
   kódem, typ majetku a skupina typů názvem, účetní skupina majetku kódem,
-  účet osnovy číslem, …). Soubor nese holou hodnotu bez `@`;
+  účet osnovy číslem, daňová skupina kódem, …). Soubor nese holou hodnotu bez `@`;
 - `docs_core_number_series` → kód řady (`"invno"`, `"cash-POK"`,
   `"cmnbkp-MA"`; #166 D16, D17) stejnou cestou jako ostatní číselníky.
   Řadu sada **nenese** — není v `SetupExporter::TABLES`; odkazovat ji umí,
@@ -393,11 +410,13 @@ v cizí měně bez lístku k datu dá varování („kurz EUR k … není v lís
 **Účetní položky z nabídky osnovy** (#131 krok 0c): nezměněné položky
 se `source_kind = setup.accountingItems` (kód v nabídce aktivní varianty,
 název = lokalizovaný název nabídky v jazyce DS, účet a štítky podle
-nabídky) `ItemExporter` do `items/` nepíše — manifest je nese jako
+nabídky, **bez daňové skupiny a bez prodejních cen** — #223) `ItemExporter` do `items/` nepíše — manifest je nese jako
 `provision.accountingItems` (`"all"`, když pokrývá celou nabídku s účty
 v osnově, jinak seznam kódů) a seed je založí znovu z nabídky
 (`ProvisionedItemsDetector`, `modules/economy/items/src/Dataset/`).
-Přejmenovaná nebo přeúčtovaná položka se exportuje jako každá jiná.
+Přejmenovaná nebo přeúčtovaná položka se exportuje jako každá jiná —
+stejně jako položka z nabídky, která dostala daňovou skupinu nebo cenu:
+seed z nabídky je položce nedává, takže by je sada ztratila.
 Manifest dumpu nese i `country` zdroje dat (pojistka seedu, D24).
 
 **Pokladní doklady** (#131 krok 0a): `DocumentExporter` vypisuje
@@ -586,6 +605,11 @@ Vědomé normalizace a limity fáze 1:
 - Seed sekce `docs/` je pokyn: osoby a položky, na které doklady odkazují,
   musí sada nést (nebo je založí provisioner — účetní položky z nabídky
   osnovy) — pokyn je nezaloží a nenalezená reference seed dokladu zastaví.
+- Daňové skupiny položek (#223 U32): položka nese skupinu kódem
+  (`vatGroup`) a obě ceny; sada nese jen vlastní skupiny a jejich řádky.
+  Základní skupinu, kterou někdo přejmenoval nebo archivoval, cílový
+  zdroj dat dostane od `ds-upgrade` ve výchozí podobě. Položka ve skupině
+  v koši se exportuje bez skupiny (varování dumpu).
 - `app.icon` / `app.companyLogo` (soubory v `branding/`) se nepřenáší.
 - Fiskální roky po resetu zakládá provisioner jen pro aktuální rok; roky
   dat sady doplní `FiscalYearsSeeder` (§3).

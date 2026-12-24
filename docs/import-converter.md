@@ -748,7 +748,7 @@ konektoru, nebo (druh `settings`, D73) vyjmenované parametry zdroje dat.
 | `chart` Účetní rozvrh | `chartParameters` (bez tabulky — parametr `economy.accountChart`, D88), `accounts` (`economy_accounting_accounts`; výchozí osnova, systémové účty a parametr `economy.accountChartSeed` podle způsobu), `balances` (`economy_accbal_balances` — zdroj ji neplní, D85) |
 | `codebooks` Číselníky | `bankAccounts` (`economy_codebooks_bank_accounts`), `cashDesks` (`economy_codebooks_cash_desks`, `optional`; odkazuje na účty, řady pokladny vznikají s ní — D141, D143), `costCenters` (`economy_codebooks_cost_centers`, `optional`) |
 | `persons` Osoby | `persons` (`base_persons_persons` s adresami a bankovními účty, D94) |
-| `items` Položky | `units` (`core_units`; výchozí jednotky plničem, vlastní jednotky zdroje jako mapa — bez způsobu „ze zdroje“, D137), `itemKinds` (`economy_items_kinds`; systémové druhy jako výchozí data, typy položek zdroje jako mapa, pravidla účtování jako závislé záznamy — D157), `items` (`economy_items`; odkazuje na jednotky, druhy a účty) — D105 |
+| `items` Položky | `units` (`core_units`; výchozí jednotky plničem, vlastní jednotky zdroje jako mapa — bez způsobu „ze zdroje“, D137), `itemKinds` (`economy_items_kinds`; systémové druhy jako výchozí data, typy položek zdroje jako mapa, pravidla účtování jako závislé záznamy — D157), `vatGroups` (`economy_items_vat_groups` — zdroj ji neplní, základní daňové skupiny jako výchozí data, #223 U34), `items` (`economy_items`; odkazuje na jednotky, druhy, daňové skupiny a účty) — D105 |
 | `places` Místa | `placeKinds` (`base_places_kinds` — zdroj ji neplní, seedové druhy jako výchozí data), `places` (`base_places_places`, `optional`; **oblast se stromem** — `treeColumn: "parent"`, odkazuje na druhy míst) — D121 |
 | `docsPrep` Příprava dokladů | `docKinds` (`docs_core_kinds`, `optional`; druhy dokladů zdroje s pravidly účtování jako závislými záznamy — D159), `numberSeries` (`docs_core_number_series`; řady zdroje, nebo výchozí řady Shipardu — D110; výchozí druh odkazem na druhy dokladů — D160), `vatRegistrations` (`economy_codebooks_vat_registrations`; odkazuje na osoby — správce daně, D80, D112) — D109 |
 | `documents` Doklady | `documents` (`docs_core_heads`; **oblast záznamů** — bez mapy, pokyny výměnného formátu, § 6b) — D113 |
@@ -846,7 +846,7 @@ neodkazují.
   ve způsobu „ze zdroje“ i „výchozí Shipardu“ (systémové účty).
 - **Oblast, kterou zdroj neplní** (`fromSource: false`, D85): nemá způsob
   „ze zdroje“ ani mapu a její tabulka nemusí mít `exchangeKey` ani původ
-  záznamu. Dnes Saldokonta a Druhy míst.
+  záznamu. Dnes Saldokonta, Druhy míst a Daňové skupiny.
 - **Oblast bez způsobu „ze zdroje“** (`sourceMode: false`, D137): mapu
   mít smí, ale **zdroj do ní dodává jen hodnoty navíc k výchozím datům** —
   způsob „ze zdroje“ nejde zvolit (pravidlo `noSourceMode`) ani navrhnout
@@ -1059,10 +1059,25 @@ doplňují plniče a odkazy řeší převodník (níže „Odkazy v hodnotách�
   pošle; bez ní pravidlo neprojde (`account_kind_mismatch`). Náhled oblasti
   ukazuje cíle pravidel sloupcem `list` nad `account` — sloupec s referencí
   vypisuje odkazovaný záznam podle `displayPattern`, ne id.
-- **Položky** (`items`) — `references: ["units", "itemKinds", "accounts"]`.
+- **Daňové skupiny** (`vatGroups`, #223 U34) — `fromSource: false`, plnič
+  `vatGroups`, oblast před Položkami. Zdroj převodu daňové skupiny nemá
+  (starý systém vede jen sazbu na položce), takže oblast mapu nemá
+  a **vlastní skupiny převod nezakládá**. Základní skupiny Shipardu
+  (`standard`, `reduced`, `exemptWithCredit`, `exempt`, `outOfScope`)
+  `ds-upgrade` v režimu převodu nezakládá — na rozdíl od druhů míst —
+  takže je doplní až Převést ve způsobu „výchozí Shipardu“. Oblast je
+  v plánu i kvůli pravidlu odkazů: položka smí odkazovat jen do tabulky
+  oblasti z `references`. Skupinu jde hledat systémovým kódem
+  (`exchangeLookupColumns` tabulky). **Rozpracovaný převod** dostane
+  oblast po `ds-upgrade` jako nerozhodnutou — krok Položky není hotový,
+  dokud u ní nezazní způsob, Převést a Hotovo.
+- **Položky** (`items`) — `references: ["units", "itemKinds",
+  "vatGroups", "accounts"]`.
   Konektor posílá druh odkazem na položku mapy druhů, jednotku odkazem
   `@system_code:…` (jednotka shodná s výchozí), nebo položkou mapy
-  jednotek (vlastní jednotka zdroje, D139), a účet účetní položky odkazem
+  jednotek (vlastní jednotka zdroje, D139), daňovou skupinu odkazem na
+  systémový kód základní skupiny (`{"ref": "@system_code:reduced"}`;
+  položka bez skupiny sloupec nenese) a účet účetní položky odkazem
   na položku mapy účtů;
   **typ položky neposílá** — určuje ho druh (`ItemDocument::beforeSave`).
   Mapa položek (D106): použitá v převáděném období = návrh „založit“,
@@ -1072,7 +1087,8 @@ doplňují plniče a odkazy řeší převodník (níže „Odkazy v hodnotách�
   nález `notFound`; vlastní jednotka bez rozhodnutí v mapě jednotek
   `undecided`, se schváleným „založit“ před převodem Jednotek
   `notCreated`; typ bez rozhodnutí `undecided`; účet, který mapa účtů
-  nepřevádí, `notConverted`. Nálezy řeší rozhodnutí v odkazované oblasti,
+  nepřevádí, `notConverted`; daňová skupina, která v cíli není (oblast
+  Daňové skupiny ještě nepřevedená), `notFound`. Nálezy řeší rozhodnutí v odkazované oblasti,
   mapa položek se nemění.
 
 ### Krok Příprava dokladů (D109, D110, D112)
@@ -1636,7 +1652,8 @@ pravidla plánu).
 | `balances` | výchozí saldokonta a skupinu clearingu | `BalancesProvisioner::forDefaultSeed()`, `ClearingInfrastructureProvisioner::provisionGroup()` |
 | `units` | systémové jednotky (D105) | `UnitsProvisioner::forDefaultSeed()` — chybí ta, jejíž systémový kód v tabulce není jako systémový kód ani jako kód jiné jednotky; dává klíče výchozích dat (`StandardKeys` — kódy systémových jednotek, D137) |
 | `itemKinds` | systémové druhy položek (D105) | `ItemKindsProvisioner::forDefaultSeed()` v režimu **podle kódu** (`ItemKindsRule::ByCode`, D108) — druh chybí, když v tabulce není řádek se stejným systémovým kódem **ani** kódem, i když jeho typ položky už druh má (`ds-upgrade` volá režim podle typu); dává klíče výchozích dat (`StandardKeys`) |
-| `placeKinds` | seedové druhy míst — jeden na typ místa (D121) | `PlaceKindsProvisioner` — druh chybí, když řádek se systémovým kódem typu v tabulce není v žádném stavu; typy míst čte ze zkompilované konfigurace **v jazyce zdroje dat** (`StandardContext::$dataSourceLanguage` — druh nese název typu a `ds-upgrade` ho zakládá v témže jazyce), bez ní doplnit nemůže; klíče výchozích dat nedává (oblast mapu nemá) |
+| `placeKinds` | seedové druhy míst — jeden na typ místa (D121) | `PlaceKindsProvisioner` — druh chybí, když řádek se systémovým kódem typu v tabulce není v žádném stavu; typy míst čte ze zkompilované konfigurace **v jazyce výchozích dat** (`StandardContext::$dataSourceLanguage` — druh nese název typu a `ds-upgrade` ho zakládá v témže jazyce), bez ní doplnit nemůže; klíče výchozích dat nedává (oblast mapu nemá) |
+| `vatGroups` | základní daňové skupiny položek — jedna na položku `itemVatGroups` konfigurace země zdroje dat (#223 U34) | `VatGroupsProvisioner::plan()` / `create()` — skupina chybí, když její klíč nenese žádný řádek jako systémový kód ani jako kód, v žádném stavu (archivovaná ani smazaná se nevrací, vlastní skupina se stejným kódem se nepřepisuje); konfiguraci DPH čte **v jazyce výchozích dat** a pro zemi z `StandardContext::$country`, bez konfigurace nebo země doplnit nemůže; země bez konfigurace DPH skupiny nemá a oblast je vyrovnaná; klíče výchozích dat nedává (oblast mapu nemá) |
 | `numberSeries` | výchozí číselné řady (D110) | `NumberSeriesProvisioner` — řada chybí nevázanému typu dokladu, který žádnou řadu mimo Smazáno nemá; typy dokladů čte ze zkompilované konfigurace zdroje dat (`StandardContext::configuration()`), bez ní doplnit nemůže; dává klíče výchozích dat (`StandardKeys` — kódy výchozích řad) |
 
 - **Plnič volá provisioner modulu**, vlastní kopii jeho pravidel nemá:
@@ -1644,6 +1661,12 @@ pravidla plánu).
   `provision()` — co `plan()` vypíše, to `provision()` založí (hlídají
   unit testy provisionerů). Stejný kód tak plní běžný zdroj dat
   (`ds-upgrade`, [ds-setup.md](ds-setup.md) § 2) i převod.
+- **Jazyk výchozích dat** plniče dává `StandardContext::forDataSource()`
+  z téhož pravidla jako `ds-upgrade` — `Core\Config\ProvisioningLanguage`
+  (#223 U35): `defaultLanguage`, bez klíče hlavní jazyk země. Plnič tak
+  založí řádek se stejným názvem, jaký by mimo režim převodu založil
+  `ds-upgrade`; jazyk rozhraní (`getDefaultLanguage()`) se pro výchozí
+  data nečte.
 - Řádky plniče **nemají původ** — patří lidem (D71) — a existující řádek
   plnič nemění ani nemaže. Opakovaný běh nic nezapíše.
 - Co oblasti chybí mimo mapu, čte `Standard\StandardReader` do

@@ -41,7 +41,8 @@ a ty chceš vědět, co se tím vlastně založí.
 6. **Vyber Daňovou skupinu, pokud položka nejde v základní sazbě.**
    Skupina říká, jak se položka daní: **Základní sazba**, **Snížená
    sazba**, **Osvobozeno s nárokem na odpočet**, **Osvobozeno bez
-   nároku**, nebo tvoje vlastní. Pod polem vidíš, který kód DPH a sazbu
+   nároku**, **Mimo DPH** (kauce, vratný obal, poukaz — položka, která
+   není plněním), nebo tvoje vlastní. Pod polem vidíš, který kód DPH a sazbu
    skupina dává dnes. Povinná není — položka bez skupiny se počítá
    základní sazbou. Podle skupiny dostane řádek vydané faktury a prodejky
    **Kód DPH** sám.
@@ -145,7 +146,7 @@ připojí. Podrobnosti jsou v
 
 ## Vlastní daňová skupina
 
-Čtyři základní skupiny dodává Shipard a kódy DPH jim přiřazuje sám podle
+Pět základních skupin dodává Shipard a kódy DPH jim přiřazuje sám podle
 zákona — v číselníku mají štítek **Základní** a jejich kódy změnit nejde.
 Když ti nestačí, založ si vlastní:
 

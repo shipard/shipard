@@ -275,7 +275,7 @@ doplněk sám; jde jen přes `Core\Database\DatabaseManager`.
 | `Areas\ValueReferences`, `UnresolvedReference` | **Vyhodnocení odkazů** při čtení plánu převodu oblasti: id záznamu cíle podle rozhodnutí odkazované mapy nebo přirozeného klíče, hromadně (dva dotazy na odkazovanou mapu); co vyřešit nejde, je nález s důvodem (D103). Id se neukládá. Jediné místo pravidla „odkaz do volitelné oblasti, která se nepřevádí, je prázdná hodnota“ (`emptiesValue()`, D159) — pro oblasti s tabulkou i záznamy |
 | `Areas\AreaStore`, `AreasProvisioner` | Jediný zápis `imports_core_areas` — způsob, zámek, návrhy způsobu od zdroje (`setModeProposals()`) a nálezy posledního Převést (`setConvertFindings()`); řádky oblastí podle plánu při `ds-upgrade` |
 | `Areas\AreaMode`, `AreaModes`, `AreaModeRules` | Způsob plnění oblasti (ze zdroje / ručně / výchozí Shipardu / nepřevádí se); `skip` drží politiku mapy a obnoví ji; vstup do způsobu „ručně“ vrací všechna schválená „založit“ (D86), vstup do „výchozí Shipardu“ jen ta s klíčem výchozích dat (D91) |
-| `Areas\Standard\StandardFill`, `StandardFills`, `AccountChartFill`, `SystemAccountsFill`, `BalancesFill`, `StandardContext`, `StandardMissing` | **Plniče výchozích dat Shipardu** (D84) — registr `id` → plnič nad provisionery modulů (`missing()` z jejich `plan()`, `fill()` z `provision()`); řádky bez původu, existující nemění |
+| `Areas\Standard\StandardFill`, `StandardFills`, `AccountChartFill`, `SystemAccountsFill`, `BalancesFill`, `VatGroupsFill`, `StandardContext`, `StandardMissing` | **Plniče výchozích dat Shipardu** (D84) — registr `id` → plnič nad provisionery modulů (`missing()` z jejich `plan()`, `fill()` z `provision()`); řádky bez původu, existující nemění. Jazyk výchozích dat a zemi zdroje dat nese `StandardContext` — jazyk z `ProvisioningLanguage` jako `ds-upgrade` (#223 U35) |
 | `Areas\Standard\StandardPlan`, `StandardReader` | Co oblasti chybí mimo mapu: výchozí řádky plničů ve způsobu oblasti a parametry `modeParameters` proti nastavení; `keysOf()` = klíče výchozích dat vlastního plniče oblasti |
 | `Areas\Standard\StandardKeys` | Volitelné rozhraní plniče (D91): všechny klíče, které výchozí data mají — má ho `AccountChartFill` |
 | `Maps\PendingEntries` | **Která položka čeká na rozhodnutí** — jedno pravidlo jako predikát (stav oblasti) i podmínka SQL (filtr „K rozhodnutí“ agendy Položky map) |
@@ -439,7 +439,7 @@ Původ se zapisuje jen při založení (D92), takže osoba později
 aktualizovaná výměnným formátem zůstává oblasti.
 
 **Položky** (D105, D106). Krok po Účetním rozvrhu, souběžný s Číselníky
-a Osobami, se třemi oblastmi. **Jednotky** (`core_units`) nemají způsob
+a Osobami, se čtyřmi oblastmi. **Jednotky** (`core_units`) nemají způsob
 „ze zdroje“ (`sourceMode: false`, D137) — způsob „výchozí Shipardu“
 doplní systémové jednotky plničem `units` a **vlastní jednotky zdroje
 jsou mapa oblasti**: zmapovat na existující jednotku, nepřevádět, nebo
@@ -448,10 +448,17 @@ a původem; „založit“ na kód výchozí jednotky je konflikt. **Druhy polo�
 plnič `itemKinds` (čtyři systémové druhy) a mapu typů položek zdroje:
 typ se zmapuje na systémový druh, nebo se schválí „založit“ a vznikne
 vlastní druh s kódem (přirozený klíč druhu) a původem; „založit“ na kód
-systémového druhu je konflikt. **Položky** (`economy_items`) odkazují na
-jednotku (`@system_code:…`, nebo položka mapy jednotek), druh (položka mapy druhů) a u účetní
+systémového druhu je konflikt. **Daňové skupiny**
+(`economy_items_vat_groups`, #223 U34) zdroj neplní (`fromSource: false`)
+— starý systém vede jen sazbu na položce: plnič `vatGroups` doplní
+základní skupiny Shipardu (`VatGroupsFill` nad `VatGroupsProvisioner`,
+v jazyce výchozích dat a pro zemi zdroje dat), protože `ds-upgrade` je
+v režimu převodu nezakládá; vlastní skupiny převod nezakládá.
+**Položky** (`economy_items`) odkazují na
+jednotku (`@system_code:…`, nebo položka mapy jednotek), druh (položka mapy druhů), daňovou
+skupinu (`@system_code:reduced`) a u účetní
 položky na účet (položka mapy účtů) — oblast proto jmenuje
-`references: ["units", "itemKinds", "accounts"]` a položka, jejíž odkaz
+`references: ["units", "itemKinds", "vatGroups", "accounts"]` a položka, jejíž odkaz
 vyřešit nejde, je nález, ne zápis. Mapa položek nemá kandidáta „stejný
 kód“; návrh „založit“ dostane položka použitá v převáděném období,
 ostatní „nepoužito“, a dvě položky se stejným kódem jsou konflikt

@@ -359,7 +359,7 @@ V odpovědi:
 |---|---|
 | `createOnly` | Reject s 409 `item_exists` |
 | `updateHeader` | Přepsat hlavičku, supplierCodes netknout |
-| `mergeAdd` *(default)* | Hlavička: doplnit prázdná DB pole (description, sku, ean, salesPriceNoVat, …). supplierCodes: existující ponechat, chybějící INSERT IGNORE |
+| `mergeAdd` *(default)* | Hlavička: doplnit prázdná DB pole (description, sku, ean, salesPriceNoVat, salesPriceWithVat, vatGroup, …). supplierCodes: existující ponechat, chybějící INSERT IGNORE |
 | `fullSync` | Hlavička: overwrite všech pole (kromě `code`). supplierCodes: stejně jako mergeAdd — **žádný closing**, tabulka nemá `valid_to` ani `docState` (spec §6.4) |
 
 ## docType mapping
@@ -549,7 +549,10 @@ formátem.
   canonical mapper. Používá ho jen ItemApplier (supplier autocreate);
   DocumentApplier má vlastní zkrácenou cestu přes
   `PartyResolver::buildPersonCreatePayload()`.
-- ✅ `ItemValidator` — `name` / `unit` required, `salesPriceNoVat ≥ 0`,
+- ✅ `ItemValidator` — `name` / `unit` required, `salesPriceNoVat ≥ 0`
+  a `salesPriceWithVat ≥ 0` (#223; daňovou skupinu `vatGroup` hledá
+  `Resolve\VatGroupCodeResolver` až v `/apply`, neznámá je chyba
+  `vat_group_not_found`),
   `kind` alespoň jeden hint, `code` pattern `/^\S{1,25}$/`, `sku`/`ean`
   délka, `targetDocState` enum.
 - ✅ `ItemFlowResolver` orchestruje header (deleguje na existující

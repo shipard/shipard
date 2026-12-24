@@ -62,7 +62,7 @@ sloupec, „řádek nepatří do rekapitulace“ jde vždy přes
 Položka nenese sazbu ani kód DPH, ale **daňovou skupinu**
 (`economy_items.vat_group`). Kód ke skupině, zemi a datu určuje jediné
 místo — `VatGroupResolver::resolve()` v `economy.items`: základní skupině
-(`standard`, `reduced`, `exemptWithCredit`, `exempt`) z konfigurace země
+(`standard`, `reduced`, `exemptWithCredit`, `exempt`, `outOfScope`) z konfigurace země
 `itemVatGroups` ve `world.vat`, vlastní skupině z jejích řádků s platností.
 Skupina, která k datu kód nemá, **nedosazuje nic** — ani základní sazbu
 (D12); u snížené sazby jsou to roky 2015–2023.

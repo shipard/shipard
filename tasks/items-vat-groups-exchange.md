@@ -1,6 +1,6 @@
 # Daňová skupina a cena s DPH ve výměnném formátu, datových sadách a převodu (#223)
 
-**Stav:** naplánováno — rozhodnutí a upřesnění schválená 2026-12-24, připraveno k implementaci
+**Stav:** částečně — kód, testy, dokumentace a nápověda hotové 2026-12-24 (4 commity; unit sada, integrační testy sad a dokladů na `blkm-i`, převodu na `vlm9-y`); zbývá ruční proklik (krok Položky převodu, výběr skupiny Mimo DPH na položce)
 
 > Task pro Claude Code (4 commity). Design: issue #223 (D1–D12), D13 níže. Třetí ze
 > tří tasků, navazuje na `items-vat-groups.md` a `items-vat-groups-docs.md`
@@ -134,9 +134,9 @@ zařazení položek do skupin; ceníky; OSS; úprava existujících ukázkových
 
 ## Hotovo když
 
-- [ ] cílené PHPUnit, integrační testy na zdroji dat třídy `free`, celá sada
-- [ ] `ds-upgrade` doplní skupinu Mimo DPH na zdroj dat se čtyřmi
-- [ ] vývoz a nové načtení sady zachová skupiny, zařazení položek i obě ceny
-- [ ] zdroj dat v režimu převodu má v kroku Položky oblast Daňové skupiny
+- [x] cílené PHPUnit, integrační testy na zdroji dat třídy `free`, celá sada
+- [x] `ds-upgrade` doplní skupinu Mimo DPH na zdroj dat se čtyřmi
+- [x] vývoz a nové načtení sady zachová skupiny, zařazení položek i obě ceny
+- [x] zdroj dat v režimu převodu má v kroku Položky oblast Daňové skupiny
 - [ ] ruční proklik: krok Položky převodu, výběr skupiny Mimo DPH na položce
-- [ ] dokumentace a nápověda aktualizované, **Stav** a index tasků
+- [x] dokumentace a nápověda aktualizované, **Stav** a index tasků
