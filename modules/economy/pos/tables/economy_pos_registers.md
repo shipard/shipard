@@ -21,11 +21,12 @@ potvrzení prošlo kontrolou platebního terminálu.
 | `show_payment_buttons` | boolean, default 1 | Prodejní obrazovka ukáže tlačítka úhrady |
 | `allow_item_search` | boolean, default 1 | Obsluha smí hledat položky mimo tlačítka |
 | `allow_price_change` | boolean, default 0 | Obsluha smí měnit cenu |
-| `receipt_print` | enumString(10), default `onRequest` | Tisk účtenky: `always` / `onRequest` (`economy.pos.receiptPrintModes`) |
+| `receipt_print` | enumString(10), default `onRequest` | Tisk účtenky: `always` = sama po zaplacení / `onRequest` = tlačítkem (`economy.pos.receiptPrintModes`) |
+| `open_drawer` | boolean, default 0 | Po zaplacení hotově otevřít pokladní zásuvku (#222 U41) |
 
-Sloupce `show_payment_buttons`, `allow_item_search`, `allow_price_change`
-a `receipt_print` zatím jen ukládají nastavení — číst je začne prodejní
-obrazovka.
+Sloupce skupiny `sale` čte prodejní obrazovka z odpovědi operace `open`.
+Tisk účtenky a zásuvka jdou jen přes most nativní aplikace na zařízení
+s účtenkovou tiskárnou; v prohlížeči se netiskne a zásuvka se neotevírá.
 
 ## Indexy
 

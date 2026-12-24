@@ -57,6 +57,11 @@ class RegistersForm extends TableForm
                     ->checkbox('allow_item_search')
                     ->checkbox('allow_price_change')
                     ->select('receipt_print', options: $this->cfgOptions(RegisterDocument::RECEIPT_PRINT_CFG), required: true)
+                    ->checkbox('open_drawer')
+                    ->content([[
+                        'type' => 'hint',
+                        'text' => $this->formText('economy.pos.formTexts', 'register.printHint', 'The receipt is printed and the drawer opened only in the Shipard app on a device with a receipt printer.'),
+                    ]])
             ->build();
 
         $groups = $this->subtableTab(

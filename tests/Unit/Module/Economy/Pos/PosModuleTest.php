@@ -360,6 +360,10 @@ class PosModuleTest extends TestCase
             ),
         );
         $this->assertSame('onRequest', $columns['receipt_print']->default);
+        // Zásuvka se sama neotevírá, dokud to kasa nezapne (U41).
+        $this->assertSame('boolean', $columns['open_drawer']->type);
+        $this->assertSame(0, (int) $columns['open_drawer']->default);
+        $this->assertFalse($columns['open_drawer']->nullable);
     }
 
     public function testGroupsAndButtonsFollowTheRegisterAndCascade(): void

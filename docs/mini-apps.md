@@ -27,8 +27,11 @@ nepotřebují.
 
 **Oddělení je jen uživatelské** (D6): uživatel miniaplikace má běžnou
 relaci a obecné API mu zůstává dostupné. Miniaplikace sama ale smí volat
-jen své operace (§ 4) a společné endpointy hostitele (informace
-o aplikaci, položky stavového řádku, seznam miniaplikací).
+jen své operace (§ 4), společné endpointy hostitele (informace
+o aplikaci, položky stavového řádku, seznam miniaplikací) a **tiskové
+úlohy účtenkových tiskáren** (`/_print-jobs`, [prints.md](prints.md)
+kap. 14) — tisk a zásuvka jsou služba zařízení, ne věc jednoho modulu.
+Volá je sdíleným klientem `api/printJobs.js`, ne vlastní operací.
 
 ## 2. Id a adresa
 
@@ -293,12 +296,24 @@ kvůli ní neměnila. Další miniaplikace stejného druhu z ní berou tyto vzor
 
 - **Třída endpointů jen rozděluje operace.** `PosApi::run()` čte tvar
   vstupu a volá služby bez HTTP (`Sale\`); pravidla, která by šla testovat
-  jen přes endpoint, v ní nejsou. Operací je pět: tři čtení, dva zápisy.
+  jen přes endpoint, v ní nejsou.
 - **Zápis, který smí přijít dvakrát.** Obrazovka po ztracené odpovědi
   pošle totéž znovu, proto je zápis idempotentní: záznam má UUID
   z prohlížeče a revizi, opakované odeslání téhož je úspěch bez zápisu
   a souběh dvou oken není chyba, ale stav v odpovědi (`saved` / `conflict`
   / `missing` / `done`). Chyba vstupu zůstává 422 `MINI_APP_INVALID`.
+- **Zápis, který nejde vzít zpět, se po výpadku ověřuje.** Úhrada vystaví
+  doklad; obrazovka proto po stisku neodejde, dokud neví, jak dopadla —
+  posílá totéž volání znovu a server na opakování vrací týž výsledek
+  (doklad nese UUID prodeje jako identifikátor ze zdrojového systému).
+  Vedlejší akce po úspěchu (tisk účtenky, zásuvka) se nesmí při opakování
+  ani po obnovení stránky stát podruhé — značku si drží prohlížeč
+  (`miniApps/pos/afterPay.js`).
+- **Tisk přes most.** `submitPrintJob()` a dialog chyby
+  `components/native/PrintJobErrorDialog.svelte` jsou sdílené s hlavní
+  aplikací; jestli stránka tisknout smí, říká `pageCanPrintPos()` z
+  `api/printJobs.js` nad stavem mostu (`nativeStore`). Bez mostu se tlačítko
+  tisku nekreslí.
 - **Výpadek spojení práci nezastaví.** Obrazovka ukazuje, že není uloženo,
   a zkouší to znovu; co obsluha mezitím změní, jde dalším uložením.
   `api.write()` ve zdroji dat jen ke čtení vrací 403 — to se neopakuje.

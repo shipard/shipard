@@ -22,6 +22,11 @@
             "name:cs": "Bez tlačítek se k úhradě jde klepnutím na částku.",
             "name:en": "Without the buttons, payment opens by tapping the amount."
         },
+        "register.printHint": {
+            "name": "The receipt is printed and the drawer opened only in the Shipard app on a device with a receipt printer.",
+            "name:cs": "Účtenka se tiskne a zásuvka otevírá jen v aplikaci Shipard na zařízení s účtenkovou tiskárnou.",
+            "name:en": "The receipt is printed and the drawer opened only in the Shipard app on a device with a receipt printer."
+        },
         // Sub-tabulka skupin: sloupec s počtem tlačítek.
         "groups.buttonCount": { "name": "Buttons", "name:cs": "Tlačítek", "name:en": "Buttons" },
 

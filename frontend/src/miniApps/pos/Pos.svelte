@@ -24,20 +24,25 @@
   //
   // Obnova (tlačítka i prodej) běží při návratu do okna a jednou za 5 minut;
   // rozepsané řádky ani otevřený dialog nepřepíše (`adoptOpened`).
-  import { onDestroy } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import Button from '../../components/ui/Button.svelte';
   import ConfirmDialog from '../../components/ui/ConfirmDialog.svelte';
   import Notice from '../../components/ui/Notice.svelte';
+  import PrintJobErrorDialog from '../../components/native/PrintJobErrorDialog.svelte';
   import { DATA_SOURCE_ID } from '../../api/config.js';
+  import { pageCanPrintPos, submitPrintJob } from '../../api/printJobs.js';
   import { t } from '../../i18n/index.js';
-  import { iconSearch } from '../../icons.js';
+  import { iconPrint, iconSearch } from '../../icons.js';
   import { isNativeAvailable, nativeInfo } from '../../native/bridge.js';
   import { randomUuid } from '../../native/bytes.js';
+  import { printJobErrorKey, printJobSuccessKey } from '../../native/printJobs.js';
   import { onScan } from '../../native/scanRouter.js';
   import { authStore } from '../../stores/auth.svelte.js';
+  import { nativeStore } from '../../stores/native.svelte.js';
   import { noticeStore } from '../../stores/notice.svelte.js';
   import { statusItemsStore } from '../../stores/statusItems.svelte.js';
   import PosAskDialog from './PosAskDialog.svelte';
+  import { AFTER_PAY_KEY, afterPayPlan, createAfterPayMarks, drawerRequest, receiptPrintRequest } from './afterPay.js';
   import PosPayment from './PosPayment.svelte';
   import PosRegisterChoice from './PosRegisterChoice.svelte';
   import PosResult from './PosResult.svelte';
@@ -67,6 +72,7 @@
     chooseRegister,
     deviceIdFromBridge,
     deviceNotes,
+    posStorageKey,
     readRememberedRegister,
     readRememberedSale,
     saleUuidFor,
@@ -140,6 +146,16 @@
   // Úhrada: stav obrazovky úhrady a důvody, proč prodejka nevznikla (U37, U38).
   let pay = $state.raw(null);
   let payRefusal = $state.raw(null); // {details}
+  // Přijatá hotovost právě placeného prodeje — zná ji jen tohle okno (D10).
+  let payReceived = null;
+
+  // Po zaplacení (U40, U41): tisk účtenky a zásuvka jdou přes most nativní
+  // aplikace; co se má stát samo, stane se jednou za prodej (afterPay.js).
+  const afterPayMarks = createAfterPayMarks(browserStorage(), posStorageKey(AFTER_PAY_KEY, DATA_SOURCE_ID));
+  // Prodej, jehož úhradu dokončilo tohle okno — pro prohlížeč bez paměti.
+  let ownPaidUuid = null;
+  let printing = $state(false);
+  let printFailure = $state(null);
 
   // Obnova tlačítek a prodeje: běží nejvýš jedna, čas poslední hlídá návrat do okna.
   let refreshing = false;
@@ -212,15 +228,56 @@
     // Přijato zná jen tohle okno — výsledek ho ukáže, na server nejde (D10).
     payReceived = receivedMinor(pay);
     pay = beginPay(pay, sale, chosen(pay, methods).minor).pay;
+    // Značka před odesláním: po obnovení stránky se pozná, že platilo tohle okno.
+    afterPayMarks.started(sale.uuid);
     payRun.start();
   }
 
-  let payReceived = null;
+  function browserStorage() {
+    try {
+      return window.localStorage;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Vytisknout účtenku prodejky — tlačítkem i sama u tisku Vždy (U40). */
+  async function printReceipt(docId) {
+    if (printing || !(docId > 0)) return;
+    printing = true;
+    try {
+      const result = await submitPrintJob(receiptPrintRequest(docId));
+      if (result.ok) {
+        noticeStore.show(t(printJobSuccessKey('print')), { level: 'success' });
+      } else {
+        printFailure = result;
+      }
+    } finally {
+      printing = false;
+    }
+  }
+
+  /** Zásuvka: neúspěch je jen upozornění, prodej tím netrpí (U41). */
+  async function openDrawer() {
+    const result = await submitPrintJob(drawerRequest());
+    if (!result.ok) noticeStore.show(t('posApp.drawer.failed', { reason: t(printJobErrorKey(result)) }), { level: 'warning' });
+  }
+
+  /** Co se po zaplacení stane samo — jednou za prodej a jen v okně, které platilo. */
+  async function runAfterPay(uuid, result) {
+    const plan = afterPayPlan({ register: screen?.register ?? null, result, posPrint });
+    if (!plan.print && !plan.drawer) return;
+    if (!afterPayMarks.claim(uuid, { own: ownPaidUuid === uuid })) return;
+    // Zásuvka první: obsluha vrací hotovost, zatímco se tiskne.
+    if (plan.drawer) await openDrawer();
+    if (plan.print) await printReceipt(result.docId);
+  }
 
   /** Úhrada má výsledek (payment.js `createPayRun`). */
   function settlePay(outcome) {
     switch (outcome.kind) {
       case 'paid':
+        ownPaidUuid = sale.uuid;
         sale = doneSale(sale, outcome.paid, payReceived);
         focusKey = null;
         break;
@@ -564,6 +621,8 @@
   let total = $derived(totalMinor(rows));
   let status = $derived(sale === null ? 'saved' : saveStatus(sale));
   let done = $derived(sale !== null && isDone(sale));
+  // Tisknout smí jen registrované zařízení s mostem, který umí účtenky (U40).
+  let posPrint = $derived(pageCanPrintPos({ available: nativeStore.available, info: nativeStore.info }));
   // Řádky s důvodem: odmítnuté uložením, nebo ty, kvůli kterým nevznikla prodejka.
   let rejected = $derived.by(() => {
     if (sale === null) return new Set();
@@ -590,6 +649,14 @@
   $effect(() => {
     if (pay === null || isLocked(pay)) return;
     if (done || rows.length === 0 || status === 'rejected' || sale.notice !== null) pay = null;
+  });
+  // Výsledek zaplaceného prodeje je na obrazovce: tisk Vždy a zásuvka.
+  // Čeká i na most — po obnovení stránky se `info` načítá až po prodeji.
+  $effect(() => {
+    const result = done ? sale.done.result : null;
+    if (result === null || !posPrint) return;
+    const uuid = sale.uuid;
+    untrack(() => runAfterPay(uuid, result));
   });
   // Zaplacený prodej se otevřel bez výsledku (dokončilo ho jiné okno): načíst ho.
   $effect(() => {
@@ -719,7 +786,18 @@
         {/if}
 
         {#if done}
-          <PosResult result={sale.done.result} currency={screen.currency} onNext={nextSale} />
+          <PosResult result={sale.done.result} currency={screen.currency} onNext={nextSale}>
+            {#if posPrint && sale.done.result?.docId > 0}
+              <Button
+                label={t('posApp.result.print')}
+                icon={iconPrint}
+                variant="secondary"
+                loading={printing}
+                onclick={() => printReceipt(sale.done.result.docId)}
+                testid="pos-result-print"
+              />
+            {/if}
+          </PosResult>
         {:else}
           <PosRows {rows} {rejected} {focusKey} {focusSeq} onStep={(key, step) => change(stepRow(sale.rows, key, step), key)} onEdit={(key) => (editKey = key)} />
         {/if}
@@ -765,6 +843,8 @@
       onClose={() => (searchOpen = false)}
     />
   {/if}
+
+  <PrintJobErrorDialog bind:failure={printFailure} onSuccess={() => noticeStore.show(t(printJobSuccessKey('print')), { level: 'success' })} />
 
   {#if pay !== null}
     {#key paySeq}

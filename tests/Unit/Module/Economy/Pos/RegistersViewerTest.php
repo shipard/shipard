@@ -118,6 +118,7 @@ class RegistersViewerTest extends TestCase
         $this->assertSame('Prodej', $sale['title']);
         $this->assertSame(['label' => 'Úhrady', 'value' => 'hotově, kartou'], $sale['items'][0]);
         $this->assertSame(['label' => 'Tisk účtenky', 'value' => 'Na požádání'], $sale['items'][4]);
+        $this->assertSame(['label' => 'Otevřít zásuvku při hotovosti', 'value' => 'Ne'], $sale['items'][5]);
 
         $this->assertSame('Tlačítka', $detail['tabs'][1]['label']);
         $this->assertSame(['type' => 'empty', 'text' => 'Kasa zatím nemá žádná tlačítka.'], $detail['tabs'][1]['content']);

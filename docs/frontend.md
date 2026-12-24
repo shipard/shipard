@@ -1136,6 +1136,7 @@ Všechno žije v `frontend/src/miniApps/pos/`, texty pod klíči `posApp.*`.
   | `saleRows.js` | řádky prodeje: slučování stejné položky, − / +, úprava, co se ptá tlačítko, sladění s řádky ze serveru |
   | `saleSync.js` | stav prodeje a přechody (`beginSave` → `finishSave`), smyčka ukládání `createSaveLoop()` — síť a časovače dostává zvenku; částky k úhradě ze serveru (`payables`) a zaplacený prodej s výsledkem (`doneSale()`, `isDone()`) |
   | `payment.js` | úhrada: způsoby kasy s částkami ze serveru, Přijato a Vrátit, rychlé bankovky, přechody `beginPay` → `finishPay` / `resolveCheck` a běh `createPayRun()` (níže) |
+  | `afterPay.js` | co se po zaplacení stane samo (tisk účtenky, zásuvka) a značky v paměti prohlížeče, aby se to stalo jednou za prodej (níže) |
   | `registerChoice.js` | pořadí výběru kasy, `deviceId` z mostu s limitem 2 s, paměť prohlížeče pod klíčem se zdrojem dat |
   | `itemSearch.js` | co s načteným kódem, hledání se zdržením psaní a zahozením staršího výsledku |
   | `wedgeScanner.js` | čtečka v režimu klávesnice (níže) |
@@ -1171,6 +1172,19 @@ Všechno žije v `frontend/src/miniApps/pos/`, texty pod klíči `posApp.*`.
   stránky — tam bez Přijato a Vrátit. Okno, které se o zaplacení dozvědělo
   jinak než odpovědí `pay` (`save` vrátil `done`), si výsledek načte přes
   `open`.
+- **Tisk účtenky a zásuvka** (`afterPay.js`, U40, U41) jdou sdíleným
+  `submitPrintJob()` — tisk `docs.cashRegister.receiptPos` nad prodejkou,
+  zásuvka úlohou `drawer` — a jen tam, kde stránka tisknout smí
+  (`pageCanPrintPos()` z `api/printJobs.js`: most s `print.escpos` na
+  zařízení registrovaném v tomto zdroji dat). V prohlížeči tlačítko
+  **Vytisknout účtenku** není a nic se netiskne. Neúspěch tisku ukáže
+  sdílený `PrintJobErrorDialog` se Zkusit znovu; neúspěch zásuvky je jen
+  oznámení. **Automatika běží jednou za prodej a jen v okně, které
+  platilo:** `createAfterPayMarks()` zapíše značku do `localStorage` před
+  odesláním úhrady a před prvním pokusem ji promění na vyřízenou — obnovená
+  stránka po ztracené odpovědi tak vytiskne jednou, po zaplacení už ne,
+  a jiné okno netiskne vůbec. Efekt čeká i na `info` mostu, které se po
+  obnovení stránky načítá později než prodej.
 - **Rozložení** řídí změřená plocha komponenty (`bind:clientWidth` /
   `clientHeight`), ne okno:
   dva sloupce od `48rem`, když je plocha širší než vyšší
@@ -1209,7 +1223,7 @@ Všechno žije v `frontend/src/miniApps/pos/`, texty pod klíči `posApp.*`.
   `pos-pay-progress`, `pos-pay-failed`, `pos-pay-back`, `pos-pay-confirm`),
   `pos-pay-refused`, `pos-result` (`pos-result-amount`,
   `pos-result-received`, `pos-result-change`, `pos-result-number`,
-  `pos-result-next`, `pos-result-loading`),
+  `pos-result-print`, `pos-result-next`, `pos-result-loading`),
   `pos-ask-dialog`, `pos-row-dialog`, `pos-search-open`,
   `pos-search-dialog`, `pos-search-input`, `pos-search-results`,
   `pos-search-item`, `pos-search-empty`, `pos-search-more`.

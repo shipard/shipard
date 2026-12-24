@@ -155,7 +155,7 @@ class RegisterScreenTest extends TestCase
         $this->assertSame([
             'id' => 1, 'name' => 'Bar', 'payCash' => true, 'payCard' => true, 'cardRefusal' => null,
             'showPaymentButtons' => true, 'allowItemSearch' => false, 'allowPriceChange' => true,
-            'receiptPrint' => 'onRequest',
+            'receiptPrint' => 'onRequest', 'openDrawer' => false,
         ], $data['register']);
         $this->assertSame([], $data['quickCash'], 'bez bankovek od volajícího tlačítka nejsou');
         $this->assertTrue($data['vatPayer']);
@@ -231,11 +231,13 @@ class RegisterScreenTest extends TestCase
     public function testOpenSendsQuickNotesAndReceiptPrintMode(): void
     {
         $this->registers->registers[1]['receipt_print'] = 'always';
+        $this->registers->registers[1]['open_drawer'] = 1;
 
         $data = $this->screen()->open(1, null, 'CZK', self::TODAY, [100, 200, 500]);
 
         $this->assertSame([100.0, 200.0, 500.0], $data['quickCash']);
         $this->assertSame('always', $data['register']['receiptPrint']);
+        $this->assertTrue($data['register']['openDrawer'], 'zásuvka při hotovosti (U41)');
     }
 
     public function testSaleOfAnotherRegisterAndUnknownSaleAreNotReturned(): void

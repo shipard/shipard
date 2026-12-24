@@ -12,8 +12,9 @@
  */
 
 import { get, post } from './client.js';
+import { API_BASE_URL } from './config.js';
 import { nativeCall, nativeInfo } from '../native/bridge.js';
-import { createPrintJobs } from '../native/printJobs.js';
+import { canPrintPos, createPrintJobs } from '../native/printJobs.js';
 
 const printJobs = createPrintJobs({ get, post, nativeCall, nativeInfo });
 
@@ -23,3 +24,14 @@ export const submitPrintJob = printJobs.submitPrintJob;
 export const retryPrintJob = printJobs.retryPrintJob;
 /** Zkusit znovu po neúspěchu — podle toho, jestli úloha vznikla. */
 export const retryFailedPrintJob = printJobs.retryFailedPrintJob;
+
+/**
+ * Smí tahle stránka tisknout na účtenkovou tiskárnu? `canPrintPos()`
+ * s adresou API stránky — volající mimo `api/` základ adresy nedrží.
+ *
+ * @param {{available: boolean, info: object|null}} bridge  stav mostu (`nativeStore`)
+ * @returns {boolean}
+ */
+export function pageCanPrintPos({ available, info }) {
+  return canPrintPos({ available, info, apiBase: window.location.origin + API_BASE_URL });
+}

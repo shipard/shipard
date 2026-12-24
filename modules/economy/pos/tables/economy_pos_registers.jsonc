@@ -168,6 +168,17 @@
             "nullable": false,
             "group": "sale"
         },
+        {
+            // Zásuvku otevírá tisková úloha po zaplacení hotově (#222 U41).
+            "id": "open_drawer",
+            "name": "Open the drawer on cash",
+            "name:cs": "Otevřít zásuvku při hotovosti",
+            "name:en": "Open the drawer on cash",
+            "type": "boolean",
+            "default": 0,
+            "nullable": false,
+            "group": "sale"
+        },
 
         // --- doc state (systémové, bez skupiny) ---
 

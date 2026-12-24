@@ -337,7 +337,8 @@ a částky ze serveru, Přijato a Vrátit, co s odpovědí `pay` a opakování
 po výpadku), `registerChoice.js` (pořadí výběru
 kasy a paměť prohlížeče), `wedgeScanner.js` (čtečka v režimu klávesnice)
 a `itemSearch.js` (co s načteným kódem, běh hledání se zdržením psaní
-a zahozením staršího výsledku).
+a zahozením staršího výsledku) a `afterPay.js` (tisk účtenky a zásuvka po
+zaplacení — jednou za prodej).
 **Obrazovka** je `Pos.svelte` s dílčími komponentami tamtéž: výběr kasy
 (`PosRegisterChoice`), dlaždice tlačítek po skupinách (`PosTiles`), řádky
 prodeje s − / + (`PosRows`), celkem se Zrušit prodej a Zaplatit — u kasy
@@ -346,7 +347,12 @@ s tlačítky úhrady Hotově / Kartou — (`PosTotal`), obrazovka úhrady
 na množství nebo cenu (`PosAskDialog`) a úprava řádku (`PosRowDialog`).
 **Po stisku Zaplaceno obrazovka neodejde, dokud neví, jak úhrada dopadla**:
 při výpadku posílá totéž volání `pay` znovu, po chybě serveru se zeptá na
-prodej přes `open` — podrobně `docs/frontend.md` → Miniaplikace Kasa. Množství a cena se zadávají sdílenou
+prodej přes `open` — podrobně `docs/frontend.md` → Miniaplikace Kasa.
+**Tisk účtenky a zásuvka** jsou tiskové úlohy přes most nativní aplikace
+(`submitPrintJob()`, tisk `docs.cashRegister.receiptPos`): u kasy s tiskem
+Vždy vyjde účtenka sama, jinak tlačítkem Vytisknout účtenku; zásuvku otevírá
+kasa s volbou Otevřít zásuvku při hotovosti po úhradě hotově. V prohlížeči
+bez aplikace tlačítko tisku není a nic se netiskne. Množství a cena se zadávají sdílenou
 číselnou klávesnicí `components/ui/NumberPad.svelte` (logika
 `utils/numberPad.js`), hardwarová klávesnice funguje také. Rozložení řídí
 změřená plocha (`screenLayout.js`): dva sloupce od šířky `48rem`, když je
@@ -405,7 +411,8 @@ s prázdným prodejem a jen když ji neurčilo zařízení.
 
 ## Co zatím není
 
-- Tisk účtenky, otevření zásuvky a přehled dnešních prodejů.
+- Přehled dnešních prodejů.
+- Tisk účtenky z prohlížeče a účtenka na displeji (čtvrtý task).
 - Vynucení kasy zařízení na serveru — `deviceId` je nápověda (výše).
 - Návod pro uživatele v `help/`.
 - Datové sady a převod nastavení kasy ze starého Shipardu — kasa nemá
@@ -427,5 +434,6 @@ s prázdným prodejem a jen když ji neurčilo zařízení.
   `registers` (`DeviceRegisterTest`). Zapisují, proto jen nad zdrojem dat
   třídy `free` se zapnutým doplňkem; jinak se přeskočí.
 - `frontend/tests/Unit/pos/` — čisté funkce obrazovky (částky, řádky,
-  ukládání a souběh, úhrada a výpadek v každém jejím okamžiku, výběr kasy,
+  ukládání a souběh, úhrada a výpadek v každém jejím okamžiku, tisk
+  a zásuvka jednou za prodej, výběr kasy,
   rozložení, čtečka v režimu klávesnice, hledání); `frontend/tests/Unit/numberPad.test.mjs` — číselná klávesnice.

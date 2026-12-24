@@ -114,6 +114,7 @@ final class RegisterScreen
                 'allowItemSearch'    => !empty($register['allow_item_search']),
                 'allowPriceChange'   => !empty($register['allow_price_change']),
                 'receiptPrint'       => (string) ($register['receipt_print'] ?? 'onRequest'),
+                'openDrawer'         => !empty($register['open_drawer']),
             ],
             'vatPayer' => $this->availability->isVatPayer(),
             'currency' => $currency,

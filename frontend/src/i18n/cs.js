@@ -128,6 +128,8 @@ export default {
   'posApp.result.paid.card': 'Zaplaceno kartou',
   'posApp.result.receipt': 'Prodejka',
   'posApp.result.next': 'Nový prodej',
+  'posApp.result.print': 'Vytisknout účtenku',
+  'posApp.drawer.failed': 'Zásuvka se neotevřela: {reason}',
   'posApp.result.hint': 'Další položka rovnou začne nový prodej.',
   'posApp.status.saved': 'Uloženo',
   'posApp.status.saving': 'Ukládám…',

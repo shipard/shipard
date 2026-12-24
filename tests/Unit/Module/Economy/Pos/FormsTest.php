@@ -72,7 +72,7 @@ class FormsTest extends TestCase
 
         $this->assertSame(['basic', 'groups'], array_column($def->tabs, 'id'));
         $this->assertSame(
-            ['name', 'cash_desk', 'notice', 'sort_order', 'pay_cash', 'pay_card', 'show_payment_buttons', 'allow_item_search', 'allow_price_change', 'receipt_print'],
+            ['name', 'cash_desk', 'notice', 'sort_order', 'pay_cash', 'pay_card', 'show_payment_buttons', 'allow_item_search', 'allow_price_change', 'receipt_print', 'open_drawer'],
             array_values(array_filter(array_map(static fn(FormElement $el): ?string => $el->column, $this->elements($def)))),
         );
         $hints = array_values(array_filter($this->elements($def), static fn(FormElement $el): bool => $el->type === 'content'));

@@ -119,6 +119,8 @@ export default {
   'posApp.result.paid.card': 'Paid by card',
   'posApp.result.receipt': 'Receipt',
   'posApp.result.next': 'New sale',
+  'posApp.result.print': 'Print the receipt',
+  'posApp.drawer.failed': 'The drawer did not open: {reason}',
   'posApp.result.hint': 'The next item starts a new sale right away.',
   'posApp.status.saved': 'Saved',
   'posApp.status.saving': 'Saving…',
