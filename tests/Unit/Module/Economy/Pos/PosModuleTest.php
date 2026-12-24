@@ -16,6 +16,8 @@ use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Module\ModuleResolver;
 use Shipard\Core\Utils\JsoncParser;
 use Shipard\Module\Economy\Pos\Command\PosSalesPruneCommand;
+use Shipard\Module\Economy\Pos\Device\DeviceRegisterFormTab;
+use Shipard\Module\Economy\Pos\Device\DeviceRegisterHandler;
 use Shipard\Module\Economy\Pos\PosApi;
 use Shipard\Module\Economy\Pos\Sale\SaleState;
 
@@ -62,7 +64,10 @@ class PosModuleTest extends TestCase
         $this->assertSame('economy.pos', $module->id);
         $this->assertSame(ModuleKind::Addon, $module->kind);
         $this->assertSame(AddonOffer::None, $module->offer, 'do dokončení fáze 1 se doplněk nenabízí (U1)');
-        $this->assertSame(['core.system', 'core.exchange', 'economy.codebooks', 'economy.items', 'docs.cashRegister'], $module->dependencies);
+        $this->assertSame(
+            ['core.system', 'core.exchange', 'core.devices', 'economy.codebooks', 'economy.items', 'docs.cashRegister'],
+            $module->dependencies,
+        );
 
         $ids = [];
         foreach ($module->tables as $table) {
@@ -195,6 +200,34 @@ class PosModuleTest extends TestCase
             $this->assertArrayNotHasKey($id, $seen, "tableId {$id}: {$file} i " . ($seen[$id] ?? ''));
             $seen[$id] = $file;
         }
+    }
+
+    public function testRegisterOfADeviceIsAnExtensionWithItsTabAndCheck(): void
+    {
+        $module = self::module();
+        $extension = JsoncParser::parseFile(self::MODULE . '/extensions/core_devices_devices.jsonc');
+
+        $this->assertSame(['core_devices_devices'], $module['extensions']);
+        $this->assertSame('core_devices_devices', $extension['table']);
+        $this->assertSame(['pos_register'], array_column($extension['columns'], 'id'));
+        $this->assertSame('economy_pos_registers', $extension['columns'][0]['reference']);
+        $this->assertTrue($extension['columns'][0]['nullable'], 'zařízení bez kasy je běžný stav');
+        $this->assertArrayNotHasKey('system', $extension['columns'][0], 'sloupec edituje záložka formuláře');
+
+        $this->assertSame(
+            [['table' => 'core_devices_devices', 'class' => DeviceRegisterFormTab::class]],
+            $module['formTabs'],
+        );
+        $this->assertSame(
+            [['table' => 'core_devices_devices', 'class' => DeviceRegisterHandler::class, 'events' => ['beforeSave']]],
+            $module['documentEventHandlers'],
+        );
+
+        // Zařízení přežívají reset zdroje dat, kasy ne — sloupec proto smí
+        // ukazovat do prázdna a čtení s tím počítá (DeviceSettingsTest).
+        $devices = JsoncParser::parseFile(self::MODULES . '/core/devices/module.jsonc');
+        $this->assertContains('core_devices_devices', $devices['keepOnReset']);
+        $this->assertArrayNotHasKey('keepOnReset', $module);
     }
 
     public function testBaseInstallationDoesNotPullTheAddon(): void

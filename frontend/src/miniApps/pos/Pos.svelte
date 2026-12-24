@@ -25,6 +25,7 @@
   import { DATA_SOURCE_ID } from '../../api/config.js';
   import { t } from '../../i18n/index.js';
   import { iconSearch } from '../../icons.js';
+  import { isNativeAvailable, nativeInfo } from '../../native/bridge.js';
   import { randomUuid } from '../../native/bytes.js';
   import { onScan } from '../../native/scanRouter.js';
   import { authStore } from '../../stores/auth.svelte.js';
@@ -41,6 +42,8 @@
   import {
     canSwitchRegister,
     chooseRegister,
+    deviceIdFromBridge,
+    deviceNotes,
     readRememberedRegister,
     readRememberedSale,
     saleUuidFor,
@@ -155,7 +158,10 @@
    */
   async function start({ skip = null, forceChoice = false } = {}) {
     phase = 'loading';
-    const response = await read('registers');
+    // Zařízení z mostu je nápověda pro server (U22–U24): kasa zařízení je
+    // pevná, pokladna zařízení nabídku zúží. Bez mostu se nic neposílá.
+    const deviceId = await deviceIdFromBridge(isNativeAvailable() ? nativeInfo : null);
+    const response = await read('registers', deviceId === null ? undefined : { deviceId });
     if (response === null) return;
     if (!response.success) {
       phase = 'failed';
@@ -163,6 +169,11 @@
     }
     offer = response.data;
     const choice = chooseRegister(offer, forceChoice ? null : readRememberedRegister(DATA_SOURCE_ID));
+    if (choice.kind === 'open' && deviceNotes(offer).registerUnavailable) {
+      // Kasa se otevře bez obrazovky výběru — že nastavení zařízení
+      // neplatí, se obsluha dozví tady.
+      noticeStore.show(t('posApp.device.registerUnavailable'), { level: 'warning' });
+    }
     if (choice.kind !== 'open') {
       locked = false;
       phase = choice.kind;
@@ -618,12 +629,24 @@
     testid="pos-cancel-dialog"
   />
 {:else if phase === 'choose'}
-  <PosRegisterChoice registers={offer.registers} onPick={openRegister} />
+  <PosRegisterChoice registers={offer.registers} notes={deviceNotes(offer)} onPick={openRegister} />
 {:else if phase === 'none'}
+  {@const notes = deviceNotes(offer)}
   <div class="shpd-pos__message" data-testid="pos-no-register">
-    <Notice tone="info" title={t('posApp.noRegister.title')}>
-      {t('posApp.noRegister.text')}
-    </Notice>
+    {#if notes.registerUnavailable}
+      <Notice tone="warning" data-testid="pos-device-register-unavailable">
+        {t('posApp.device.registerUnavailable')}
+      </Notice>
+    {/if}
+    {#if notes.cashDesk !== null}
+      <Notice tone="info" title={t('posApp.noRegister.cashDeskTitle')} data-testid="pos-device-cash-desk">
+        {t('posApp.noRegister.cashDeskText', { name: notes.cashDesk })}
+      </Notice>
+    {:else}
+      <Notice tone="info" title={t('posApp.noRegister.title')}>
+        {t('posApp.noRegister.text')}
+      </Notice>
+    {/if}
   </div>
 {:else if phase === 'failed'}
   <div class="shpd-pos__message" data-testid="pos-failed">

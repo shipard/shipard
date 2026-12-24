@@ -2,16 +2,36 @@
   // Výběr kasy (#222 U24) — když prohlížeč žádnou nepamatuje a použitelných
   // je víc. Velká tlačítka s názvem kasy a její pokladnou.
   //
+  //
+  // Zařízení (U22, U23): kasa zařízení, která teď neprodává, platí jako
+  // nevyplněná a výběr to řekne; pokladna zařízení nabídku zúží na své kasy.
+  //
   // Props:
   //   registers  `[{id, name, cashDesk}]`
+  //   notes      `{registerUnavailable, cashDesk}` z `deviceNotes()`
   //   onPick     dostane id kasy
+  import Notice from '../../components/ui/Notice.svelte';
   import { t } from '../../i18n/index.js';
 
-  let { registers = [], onPick } = $props();
+  let { registers = [], notes = { registerUnavailable: false, cashDesk: null }, onPick } = $props();
 </script>
 
 <div class="shpd-pos-choice" data-testid="pos-register-choice">
   <h1 class="shpd-pos-choice__title">{t('posApp.choice.title')}</h1>
+  {#if notes.registerUnavailable || notes.cashDesk !== null}
+    <div class="shpd-pos-choice__notes">
+      {#if notes.registerUnavailable}
+        <Notice tone="warning" data-testid="pos-device-register-unavailable">
+          {t('posApp.device.registerUnavailable')}
+        </Notice>
+      {/if}
+      {#if notes.cashDesk !== null}
+        <Notice tone="info" data-testid="pos-device-cash-desk">
+          {t('posApp.device.cashDesk', { name: notes.cashDesk })}
+        </Notice>
+      {/if}
+    </div>
+  {/if}
   <ul class="shpd-pos-choice__list">
     {#each registers as register (register.id)}
       <li>
@@ -38,6 +58,13 @@
     margin: 0 0 var(--shpd-space-md);
     font-size: var(--shpd-font-size-page);
     font-weight: var(--shpd-font-weight-strong);
+  }
+
+  .shpd-pos-choice__notes {
+    display: flex;
+    flex-direction: column;
+    gap: var(--shpd-space-sm);
+    margin-bottom: var(--shpd-space-md);
   }
 
   .shpd-pos-choice__list {

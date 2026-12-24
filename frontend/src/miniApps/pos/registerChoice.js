@@ -2,7 +2,10 @@
 //
 // Pořadí výběru: kasa zařízení → naposledy použitá v prohlížeči → jediná
 // kasa → obrazovka s výběrem. Kasu zařízení určuje server (operace
-// `registers`, pole `fixed`); jinou pak vybrat nejde.
+// `registers`, pole `fixed`); jinou pak vybrat nejde. Server se na zařízení
+// ptá podle `deviceId` z mostu (U22, U23) — je to nápověda, ne oprávnění,
+// takže bez mostu, bez odpovědi i s chybou mostu se kasa otevře jako
+// v prohlížeči.
 //
 // Paměť prohlížeče je `localStorage` pro zařízení a zdroj dat (na dev
 // serveru sdílí zdroje dat jeden origin). Nedostupné úložiště nesmí kasu
@@ -12,7 +15,57 @@
 export const REGISTER_KEY = 'shpd_pos_register';
 export const SALE_KEY = 'shpd_pos_sale';
 
+/** Jak dlouho kasa při startu čeká na `info` mostu, než pokračuje bez zařízení. */
+export const DEVICE_INFO_TIMEOUT_MS = 2000;
+
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+// `deviceId` se nepřepisuje — server ho porovnává přesně, i s velkými písmeny.
+const DEVICE_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * `deviceId` z mostu pro operaci `registers`, nebo `null`.
+ *
+ * Kasa na něj nesmí čekat donekonečna ani kvůli němu spadnout: chyba mostu,
+ * odpověď mimo tvar a ticho delší než `timeout` znamenají „bez zařízení“.
+ *
+ * @param {(() => Promise<object>)|null} readInfo  `info` mostu; `null` = most není
+ * @param {{timeout?: number, setTimer?: Function, clearTimer?: Function}} [options]
+ * @returns {Promise<string|null>}
+ */
+export async function deviceIdFromBridge(readInfo, { timeout = DEVICE_INFO_TIMEOUT_MS, setTimer = setTimeout, clearTimer = clearTimeout } = {}) {
+  if (typeof readInfo !== 'function') return null;
+  let timer = null;
+  try {
+    const info = await Promise.race([
+      Promise.resolve().then(readInfo),
+      new Promise((resolve) => {
+        timer = setTimer(() => resolve(null), timeout);
+      }),
+    ]);
+    const id = info?.deviceId;
+    return typeof id === 'string' && DEVICE_ID_PATTERN.test(id) ? id : null;
+  } catch {
+    return null;
+  } finally {
+    if (timer !== null) clearTimer(timer);
+  }
+}
+
+/**
+ * Co nabídka říká o zařízení (U22, U23) — pro hlášky výběru kasy.
+ *
+ * @param {object} offer  odpověď operace `registers`
+ * @returns {{registerUnavailable: boolean, cashDesk: string|null}}
+ *          `registerUnavailable` = kasa zařízení teď neprodává a platí jako
+ *          nevyplněná; `cashDesk` = pokladna zařízení, na jejíž kasy je
+ *          nabídka zúžená
+ */
+export function deviceNotes(offer) {
+  return {
+    registerUnavailable: offer?.fixedUnavailable === true,
+    cashDesk: typeof offer?.deviceCashDesk === 'string' ? offer.deviceCashDesk : null,
+  };
+}
 
 /**
  * Která kasa se otevře (U24).

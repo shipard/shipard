@@ -6,6 +6,7 @@ namespace Shipard\Module\Economy\Pos\Sale;
 
 use Shipard\Core\MiniApp\MiniAppInputException;
 use Shipard\Module\Economy\Pos\ButtonAvailability;
+use Shipard\Module\Economy\Pos\Device\DeviceSettings;
 use Shipard\Module\Economy\Pos\Texts;
 
 /**
@@ -25,25 +26,66 @@ final class RegisterScreen
         private readonly SaleStore $store,
         private readonly ButtonAvailability $availability,
         private readonly Texts $texts,
+        private readonly ?DeviceSettings $devices = null,
     ) {}
 
     /**
-     * Kasy k výběru. Která kasa je pro zařízení pevná, doplní task s kasou
-     * na zařízení (U22, U23) — do té doby žádná.
+     * Kasy k výběru podle zařízení (U22–U24).
      *
-     * @return array{registers: list<array<string, mixed>>, fixed: ?int}
+     * - **Kasa zařízení**, na které jde prodávat, je pevná (`fixed`)
+     *   a nabídka nese jen ji.
+     * - Kasa zařízení, na které prodávat nejde (Koncept, archiv, koš,
+     *   zmizela resetem), platí jako nevyplněná a odpověď to říká
+     *   (`fixedUnavailable`).
+     * - **Pokladna zařízení** kasu nepřebíjí: bez kasy jen zúží nabídku na
+     *   své kasy (`deviceCashDesk` = název pokladny, i když žádnou nemá).
+     * - Zařízení, které server nezná, nabídku nemění — `deviceId` je
+     *   nápověda, ne oprávnění.
+     *
+     * @return array{registers: list<array<string, mixed>>, fixed: ?int, fixedUnavailable: bool, deviceCashDesk: ?string}
      */
-    public function registers(): array
+    public function registers(mixed $deviceId = null): array
     {
+        $rows = $this->registers->sellableList();
+        $device = $this->devices?->of($deviceId);
+        $fixed = null;
+        $fixedUnavailable = false;
+        $deviceCashDesk = null;
+
+        if ($device !== null && $device->register > 0) {
+            $own = array_values(array_filter(
+                $rows,
+                static fn (array $row): bool => (int) $row['id'] === $device->register,
+            ));
+            if ($own !== []) {
+                $rows = $own;
+                $fixed = $device->register;
+            } else {
+                $fixedUnavailable = true;
+            }
+        }
+        if ($device !== null && $fixed === null && $device->cashDesk > 0) {
+            $rows = array_values(array_filter(
+                $rows,
+                static fn (array $row): bool => (int) ($row['cash_desk'] ?? 0) === $device->cashDesk,
+            ));
+            $deviceCashDesk = $device->cashDeskName;
+        }
+
         $list = [];
-        foreach ($this->registers->sellableList() as $row) {
+        foreach ($rows as $row) {
             $list[] = [
                 'id'       => (int) $row['id'],
                 'name'     => (string) $row['name'],
                 'cashDesk' => (string) ($row['cash_desk_name'] ?? ''),
             ];
         }
-        return ['registers' => $list, 'fixed' => null];
+        return [
+            'registers'        => $list,
+            'fixed'            => $fixed,
+            'fixedUnavailable' => $fixedUnavailable,
+            'deviceCashDesk'   => $deviceCashDesk,
+        ];
     }
 
     /**

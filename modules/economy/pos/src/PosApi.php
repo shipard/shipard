@@ -8,6 +8,7 @@ use Shipard\Core\MiniApp\MiniAppApi;
 use Shipard\Core\MiniApp\MiniAppContext;
 use Shipard\Core\MiniApp\MiniAppInputException;
 use Shipard\Core\Settings\SettingsStore;
+use Shipard\Module\Economy\Pos\Device\DeviceSettings;
 use Shipard\Module\Economy\Pos\Sale\ItemSearch;
 use Shipard\Module\Economy\Pos\Sale\Registers;
 use Shipard\Module\Economy\Pos\Sale\RegisterScreen;
@@ -23,7 +24,7 @@ use Shipard\Module\Economy\Pos\Sale\SaleStore;
  *
  * | Operace | Metoda | Co dělá |
  * |---|---|---|
- * | `registers` | GET | kasy k výběru |
+ * | `registers` | GET | kasy k výběru podle zařízení (`deviceId` z mostu, nepovinné) |
  * | `open` | GET | kasa, skupiny s prodejnými tlačítky a rozpracovaný prodej podle UUID |
  * | `save` | POST | celý prodej s revizí → potvrzený stav, nebo stav ze serveru |
  * | `cancel` | POST | zrušení rozpracovaného prodeje |
@@ -50,7 +51,7 @@ class PosApi implements MiniAppApi
     public function run(string $operation, array $input, MiniAppContext $ctx): array
     {
         return match ($operation) {
-            'registers' => $this->screen($ctx)->registers(),
+            'registers' => $this->screen($ctx)->registers($input['deviceId'] ?? null),
             'open'      => $this->screen($ctx)->open(
                 self::id($input, 'register'),
                 self::uuid($input, 'sale', required: false),
@@ -103,7 +104,13 @@ class PosApi implements MiniAppApi
 
     protected function screen(MiniAppContext $ctx): RegisterScreen
     {
-        return new RegisterScreen(new Registers($ctx->db), new SaleStore($ctx->db), $this->availability($ctx), Texts::of($ctx->config));
+        return new RegisterScreen(
+            new Registers($ctx->db),
+            new SaleStore($ctx->db),
+            $this->availability($ctx),
+            Texts::of($ctx->config),
+            new DeviceSettings($ctx->db),
+        );
     }
 
     protected function sales(MiniAppContext $ctx): SaleService

@@ -18,14 +18,34 @@
 
     // Položky a jejich daňové skupiny (tlačítko nese položku), pokladny
     // a platební terminály (kasa patří pokladně), prodejky (kam se prodej
-    // účtuje). Všechno je v install.base — doplněk nepřinese jádro (#216).
-    "dependencies": ["core.system", "core.exchange", "economy.codebooks", "economy.items", "docs.cashRegister"],
+    // účtuje), zařízení (kasa zařízení — sloupec z extension). Všechno je
+    // v install.base — doplněk nepřinese jádro (#216).
+    "dependencies": ["core.system", "core.exchange", "core.devices", "economy.codebooks", "economy.items", "docs.cashRegister"],
 
     "tables": [
         "economy_pos_registers",
         "economy_pos_groups",
         "economy_pos_buttons",
         "economy_pos_sales"
+    ],
+
+    // Kasa zařízení (#222 U22, U23): sloupec na záznamu zařízení, záložka
+    // Kasa v jeho formuláři a kontrola proti pokladně zařízení při uložení.
+    "extensions": ["core_devices_devices"],
+
+    "formTabs": [
+        {
+            "table": "core_devices_devices",
+            "class": "Shipard\\Module\\Economy\\Pos\\Device\\DeviceRegisterFormTab"
+        }
+    ],
+
+    "documentEventHandlers": [
+        {
+            "table": "core_devices_devices",
+            "class": "Shipard\\Module\\Economy\\Pos\\Device\\DeviceRegisterHandler",
+            "events": ["beforeSave"]
+        }
     ],
 
     // Prodejní obrazovka (#222 D1) na `/app/pos/`. Se serverem mluví jen

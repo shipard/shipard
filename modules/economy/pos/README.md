@@ -37,6 +37,7 @@ a rozlišuje ji název, jedinečný mezi nesmazanými kasami (U12).
 - `economy.items` — položky, jejich daňové skupiny a ceny
 - `docs.cashRegister` — prodejky, kam se prodej bude účtovat
 - `core.exchange` — gateway bez vlastní transakce pro převzetí tlačítek
+- `core.devices` — záznam zařízení, kterému doplněk přidává kasu
 
 Všechno je v `install.base`, doplněk tedy nepřinese jádro (#216). Jádro
 o doplňku neví (`ModuleKindRules`).
@@ -52,6 +53,10 @@ o doplňku neví (`ModuleKindRules`).
 
 Skupiny a tlačítka nemají vlastní seznam ani stavy (`hideFromNavigation`) —
 spravují se z formuláře kasy a řídí se jejím stavem.
+
+Tabulce zařízení `core_devices_devices` přidává doplněk sloupec
+`pos_register` ([extension](extensions/core_devices_devices.jsonc)) — viz
+[Kasa na zařízení](#kasa-na-zařízení).
 
 ## Kde to uživatel najde
 
@@ -178,7 +183,7 @@ službách bez HTTP.
 
 | Operace | Metoda | Co dělá |
 |---|---|---|
-| `registers` | GET | kasy k výběru — jen ty, na kterých jde prodávat |
+| `registers` | GET | kasy k výběru podle zařízení (`deviceId` z mostu, nepovinné) — jen ty, na kterých jde prodávat |
 | `open` | GET | kasa, skupiny s **prodejnými** tlačítky a rozpracovaný prodej podle UUID |
 | `save` | POST | celý prodej s revizí → potvrzený stav, nebo stav ze serveru |
 | `cancel` | POST | zrušení rozpracovaného prodeje (záznam zmizí) |
@@ -255,14 +260,42 @@ s načteným textem. V otevřeném dialogu množství, ceny nebo zrušení prode
 (`itemAsButton()`): bez ceny se zeptá na cenu, stejná položka se slučuje
 do řádku.
 
-Kasa na zařízení přijde dalším commitem téhož tasku.
+## Kasa na zařízení
+
+Která kasa se otevře, říká pořadí (U24): **kasa zařízení → naposledy použitá
+v prohlížeči → jediná kasa → obrazovka s výběrem**. Kasu jde přepnout jen
+s prázdným prodejem a jen když ji neurčilo zařízení.
+
+- **Nastavení → Zařízení → záložka Kasa** (`Device\DeviceRegisterFormTab`,
+  bod rozšíření `formTabs`): výběr kasy do sloupce `pos_register`. Nabízí
+  kasy mimo archiv a koš; vybraná kasa v nabídce zůstává, i když už
+  neprodává. Bez jediné kasy se záložka neukáže.
+- **Kasa zařízení je pevná** (U22): operace `registers` vrátí jen ji
+  a `fixed` — obrazovka ji otevře a jinou vybrat nedá.
+- **Pokladna zařízení kasu nepřebíjí** (U23, `cash_desk` z
+  `economy.codebooks`): bez vyplněné kasy jen zúží nabídku na kasy té
+  pokladny (`deviceCashDesk` = název pokladny; jediná kasa se otevře, ale
+  nezamkne). Pokladna, která neexistuje nebo je v koši, se nepočítá.
+- **Kasa a pokladna zařízení si nesmí odporovat:** uložení zařízení s kasou
+  jiné pokladny odmítne `Device\DeviceRegisterHandler` (`beforeSave`,
+  hláška nad poli). Kontroluje se jen změna kasy nebo pokladny — zařízení,
+  kterému kasa zmizela, jde dál ukládat. Opačný směr (změna pokladny u kasy,
+  na kterou zařízení ukazuje) se nehlídá; při otevření pak platí kasa.
+- **Kasa, na které nejde prodávat** (Koncept, archiv, koš, zmizela resetem
+  zdroje dat — zařízení reset přežívají, kasy ne), platí jako nevyplněná
+  a nabídka to říká (`fixedUnavailable`): výběr kasy ukáže upozornění, při
+  otevření jediné kasy bez výběru oznámení.
+- **`deviceId` je nápověda, ne oprávnění:** čte ho jen `Device\DeviceSettings`
+  podle aktivního zařízení; neznámé, zneplatněné nebo špatně zapsané
+  zařízení nabídku nemění a není chyba. `open`, `save` ani `search` se na
+  zařízení neptají — kasu smí otevřít každý přihlášený uživatel.
+- **Frontend:** `deviceIdFromBridge()` v `registerChoice.js` čte `deviceId`
+  z `info` mostu; bez mostu, při chybě a po 2 s bez odpovědi pokračuje bez
+  zařízení. V prohlížeči bez nativní aplikace se tedy nic neposílá.
 
 ## Co fáze 1 neřeší
 
-- Prodejní obrazovka a její endpointy, úhrada, prodejka, účtenka a tisk.
-- Výběr kasy podle zařízení (sloupec na záznamu zařízení, vztah k pokladně
-  zařízení — #177 U16).
-- Barevné tokeny tlačítek.
+- Úhrada, prodejka, účtenka a tisk.
 - Datové sady a převod nastavení kasy ze starého Shipardu — kasa nemá
   přirozený klíč ani původ záznamu.
 
@@ -271,8 +304,10 @@ Kasa na zařízení přijde dalším commitem téhož tasku.
 - `tests/Unit/Module/Economy/Pos/` — modul a tabulky, dokumenty, zámky,
   prodejnost, viewer, formuláře, texty, akce převzetí, operace miniaplikace
   a úklid; `Sale/` — řádky prodeje, uložení a souběh, otevření kasy, zápis,
-  hledání položek.
+  hledání položek; `Device/` — čtení kasy a pokladny zařízení, kontrola
+  při uložení zařízení, záložka Kasa.
 - `tests/Integration/Pos/` — smazání skupiny s tlačítky, pořadí a přesun,
   zámek potvrzené kasy, převzetí tlačítek, prodej přes runner miniaplikací
-  (`SalesTest`). Zapisují, proto jen nad zdrojem dat třídy `free` se
+  (`SalesTest`), kasa na zařízení přes formulář zařízení a operaci
+  `registers` (`DeviceRegisterTest`). Zapisují, proto jen nad zdrojem dat třídy `free` se
   zapnutým doplňkem; jinak se přeskočí.

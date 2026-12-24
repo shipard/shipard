@@ -1,0 +1,31 @@
+{
+    // Extension z economy.pos: pos_register
+    //
+    // Kasa zařízení (#222 U22, U23). Je-li vyplněná a jde na ní prodávat,
+    // prodejní obrazovka na tomhle zařízení otevře právě ji a jinou vybrat
+    // nejde. Prázdná = obsluha vybírá; pokladna zařízení (`cash_desk` z
+    // economy.codebooks) pak nabídku jen zúží na své kasy.
+    //
+    // Plní ho administrátor v záložce Kasa formuláře zařízení
+    // (Device\DeviceRegisterFormTab); že kasa patří pokladně zařízení, hlídá
+    // při uložení Device\DeviceRegisterHandler. Čte ho jen
+    // Device\DeviceSettings — `deviceId` z mostu je nápověda, ne oprávnění.
+    //
+    // Zařízení přežívají `ds-reset`, kasy ne: sloupec pak může ukazovat na
+    // neexistující kasu. Taková kasa — stejně jako kasa v archivu, koši
+    // a Konceptu — platí jako nevyplněná a výběr kasy to řekne.
+
+    "table": "core_devices_devices",
+    "columns": [
+        {
+            "id": "pos_register",
+            "name": "Register",
+            "name:cs": "Kasa",
+            "name:en": "Register",
+            "type": "int",
+            "nullable": true,
+            "reference": "economy_pos_registers",
+            "group": "settings"
+        }
+    ]
+}

@@ -9,6 +9,7 @@ use Shipard\Core\MiniApp\MiniAppInputException;
 use Shipard\Module\Economy\Pos\Sale\RegisterScreen;
 use Shipard\Module\Economy\Pos\Sale\SaleState;
 use Shipard\Module\Economy\Pos\Texts;
+use Shipard\Tests\Unit\Module\Economy\Pos\Device\FakeDeviceSettings;
 use Shipard\Tests\Unit\Module\Economy\Pos\FakeButtonAvailability;
 use Shipard\Tests\Unit\Module\Economy\Pos\PosTestSupport;
 
@@ -21,6 +22,7 @@ class RegisterScreenTest extends TestCase
     use PosTestSupport;
 
     private const string UUID = '11111111-2222-4333-8444-555555555555';
+    private const string DEVICE = '0b9f6c1e-52a4-4f0e-9a43-6f2d1c7e8a10';
 
     private InMemorySaleStore $store;
     private FakeRegisters $registers;
@@ -57,9 +59,16 @@ class RegisterScreenTest extends TestCase
         ]);
     }
 
-    private function screen(): RegisterScreen
+    /** @param array<string, array<string, mixed>> $devices `deviceId` → řádek zařízení */
+    private function screen(array $devices = []): RegisterScreen
     {
-        return new RegisterScreen($this->registers, $this->store, $this->availability, Texts::of($this->posConfig()));
+        return new RegisterScreen(
+            $this->registers,
+            $this->store,
+            $this->availability,
+            Texts::of($this->posConfig()),
+            new FakeDeviceSettings($devices),
+        );
     }
 
     public function testRegistersToChooseFromAreThoseThatSell(): void
@@ -70,7 +79,69 @@ class RegisterScreenTest extends TestCase
                 ['id' => 3, 'name' => 'Terasa', 'cashDesk' => 'Pokladna'],
             ],
             'fixed' => null,
+            'fixedUnavailable' => false,
+            'deviceCashDesk' => null,
         ], $this->screen()->registers());
+    }
+
+    public function testRegisterOfTheDeviceIsFixedAndTheOnlyOneOffered(): void
+    {
+        // Pokladna zařízení kasu nepřebíjí (U23): kasa 3 se otevře, i když
+        // zařízení nese pokladnu, ke které nepatří.
+        $offer = $this->screen([self::DEVICE => [
+            'pos_register' => 3, 'cash_desk' => 9, 'cash_desk_name' => 'Jiná', 'cash_desk_state' => 40,
+        ]])->registers(self::DEVICE);
+
+        $this->assertSame([['id' => 3, 'name' => 'Terasa', 'cashDesk' => 'Pokladna']], $offer['registers']);
+        $this->assertSame(3, $offer['fixed']);
+        $this->assertFalse($offer['fixedUnavailable']);
+        $this->assertNull($offer['deviceCashDesk']);
+    }
+
+    public function testRegisterOfTheDeviceThatDoesNotSellCountsAsEmptyAndTheOfferSaysSo(): void
+    {
+        // 2 = Koncept, 4 = archiv, 99 = zmizela resetem zdroje dat.
+        foreach ([2, 4, 99] as $register) {
+            $offer = $this->screen([self::DEVICE => ['pos_register' => $register]])->registers(self::DEVICE);
+
+            $this->assertSame([1, 3], array_column($offer['registers'], 'id'), "kasa {$register}");
+            $this->assertNull($offer['fixed']);
+            $this->assertTrue($offer['fixedUnavailable']);
+        }
+    }
+
+    public function testCashDeskOfTheDeviceOnlyNarrowsTheOffer(): void
+    {
+        $this->registers->registers[1]['cash_desk'] = 7;
+        $this->registers->registers[3]['cash_desk'] = 8;
+        $device = ['cash_desk' => 8, 'cash_desk_name' => 'Letní', 'cash_desk_state' => 40];
+
+        $offer = $this->screen([self::DEVICE => $device])->registers(self::DEVICE);
+        $this->assertSame([3], array_column($offer['registers'], 'id'));
+        $this->assertNull($offer['fixed'], 'pokladna kasu neurčuje — jedinou kasu otevře až pořadí výběru');
+        $this->assertSame('Letní', $offer['deviceCashDesk']);
+
+        // Kasa zařízení mimo provoz + pokladna: zúžení platí dál.
+        $offer = $this->screen([self::DEVICE => $device + ['pos_register' => 4]])->registers(self::DEVICE);
+        $this->assertSame([3], array_column($offer['registers'], 'id'));
+        $this->assertTrue($offer['fixedUnavailable']);
+
+        // Pokladna bez kasy k prodeji: prázdná nabídka, která říká proč.
+        $empty = ['cash_desk' => 9, 'cash_desk_name' => 'Sklad', 'cash_desk_state' => 40];
+        $offer = $this->screen([self::DEVICE => $empty])->registers(self::DEVICE);
+        $this->assertSame([], $offer['registers']);
+        $this->assertSame('Sklad', $offer['deviceCashDesk']);
+    }
+
+    public function testDeviceTheServerDoesNotKnowChangesNothing(): void
+    {
+        $screen = $this->screen([self::DEVICE => ['pos_register' => 3]]);
+        $plain = $this->screen()->registers();
+
+        $this->assertSame($plain, $screen->registers('99999999-52a4-4f0e-9a43-6f2d1c7e8a10'), 'neznámé zařízení');
+        $this->assertSame($plain, $screen->registers('není uuid'));
+        $this->assertSame($plain, $screen->registers(null));
+        $this->assertSame($plain, $screen->registers(['pole']));
     }
 
     public function testOpenSendsRegisterSettingsAndOnlySellableButtons(): void

@@ -13,6 +13,7 @@ use Shipard\Module\Economy\Pos\Sale\ItemSearch;
 use Shipard\Module\Economy\Pos\Sale\RegisterScreen;
 use Shipard\Module\Economy\Pos\Sale\SaleService;
 use Shipard\Module\Economy\Pos\Texts;
+use Shipard\Tests\Unit\Module\Economy\Pos\Device\FakeDeviceSettings;
 use Shipard\Tests\Unit\Module\Economy\Pos\Sale\FakeRegisters;
 use Shipard\Tests\Unit\Module\Economy\Pos\Sale\FoundItemSearch;
 use Shipard\Tests\Unit\Module\Economy\Pos\Sale\InMemorySaleStore;
@@ -27,6 +28,7 @@ class PosApiTest extends TestCase
     use PosTestSupport;
 
     private const string UUID = '11111111-2222-4333-8444-555555555555';
+    public const string DEVICE = '0b9f6c1e-52a4-4f0e-9a43-6f2d1c7e8a10';
 
     private InMemorySaleStore $store;
 
@@ -58,7 +60,13 @@ class PosApiTest extends TestCase
 
             protected function screen(MiniAppContext $ctx): RegisterScreen
             {
-                return new RegisterScreen($this->registers, $this->store, $this->fakeAvailability, $this->texts);
+                return new RegisterScreen(
+                    $this->registers,
+                    $this->store,
+                    $this->fakeAvailability,
+                    $this->texts,
+                    new FakeDeviceSettings([PosApiTest::DEVICE => ['pos_register' => 2]]),
+                );
             }
 
             protected function sales(MiniAppContext $ctx): SaleService
@@ -109,6 +117,18 @@ class PosApiTest extends TestCase
 
         $this->assertSame(['Bar', 'Terasa'], array_column($data['registers'], 'name'));
         $this->assertNull($data['fixed']);
+    }
+
+    public function testRegistersTakesTheDeviceFromTheQueryStringAsAHint(): void
+    {
+        $fixed = $this->api()->run('registers', ['deviceId' => self::DEVICE], $this->context());
+        $this->assertSame(['Terasa'], array_column($fixed['registers'], 'name'));
+        $this->assertSame(2, $fixed['fixed']);
+
+        // Špatně zapsané zařízení není chyba vstupu — nabídka je jako bez něj.
+        $plain = $this->api()->run('registers', ['deviceId' => 'kasa-1'], $this->context());
+        $this->assertSame(['Bar', 'Terasa'], array_column($plain['registers'], 'name'));
+        $this->assertNull($plain['fixed']);
     }
 
     public function testOpenReadsIdsFromTheQueryStringAndTakesTodayFromTheContext(): void

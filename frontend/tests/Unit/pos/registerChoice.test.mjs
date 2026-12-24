@@ -5,6 +5,8 @@ import {
   SALE_KEY,
   canSwitchRegister,
   chooseRegister,
+  deviceIdFromBridge,
+  deviceNotes,
   posStorageKey,
   readRememberedRegister,
   readRememberedSale,
@@ -134,4 +136,70 @@ test('nedostupné úložiště kasu neshodí', () => {
   delete globalThis.localStorage;
   assert.equal(readRememberedRegister(DS), null);
   assert.doesNotThrow(() => writeRememberedRegister(DS, 1));
+});
+
+// --- zařízení z mostu (U22–U24) ---
+
+const DEVICE = '0b9f6c1e-52a4-4f0e-9a43-6f2d1c7e8a10';
+
+test('deviceId z mostu jde serveru beze změny', async () => {
+  assert.equal(await deviceIdFromBridge(async () => ({ deviceId: DEVICE })), DEVICE);
+  const upper = DEVICE.toUpperCase();
+  assert.equal(await deviceIdFromBridge(async () => ({ deviceId: upper })), upper);
+});
+
+test('bez mostu, mimo zdroj dat a s odpovědí mimo tvar je kasa bez zařízení', async () => {
+  assert.equal(await deviceIdFromBridge(null), null);
+  assert.equal(await deviceIdFromBridge(async () => ({ deviceId: null })), null);
+  assert.equal(await deviceIdFromBridge(async () => ({ deviceId: 'kasa-1' })), null);
+  assert.equal(await deviceIdFromBridge(async () => ({ deviceId: 42 })), null);
+  assert.equal(await deviceIdFromBridge(async () => null), null);
+});
+
+test('chyba mostu kasu neshodí', async () => {
+  assert.equal(await deviceIdFromBridge(async () => { throw new Error('NOT_AVAILABLE'); }), null);
+  assert.equal(await deviceIdFromBridge(() => { throw new Error('synchronně'); }), null);
+});
+
+test('na most, který neodpovídá, kasa nečeká donekonečna', async () => {
+  const timers = [];
+  let cleared = 0;
+  const waiting = deviceIdFromBridge(() => new Promise(() => {}), {
+    timeout: 2000,
+    setTimer: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
+    clearTimer: () => { cleared += 1; },
+  });
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(timers.length, 1);
+  assert.equal(timers[0].ms, 2000);
+  timers[0].fn();
+  assert.equal(await waiting, null);
+  assert.equal(cleared, 1, 'časovač se uklízí i po vypršení');
+});
+
+test('rychlá odpověď mostu časovač zruší', async () => {
+  let cleared = 0;
+  const id = await deviceIdFromBridge(async () => ({ deviceId: DEVICE }), {
+    setTimer: () => 7,
+    clearTimer: (timer) => { assert.equal(timer, 7); cleared += 1; },
+  });
+  assert.equal(id, DEVICE);
+  assert.equal(cleared, 1);
+});
+
+test('nabídka říká, co o zařízení platí', () => {
+  assert.deepEqual(deviceNotes({ registers: [BAR], fixed: null }), { registerUnavailable: false, cashDesk: null });
+  assert.deepEqual(
+    deviceNotes({ registers: [BAR], fixed: null, fixedUnavailable: true, deviceCashDesk: 'Letní' }),
+    { registerUnavailable: true, cashDesk: 'Letní' },
+  );
+  assert.deepEqual(deviceNotes(null), { registerUnavailable: false, cashDesk: null });
+});
+
+test('pokladna zařízení s jedinou kasou ji otevře, ale nezamkne', () => {
+  // Server nabídku zúžil na kasy pokladny; `fixed` dává jen kasa zařízení.
+  const offer = { registers: [SHOP], fixed: null, deviceCashDesk: 'Pokladna 2' };
+  assert.deepEqual(chooseRegister(offer, 1), { kind: 'open', id: 3, locked: false });
+  assert.deepEqual(chooseRegister({ registers: [], fixed: null, deviceCashDesk: 'Sklad' }, 1), { kind: 'none' });
 });

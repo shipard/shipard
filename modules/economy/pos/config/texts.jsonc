@@ -124,6 +124,33 @@
             "name": "Item search is turned off on this register.",
             "name:cs": "Hledání položek je na této kase vypnuté.",
             "name:en": "Item search is turned off on this register."
+        },
+
+        // --- Kasa zařízení (Device\, #222 U22, U23) ---
+        "device.tab": {
+            "name": "Point of sale",
+            "name:cs": "Kasa",
+            "name:en": "Point of sale"
+        },
+        "device.registerHint": {
+            "name": "The point of sale on this device opens this register and no other can be picked. Left empty, the operator picks — from the registers of the device's cash desk, or from all of them when the device has no cash desk.",
+            "name:cs": "Kasa na tomto zařízení otevře tuhle kasu a jinou vybrat nejde. Prázdné pole = obsluha vybírá — z kas pokladny zařízení, bez pokladny ze všech.",
+            "name:en": "The point of sale on this device opens this register and no other can be picked. Left empty, the operator picks — from the registers of the device's cash desk, or from all of them when the device has no cash desk."
+        },
+        "device.notSelling": {
+            "name": "(not selling now)",
+            "name:cs": "(teď se na ní neprodává)",
+            "name:en": "(not selling now)"
+        },
+        "device.registerUnknown": {
+            "name": "The selected register does not exist or is archived.",
+            "name:cs": "Vybraná kasa neexistuje nebo je v archivu.",
+            "name:en": "The selected register does not exist or is archived."
+        },
+        "device.cashDeskMismatch": {
+            "name": "The register \"{register}\" belongs to the cash desk \"{cashDesk}\", but the device has a different cash desk. Pick a register of the device's cash desk, or change or clear the cash desk of the device.",
+            "name:cs": "Kasa „{register}“ patří pokladně „{cashDesk}“, zařízení má ale jinou pokladnu. Vyberte kasu pokladny zařízení, nebo pokladnu zařízení změňte či vymažte.",
+            "name:en": "The register \"{register}\" belongs to the cash desk \"{cashDesk}\", but the device has a different cash desk. Pick a register of the device's cash desk, or change or clear the cash desk of the device."
         }
     }
 }
