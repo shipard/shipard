@@ -154,7 +154,13 @@ final class SaleService
                 'ask'   => (string) ($button['ask'] ?? 'none'),
             ];
         }
-        return new SaleRows($this->availability, $buttons, !empty($register['allow_price_change']), $this->texts);
+        return new SaleRows(
+            $this->availability,
+            $buttons,
+            !empty($register['allow_price_change']),
+            $this->texts,
+            !empty($register['allow_item_search']),
+        );
     }
 
     /** @return array<string, mixed> */

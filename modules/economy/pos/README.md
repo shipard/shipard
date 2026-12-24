@@ -182,6 +182,7 @@ službách bez HTTP.
 | `open` | GET | kasa, skupiny s **prodejnými** tlačítky a rozpracovaný prodej podle UUID |
 | `save` | POST | celý prodej s revizí → potvrzený stav, nebo stav ze serveru |
 | `cancel` | POST | zrušení rozpracovaného prodeje (záznam zmizí) |
+| `search` | GET | hledání položek: `q` = text, `exact=1` = přesná shoda EAN, kódu nebo SKU (čtečka) |
 
 - **Kasa prodává V pořádku i V opravě** (`RegisterDocument::SELLING_STATES`,
   čte `Sale\Registers`); jiná se neotevře ani neuloží.
@@ -192,6 +193,8 @@ službách bez HTTP.
   jít prodat), nový dostane cenu položky k dnešku a položka musí jít prodat.
   Cenu od obsluhy server přijme jen na kase s `allow_price_change`,
   u tlačítka s dotazem na cenu a u položky bez ceny; jinak vstup odmítne.
+  Nový řádek bez tlačítka (z hledání a čtečky) přijme jen kasa se zapnutým
+  hledáním (`button_required`).
   Množství je kladné, nejvýš 3 desetinná místa; částku řádku počítá
   `DocRowCalculator::computePrice()`.
 - **Uložení (`Sale\SaleService`) není chyba, ale stav:** `saved`,
@@ -200,6 +203,16 @@ službách bez HTTP.
   úklid) a `done` (dokončený prodej uložit ani zrušit nejde). Opakované
   odeslání týchž řádků je `saved` bez zápisu. Chyba vstupu (neplatný řádek,
   nedovolená cena, cizí kasa `sale_register_mismatch`) je 422.
+- **Hledání (`Sale\ItemSearch`, U25, U26)** je jedno pro psaní obsluhy i pro
+  čtečku. Text hledá přes `SearchCondition` v názvu, kódu, SKU a EAN mezi
+  živými položkami (přesná shoda kódu první); `exact=1` porovnává EAN, kód
+  a SKU celé a najde i položku v archivu, aby obrazovka řekla důvod. Účetní
+  položky a koš se nehledají nikdy. Cenu a prodejnost dává
+  `ButtonAvailability` hromadně — dotaz na nalezená id a načtení položek,
+  počet dotazů nezávisí na počtu výsledků; neprodejná položka se vrací
+  s důvodem, položka bez ceny jako prodejná s `price: null` (cenu zadá
+  obsluha). Nejvýš 30 položek, víc hlásí `more`. Kasa s vypnutým hledáním
+  operaci odmítne (`search_disabled`).
 - **Zapisuje jen `Sale\SaleStore`:** první uložení hlídá unikátní UUID,
   další je jeden podmíněný `UPDATE … WHERE revision = <výchozí> AND state =
   'open'`. Prodej patří kase, kterou vznikl.
@@ -211,7 +224,9 @@ službách bez HTTP.
 v tisícinách — místní celek je předběžný, platí server), `saleRows.js`
 (slučování řádků, − / +, úprava), `saleSync.js` (stav prodeje, fronta
 ukládání a převzetí stavu ze serveru), `registerChoice.js` (pořadí výběru
-kasy a paměť prohlížeče) a `wedgeScanner.js` (čtečka v režimu klávesnice).
+kasy a paměť prohlížeče), `wedgeScanner.js` (čtečka v režimu klávesnice)
+a `itemSearch.js` (co s načteným kódem, běh hledání se zdržením psaní
+a zahozením staršího výsledku).
 **Obrazovka** je `Pos.svelte` s dílčími komponentami tamtéž: výběr kasy
 (`PosRegisterChoice`), dlaždice tlačítek po skupinách (`PosTiles`), řádky
 prodeje s − / + (`PosRows`), celkem se Zrušit prodej a zatím neaktivním
@@ -228,8 +243,19 @@ vzhledy — klíče číselníku `buttonColors`, tokeny, dvojice v
 `scripts/check-contrast.py`, `tileColors.js` a třídy dlaždic drží pohromadě
 `PosModuleTest`.
 
-Hledání položek s odběrem čtečky a kasa na zařízení přijdou dalšími commity
-téhož tasku.
+**Hledání a čtečka** (jen kasa se zapnutým hledáním): tlačítko Hledat otevře
+`PosSearchDialog` — psaní hledá text, Enter zkusí přesnou shodu kódu.
+Čtečka vede do téhož hledání dvěma cestami: událost mostu `shipard:scan`
+(`onScan()` je přihlášený jen při otevřené kase s hledáním) a režim
+klávesnice (rychlý sled znaků zakončený Enterem mimo textové pole; Enter
+čtečky se spolkne, aby nestiskl tlačítko s fokusem). Jediná prodejná shoda
+se přidá, jediná neprodejná řekne důvod, víc shod nebo žádná otevře hledání
+s načteným textem. V otevřeném dialogu množství, ceny nebo zrušení prodeje
+čtečka nic nepřidá. Položka z hledání jde stejnou cestou jako tlačítko
+(`itemAsButton()`): bez ceny se zeptá na cenu, stejná položka se slučuje
+do řádku.
+
+Kasa na zařízení přijde dalším commitem téhož tasku.
 
 ## Co fáze 1 neřeší
 
@@ -244,7 +270,8 @@ téhož tasku.
 
 - `tests/Unit/Module/Economy/Pos/` — modul a tabulky, dokumenty, zámky,
   prodejnost, viewer, formuláře, texty, akce převzetí, operace miniaplikace
-  a úklid; `Sale/` — řádky prodeje, uložení a souběh, otevření kasy, zápis.
+  a úklid; `Sale/` — řádky prodeje, uložení a souběh, otevření kasy, zápis,
+  hledání položek.
 - `tests/Integration/Pos/` — smazání skupiny s tlačítky, pořadí a přesun,
   zámek potvrzené kasy, převzetí tlačítek, prodej přes runner miniaplikací
   (`SalesTest`). Zapisují, proto jen nad zdrojem dat třídy `free` se

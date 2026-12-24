@@ -6,6 +6,10 @@
   // registerChoice.js, money.js) a tahle komponenta ji jen spojuje se
   // serverem, paměťí prohlížeče a dialogy.
   //
+  // Hledání a čtečka (D9, U25, U26) jsou jedno: čtečka přes most
+  // (`shipard:scan`) i v režimu klávesnice vede do `scan()`, hledání obsluhy
+  // do téže operace `search`. Kasa s vypnutým hledáním nemá ani jedno.
+  //
   // Co komponenta drží:
   //   offer   nabídka kas z operace `registers`
   //   screen  otevřená kasa z operace `open` (nastavení kasy, skupiny, měna)
@@ -20,7 +24,9 @@
   import Notice from '../../components/ui/Notice.svelte';
   import { DATA_SOURCE_ID } from '../../api/config.js';
   import { t } from '../../i18n/index.js';
+  import { iconSearch } from '../../icons.js';
   import { randomUuid } from '../../native/bytes.js';
+  import { onScan } from '../../native/scanRouter.js';
   import { authStore } from '../../stores/auth.svelte.js';
   import { noticeStore } from '../../stores/notice.svelte.js';
   import { statusItemsStore } from '../../stores/statusItems.svelte.js';
@@ -28,8 +34,10 @@
   import PosRegisterChoice from './PosRegisterChoice.svelte';
   import PosRowDialog from './PosRowDialog.svelte';
   import PosRows from './PosRows.svelte';
+  import PosSearchDialog from './PosSearchDialog.svelte';
   import PosTiles from './PosTiles.svelte';
   import PosTotal from './PosTotal.svelte';
+  import { itemAsButton, scanGate, scanOutcome, searchText } from './itemSearch.js';
   import {
     canSwitchRegister,
     chooseRegister,
@@ -63,6 +71,7 @@
     withRows,
   } from './saleSync.js';
   import { hasTwoColumns } from './screenLayout.js';
+  import { createWedgeDetector, isTextEntry } from './wedgeScanner.js';
 
   let { app, api } = $props();
 
@@ -92,6 +101,11 @@
   let editKey = $state(null);
   let confirmCancel = $state(false);
   let cancelling = $state(false);
+  let searchOpen = $state(false);
+  let searchInitial = $state('');
+  let searchDialog = $state(null);
+  // Čtečka psala do číselné klávesnice dialogu — dialog začne znovu.
+  let dialogSeq = $state(0);
 
   // Obnova tlačítek a prodeje: běží nejvýš jedna, čas poslední hlídá návrat do okna.
   let refreshing = false;
@@ -308,6 +322,71 @@
     change(removeRow(sale.rows, key));
   }
 
+  // --- hledání a čtečka (U25, U26) ------------------------------------------
+
+  const searchItems = (text) => read('search', { register: sale.register, q: text });
+  const searchExact = (text) => read('search', { register: sale.register, q: text, exact: 1 });
+
+  /** Položka z hledání nebo čtečky — stejnou cestou jako tlačítko kasy. */
+  function addItem(item) {
+    pickButton(itemAsButton(item));
+  }
+
+  function pickFound(item) {
+    searchOpen = false;
+    addItem(item);
+  }
+
+  function openSearch(text = '') {
+    searchInitial = text;
+    searchOpen = true;
+  }
+
+  function scanState() {
+    return scanGate({
+      searchEnabled,
+      blocked: readOnly || sessionExpired,
+      dialogOpen: ask !== null || editKey !== null || confirmCancel,
+    });
+  }
+
+  /** Čtečka načetla kód — přes most i v režimu klávesnice. */
+  async function scan(data) {
+    const text = searchText(data);
+    if (text === '') return;
+    const gate = scanState();
+    if (gate === 'off') return;
+    if (gate !== 'ok') {
+      noticeStore.show(t(`posApp.scan.${gate}`), { level: 'warning' });
+      return;
+    }
+    if (searchOpen) {
+      searchDialog?.submitText(text);
+      return;
+    }
+    const register = sale.register;
+    const response = await searchExact(text);
+    if (response === null) return;
+    // Obsluha mezitím přešla jinam nebo otevřela dialog: kód nic nepřidá.
+    if (phase !== 'sale' || sale.register !== register || scanState() !== 'ok') return;
+    if (searchOpen) {
+      searchDialog?.submitText(text);
+      return;
+    }
+    if (!response.success) {
+      noticeStore.show(t('posApp.scan.failed', { code: text }), { level: 'warning' });
+      return;
+    }
+    const outcome = scanOutcome(response.data);
+    if (outcome.kind === 'add') {
+      addItem(outcome.item);
+    } else if (outcome.kind === 'unavailable') {
+      noticeStore.show(t('posApp.scan.unavailable', { name: outcome.item.name, reason: outcome.item.reason ?? '' }), { level: 'warning' });
+    } else {
+      openSearch(text);
+    }
+  }
+
   // --- zrušení prodeje a přepnutí kasy --------------------------------------
 
   /** Počká, až smyčka nic neposílá, a vrátí stav prodeje. */
@@ -368,6 +447,39 @@
   let canSwitch = $derived(phase === 'sale' && sale !== null && canSwitchRegister(offer, locked, rows));
   let readOnly = $derived(status === 'readOnly' || statusItemsStore.items.some((item) => item.id === READ_ONLY_STATUS_ID));
   let groups = $derived(screen?.groups ?? []);
+  let searchEnabled = $derived(phase === 'sale' && screen?.register.allowItemSearch === true);
+
+  // Čtečka jen při otevřené kase s hledáním (U25): odběr mostu i klávesy.
+  $effect(() => {
+    if (!searchEnabled) return;
+    const stopBridge = onScan((event) => {
+      if (event?.kind === 'barcode') scan(event.data);
+    });
+
+    // Režim klávesnice: rychlý sled znaků zakončený Enterem mimo textové pole.
+    const wedge = createWedgeDetector();
+    const onKey = (event) => {
+      const code = wedge.feed({
+        key: event.key,
+        time: event.timeStamp,
+        ctrlKey: event.ctrlKey,
+        altKey: event.altKey,
+        metaKey: event.metaKey,
+        textEntry: isTextEntry(event.target),
+      });
+      if (code === null) return;
+      // Enter čtečky nesmí stisknout tlačítko s fokusem ani potvrdit dialog.
+      event.preventDefault();
+      event.stopPropagation();
+      if (ask !== null || editKey !== null) dialogSeq += 1;
+      scan(code);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      stopBridge();
+      window.removeEventListener('keydown', onKey, true);
+    };
+  });
   let hasNotices = $derived(sessionExpired || readOnly || status === 'rejected' || (sale !== null && sale.notice !== null));
 
   // Rozložení podle změřené plochy obrazovky kasy (U27).
@@ -392,9 +504,22 @@
     <section class="shpd-pos__sale" aria-label={t('posApp.sale.label')}>
       <header class="shpd-pos__register">
         <span class="shpd-pos__register-name" data-testid="pos-register-name">{screen.register.name}</span>
-        {#if canSwitch}
-          <Button label={t('posApp.register.switch')} variant="ghost" size="sm" onclick={switchRegister} testid="pos-switch-register" />
-        {/if}
+        <span class="shpd-pos__register-actions">
+          {#if canSwitch}
+            <Button label={t('posApp.register.switch')} variant="ghost" size="sm" onclick={switchRegister} testid="pos-switch-register" />
+          {/if}
+          {#if searchEnabled}
+            <Button
+              label={t('posApp.search.open')}
+              icon={iconSearch}
+              variant="secondary"
+              size="sm"
+              disabled={readOnly || sessionExpired}
+              onclick={() => openSearch()}
+              testid="pos-search-open"
+            />
+          {/if}
+        </span>
       </header>
 
       <div class="shpd-pos__scroll">
@@ -449,12 +574,26 @@
     </div>
   </div>
 
+  {#if searchOpen}
+    <PosSearchDialog
+      bind:this={searchDialog}
+      initial={searchInitial}
+      currency={screen.currency}
+      search={searchItems}
+      exact={searchExact}
+      onPick={pickFound}
+      onClose={() => (searchOpen = false)}
+    />
+  {/if}
+
   {#if ask !== null}
-    <PosAskDialog button={ask.button} kind={ask.kind} currency={screen.currency} onConfirm={confirmAsk} onClose={() => (ask = null)} />
+    {#key dialogSeq}
+      <PosAskDialog button={ask.button} kind={ask.kind} currency={screen.currency} onConfirm={confirmAsk} onClose={() => (ask = null)} />
+    {/key}
   {/if}
 
   {#if editingRow !== null}
-    {#key editKey}
+    {#key `${editKey}:${dialogSeq}`}
       <PosRowDialog
         row={editingRow}
         allowPrice={mayChangePrice(editingRow, screen.register.allowPriceChange)}
@@ -558,6 +697,13 @@
     min-height: var(--shpd-control-height);
     padding: var(--shpd-space-xs) var(--shpd-space-md);
     border-bottom: 1px solid var(--shpd-color-border);
+  }
+
+  .shpd-pos__register-actions {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--shpd-space-xs);
   }
 
   .shpd-pos__register-name {

@@ -38,13 +38,19 @@ class SaleRowsTest extends TestCase
     }
 
     /** @param ?array<int, array<string, mixed>> $items */
-    private function rows(bool $allowPriceChange = false, bool $vatPayer = true, ?FakeButtonAvailability $availability = null, ?array $items = null): SaleRows
-    {
+    private function rows(
+        bool $allowPriceChange = false,
+        bool $vatPayer = true,
+        ?FakeButtonAvailability $availability = null,
+        ?array $items = null,
+        bool $allowItemSearch = true,
+    ): SaleRows {
         return new SaleRows(
             $availability ?? $this->availability($items ?? self::items(), $vatPayer),
             self::BUTTONS,
             $allowPriceChange,
             Texts::of($this->posConfig()),
+            $allowItemSearch,
         );
     }
 
@@ -213,6 +219,24 @@ class SaleRowsTest extends TestCase
         ], []);
 
         $this->assertSame(['rows.0.button:invalid', 'rows.1.button:invalid'], self::codes($result));
+    }
+
+    public function testRegisterWithoutSearchTakesNewRowsOnlyFromItsButtons(): void
+    {
+        $rows = $this->rows(allowItemSearch: false);
+        $known = $this->rows()->confirm([['key' => 'k', 'item' => 13, 'quantity' => 1]], [])->rows;
+
+        $result = $rows->confirm([
+            ['key' => 'a', 'item' => 10, 'button' => 1, 'quantity' => 1],
+            ['key' => 'b', 'item' => 13, 'quantity' => 1],
+        ], []);
+        $this->assertSame(['rows.1.button:button_required'], self::codes($result));
+        $this->assertSame('Tato kasa prodává jen ze svých tlačítek.', $result->errors[0]['message']);
+
+        // Řádek, který server už zná (hledání vypnuli uprostřed prodeje), zůstává.
+        $kept = $rows->confirm([['key' => 'k', 'item' => 13, 'quantity' => 2]], $known);
+        $this->assertTrue($kept->isValid(), implode(', ', self::codes($kept)));
+        $this->assertSame(224.0, $kept->total);
     }
 
     /** @return iterable<string, array{mixed}> */

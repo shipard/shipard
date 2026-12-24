@@ -19,7 +19,8 @@ use Symfony\Component\Console\Tester\CommandTester;
  * Prodej kasy nad skutečným zdrojem dat se zapnutým doplňkem (#222 D6,
  * U13–U18): operace miniaplikace `pos` přes runner jádra — otevření kasy,
  * uložení s revizí, souběh dvou oken nad jedním prodejem, cizí kasa,
- * zrušení a denní úklid.
+ * zrušení, hledání položek textem i přesnou shodou (U25, U26) a denní
+ * úklid.
  */
 class SalesTest extends IntegrationTestCase
 {
@@ -265,6 +266,99 @@ class SalesTest extends IntegrationTestCase
         // ho tak odmítne už ReadOnlyPolicy.
         $this->assertSame(MiniAppOutcome::METHOD_NOT_ALLOWED, $this->call('save', 'GET', [])->status);
         $this->assertSame(MiniAppOutcome::METHOD_NOT_ALLOWED, $this->call('cancel', 'GET', [])->status);
+    }
+
+    public function testSearchFindsItemsByNameCodeSkuAndEanWithoutAccountingOnes(): void
+    {
+        $ean = '8590000' . random_int(100000, 999999);
+        $this->db->execute('UPDATE [economy_items] SET [ean] = %s, [sku] = %s WHERE [id] = %i', $ean, self::PREFIX . '-SKU-1', $this->itemId);
+        $template = $this->db->fetchRow('SELECT [item_kind], [unit], [vat_group] FROM [economy_items] WHERE [id] = %i', $this->itemId);
+        $extra = fn (string $code, array $columns): int => $this->db->insertRow('economy_items', $columns + [
+            'code' => self::PREFIX . '-' . $code, 'name' => self::PREFIX . ' ' . $code, 'item_kind' => (int) $template['item_kind'],
+            'item_type' => 0, 'unit' => (int) $template['unit'], 'vat_group' => (int) $template['vat_group'],
+            'sales_price_with_vat' => 20, 'docState' => 40, 'docStateMain' => 3,
+        ]);
+        $accounting = $extra('účetní', ['item_type' => 2, 'ean' => $ean]);
+        $trashed = $extra('smazané', ['docState' => 90, 'docStateMain' => 5, 'ean' => $ean]);
+        $noGroup = $extra('bez skupiny', ['vat_group' => null]);
+
+        $search = fn (string $q, bool $exact = false): array => $this->ok(
+            'search',
+            'GET',
+            ['register' => (string) $this->register, 'q' => $q] + ($exact ? ['exact' => '1'] : []),
+        );
+        $ids = static fn (array $result): array => array_column($result['items'], 'id');
+
+        // Text: název bez diakritiky a velikosti písmen, živé položky bez účetních a bez archivu.
+        $byName = $search('it-poss KAVA');
+        $this->assertSame([$this->itemId], $ids($byName));
+        $this->assertSame(
+            ['code' => self::PREFIX . '-káva', 'name' => self::PREFIX . ' káva', 'price' => $this->price, 'available' => true, 'reason' => null],
+            array_intersect_key($byName['items'][0], array_flip(['code', 'name', 'price', 'available', 'reason'])),
+        );
+        $this->assertNotSame('', $byName['items'][0]['unit']);
+
+        $all = $ids($search(self::PREFIX));
+        $this->assertContains($this->itemId, $all);
+        $this->assertContains($this->freeItemId, $all, 'položka bez ceny jde prodat — cenu zadá obsluha');
+        $this->assertNotContains($this->archivedItemId, $all, 'text hledá jen mezi živými položkami');
+        $this->assertNotContains($accounting, $all);
+        $this->assertNotContains($trashed, $all);
+
+        $this->assertSame([$this->itemId], $ids($search('poss-sku')), 'část SKU');
+        $this->assertSame([$this->itemId], $ids($search(substr($ean, 3))), 'část EAN');
+        $this->assertSame([], $search(self::PREFIX . ' neexistuje')['items']);
+
+        // Přesná shoda čtečky: EAN, kód i SKU; účetní položka a koš se nenajdou nikdy.
+        foreach ([$ean, self::PREFIX . '-káva', strtolower(self::PREFIX) . '-sku-1'] as $code) {
+            $this->assertSame([$this->itemId], $ids($search($code, true)), $code);
+        }
+        $this->assertSame([], $search(substr($ean, 0, 8), true)['items'], 'přesná shoda nehledá část kódu');
+
+        // Položka v archivu se čtečkou najde — s důvodem, proč ji prodat nejde.
+        $archived = $search(self::PREFIX . '-staré', true)['items'];
+        $this->assertSame([[$this->archivedItemId, false, 'položka je v archivu']], array_map(
+            static fn (array $i): array => [$i['id'], $i['available'], $i['reason']],
+            $archived,
+        ));
+
+        // Víc položek se stejným EAN: všechny, živé před archivem.
+        $this->db->execute('UPDATE [economy_items] SET [ean] = %s WHERE [id] IN %in', $ean, [$this->freeItemId, $this->archivedItemId]);
+        $same = $search($ean, true)['items'];
+        $this->assertEqualsCanonicalizing([$this->itemId, $this->freeItemId, $this->archivedItemId], array_column($same, 'id'));
+        $this->assertSame($this->archivedItemId, end($same)['id']);
+
+        // Neprodejná živá položka: v textu je, ale s důvodem (jen plátce řeší skupinu).
+        $found = $search(self::PREFIX . ' bez skupiny')['items'];
+        $this->assertSame([$noGroup], array_column($found, 'id'));
+        if ($this->ok('open', 'GET', ['register' => (string) $this->register])['vatPayer']) {
+            $this->assertFalse($found[0]['available']);
+            $this->assertSame('bez daňové skupiny', $found[0]['reason']);
+        }
+    }
+
+    public function testRegisterWithoutSearchNeitherSearchesNorTakesRowsWithoutAButton(): void
+    {
+        $this->db->execute('UPDATE %n SET [allow_item_search] = 0 WHERE [id] = %i', self::REGISTERS, $this->register);
+
+        $refused = $this->call('search', 'GET', ['register' => (string) $this->register, 'q' => self::PREFIX]);
+        $this->assertSame(MiniAppOutcome::INVALID, $refused->status);
+        $this->assertSame('search_disabled', $refused->details[0]['code']);
+        $this->assertFalse($this->ok('open', 'GET', ['register' => (string) $this->register])['register']['allowItemSearch']);
+
+        $uuid = self::UUID . '9';
+        $saved = $this->ok('save', 'POST', [
+            'sale' => $uuid, 'register' => $this->register, 'revision' => 0,
+            'rows' => [['key' => 'a', 'item' => $this->itemId, 'button' => $this->button, 'quantity' => 1]],
+        ]);
+        $this->assertSame('saved', $saved['status']);
+
+        $withoutButton = $this->call('save', 'POST', [
+            'sale' => $uuid, 'register' => $this->register, 'revision' => 1,
+            'rows' => [['key' => 'a', 'item' => $this->itemId, 'quantity' => 1], ['key' => 'b', 'item' => $this->itemId, 'quantity' => 1]],
+        ]);
+        $this->assertSame(MiniAppOutcome::INVALID, $withoutButton->status);
+        $this->assertSame(['rows.1.button', 'button_required'], [$withoutButton->details[0]['field'], $withoutButton->details[0]['code']]);
     }
 
     public function testPruneRemovesOnlyOldSalesInProgress(): void

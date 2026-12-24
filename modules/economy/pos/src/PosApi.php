@@ -8,6 +8,7 @@ use Shipard\Core\MiniApp\MiniAppApi;
 use Shipard\Core\MiniApp\MiniAppContext;
 use Shipard\Core\MiniApp\MiniAppInputException;
 use Shipard\Core\Settings\SettingsStore;
+use Shipard\Module\Economy\Pos\Sale\ItemSearch;
 use Shipard\Module\Economy\Pos\Sale\Registers;
 use Shipard\Module\Economy\Pos\Sale\RegisterScreen;
 use Shipard\Module\Economy\Pos\Sale\SaleService;
@@ -26,6 +27,7 @@ use Shipard\Module\Economy\Pos\Sale\SaleStore;
  * | `open` | GET | kasa, skupiny s prodejnými tlačítky a rozpracovaný prodej podle UUID |
  * | `save` | POST | celý prodej s revizí → potvrzený stav, nebo stav ze serveru |
  * | `cancel` | POST | zrušení rozpracovaného prodeje |
+ * | `search` | GET | hledání položek textem; `exact=1` = přesná shoda EAN, kódu nebo SKU (čtečka) |
  */
 class PosApi implements MiniAppApi
 {
@@ -41,6 +43,7 @@ class PosApi implements MiniAppApi
             'open'      => 'GET',
             'save'      => 'POST',
             'cancel'    => 'POST',
+            'search'    => 'GET',
         ];
     }
 
@@ -56,6 +59,11 @@ class PosApi implements MiniAppApi
             ),
             'save'      => $this->save($input, $ctx),
             'cancel'    => $this->cancel($input, $ctx),
+            'search'    => $this->search($ctx)->search(
+                self::id($input, 'register'),
+                $input['q'] ?? null,
+                self::flag($input, 'exact'),
+            ),
         };
     }
 
@@ -103,6 +111,11 @@ class PosApi implements MiniAppApi
         return new SaleService(new SaleStore($ctx->db), new Registers($ctx->db), $this->availability($ctx), Texts::of($ctx->config));
     }
 
+    protected function search(MiniAppContext $ctx): ItemSearch
+    {
+        return new ItemSearch($ctx->db, new Registers($ctx->db), $this->availability($ctx), Texts::of($ctx->config));
+    }
+
     /** Prodejnost položek k dnešku zdroje dat — dnešek dává kontext, ne hodiny procesu. */
     protected function availability(MiniAppContext $ctx): ButtonAvailability
     {
@@ -146,6 +159,21 @@ class PosApi implements MiniAppApi
             return (int) $value;
         }
         throw MiniAppInputException::field($field, 'invalid', sprintf('The field %s must be a record id.', $field));
+    }
+
+    /**
+     * Přepínač z adresy: `1` / `true` zapnuto, chybějící a `0` / `false` vypnuto.
+     *
+     * @param array<string, mixed> $input
+     */
+    private static function flag(array $input, string $field): bool
+    {
+        $value = $input[$field] ?? null;
+        return match (true) {
+            $value === null, $value === '', $value === '0', $value === 'false', $value === false, $value === 0 => false,
+            $value === '1', $value === 'true', $value === true, $value === 1 => true,
+            default => throw MiniAppInputException::field($field, 'invalid', sprintf('The field %s must be 0 or 1.', $field)),
+        };
     }
 
     /**

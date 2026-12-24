@@ -240,6 +240,20 @@ class SaleServiceTest extends TestCase
         $this->assertSame(40.0, $this->service()->save(self::UUID, 1, 0, $rows, 7, self::now())['sale']['total']);
     }
 
+    public function testRowWithoutAButtonFollowsTheSearchSettingOfTheRegister(): void
+    {
+        $rows = [['key' => 'a', 'item' => 11, 'quantity' => 1]];
+        $this->assertSame(30.0, $this->service()->save(self::UUID, 1, 0, $rows, 7, self::now())['sale']['total']);
+
+        $this->registers->registers[2] = ['allow_item_search' => 0];
+        try {
+            $this->service()->save('22222222-2222-4333-8444-555555555555', 2, 0, $rows, 7, self::now());
+            $this->fail('kasa 2 prodává jen z tlačítek');
+        } catch (MiniAppInputException $e) {
+            $this->assertSame('button_required', $e->details[0]['code']);
+        }
+    }
+
     public function testButtonOfAnotherRegisterIsNotAccepted(): void
     {
         $this->expectException(MiniAppInputException::class);

@@ -9,10 +9,12 @@ use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\MiniApp\MiniAppContext;
 use Shipard\Core\MiniApp\MiniAppInputException;
 use Shipard\Module\Economy\Pos\PosApi;
+use Shipard\Module\Economy\Pos\Sale\ItemSearch;
 use Shipard\Module\Economy\Pos\Sale\RegisterScreen;
 use Shipard\Module\Economy\Pos\Sale\SaleService;
 use Shipard\Module\Economy\Pos\Texts;
 use Shipard\Tests\Unit\Module\Economy\Pos\Sale\FakeRegisters;
+use Shipard\Tests\Unit\Module\Economy\Pos\Sale\FoundItemSearch;
 use Shipard\Tests\Unit\Module\Economy\Pos\Sale\InMemorySaleStore;
 
 /**
@@ -50,6 +52,8 @@ class PosApiTest extends TestCase
                 private readonly FakeRegisters $registers,
                 private readonly FakeButtonAvailability $fakeAvailability,
                 private readonly Texts $texts,
+                /** @var list<FoundItemSearch> */
+                public array $searches = [],
             ) {}
 
             protected function screen(MiniAppContext $ctx): RegisterScreen
@@ -60,6 +64,14 @@ class PosApiTest extends TestCase
             protected function sales(MiniAppContext $ctx): SaleService
             {
                 return new SaleService($this->store, $this->registers, $this->fakeAvailability, $this->texts);
+            }
+
+            protected function search(MiniAppContext $ctx): ItemSearch
+            {
+                $search = new FoundItemSearch(null, $this->registers, $this->fakeAvailability, $this->texts);
+                $search->found = [10];
+                $this->searches[] = $search;
+                return $search;
             }
 
             protected function currency(MiniAppContext $ctx): string
@@ -152,6 +164,26 @@ class PosApiTest extends TestCase
         $this->assertSame('sale', $this->refused('open', ['register' => '1', 'sale' => 'x'])->details[0]['field']);
         $this->assertSame('sale', $this->refused('cancel', ['register' => 1])->details[0]['field']);
         $this->assertSame([], $this->store->sales);
+    }
+
+    public function testSearchReadsTheRegisterTextAndExactFlagFromTheQueryString(): void
+    {
+        $api = $this->api();
+
+        $data = $api->run('search', ['register' => '1', 'q' => ' káv '], $this->context());
+        $this->assertSame(['Káva'], array_column($data['items'], 'name'));
+        $this->assertFalse($data['more']);
+
+        foreach (['1' => true, 'true' => true, '0' => false, 'false' => false, '' => false] as $flag => $exact) {
+            $api->run('search', ['register' => '1', 'q' => 'KAVA', 'exact' => (string) $flag], $this->context());
+            $this->assertSame($exact, end($api->searches)->asked[0]['exact'], var_export($flag, true));
+        }
+        $this->assertSame('káv', $api->searches[0]->asked[0]['text']);
+        $this->assertFalse($api->searches[0]->asked[0]['exact'], 'bez parametru hledá text');
+
+        $this->assertSame('exact', $this->refused('search', ['register' => '1', 'q' => 'ka', 'exact' => 'yes'])->details[0]['field']);
+        $this->assertSame('register', $this->refused('search', ['q' => 'ka'])->details[0]['field']);
+        $this->assertSame('q', $this->refused('search', ['register' => '1'])->details[0]['field']);
     }
 
     public function testWriteWithATooLargeBodyIsRefusedBeforeAnythingElse(): void

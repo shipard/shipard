@@ -26,7 +26,8 @@ use Shipard\Module\Economy\Pos\Texts;
  *
  * **Cenu od obsluhy** server přijme jen na kase, kde obsluha smí cenu měnit,
  * u tlačítka s dotazem na cenu a u položky bez ceny; jinak vstup odmítne
- * (U16). Řádek, kterému cenu jednou dala obsluha, ji smí dostat znovu.
+ * (U16). **Nový řádek bez tlačítka** (z hledání a čtečky) přijme jen kasa se
+ * zapnutým hledáním (U25). Řádek, kterému cenu jednou dala obsluha, ji smí dostat znovu.
  *
  * Množství je kladné a má nejvýš tři desetinná místa (U20); částku řádku
  * počítá {@see DocRowCalculator::computePrice()}, ne vlastní násobení.
@@ -55,6 +56,8 @@ final class SaleRows
         private readonly array $buttons,
         private readonly bool $allowPriceChange,
         private readonly Texts $texts,
+        /** Kasa s vypnutým hledáním prodává jen z tlačítek (U25). */
+        private readonly bool $allowItemSearch = true,
     ) {}
 
     /**
@@ -257,6 +260,12 @@ final class SaleRows
             }
             $label = trim((string) $button['label']);
             $ask = (string) $button['ask'];
+        } elseif (!$this->allowItemSearch) {
+            $errors[] = self::error($path . '.button', 'button_required', $this->texts->t(
+                'sale.buttonRequired',
+                'This register sells only from its buttons.',
+            ));
+            return null;
         }
 
         // Dotaz na cenu = položka cenu mít nemusí; jestli cenu má, nebo ji musí

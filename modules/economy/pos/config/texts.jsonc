@@ -114,6 +114,16 @@
             "name": "The price of this item cannot be changed on this register.",
             "name:cs": "Cenu této položky na této kase měnit nejde.",
             "name:en": "The price of this item cannot be changed on this register."
+        },
+        "sale.buttonRequired": {
+            "name": "This register sells only from its buttons.",
+            "name:cs": "Tato kasa prodává jen ze svých tlačítek.",
+            "name:en": "This register sells only from its buttons."
+        },
+        "sale.searchDisabled": {
+            "name": "Item search is turned off on this register.",
+            "name:cs": "Hledání položek je na této kase vypnuté.",
+            "name:en": "Item search is turned off on this register."
         }
     }
 }
