@@ -451,8 +451,12 @@ smí názvy nést — tam jsou potřeba k práci.
   stabilního klíče a nikdy migrovaná data. Výjimka ukončí `ds-upgrade`
   chybou. Nový provisioner modulu se **nepřidává do `DsUpgradeCommand`**
   (tam zůstávají jen dosavadní provisionery jádra). Pravidla hlídá
-  `ModuleProvisionerRules` nad stromem. Viz `docs/modules.md` kap. 5 →
-  Pole `provisioners`
+  `ModuleProvisionerRules` nad stromem. **Jazyk výchozích dat** (názvy
+  z konfigurace v `ModuleProvisionContext::$config`, druhy míst) říká jen
+  `Core\Config\ProvisioningLanguage` (#223 U28): `defaultLanguage`, bez
+  klíče hlavní jazyk země, je-li to jazyk rozhraní, jinak `en` —
+  `getDefaultLanguage()` (jazyk rozhraní, tisků, sestav) se tím nemění.
+  Viz `docs/modules.md` kap. 5 → Pole `provisioners`, → Výchozí jazyk
 - **Zapnutí a vypnutí doplňku z aplikace** (#178 D1–D12,
   `tasks/addons-settings-page.md`): stránka **Doplňky** (Nastavení →
   Aplikace, panel `addons`, jen administrátor) jde stejnou cestou jako

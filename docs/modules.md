@@ -290,6 +290,8 @@ Výchozí jazyk se použije jako fallback, pokud informace o jazyce uživatele c
 
 Backend čte volbu z `Accept-Language`. Pokud hlavička chybí, použije se `DataSourceConfig::getDefaultLanguage()` — vrací hodnotu z `main.json`, fallback `'en'` když pole chybí. Frontend odesílá `Accept-Language: {language.current}` z `language` storu (viz `docs/frontend.md` sekce *Internacionalizace*).
 
+**Jazyk výchozích dat** (#223 U28) je jiná otázka než jazyk rozhraní: v jakém jazyce `ds-upgrade` zakládá záznamy, jejichž název jde z konfigurace modulů (provisionery modulů, druhy míst). Říká to jen `Shipard\Core\Config\ProvisioningLanguage`: `defaultLanguage`, je-li v `main.json` uvedený; jinak hlavní jazyk země zdroje dat (první položka `languages` v `world.base.countries`), je-li to jazyk rozhraní (`ConfigCompiler::UI_LANGUAGES`); jinak `en`. Starší český zdroj dat bez klíče tak dostane názvy česky, ne podle fallbacku `'en'`. `getDefaultLanguage()` se tím nemění — čtou ho tisky, sestavy i datové sady. Existující řádky provisionery nepřepisují; názvy založené dřív anglicky opraví člověk.
+
 ---
 
 ## 4. Identifikace modulu
@@ -1817,9 +1819,9 @@ public function provision(ModuleProvisionContext $context): array;
 ```
 
 `ModuleProvisionContext` nese spojení zdroje dat (`db`), jeho konfiguraci
-(`dsConfig`) a zkompilovanou konfiguraci modulů v jazyce zdroje dat
-(`config`; `null`, když kompilát nejde načíst — provisioner pak nic
-nezakládá odhadem). Návratová hodnota jsou počty po skupinách záznamů,
+(`dsConfig`) a zkompilovanou konfiguraci modulů v jazyce výchozích dat
+zdroje dat (`config` — `ProvisioningLanguage`, viz Výchozí jazyk; `null`,
+když kompilát nejde načíst — provisioner pak nic nezakládá odhadem). Návratová hodnota jsou počty po skupinách záznamů,
 klíč je anglický popisek do výpisu `ds-upgrade`.
 
 Pravidla:

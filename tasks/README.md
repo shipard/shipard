@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 590 tasků: **naplánováno** 5 · **částečně** 35 · **zrušeno** 1 · **hotovo** 549.
+Celkem 590 tasků: **naplánováno** 4 · **částečně** 36 · **zrušeno** 1 · **hotovo** 549.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -28,7 +28,6 @@ nevypisují — níže je jen to, co není dokončené.
 | `ai-profile-sync-in-ds-upgrade.md` | naplánováno | sync není v `DsUpgradeCommand` |
 | `auth-phase0a-hardening.md` | naplánováno | rate limiting a evidence neúspěšných přihlášení chybí |
 | `dashboard-alert-grouping.md` | naplánováno | design schválen 2026-07-16, neimplementováno |
-| `items-vat-groups-docs.md` | naplánováno | připraveno k implementaci, U21–U28 schválené |
 | `migration-check.md` | naplánováno | návrh, čeká na schválení rozhodnutí M1–M7, pak implementace |
 | `accbal-operation-first.md` | částečně | kód, testy a docs hotové 2026-09-22 (5 commitů); ověřeno na `btpg-p` po resetu + reimportu 2026-09-22 (rok 2026: 104 dluhů, přeplatky 0, uzávěrkové řádky 0, nastavení `legacy`; zbývajících 8 párů proti starému = proformy → #69 D21); zbývá `ds-upgrade` + reset/reimport a srovnání `e8w1-i` |
 | `accbal-payment-side.md` | částečně | generátor, viewer, testy a docs hotové 2026-09-22 (3 commity, bez změny schématu); zbývá `btpg-p` po `old_shipard` task 41 + reimportu: `accbal-regenerate --all`, kontrola Přijaté zálohy 2026 (bankovní 324 jako předpisy, `bal_side` 0, +) a Poskytnuté zálohy ≈ starý 17 / 178 078, výsledek do #69 |
@@ -46,6 +45,7 @@ nevypisují — níže je jen to, co není dokončené.
 | `help-inactive-modules.md` | částečně | kód, testy a dokumentace hotové 2026-11-29 (2 commity); zbývá ověřit v chatu ve zdroji dat bez doplňku, že model poznámku respektuje (jinak doplnit `systemPrompt`) |
 | `hosting-09-federated-login.md` | částečně | kód + testy + docs hotové 2026-08-14 (commity 1–3); zbývá ds-upgrade na hostingu, zapnutí Google/GitHub na alfě dle runbooku (mutace — David) a ruční E2E řetěz |
 | `import-accounting-rules.md` | částečně | implementace hotová 2026-12-09 (U1–U7); ověřeno 2026-12-10 kódem, cílenými testy a převodem v `kb33-r…` (kap. Výsledek ověření): od 2024 rozpad 602 po analytikách přesně, starší roky jen součty (známé omezení D11, varianta A); zbývá ověření na dalších zdrojích dat — #185 D156–D161 (#197 D11, etapa 3) |
+| `items-vat-groups-docs.md` | částečně | commit 1 hotový 2026-12-24 (jazyk výchozích dat modulů, U28); zbývají commity 2–5 (výchozí hodnoty řádku, formulář řádku, periodická fakturace, dokumentace) |
 | `local-dev-bootstrap.md` | částečně | skripty, cloud-init a docs hotové 2026-10-03 (4 commity, #96 D17–D25); ověřeno na čisté Multipass VM 26.04 (aarch64) podle `docs/local-dev.md`: cloud-init bootstrap, opakovaný běh s `--with-render --with-ssh`; zbývá WSL na Windows (čeká na Windows build `remote-dev-bridge`) |
 | `mail-import-partner-title.md` | částečně | implementace, testy a dokumentace hotové 2026-09-10 (5 commitů), backfill ověřen na dev DS; zbývá nasazení na alfu, re-import a SQL kontroly ze sekce „Ověření na alfě“ |
 | `mail-message-centric.md` | částečně | Fáze A–D v tomto repozitáři hotové (schéma, /result v4, |

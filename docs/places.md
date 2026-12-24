@@ -247,8 +247,9 @@ s `preset`) na řádku stromu („+“) i v detailu, skládá ji
 z `PlaceTree` — návrh se nepočítá dotazem na řádek.
 
 **Seed** (`PlaceKindsProvisioner`, volá `ds-upgrade` vedle jednotek): jeden
-druh na typ, `system_code` = id typu, název v jazyce zdroje dat
-(`getDefaultLanguage()`), stav V pořádku. Existující řádek se stejným
+druh na typ, `system_code` = id typu, název v jazyce výchozích dat zdroje
+dat (`ProvisioningLanguage` — `defaultLanguage`, bez klíče jazyk země;
+`docs/modules.md` → Výchozí jazyk), stav V pořádku. Existující řádek se stejným
 `system_code` v jakémkoli stavu se nepřepisuje ani nevrací z archivu.
 Seed běží **bezpodmínečně, i pod `skipProvisioning`** a v režimu převodu
 (#169 D19): druhy míst nejsou migrovaná data a bez druhu by nešlo založit

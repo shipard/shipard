@@ -9,6 +9,7 @@ use Shipard\Core\Ai\ModelCatalog;
 use Shipard\Core\Config\ConfigCompiler;
 use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Config\DataSourceConfig;
+use Shipard\Core\Config\ProvisioningLanguage;
 use Shipard\Core\Config\ProvisioningMode;
 use Shipard\Core\Config\ServerConfig;
 use Shipard\Core\Database\DataSourceConnection;
@@ -1094,30 +1095,32 @@ class DsUpgradeCommand extends Command
     }
 
     /**
-     * Zkompilovaná konfigurace v jazyce zdroje dat pro provisionery modulů.
-     * Bez kompilátu `null` — provisioner pak nic nezakládá odhadem. Seam pro
-     * testy (fixture moduly kompilát nemají).
+     * Zkompilovaná konfigurace pro provisionery modulů v jazyce výchozích dat
+     * zdroje dat ({@see ProvisioningLanguage} — `defaultLanguage`, bez klíče
+     * jazyk země, #223 U28). Bez kompilátu `null` — provisioner pak nic
+     * nezakládá odhadem. Seam pro testy (fixture moduly kompilát nemají).
      */
     protected function loadModuleConfig(string $dsDir, DataSourceConfig $dsConfig): ?ConfigRuntime
     {
         try {
-            return ConfigRuntime::load($dsDir, $dsConfig->getDefaultLanguage());
+            return ConfigRuntime::load($dsDir, ProvisioningLanguage::forDataSource($dsConfig, $dsDir));
         } catch (\Throwable) {
             return null;
         }
     }
 
     /**
-     * Typy míst z právě zkompilovaného configu v jazyce zdroje dat. Bez
-     * compiled configu prázdné — seed se pak nezakládá ([WARN]), nikdy
-     * odhadem. Seam pro testy (fixture moduly typy nemají).
+     * Typy míst z právě zkompilovaného configu v jazyce výchozích dat zdroje
+     * dat ({@see ProvisioningLanguage}) — názvy typů jsou názvy seedových
+     * druhů míst. Bez compiled configu prázdné — seed se pak nezakládá
+     * ([WARN]), nikdy odhadem. Seam pro testy (fixture moduly typy nemají).
      *
      * @return array<string, array<string, mixed>>
      */
     protected function loadPlaceTypes(string $dsDir, DataSourceConfig $dsConfig): array
     {
         try {
-            return new PlaceTypes(ConfigRuntime::load($dsDir, $dsConfig->getDefaultLanguage()))->all();
+            return new PlaceTypes(ConfigRuntime::load($dsDir, ProvisioningLanguage::forDataSource($dsConfig, $dsDir)))->all();
         } catch (\Throwable) {
             return [];
         }

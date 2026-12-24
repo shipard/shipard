@@ -161,6 +161,16 @@ class DataSourceConfig
     }
 
     /**
+     * Je `defaultLanguage` v `main.json` uvedený? Starší zdroje dat klíč
+     * nemají — jazyk jejich výchozích dat pak určuje
+     * {@see ProvisioningLanguage} ze země (#223 U28).
+     */
+    public function hasDefaultLanguage(): bool
+    {
+        return is_string($this->data['defaultLanguage'] ?? null) && $this->data['defaultLanguage'] !== '';
+    }
+
+    /**
      * Country of the legal entity this DS runs on behalf of. ISO 3166-1
      * alpha-2 lower-case (e.g. 'cz', 'sk'). Steers which company registry
      * is queried, which VAT rate set applies and address formatting.

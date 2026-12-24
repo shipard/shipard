@@ -1,6 +1,6 @@
 # Daňová skupina a cena s DPH na dokladech a v periodické fakturaci (#223)
 
-**Stav:** naplánováno — připraveno k implementaci, U21–U28 schválené
+**Stav:** částečně — commit 1 hotový 2026-12-24 (jazyk výchozích dat modulů, U28); zbývají commity 2–5 (výchozí hodnoty řádku, formulář řádku, periodická fakturace, dokumentace)
 
 > Task pro Claude Code (5 commitů). Design: issue #223 (D1–D12). Druhý ze
 > tří tasků, navazuje na `items-vat-groups.md` (hotový). Oba se nasazují
@@ -95,6 +95,11 @@ předpisů; OSS.
 - Provisioner existující řádky dál nepřepisuje. Anglické názvy základních
   skupin na vývojovém serveru přejmenuje člověk.
 - Test: bez klíče a země `cz` → české názvy, s klíčem `en` → anglické.
+- ✓ Hotovo: pravidlo je `Core\Config\ProvisioningLanguage` (bez klíče
+  hlavní jazyk země, jen když je to jazyk rozhraní `cs` / `en` — totéž, co
+  bere `ds-create`; jinak `en`), klíč hlásí `DataSourceConfig::hasDefaultLanguage()`.
+  Katalog modelů a AI funkce v `ds-upgrade` čtou dál `getDefaultLanguage()`
+  — názvy do databáze nezapisují.
 
 ### Commit 2 — výchozí hodnoty řádku
 
