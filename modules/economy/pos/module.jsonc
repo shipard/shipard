@@ -1,7 +1,7 @@
 {
     // Maloobchodní kasa (#222) — doplněk: číselník kas a jejich skupin
     // s tlačítky a prodejní obrazovka (miniaplikace `pos`) s rozpracovaným
-    // prodejem na serveru. Úhrada, prodejka a účtenka přijdou dalším taskem.
+    // prodejem na serveru, který úhrada dokončí prodejkou.
     "id": "economy.pos",
     "name": "Point of sale",
     "name:cs": "Maloobchodní kasa",
@@ -181,6 +181,11 @@
             // Stav prodeje (sloupec `economy_pos_sales.state`, #222 U13).
             "id": "economy.pos.saleStates",
             "file": "config/saleStates.jsonc"
+        },
+        {
+            // Způsob úhrady prodeje (sloupec `economy_pos_sales.payment_method`).
+            "id": "economy.pos.paymentMethods",
+            "file": "config/paymentMethods.jsonc"
         },
         {
             // Rychlé bankovky na obrazovce úhrady podle měny (#222 U31).

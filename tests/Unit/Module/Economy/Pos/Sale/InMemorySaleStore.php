@@ -15,8 +15,18 @@ use Shipard\Module\Economy\Pos\Sale\StoredSale;
  */
 final class InMemorySaleStore extends SaleStore
 {
-    /** @var array<string, array{register: int, state: string, rows: list<array<string, mixed>>, revision: int, total: float, user: ?int, updated: string}> */
+    /**
+     * Prodeje podle UUID; dokončený nese navíc `doc`, `docNumber`, `method`, `paid`, `completed`.
+     *
+     * @var array<string, array<string, mixed>>
+     */
     public array $sales = [];
+
+    /** Počet čtení se zámkem řádku (transakce úhrady). */
+    public int $locked = 0;
+
+    /** Příští dokončení prodeje selže — jako by řádek mezitím někdo změnil. */
+    public bool $failComplete = false;
 
     /** Počet skutečných zápisů (insert + update). */
     public int $writes = 0;
@@ -44,7 +54,46 @@ final class InMemorySaleStore extends SaleStore
         $sale = $this->sales[$uuid] ?? null;
         return $sale === null
             ? null
-            : new StoredSale($uuid, $sale['register'], $sale['state'], $sale['rows'], $sale['revision'], $sale['total']);
+            : new StoredSale(
+                $uuid,
+                $sale['register'],
+                $sale['state'],
+                $sale['rows'],
+                $sale['revision'],
+                $sale['total'],
+                $sale['doc'] ?? null,
+                $sale['docNumber'] ?? null,
+                $sale['method'] ?? null,
+                $sale['paid'] ?? null,
+                $sale['completed'] ?? null,
+            );
+    }
+
+    public function findForUpdate(string $uuid): ?StoredSale
+    {
+        $this->interleave();
+        $this->locked++;
+        return $this->find($uuid);
+    }
+
+    public function complete(string $uuid, int $revision, int $docId, string $method, float $paidAmount, \DateTimeImmutable $now): bool
+    {
+        $sale = $this->sales[$uuid] ?? null;
+        if ($this->failComplete || $sale === null || $sale['revision'] !== $revision || $sale['state'] !== SaleState::OPEN) {
+            return false;
+        }
+        $this->writes++;
+        $this->sales[$uuid] = [
+            'state' => SaleState::DONE, 'doc' => $docId, 'docNumber' => 'PR-' . $docId, 'method' => $method,
+            'paid' => $paidAmount, 'completed' => $now->format('Y-m-d H:i:s'), 'updated' => $now->format('Y-m-d H:i:s'),
+        ] + $sale;
+        return true;
+    }
+
+    /** Stav úložiště pro vrácení transakce v testu. */
+    public function snapshot(): array
+    {
+        return $this->sales;
     }
 
     public function insert(string $uuid, int $register, ?int $userId, array $rows, float $total, \DateTimeImmutable $now): bool

@@ -148,15 +148,9 @@ class ButtonAvailability
         $price = $noVat ?? $withVat;
 
         if ($this->vatPayer) {
-            $groupId = (int) ($item['vat_group'] ?? 0);
-            $rate = $groupId > 0 ? $this->rates->at($groupId, $this->country, $this->today) : null;
+            $rate = $this->rateOf($item);
             $price = $withVat ?? ($noVat !== null && $rate?->pct !== null ? ItemPrice::withVat($noVat, $rate->pct) : null);
-            $reason ??= match (true) {
-                $rate === null => self::NO_VAT_GROUP,
-                $rate->hasRate() => null,
-                $rate->reason === ItemVatRateResult::NO_RATE => self::NO_VAT_RATE,
-                default => self::NO_VAT_CODE,
-            };
+            $reason ??= self::vatReasonOf($rate);
         }
         if ($price === null && $ask !== self::ASK_PRICE) {
             $reason ??= self::NO_PRICE;
@@ -171,6 +165,46 @@ class ButtonAvailability
             $reason,
             trim((string) ($item['unit_shortcut'] ?? '')),
         );
+    }
+
+    /**
+     * Důvod, proč položka dnes nemá sazbu DPH (`NO_VAT_GROUP`, `NO_VAT_CODE`,
+     * `NO_VAT_RATE`) — **bez ohledu na ostatní důvody** neprodejnosti; `null`
+     * = sazbu má, položka neexistuje, nebo zdroj dat není plátce. Úhrada jím
+     * hlídá řádek, který v prodeji už je (U37): archiv ani konec platnosti
+     * úhradě nebrání, ztracená daňová skupina ano.
+     */
+    public function vatReason(int $itemId): ?string
+    {
+        if (!$this->vatPayer) {
+            return null;
+        }
+        $this->preload([$itemId]);
+        $item = $this->items[$itemId] ?? null;
+
+        return $item === null ? null : self::vatReasonOf($this->rateOf($item));
+    }
+
+    /**
+     * Dnešní sazba daňové skupiny položky; `null` = položka skupinu nemá.
+     *
+     * @param array<string, mixed> $item
+     */
+    private function rateOf(array $item): ?ItemVatRateResult
+    {
+        $groupId = (int) ($item['vat_group'] ?? 0);
+
+        return $groupId > 0 ? $this->rates->at($groupId, $this->country, $this->today) : null;
+    }
+
+    private static function vatReasonOf(?ItemVatRateResult $rate): ?string
+    {
+        return match (true) {
+            $rate === null => self::NO_VAT_GROUP,
+            $rate->hasRate() => null,
+            $rate->reason === ItemVatRateResult::NO_RATE => self::NO_VAT_RATE,
+            default => self::NO_VAT_CODE,
+        };
     }
 
     /** Krátký štítek důvodu do seznamu tlačítek. */

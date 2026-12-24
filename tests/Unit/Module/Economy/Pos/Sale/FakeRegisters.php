@@ -30,7 +30,7 @@ final class FakeRegisters extends Registers
             return null;
         }
         return ['id' => $id] + $register + [
-            'name' => 'Kasa ' . $id, 'pay_cash' => 1, 'pay_card' => 0, 'show_payment_buttons' => 1,
+            'name' => 'Kasa ' . $id, 'cash_desk' => 4, 'pay_cash' => 1, 'pay_card' => 0, 'show_payment_buttons' => 1,
             'allow_item_search' => 1, 'allow_price_change' => 0, 'docState' => 40,
         ];
     }

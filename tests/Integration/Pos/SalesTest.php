@@ -242,7 +242,11 @@ class SalesTest extends IntegrationTestCase
         $this->db->execute('UPDATE %n SET [state] = %s WHERE [sale_uuid] = %s', SaleStore::TABLE, 'done', $uuid);
         $this->assertSame(['status' => 'done'], $this->ok('save', 'POST', ['sale' => $uuid, 'register' => $this->register, 'revision' => 1, 'rows' => []]));
         $this->assertSame(['status' => 'done'], $this->ok('cancel', 'POST', ['sale' => $uuid, 'register' => $this->register]));
-        $this->assertSame(['uuid' => $uuid, 'state' => 'done'], $this->ok('open', 'GET', ['register' => (string) $this->register, 'sale' => $uuid])['sale']);
+        // Dokončený prodej se otevře bez řádků, s výsledkem úhrady (tady bez prodejky — stav nastavil test).
+        $this->assertSame(
+            ['uuid' => $uuid, 'state' => 'done', 'paid' => ['docId' => null, 'docNumber' => null, 'method' => null, 'amount' => null, 'completedAt' => null]],
+            $this->ok('open', 'GET', ['register' => (string) $this->register, 'sale' => $uuid])['sale'],
+        );
         $this->assertNotNull($this->row($uuid));
     }
 

@@ -86,6 +86,27 @@ class ButtonAvailabilityTest extends TestCase
         $this->assertSame(ButtonAvailability::ITEM_ARCHIVED, $state->reason);
     }
 
+    public function testVatReasonIgnoresEverythingButTheVat(): void
+    {
+        // Úhrada hlídá řádek, který v prodeji už je (U37): archiv, platnost
+        // ani cena ji nezajímají, ztracená sazba ano.
+        $availability = $this->availability([
+            1 => self::item(['docState' => 70, 'sales_price_with_vat' => null]),
+            2 => self::item(['docState' => 70, 'vat_group' => null]),
+            3 => self::item(['vat_group' => 5]),
+            4 => self::item(['vat_group' => 6]),
+        ]);
+
+        $this->assertNull($availability->vatReason(1), 'archiv a položka bez ceny sazbu mají');
+        $this->assertSame(ButtonAvailability::NO_VAT_GROUP, $availability->vatReason(2));
+        $this->assertSame(ButtonAvailability::NO_VAT_CODE, $availability->vatReason(3));
+        $this->assertSame(ButtonAvailability::NO_VAT_RATE, $availability->vatReason(4));
+        $this->assertNull($availability->vatReason(99), 'položka, která neexistuje — to řekne doklad');
+
+        $nonPayer = $this->availability([2 => self::item(['vat_group' => null])], vatPayer: false);
+        $this->assertNull($nonPayer->vatReason(2), 'neplátce daňové skupiny neřeší');
+    }
+
     public function testItemWithoutPriceGoesOnlyOnAButtonAskingForThePrice(): void
     {
         $availability = $this->availability([1 => self::item(['sales_price_with_vat' => null])]);

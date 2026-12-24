@@ -94,6 +94,69 @@ class SaleStoreTest extends TestCase
         $this->assertSame(['DELETE FROM %n WHERE [state] = %s AND [updated_at] < %dt', 'economy_pos_sales', 'open', $limit], $calls[1]);
     }
 
+    public function testCompletionIsOneConditionalStatementOverTheRevisionThePaymentSaw(): void
+    {
+        $calls = [];
+        $db = $this->createMock(DataSourceConnection::class);
+        $db->expects($this->exactly(2))->method('execute')->willReturnCallback(function (mixed ...$args) use (&$calls): void {
+            $calls[] = $args;
+        });
+        $db->method('getAffectedRows')->willReturnOnConsecutiveCalls(1, 0);
+        $store = new SaleStore($db);
+
+        $now = self::now();
+        $this->assertTrue($store->complete(self::UUID, 4, 501, 'cash', 106.0, $now));
+        $this->assertFalse($store->complete(self::UUID, 4, 502, 'cash', 106.0, $now), 'prodej mezitím někdo změnil nebo dokončil');
+
+        [$sql] = $calls[0];
+        $this->assertStringContainsString('WHERE [sale_uuid] = %s AND [revision] = %i AND [state] = %s', $sql);
+        $this->assertSame(
+            ['economy_pos_sales', 'done', 501, 'cash', 106.0, $now, $now, self::UUID, 4, 'open'],
+            array_slice($calls[0], 1),
+        );
+        $this->assertDoesNotMatchRegularExpression('/NOW\(|CURRENT_TIMESTAMP/i', $sql);
+    }
+
+    public function testSaleIsLockedOnlyWhenThePaymentAsksForIt(): void
+    {
+        $queries = [];
+        $db = $this->createMock(DataSourceConnection::class);
+        $db->method('fetchRow')->willReturnCallback(function (mixed ...$args) use (&$queries): ?array {
+            $queries[] = $args[0];
+            return null;
+        });
+        $store = new SaleStore($db);
+
+        $this->assertNull($store->find(self::UUID));
+        $this->assertNull($store->findForUpdate(self::UUID));
+
+        $this->assertStringNotContainsString('FOR UPDATE', $queries[0]);
+        $this->assertStringEndsWith(' FOR UPDATE', $queries[1]);
+    }
+
+    public function testFinishedSaleCarriesTheReceiptAndThePayment(): void
+    {
+        $db = $this->createMock(DataSourceConnection::class);
+        $db->method('fetchRow')->willReturn([
+            'sale_uuid' => self::UUID, 'register' => '3', 'state' => 'done', 'revision' => '2', 'total' => '105.50',
+            'sale_rows' => '[]', 'doc' => '501', 'doc_number' => 'PR260001', 'payment_method' => 'cash',
+            // Připojení zdroje dat vrací čas s `T`.
+            'paid_amount' => '106.00', 'completed_at' => '2026-12-24T18:30:00',
+        ]);
+
+        $sale = (new SaleStore($db))->find(self::UUID);
+
+        $this->assertFalse($sale->isOpen());
+        $this->assertSame([
+            'uuid'  => self::UUID,
+            'state' => 'done',
+            'paid'  => [
+                'docId' => 501, 'docNumber' => 'PR260001', 'method' => 'cash', 'amount' => 106.0,
+                'completedAt' => '2026-12-24 18:30:00',
+            ],
+        ], $sale->toPaidArray());
+    }
+
     public function testStoredSaleDecodesRowsFromJson(): void
     {
         $db = $this->createMock(DataSourceConnection::class);
@@ -113,5 +176,7 @@ class SaleStoreTest extends TestCase
             'quantity' => 2.0, 'unitPrice' => 45.0, 'amount' => 90.0, 'priceSource' => 'item',
         ]], $sale->rows);
         $this->assertTrue($sale->isOpen());
+        $this->assertNull($sale->doc);
+        $this->assertNull($sale->paidAmount);
     }
 }

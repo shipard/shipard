@@ -19,6 +19,8 @@ use Shipard\Module\Economy\Pos\Command\PosSalesPruneCommand;
 use Shipard\Module\Economy\Pos\Device\DeviceRegisterFormTab;
 use Shipard\Module\Economy\Pos\Device\DeviceRegisterHandler;
 use Shipard\Module\Economy\Pos\PosApi;
+use Shipard\Module\Economy\Pos\Sale\Payables;
+use Shipard\Module\Economy\Pos\Sale\SaleDocumentBuilder;
 use Shipard\Module\Economy\Pos\Sale\SaleState;
 
 /**
@@ -91,7 +93,7 @@ class PosModuleTest extends TestCase
 
         // Co zapisuje, je POST — zdroj dat jen ke čtení to odmítne před třídou.
         $this->assertSame(
-            ['registers' => 'GET', 'open' => 'GET', 'save' => 'POST', 'cancel' => 'POST', 'search' => 'GET'],
+            ['registers' => 'GET', 'open' => 'GET', 'save' => 'POST', 'cancel' => 'POST', 'pay' => 'POST', 'search' => 'GET'],
             (new PosApi())->operations(),
         );
     }
@@ -182,6 +184,38 @@ class PosModuleTest extends TestCase
 
         // Prodej odkazuje na kasu a položky — reset ho zahodí s nimi.
         $this->assertNotContains('economy_pos_sales', self::module()['keepOnReset'] ?? []);
+    }
+
+    public function testFinishedSaleKeepsWhatThePaymentCreated(): void
+    {
+        $columns = self::columns('economy_pos_sales');
+
+        // Prodejka, úhrada, zaplacená částka a čas — prázdné, dokud prodej není dokončený.
+        foreach (['doc', 'payment_method', 'paid_amount', 'completed_at'] as $id) {
+            $this->assertTrue($columns[$id]->nullable, $id);
+        }
+        $this->assertSame('docs_core_heads', $columns['doc']->reference);
+        $this->assertSame('economy.pos.paymentMethods', $columns['payment_method']->cfgItem);
+        $this->assertSame(
+            array_keys(Payables::METHOD_CODES),
+            array_keys(JsoncParser::parseFile(self::MODULE . '/config/paymentMethods.jsonc')),
+            'číselník způsobů úhrady odpovídá konstantám',
+        );
+        // Přijatá hotovost se neukládá nikam (D10).
+        $this->assertSame([], preg_grep('/received|tendered|change/', array_keys($columns)));
+
+        $done = array_values(array_filter(
+            self::table('economy_pos_sales')['indexes'],
+            static fn (array $index): bool => $index['id'] === 'idx_register_done',
+        ));
+        $this->assertSame(['register', 'state', 'completed_at'], array_column($done[0]['columns'], 'column'), 'dnešní prodeje kasy');
+    }
+
+    public function testReceiptFromTheRegisterHasItsOwnSourceKind(): void
+    {
+        // Druh původu je v číselníku dokladů — jádro o doplňku neví, klíč je obecný.
+        $kinds = JsoncParser::parseFile(dirname(self::MODULE, 3) . '/modules/docs/core/config/sourceKinds.jsonc');
+        $this->assertSame('Prodej na kase', $kinds[SaleDocumentBuilder::SOURCE_KIND]['name:cs'] ?? null);
     }
 
     public function testAbandonedSalesArePrunedDailyInActiveDataSourcesOnly(): void

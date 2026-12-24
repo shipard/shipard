@@ -153,7 +153,22 @@
             "name:en": "The register \"{register}\" belongs to the cash desk \"{cashDesk}\", but the device has a different cash desk. Pick a register of the device's cash desk, or change or clear the cash desk of the device."
         },
 
-        // --- Úhrada (Sale\Payables, #222 U32) ---
+        // --- Úhrada (Sale\Payables, Sale\SalePayment, #222 U32–U38) ---
+        "pay.saleEmpty": {
+            "name": "An empty sale cannot be paid.",
+            "name:cs": "Prázdný prodej zaplatit nejde.",
+            "name:en": "An empty sale cannot be paid."
+        },
+        "pay.methodUnavailable": {
+            "name": "This register does not accept this payment.",
+            "name:cs": "Tuhle úhradu kasa nepřijímá.",
+            "name:en": "This register does not accept this payment."
+        },
+        "pay.amountMismatch": {
+            "name": "The receipt comes to {receipt}, the amount to pay was {payable} — nothing was created.",
+            "name:cs": "Prodejka vychází na {receipt}, k úhradě bylo {payable} — nic nevzniklo.",
+            "name:en": "The receipt comes to {receipt}, the amount to pay was {payable} — nothing was created."
+        },
         // Proč na kase nejde platit kartou, i když ji přijímá.
         "pay.cardNoTerminal": {
             "name": "The cash desk of this register has no default payment terminal.",

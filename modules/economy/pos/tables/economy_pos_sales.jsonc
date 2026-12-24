@@ -6,9 +6,14 @@
 
     // Prodej kasy (#222 D6, U13–U18): jeden záznam na prodej, řádky jako
     // JSON. Řádky jsou pracovní — trvalou podobu dostanou až na prodejce,
-    // proto nemají vlastní tabulku. UUID vytváří prohlížeč a task s úhradou
-    // ho použije jako `source.ref` prodejky. Záznam vznikne prvním uložením,
+    // proto nemají vlastní tabulku. UUID vytváří prohlížeč a úhrada ho
+    // použije jako `source.ref` prodejky. Záznam vznikne prvním uložením,
     // ne otevřením kasy.
+    //
+    // Úhrada (U33) prodej dokončí: stav `done`, odkaz na prodejku, způsob
+    // úhrady, zaplacená částka a čas — v téže transakci, ve které prodejka
+    // vznikla. Dokončený prodej se nemaže (U43): drží vazbu prodejky na
+    // kasu, ze které bude vycházet uzávěrka. Přijatá hotovost se neukládá.
     //
     // Bez Document třídy — řádky zakládá a mění jen `Sale\SaleStore`
     // (uložení s revizí je jeden podmíněný UPDATE, U15), rozpracované
@@ -113,6 +118,52 @@
             "system": true
         },
         {
+            // Prodejka, kterou úhrada založila (U33). Vyplněná právě
+            // u dokončeného prodeje.
+            "id": "doc",
+            "name": "Receipt",
+            "name:cs": "Prodejka",
+            "name:en": "Receipt",
+            "type": "int",
+            "nullable": true,
+            "reference": "docs_core_heads",
+            "system": true
+        },
+        {
+            "id": "payment_method",
+            "name": "Payment",
+            "name:cs": "Úhrada",
+            "name:en": "Payment",
+            "type": "enumString",
+            "length": 10,
+            "cfgItem": "economy.pos.paymentMethods",
+            "nullable": true,
+            "system": true
+        },
+        {
+            // Částka k úhradě, kterou obsluha viděla a prodejka potvrdila —
+            // u hotovosti po zaokrouhlení (U30, U35). Ne přijatá hotovost.
+            "id": "paid_amount",
+            "name": "Paid",
+            "name:cs": "Zaplaceno",
+            "name:en": "Paid",
+            "type": "numeric",
+            "precision": 15,
+            "scale": 2,
+            "nullable": true,
+            "system": true
+        },
+        {
+            // Okamžik úhrady v zóně zdroje dat — podle něj dnešní prodeje (U42).
+            "id": "completed_at",
+            "name": "Completed",
+            "name:cs": "Dokončeno",
+            "name:en": "Completed",
+            "type": "datetime",
+            "nullable": true,
+            "system": true
+        },
+        {
             "id": "created_at",
             "name": "Created",
             "name:cs": "Vytvořeno",
@@ -154,6 +205,16 @@
             "type": "index",
             "columns": [
                 {"column": "register"}
+            ]
+        },
+        {
+            // Dokončené prodeje kasy za den (U42).
+            "id": "idx_register_done",
+            "type": "index",
+            "columns": [
+                {"column": "register"},
+                {"column": "state"},
+                {"column": "completed_at"}
             ]
         }
     ]

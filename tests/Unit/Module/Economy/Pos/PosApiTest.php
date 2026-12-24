@@ -12,10 +12,12 @@ use Shipard\Module\Economy\Pos\PosApi;
 use Shipard\Module\Economy\Pos\Sale\ItemSearch;
 use Shipard\Module\Economy\Pos\Sale\Payables;
 use Shipard\Module\Economy\Pos\Sale\RegisterScreen;
+use Shipard\Module\Economy\Pos\Sale\SalePayment;
 use Shipard\Module\Economy\Pos\Sale\SaleService;
 use Shipard\Module\Economy\Pos\Texts;
 use Shipard\Tests\Unit\Module\Economy\Pos\Device\FakeDeviceSettings;
 use Shipard\Tests\Unit\Module\Economy\Pos\Sale\FakeRegisters;
+use Shipard\Tests\Unit\Module\Economy\Pos\Sale\FakeSaleDocuments;
 use Shipard\Tests\Unit\Module\Economy\Pos\Sale\FoundItemSearch;
 use Shipard\Tests\Unit\Module\Economy\Pos\Sale\InMemorySaleStore;
 
@@ -58,6 +60,7 @@ class PosApiTest extends TestCase
                 private readonly Payables $fakePayables,
                 /** @var list<FoundItemSearch> */
                 public array $searches = [],
+                public ?FakeSaleDocuments $documents = null,
             ) {}
 
             protected function screen(MiniAppContext $ctx): RegisterScreen
@@ -75,6 +78,18 @@ class PosApiTest extends TestCase
             protected function sales(MiniAppContext $ctx): SaleService
             {
                 return new SaleService($this->store, $this->registers, $this->fakeAvailability, $this->texts, $this->fakePayables);
+            }
+
+            protected function payment(MiniAppContext $ctx): SalePayment
+            {
+                return new SalePayment(
+                    $this->store,
+                    $this->registers,
+                    $this->fakeAvailability,
+                    $this->fakePayables,
+                    $this->documents ??= new FakeSaleDocuments($this->store),
+                    $this->texts,
+                );
             }
 
             protected function search(MiniAppContext $ctx): ItemSearch
@@ -212,9 +227,65 @@ class PosApiTest extends TestCase
         $this->assertSame('q', $this->refused('search', ['register' => '1'])->details[0]['field']);
     }
 
+    public function testPayTakesTheTimeOfTheContextAndReturnsTheReceipt(): void
+    {
+        $api = $this->api();
+        $api->run('save', [
+            'sale' => self::UUID, 'register' => 1, 'revision' => 0,
+            'rows' => [['key' => 'a', 'item' => 10, 'button' => 1, 'quantity' => 2]],
+        ], $this->context(bodyLength: 120));
+
+        $paid = $api->run(
+            'pay',
+            ['sale' => strtoupper(self::UUID), 'register' => 1, 'revision' => 1, 'method' => 'cash', 'amount' => 90],
+            $this->context(bodyLength: 120),
+        );
+
+        $this->assertSame('paid', $paid['status']);
+        $this->assertSame('2026-12-24 23:30:00', $paid['sale']['paid']['completedAt']);
+        $this->assertSame(['issueDate' => '2026-12-24'], $api->documents->applied[0]['dates'], 'dnešek zdroje dat, ne hodiny procesu');
+
+        // Dokončený prodej už uložit ani zrušit nejde; otevře se s výsledkem.
+        $this->assertSame(['status' => 'done'], $api->run('cancel', ['sale' => self::UUID, 'register' => 1], $this->context()));
+        $opened = $api->run('open', ['register' => '1', 'sale' => self::UUID], $this->context());
+        $this->assertSame($paid['sale'], $opened['sale']);
+    }
+
+    public function testPayReadsTheShapeOfThePayment(): void
+    {
+        $valid = ['sale' => self::UUID, 'register' => 1, 'revision' => 1, 'method' => 'cash', 'amount' => 90];
+
+        foreach ([
+            'method'   => [null, '', 'cheque', 'CASH', 0, []],
+            'amount'   => [null, '90', -1, 90.005, NAN, INF, true, []],
+            'sale'     => [null, 'abc'],
+            'register' => [null, 0],
+            'revision' => [null, -1, '1'],
+        ] as $field => $values) {
+            foreach ($values as $value) {
+                $e = $this->refused('pay', [$field => $value] + $valid);
+                $this->assertSame($field, $e->details[0]['field'], var_export($value, true));
+                $this->assertSame('invalid', $e->details[0]['code']);
+            }
+        }
+    }
+
+    public function testPayWithoutDocumentServicesFailsLoudly(): void
+    {
+        // Bez registru dokumentů a dispečera by prodejka vznikla nezaúčtovaná
+        // a mimo evidenci tržeb — runner z výjimky udělá 500, ne tichý zápis.
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('document registry');
+        (new PosApi())->run(
+            'pay',
+            ['sale' => self::UUID, 'register' => 1, 'revision' => 1, 'method' => 'cash', 'amount' => 90],
+            $this->context(),
+        );
+    }
+
     public function testWriteWithATooLargeBodyIsRefusedBeforeAnythingElse(): void
     {
-        foreach (['save', 'cancel'] as $operation) {
+        foreach (['save', 'cancel', 'pay'] as $operation) {
             $e = $this->refused($operation, [], PosApi::MAX_BODY_BYTES + 1);
             $this->assertSame('_form', $e->details[0]['field']);
             $this->assertSame('too_large', $e->details[0]['code']);

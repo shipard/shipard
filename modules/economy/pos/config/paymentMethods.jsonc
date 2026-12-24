@@ -1,0 +1,11 @@
+{
+    // =========================================================================
+    // economy.pos.paymentMethods — způsob úhrady prodeje na kase (#222 D10),
+    // sloupec `economy_pos_sales.payment_method`. Konstanty `Sale\Payables`,
+    // které klíč překládají na kód způsobu úhrady dokladu.
+    //
+    // Rozdělená úhrada (část hotově, část kartou) v rozsahu není.
+    // =========================================================================
+    "cash": { "name": "Cash", "name:cs": "Hotově", "name:en": "Cash" },
+    "card": { "name": "Card", "name:cs": "Kartou", "name:en": "Card" }
+}

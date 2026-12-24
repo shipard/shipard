@@ -57,6 +57,7 @@ trait PosTestSupport
             'economy.pos.buttonAsks'         => self::posJsonc($module . 'buttonAsks.jsonc'),
             'economy.pos.saleStates'         => self::posJsonc($module . 'saleStates.jsonc'),
             'economy.pos.quickCash'          => self::posJsonc($module . 'quickCash.jsonc'),
+            'economy.pos.paymentMethods'     => self::posJsonc($module . 'paymentMethods.jsonc'),
             'economy.pos.viewerDetailLabels' => self::posJsonc($module . 'viewerDetailLabels.jsonc'),
             'economy.pos.formTexts'          => self::posJsonc($module . 'formTexts.jsonc'),
             'economy.pos.texts'              => self::posJsonc($module . 'texts.jsonc'),

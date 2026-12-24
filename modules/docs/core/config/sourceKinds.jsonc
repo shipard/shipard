@@ -48,6 +48,14 @@
         "name:cs": "Opravný doklad",
         "name:en": "Corrective document"
     },
+    "pos": {
+        // Prodejka založená úhradou prodeje na prodejní obrazovce kasy
+        // (#222 D7). `source.ref` je UUID prodeje — opakovaná úhrada téhož
+        // prodeje vrátí tutéž prodejku.
+        "name": "Point of sale",
+        "name:cs": "Prodej na kase",
+        "name:en": "Point of sale"
+    },
     "import.oldShipard": {
         // Doklad z importu ze starého Shipardu (#166 etapa 6) — runner
         // importu posílá tento klíč v `source.kind`; názvy shodné

@@ -9,10 +9,13 @@ use Shipard\Core\MiniApp\MiniAppContext;
 use Shipard\Core\MiniApp\MiniAppInputException;
 use Shipard\Core\Settings\SettingsStore;
 use Shipard\Module\Economy\Pos\Device\DeviceSettings;
+use Shipard\Module\Core\Exchange\Document\DocumentApplier;
+use Shipard\Module\Economy\Pos\Sale\ApplierSaleDocuments;
 use Shipard\Module\Economy\Pos\Sale\ItemSearch;
 use Shipard\Module\Economy\Pos\Sale\Payables;
 use Shipard\Module\Economy\Pos\Sale\Registers;
 use Shipard\Module\Economy\Pos\Sale\RegisterScreen;
+use Shipard\Module\Economy\Pos\Sale\SalePayment;
 use Shipard\Module\Economy\Pos\Sale\SaleService;
 use Shipard\Module\Economy\Pos\Sale\SaleStore;
 
@@ -29,6 +32,7 @@ use Shipard\Module\Economy\Pos\Sale\SaleStore;
  * | `open` | GET | kasa, skupiny s prodejnými tlačítky, rychlé bankovky a rozpracovaný prodej podle UUID |
  * | `save` | POST | celý prodej s revizí → potvrzený stav s částkami k úhradě, nebo stav ze serveru |
  * | `cancel` | POST | zrušení rozpracovaného prodeje |
+ * | `pay` | POST | úhrada: prodejka V pořádku a dokončení prodeje v jedné transakci |
  * | `search` | GET | hledání položek textem; `exact=1` = přesná shoda EAN, kódu nebo SKU (čtečka) |
  */
 class PosApi implements MiniAppApi
@@ -45,6 +49,7 @@ class PosApi implements MiniAppApi
             'open'      => 'GET',
             'save'      => 'POST',
             'cancel'    => 'POST',
+            'pay'       => 'POST',
             'search'    => 'GET',
         ];
     }
@@ -62,6 +67,7 @@ class PosApi implements MiniAppApi
             ),
             'save'      => $this->save($input, $ctx),
             'cancel'    => $this->cancel($input, $ctx),
+            'pay'       => $this->pay($input, $ctx),
             'search'    => $this->search($ctx)->search(
                 self::id($input, 'register'),
                 $input['q'] ?? null,
@@ -102,6 +108,28 @@ class PosApi implements MiniAppApi
         );
     }
 
+    /**
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    private function pay(array $input, MiniAppContext $ctx): array
+    {
+        self::guardBody($ctx);
+
+        $method = $input['method'] ?? null;
+        if (!is_string($method) || !isset(Payables::METHOD_CODES[$method])) {
+            throw MiniAppInputException::field('method', 'invalid', 'The field method must be cash or card.');
+        }
+
+        // Tvar vstupu dřív než služba — špatný vstup je 422, i kdyby úhrada nešla sestavit.
+        $uuid = (string) self::uuid($input, 'sale', required: true);
+        $register = self::id($input, 'register');
+        $revision = self::revision($input);
+        $amount = self::amount($input);
+
+        return $this->payment($ctx)->pay($uuid, $register, $revision, $method, $amount, $ctx->now);
+    }
+
     // ── Služby (přepsatelné v testech) ──────────────────────────────────────
 
     protected function screen(MiniAppContext $ctx): RegisterScreen
@@ -124,6 +152,31 @@ class PosApi implements MiniAppApi
             $this->availability($ctx),
             Texts::of($ctx->config),
             $this->payables($ctx),
+        );
+    }
+
+    /**
+     * Úhrada zakládá prodejku — bez registru dokumentů, tabulek a dispečera
+     * událostí by vznikla nezaúčtovaná a mimo evidenci tržeb, proto je jejich
+     * chybění chyba, ne tichý zápis.
+     */
+    protected function payment(MiniAppContext $ctx): SalePayment
+    {
+        if ($ctx->config === null || $ctx->dsConfig === null || $ctx->documents === null || $ctx->dispatcher === null || $ctx->tables === []) {
+            throw new \LogicException('Paying a sale needs the document registry, table definitions and the event dispatcher of the data source.');
+        }
+        $db = $ctx->db->getDibiConnection();
+
+        return new SalePayment(
+            new SaleStore($ctx->db),
+            new Registers($ctx->db),
+            $this->availability($ctx),
+            $this->payables($ctx),
+            new ApplierSaleDocuments(
+                $db,
+                DocumentApplier::create($db, $ctx->config, $ctx->dsConfig, $ctx->documents, $ctx->tables, $ctx->dispatcher),
+            ),
+            Texts::of($ctx->config),
         );
     }
 
@@ -227,6 +280,21 @@ class PosApi implements MiniAppApi
             throw MiniAppInputException::field($field, 'invalid', sprintf('The field %s must be a UUID.', $field));
         }
         return $value;
+    }
+
+    /**
+     * Částka, kterou obsluha viděla — nezáporné číslo s nejvýš dvěma desetinnými místy.
+     *
+     * @param array<string, mixed> $input
+     */
+    private static function amount(array $input): float
+    {
+        $value = $input['amount'] ?? null;
+        if ((!is_int($value) && !is_float($value)) || !is_finite((float) $value) || $value < 0
+            || $value > 9999999999.99 || abs(round((float) $value, 2) - (float) $value) > 1e-9) {
+            throw MiniAppInputException::field('amount', 'invalid', 'The field amount must be a non-negative amount with at most 2 decimal places.');
+        }
+        return round((float) $value, 2);
     }
 
     /**

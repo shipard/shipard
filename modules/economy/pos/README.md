@@ -191,7 +191,7 @@ i anglicky stejné parametry a fallback v PHP shodný s holým `name`.
 ```
 otevření kasy ──▶ první řádek ──▶ průběžné ukládání ──▶ Zrušit prodej (záznam zmizí)
    (nic na serveru)   (UUID v prohlížeči,      (celý prodej + revize)   úklid po 7 dnech beze změny
-                       první uložení ho založí)                          dokončení — až task s úhradou
+                       první uložení ho založí)                          úhrada → prodejka, prodej dokončený
 ```
 
 - **Prodej patří prohlížeči a kase** (U17): UUID vzniká v prohlížeči, který
@@ -211,8 +211,9 @@ otevření kasy ──▶ první řádek ──▶ průběžné ukládání ─�
 - **Cena řádku se do konce prodeje nemění** (U16): server ji určí při
   vzniku řádku a podle klíče řádku ji dál drží.
 - **Konec:** Zrušit prodej (po potvrzení, záznam zmizí — U21), úklid
-  opuštěných prodejů po 7 dnech (U18), nebo dokončení úhradou (stav `done`
-  nastaví až task s úhradou — do té doby prodej dokončit nejde).
+  opuštěných prodejů po 7 dnech (U18), nebo úhrada: operace `pay` založí
+  prodejku a prodej dokončí (stav `done`, níže „Úhrada“). Dokončený prodej
+  už nejde uložit, zrušit ani uklidit.
 
 ## Prodej na serveru (`Sale\`)
 
@@ -228,6 +229,7 @@ službách bez HTTP.
 | `open` | GET | kasa, skupiny s **prodejnými** tlačítky, rychlé bankovky měny a rozpracovaný prodej podle UUID |
 | `save` | POST | celý prodej s revizí → potvrzený stav s částkami k úhradě, nebo stav ze serveru |
 | `cancel` | POST | zrušení rozpracovaného prodeje (záznam zmizí) |
+| `pay` | POST | úhrada: prodejka V pořádku a dokončení prodeje v jedné transakci |
 | `search` | GET | hledání položek: `q` = text, `exact=1` = přesná shoda EAN, kódu nebo SKU (čtečka) |
 
 - **Kasa prodává V pořádku i V opravě** (`RegisterDocument::SELLING_STATES`,
@@ -275,6 +277,50 @@ službách bez HTTP.
   'open'`. Prodej patří kase, kterou vznikl.
 - **Úklid:** `shpd-ds pos-sales-prune [--days=7]` (cron `daily`, jen ve
   stavu `active`) maže rozpracované prodeje beze změny 7 dní.
+
+## Úhrada (`Sale\SalePayment`)
+
+Operace `pay` (`sale`, `register`, `revision`, `method` = `cash` | `card`,
+`amount` = částka, kterou obsluha viděla) udělá z prodeje **prodejku
+V pořádku** a prodej dokončí (`tasks/pos-payment.md`, #222 D7, U33–U38).
+
+- **Prodejka vzniká výměnným formátem** — `Sale\SaleDocumentBuilder` složí
+  pokyn `cashRegisterDocument` a uloží ho `DocumentApplier` (port
+  `Sale\SaleDocuments`, skutečný `ApplierSaleDocuments`). Kasa říká pokladnu,
+  úhradu, dnešní datum, režim DPH (plátce z ceny s DPH, neplátce bez DPH)
+  a z řádků položku, text, množství a cenu; kód DPH, jednotku, pohyb, číslo
+  z řady pokladny a autora (přihlášený uživatel) doplní doklad. Žádné
+  skládání hlavičky a řádků mimo applier.
+- **Původ prodejky je prodej:** `source.kind = "pos"`, `source.ref` = UUID
+  prodeje (`docs.core.sourceKinds`). Idempotence pokynu je druhá pojistka
+  proti dvojí prodejce.
+- **Jedna transakce** (U33): zámek původu prodejky (drží se přes commit) →
+  prodej znovu se zámkem řádku → prodejka → přesná shoda částky → dokončení
+  prodeje. Cokoli z toho selže, vrátí se vše — i číslo z řady.
+- **Výsledek je stav:** `paid` (i pro **už dokončený** prodej — s touž
+  prodejkou, takže opakovaná úhrada po ztracené odpovědi nic nezaloží, U34),
+  `conflict` (jiná revize, nebo server počítá jinou částku k úhradě, než
+  obsluha viděla — U35; odpověď nese stav ze serveru), `missing`, `refused`
+  (prodejku nejde vystavit; `details` s důvody u řádků prodeje `rows.<n>`,
+  jinak `_form` — slovy dokladu, U38) a `busy` (tentýž prodej právě platí
+  jiné volání). Chyba vstupu (kasa neprodává, cizí kasa, prázdný prodej
+  `sale_empty`, úhrada, kterou kasa nepřijímá `method_unavailable`) je 422.
+- **Částka prodejky = viděná částka na haléř.** Viděná částka jde do pokynu
+  jako kontrolní součet (`totals.totalAmount`) a po uložení se porovná
+  s hlavičkou přesně — kontrolní součet pokynu má toleranci haléře, úhrada
+  žádnou.
+- **Položka, která přišla o sazbu DPH, úhradu zastaví** (U37): řádek by se
+  jinak tiše prodal se základní sazbou (`ButtonAvailability::vatReason()`).
+  Archiv položky, konec platnosti ani změna ceny úhradě nebrání — řádek už
+  v prodeji je.
+- **Dokončený prodej** nese prodejku, způsob úhrady, zaplacenou částku a čas
+  (`economy_pos_sales`); operace `open` ho vrací bez řádků s výsledkem
+  (`sale.paid`), takže obnovená stránka ukáže výsledek, ne prázdný prodej.
+  Přijatá hotovost se neukládá.
+- **Evidence tržeb** se řídí dokladem: prodejka vzniká v transakci, tržba se
+  jen zařadí a odešle ji fronta — úhrada na odeslání nečeká (D8).
+- Úhrada potřebuje registr dokumentů, definice tabulek a dispečera událostí
+  z `MiniAppContext`; bez nich končí výjimkou, ne prodejkou bez zaúčtování.
 
 ## Prodejní obrazovka (frontend)
 
@@ -353,8 +399,8 @@ s prázdným prodejem a jen když ji neurčilo zařízení.
 
 ## Co zatím není
 
-- Úhrada, prodejka, účtenka a tisk — další task; do té doby je Zaplatit
-  neaktivní a prodej nejde dokončit.
+- Obrazovka úhrady, účtenka a tisk — server zaplatit umí (operace `pay`),
+  na obrazovce je Zaplatit zatím neaktivní.
 - Vynucení kasy zařízení na serveru — `deviceId` je nápověda (výše).
 - Návod pro uživatele v `help/`.
 - Datové sady a převod nastavení kasy ze starého Shipardu — kasa nemá
@@ -365,11 +411,14 @@ s prázdným prodejem a jen když ji neurčilo zařízení.
 - `tests/Unit/Module/Economy/Pos/` — modul a tabulky, dokumenty, zámky,
   prodejnost, viewer, formuláře, texty, akce převzetí, operace miniaplikace
   a úklid; `Sale/` — řádky prodeje, uložení a souběh, otevření kasy, zápis,
-  hledání položek; `Device/` — čtení kasy a pokladny zařízení, kontrola
+  hledání položek, částky k úhradě, pokyn prodejky a úhrada (`SalePaymentTest`
+  — opakování, souběh, odmítnutí, selhání uprostřed); `Device/` — čtení kasy a pokladny zařízení, kontrola
   při uložení zařízení, záložka Kasa.
 - `tests/Integration/Pos/` — smazání skupiny s tlačítky, pořadí a přesun,
   zámek potvrzené kasy, převzetí tlačítek, prodej přes runner miniaplikací
-  (`SalesTest`), kasa na zařízení přes formulář zařízení a operaci
+  (`SalesTest`), úhrada se skutečným applierem a handlery dokladů
+  (`PaymentTest` — vlastní pokladna s řadou, druhé spojení pro souběh; test
+  obsazeného zámku čeká 10 s), kasa na zařízení přes formulář zařízení a operaci
   `registers` (`DeviceRegisterTest`). Zapisují, proto jen nad zdrojem dat
   třídy `free` se zapnutým doplňkem; jinak se přeskočí.
 - `frontend/tests/Unit/pos/` — čisté funkce obrazovky (částky, řádky,

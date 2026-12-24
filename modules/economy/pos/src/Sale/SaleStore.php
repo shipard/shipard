@@ -14,6 +14,10 @@ use Shipard\Core\Database\DataSourceConnection;
  * unikátní UUID, další uložení je **jeden podmíněný `UPDATE`** s revizí,
  * ze které okno vychází. Kdo prohrál, pozná to z návratové hodnoty a stav
  * si přečte znovu. Čas jde parametrem (#179 D4).
+ *
+ * Dokončení prodeje úhradou ({@see complete()}, U33) je stejný podmíněný
+ * zápis; volá se uvnitř transakce, ve které vznikla prodejka, nad řádkem
+ * zamčeným přes {@see findForUpdate()}.
  */
 class SaleStore
 {
@@ -21,14 +25,51 @@ class SaleStore
 
     public function __construct(private readonly ?DataSourceConnection $db = null) {}
 
+    private const string SELECT = 'SELECT s.[sale_uuid], s.[register], s.[state], s.[sale_rows], s.[revision], s.[total],'
+        . ' s.[doc], s.[payment_method], s.[paid_amount], s.[completed_at], h.[doc_number]'
+        . ' FROM %n s LEFT JOIN [docs_core_heads] h ON h.[id] = s.[doc] WHERE s.[sale_uuid] = %s';
+
     public function find(string $uuid): ?StoredSale
     {
-        $row = $this->db?->fetchRow(
-            'SELECT [sale_uuid], [register], [state], [sale_rows], [revision], [total] FROM %n WHERE [sale_uuid] = %s',
-            self::TABLE,
-            $uuid,
-        );
+        $row = $this->db?->fetchRow(self::SELECT, self::TABLE, $uuid);
         return $row !== null ? StoredSale::fromRow($row) : null;
+    }
+
+    /**
+     * Prodej se zámkem řádku — jen uvnitř transakce úhrady (U33). Souběžné
+     * uložení téhož prodeje počká na její konec a pak najde prodej dokončený.
+     */
+    public function findForUpdate(string $uuid): ?StoredSale
+    {
+        $row = $this->db?->fetchRow(self::SELECT . ' FOR UPDATE', self::TABLE, $uuid);
+        return $row !== null ? StoredSale::fromRow($row) : null;
+    }
+
+    /**
+     * Dokončení prodeje úhradou: jen rozpracovaný prodej v revizi, kterou
+     * úhrada viděla. `false` = prodej mezitím někdo změnil nebo dokončil.
+     */
+    public function complete(string $uuid, int $revision, int $docId, string $method, float $paidAmount, \DateTimeImmutable $now): bool
+    {
+        if ($this->db === null) {
+            return false;
+        }
+        $this->db->execute(
+            'UPDATE %n SET [state] = %s, [doc] = %i, [payment_method] = %s, [paid_amount] = %f,'
+            . ' [completed_at] = %dt, [updated_at] = %dt'
+            . ' WHERE [sale_uuid] = %s AND [revision] = %i AND [state] = %s',
+            self::TABLE,
+            SaleState::DONE,
+            $docId,
+            $method,
+            $paidAmount,
+            $now,
+            $now,
+            $uuid,
+            $revision,
+            SaleState::OPEN,
+        );
+        return $this->db->getAffectedRows() === 1;
     }
 
     /**
@@ -94,7 +135,7 @@ class SaleStore
         return $this->db->getAffectedRows() === 1;
     }
 
-    /** Úklid (U18): rozpracované prodeje beze změny od daného okamžiku. Na dokončené nesahá. */
+    /** Úklid (U18): rozpracované prodeje beze změny od daného okamžiku. Na dokončené nesahá (U43). */
     public function prune(\DateTimeImmutable $olderThan): int
     {
         if ($this->db === null) {

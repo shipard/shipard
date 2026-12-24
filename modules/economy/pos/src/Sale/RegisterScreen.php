@@ -160,9 +160,10 @@ final class RegisterScreen
     }
 
     /**
-     * Rozpracovaný prodej prohlížeče. Prodej jiné kasy a prodej, který server
-     * nezná, je `null`; dokončený se vrací bez řádků, aby ho prohlížeč
-     * přestal nabízet. Rozpracovaný nese částky k úhradě (`payables`, U30).
+     * Prodej prohlížeče. Prodej jiné kasy a prodej, který server nezná, je
+     * `null`. Rozpracovaný nese částky k úhradě (`payables`, U30); dokončený
+     * se vrací bez řádků s výsledkem úhrady (`paid`) — po obnovení stránky se
+     * tak otevře s výsledkem, ne jako prázdný (U34).
      *
      * @param array<string, mixed> $register
      * @return array<string, mixed>|null
@@ -174,7 +175,7 @@ final class RegisterScreen
             return null;
         }
         if (!$stored->isOpen()) {
-            return ['uuid' => $stored->uuid, 'state' => $stored->state];
+            return $stored->toPaidArray();
         }
         return $stored->toArray() + ['payables' => $this->payables->of($register, $stored->total)];
     }

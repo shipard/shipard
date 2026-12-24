@@ -246,12 +246,19 @@ class RegisterScreenTest extends TestCase
         $this->assertNull($this->screen()->open(1, '99999999-2222-4333-8444-555555555555', 'CZK', self::TODAY)['sale']);
     }
 
-    public function testFinishedSaleIsReportedWithoutRows(): void
+    public function testFinishedSaleOpensWithTheResultOfThePayment(): void
     {
+        // Obnovená stránka po zaplacení: prodej se otevře s výsledkem, ne jako prázdný (U34).
         $this->store->put(self::UUID, 1, [], 2, SaleState::DONE);
+        $this->store->sales[self::UUID] += [
+            'doc' => 501, 'docNumber' => 'PR-501', 'method' => 'cash', 'paid' => 106.0, 'completed' => '2026-12-24 18:30:00',
+        ];
 
         $this->assertSame(
-            ['uuid' => self::UUID, 'state' => 'done'],
+            [
+                'uuid' => self::UUID, 'state' => 'done',
+                'paid' => ['docId' => 501, 'docNumber' => 'PR-501', 'method' => 'cash', 'amount' => 106.0, 'completedAt' => '2026-12-24 18:30:00'],
+            ],
             $this->screen()->open(1, self::UUID, 'CZK', self::TODAY)['sale'],
         );
     }
