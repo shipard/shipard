@@ -1,0 +1,85 @@
+{
+    "tableId": 500,
+    "name": "VAT group code assignments",
+    "name:cs": "Přiřazení kódů DPH",
+    "name:en": "VAT group code assignments",
+
+    // Řádky vlastní daňové skupiny (#223 D1, D3): země, platnost od–do,
+    // kód DPH. Základní skupina řádky nemá — její přiřazení je v konfiguraci
+    // země (U1) a zápis řádku k ní `VatGroupRowDocument` odmítne. Spravují se
+    // jen z formuláře skupiny (sub-tabulka), proto mimo navigaci.
+
+    "displayPattern": "{country} {vat_code}",
+    "hideFromNavigation": true,
+
+    "columns": [
+        {
+            "id": "id",
+            "name": "ID",
+            "type": "int",
+            "autoIncrement": true,
+            "primaryKey": true
+        },
+        {
+            "id": "vat_group",
+            "name": "VAT group",
+            "name:cs": "Daňová skupina",
+            "name:en": "VAT group",
+            "type": "int",
+            "nullable": false,
+            "reference": "economy_items_vat_groups"
+        },
+        {
+            "id": "country",
+            "name": "Country",
+            "name:cs": "Země",
+            "name:en": "Country",
+            "type": "enumString",
+            "length": 2,
+            "nullable": false,
+            "default": "cz",
+            "cfgItem": "world.base.countries"
+        },
+        {
+            // Prázdné = bez omezení; meze včetně.
+            "id": "valid_from",
+            "name": "Valid from",
+            "name:cs": "Platnost od",
+            "name:en": "Valid from",
+            "type": "date",
+            "nullable": true
+        },
+        {
+            "id": "valid_to",
+            "name": "Valid to",
+            "name:cs": "Platnost do",
+            "name:en": "Valid to",
+            "type": "date",
+            "nullable": true
+        },
+        {
+            // Kód z `world.vat.<země>.vatCodes` — typ a délka jako
+            // `docs_core_rows.vat_code`. Nabídku dává
+            // `VatRateResolver::itemVatCodes()` (#223 U5).
+            "id": "vat_code",
+            "name": "VAT code",
+            "name:cs": "Kód DPH",
+            "name:en": "VAT code",
+            "type": "varchar",
+            "length": 20,
+            "nullable": false
+        }
+    ],
+
+    "indexes": [
+        {
+            "id": "idx_vat_group",
+            "type": "index",
+            "columns": [
+                {"column": "vat_group"},
+                {"column": "country"},
+                {"column": "valid_from"}
+            ]
+        }
+    ]
+}

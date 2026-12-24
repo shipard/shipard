@@ -57,6 +57,21 @@ final class VatRateResolver
     }
 
     /**
+     * Sazba kódu k datu bez výjimky: `null` = země nemá konfiguraci DPH,
+     * kód neexistuje nebo k datu sazbu nemá. Pro místa, která sazbu jen
+     * ukazují (číselník daňových skupin, #223 U13) — výpočet dokladu dál
+     * volá {@see resolveVatPct()}.
+     */
+    public function vatPctAt(string $countryCode, string $vatCode, string $date): ?float
+    {
+        $cfg = $this->findCountryConfig($countryCode);
+        if ($cfg === null || !isset($cfg['vatCodes'][$vatCode])) {
+            return null;
+        }
+        return self::percentAt($cfg, $vatCode, substr($date, 0, 10));
+    }
+
+    /**
      * Get filtered list of VAT codes (for UI dropdown on document row).
      *
      * Kód kategorie „Mimo DPH“ ({@see CATEGORY_OUT_OF_SCOPE}) je univerzální:

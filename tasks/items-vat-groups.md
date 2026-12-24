@@ -1,6 +1,6 @@
 # Daňová skupina a cena s DPH na položce — číselník, konfigurace, formulář (#223)
 
-**Stav:** částečně — commit 1 ze 4 hotový 2026-12-24 (základní skupiny v `world.vat`, `VatRateResolver`, validace konfigurace, testy); zbývá číselník, pole na položce, dokumentace a nápověda
+**Stav:** částečně — commity 1 a 2 ze 4 hotové 2026-12-24 (základní skupiny v `world.vat`; číselník Daňové skupiny — tabulky, dokumenty, `VatGroupResolver`, provisioner, formuláře, viewer, lookup, testy); zbývá pole na položce, dokumentace a nápověda
 
 > Task pro Claude Code (4 commity). Design: issue #223 (D1–D12). První ze
 > tří tasků: tady vzniká číselník a nová pole na položce, **doklady je
@@ -97,6 +97,17 @@ Potřebuje to maloobchodní kasa (#222 D13).
 - ✓ **U14 — Číselník a pole na položce se skrývají různě:** číselník
   jako agenda DPH (`VatAgendaNavGate` — neplátce, který nikdy neměl
   registraci), pole podle U6 už při `economy.vatAgenda === false`.
+
+Doplněno při commitu 2 (rozhodnutí implementace, předem neschválená):
+
+- **U15 — Sloupec `vat_group` položky vzniká s číselníkem** (commit 2,
+  ne 3): bez něj nejde hlídat koš použité skupiny (U7) ani počítat položky
+  v detailu skupiny. Pole ve formuláři položky, validace a cena s DPH
+  zůstávají v commitu 3.
+- **U16 — Kód DPH skupiny se vypisuje se jménem** (`cz-311 · Druhá
+  snížená`) v nabídce řádku, v sub-tabulce i v přehledu základní skupiny;
+  sazbu k dnešku ukazuje jen viewer (řádek skupiny platí pro víc dat
+  a sazba se v čase mění). Sazbu bez výjimky čte `VatRateResolver::vatPctAt()`.
 
 ## Rozsah
 

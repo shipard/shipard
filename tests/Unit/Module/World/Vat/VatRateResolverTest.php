@@ -636,6 +636,17 @@ class VatRateResolverTest extends TestCase
         return new VatRateResolver(ConfigRuntime::load($this->tmpDir, 'cs'));
     }
 
+    public function testVatPctAtNeverThrows(): void
+    {
+        $resolver = $this->resolverFromItems(['world.vat.cz' => $this->itemGroupsConfig([])]);
+
+        $this->assertSame(21.0, $resolver->vatPctAt('cz', 'cz-120', '2026-12-24'));
+        $this->assertSame(10.0, $resolver->vatPctAt('cz', 'cz-311', '2023-12-31T23:59:59'), 'jen datová část');
+        $this->assertNull($resolver->vatPctAt('cz', 'cz-311', '2024-01-01'), 'kód k datu bez sazby');
+        $this->assertNull($resolver->vatPctAt('cz', 'cz-999', '2026-01-01'), 'neznámý kód');
+        $this->assertNull($resolver->vatPctAt('sk', 'cz-120', '2026-01-01'), 'země bez konfigurace DPH');
+    }
+
     public function testItemVatGroupsOfProductionData(): void
     {
         $groups = $this->realResolver()->getItemVatGroups('cz');

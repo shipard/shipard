@@ -1,0 +1,193 @@
+{
+    "tableId": 499,
+    "name": "VAT groups",
+    "name:cs": "Daňové skupiny",
+    "name:en": "VAT groups",
+
+    // Daňová skupina položky (#223 D1): skupina určuje kód DPH podle země
+    // a data. Základní skupiny dodává Shipard (`system_code`) a jejich
+    // přiřazení kódů je v konfiguraci země (`world.vat.<země>.itemVatGroups`),
+    // vlastní skupiny mají řádky v `economy_items_vat_group_rows`.
+
+    "displayPattern": "{name}",
+
+    // Přirozený klíč záznamu — kód skupiny, viz economy_items_vat_groups.md.
+    "exchangeKey": "code",
+
+    "columnGroups": [
+        {
+            "id": "identity",
+            "name": "Identity",
+            "name:cs": "Identifikace",
+            "name:en": "Identity"
+        },
+        {
+            "id": "lineage",
+            "name": "Lineage",
+            "name:cs": "Původ záznamu",
+            "name:en": "Lineage"
+        }
+    ],
+
+    // Přechody stavů jdou přes dokument (#223 U7): tlačítko Smazat by jinak
+    // šlo přímým UPDATE a minulo kontrolu použité a základní skupiny
+    // (`VatGroupDocument::validate()` — vzor druhů dokladů).
+    "stateTransitionsRunDocumentHooks": true,
+
+    "docStates": {
+        "stateColumn": "docState",
+        "mainColumn": "docStateMain",
+        "cfgItem": "core.system.docStatesArchive"
+    },
+
+    "columns": [
+        {
+            "id": "id",
+            "name": "ID",
+            "type": "int",
+            "autoIncrement": true,
+            "primaryKey": true
+        },
+        {
+            "id": "name",
+            "name": "Name",
+            "name:cs": "Název",
+            "name:en": "Name",
+            "type": "varchar",
+            "length": 100,
+            "nullable": false,
+            "group": "identity"
+        },
+        {
+            // Kód skupiny — přirozený klíč. Nullable jen kvůli unikátnímu
+            // indexu (prázdný řetězec by šel uložit jen jednou); povinnost
+            // a tvar hlídá `VatGroupDocument`, který kód generuje z názvu.
+            "id": "code",
+            "name": "Code",
+            "name:cs": "Kód",
+            "name:en": "Code",
+            "type": "varchar",
+            "length": 25,
+            "nullable": true,
+            "group": "identity"
+        },
+        {
+            // Vyplněný = základní skupina (#223 U1): klíč skupiny
+            // v `itemVatGroups` konfigurace země. Zakládá ji jen provisioner,
+            // dokument sloupec nastavit ani změnit nedovolí.
+            "id": "system_code",
+            "name": "System code",
+            "name:cs": "Systémový kód",
+            "name:en": "System code",
+            "type": "varchar",
+            "length": 25,
+            "nullable": true,
+            "group": "identity"
+        },
+        {
+            "id": "notice",
+            "name": "Note",
+            "name:cs": "Poznámka",
+            "name:en": "Note",
+            "type": "varchar",
+            "length": 250,
+            "nullable": true
+        },
+        {
+            // Pořadí v nabídce a v seznamu — základní skupiny první
+            // (provisioner 10, 20, …; vlastní skupina výchozí 1000).
+            "id": "sort_order",
+            "name": "Order",
+            "name:cs": "Pořadí",
+            "name:en": "Order",
+            "type": "smallint",
+            "default": 1000
+        },
+
+        // --- lineage (původ záznamu, #185 D70) ---
+
+        {
+            "id": "source_kind",
+            "name": "Source kind",
+            "name:cs": "Druh zdroje",
+            "name:en": "Source kind",
+            "type": "enumString",
+            "length": 40,
+            "cfgItem": "core.system.sourceKinds",
+            "nullable": true,
+            "system": true,
+            "group": "lineage"
+        },
+        {
+            "id": "source_ref",
+            "name": "Source reference",
+            "name:cs": "Identifikátor ve zdroji",
+            "name:en": "Source reference",
+            "type": "varchar",
+            "length": 60,
+            "nullable": true,
+            "system": true,
+            "group": "lineage"
+        },
+
+        {
+            "id": "docState",
+            "name": "Document state",
+            "name:cs": "Stav dokumentu",
+            "name:en": "Document state",
+            "type": "tinyint",
+            "default": 10,
+            "system": true
+        },
+        {
+            "id": "docStateMain",
+            "name": "Document state (sort)",
+            "name:cs": "Stav dokumentu (řazení)",
+            "name:en": "Document state (sort)",
+            "type": "tinyint",
+            "default": 1,
+            "system": true
+        }
+    ],
+
+    "indexes": [
+        {
+            "id": "unq_code",
+            "type": "unique",
+            "columns": [
+                {"column": "code"}
+            ]
+        },
+        {
+            "id": "unq_system_code",
+            "type": "unique",
+            "columns": [
+                {"column": "system_code"}
+            ]
+        },
+        {
+            "id": "idx_source",
+            "type": "index",
+            "columns": [
+                {"column": "source_kind"},
+                {"column": "source_ref"}
+            ]
+        },
+        {
+            "id": "idx_doc_state",
+            "type": "index",
+            "columns": [
+                {"column": "docStateMain", "order": "ASC"},
+                {"column": "sort_order", "order": "ASC"},
+                {"column": "name", "order": "ASC"}
+            ]
+        },
+        {
+            "id": "ft_name",
+            "type": "fulltext",
+            "columns": [
+                {"column": "name"}
+            ]
+        }
+    ]
+}

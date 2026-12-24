@@ -1,0 +1,27 @@
+{
+    // economy.items.formTexts
+    //
+    // Texty prvků formulářů modulu položek (#150 D87) — čte
+    // `TableForm::formText()` ze sekce `texts`. Holé `name` je anglická
+    // varianta a shoduje se s fallbackem v PHP znak po znaku. Názvy tabů,
+    // sekcí a oddělovačů formulářů sem zatím nepatří (#154).
+    "texts": {
+        // VatGroupsForm — záložka Kódy DPH základní skupiny (#223 U1).
+        "vatGroup.baseHint": {
+            "name": "A basic group is supplied by Shipard: its VAT codes follow the legislation and cannot be changed here. For a different assignment create your own group.",
+            "name:cs": "Základní skupinu dodává Shipard: její kódy DPH se řídí legislativou a tady je změnit nejde. Pro jiné přiřazení si založ vlastní skupinu.",
+            "name:en": "A basic group is supplied by Shipard: its VAT codes follow the legislation and cannot be changed here. For a different assignment create your own group."
+        },
+        "vatGroup.baseEmpty": {
+            "name": "Shipard has no VAT codes for this group.",
+            "name:cs": "Shipard pro tuto skupinu žádné kódy DPH nemá.",
+            "name:en": "Shipard has no VAT codes for this group."
+        },
+        // VatGroupRowsForm — platnost řádku vlastní skupiny (#223 D3).
+        "vatGroupRow.validityHint": {
+            "name": "Both dates are inclusive; empty = no limit.",
+            "name:cs": "Obě data jsou včetně; prázdné = bez omezení.",
+            "name:en": "Both dates are inclusive; empty = no limit."
+        }
+    }
+}

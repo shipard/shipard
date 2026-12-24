@@ -9,6 +9,12 @@
             "name": "Items",
             "name:cs": "Položky",
             "name:en": "Items"
+        },
+        // VatGroupsViewer — přiřazení kódů DPH skupiny (#223).
+        "vatCodes": {
+            "name": "VAT codes",
+            "name:cs": "Kódy DPH",
+            "name:en": "VAT codes"
         }
     },
 
@@ -19,6 +25,16 @@
         "groupPrice": { "name": "Price", "name:cs": "Cena", "name:en": "Price" },
         "groupDetails": { "name": "Details", "name:cs": "Detaily", "name:en": "Details" },
         // ItemKindsViewer — skupina Přehledu druhu položky.
-        "groupItemKind": { "name": "Item kind", "name:cs": "Druh položky", "name:en": "Item kind" }
+        "groupItemKind": { "name": "Item kind", "name:cs": "Druh položky", "name:en": "Item kind" },
+        // VatGroupsViewer — daňové skupiny (#223): štítek základní skupiny,
+        // dnešní kód DPH se sazbou (seznam i Přehled) a počet položek.
+        "groupVatGroup": { "name": "VAT group", "name:cs": "Daňová skupina", "name:en": "VAT group" },
+        "vatGroupBase": { "name": "Basic", "name:cs": "Základní", "name:en": "Basic" },
+        "vatGroupToday": { "name": "VAT code today", "name:cs": "Kód DPH dnes", "name:en": "VAT code today" },
+        "vatGroupCodeRate": { "name": "{code} — {pct} %", "name:cs": "{code} — {pct} %", "name:en": "{code} — {pct} %" },
+        "vatGroupCodeNoRate": { "name": "{code} — no rate today", "name:cs": "{code} — dnes bez sazby", "name:en": "{code} — no rate today" },
+        "vatGroupNoCode": { "name": "no VAT code today", "name:cs": "dnes bez kódu DPH", "name:en": "no VAT code today" },
+        "vatGroupItemCount": { "name": "Items in the group", "name:cs": "Položek ve skupině", "name:en": "Items in the group" },
+        "vatGroupNoCodes": { "name": "The group has no VAT codes yet.", "name:cs": "Skupina zatím žádné kódy DPH nemá.", "name:en": "The group has no VAT codes yet." }
     }
 }

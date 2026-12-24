@@ -168,6 +168,18 @@
         // --- pricing ---
 
         {
+            // Daňová skupina (#223 D1, D4) — nepovinná; kód DPH z ní
+            // k zemi a datu dělá jen `VatGroupResolver`.
+            "id": "vat_group",
+            "name": "VAT group",
+            "name:cs": "Daňová skupina",
+            "name:en": "VAT group",
+            "type": "int",
+            "nullable": true,
+            "reference": "economy_items_vat_groups",
+            "group": "pricing"
+        },
+        {
             "id": "sales_price_no_vat",
             "name": "Sales price (no VAT)",
             "name:cs": "Prodejní cena bez DPH",
@@ -267,6 +279,13 @@
             "type": "index",
             "columns": [
                 {"column": "item_type"}
+            ]
+        },
+        {
+            "id": "idx_vat_group",
+            "type": "index",
+            "columns": [
+                {"column": "vat_group"}
             ]
         },
         {

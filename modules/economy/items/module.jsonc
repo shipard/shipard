@@ -7,20 +7,37 @@
     "description:cs": "Katalog položek (zboží, služby, účetní položky, …) a jejich druhů",
     "description:en": "Catalog of items (goods, services, accounting items, …) and their kinds",
 
+    // world.vat: daňové skupiny berou kódy DPH a základní skupiny
+    // z konfigurace země (#223); economy.codebooks: číselník Daňové skupiny
+    // se skrývá stejně jako agenda DPH (`VatAgendaNavGate`, U6).
     "dependencies": [
         "core.system",
-        "core.units"
+        "core.units",
+        "world.base",
+        "world.vat",
+        "economy.codebooks"
     ],
 
     "tables": [
         "economy_items",
         "economy_items_kinds",
-        "economy_items_supplier_codes"
+        "economy_items_supplier_codes",
+        "economy_items_vat_groups",
+        "economy_items_vat_group_rows"
     ],
 
     "settingsItems": [
         { "viewer": "economy.items.kinds", "section": "items", "order": 10 },
+        // Daňové skupiny (#223 U6) — neplátce bez jediné registrace je nevidí.
+        { "viewer": "economy.items.vatGroups", "section": "items", "order": 15,
+          "visibilityClass": "Shipard\\Module\\Economy\\Codebooks\\VatAgendaNavGate" },
         { "panel": "contentTags", "section": "items", "order": 20 }
+    ],
+
+    // Základní daňové skupiny (#223 U4, U10) — řádky číselníku se
+    // `system_code` podle `itemVatGroups` země zdroje dat.
+    "provisioners": [
+        { "class": "Shipard\\Module\\Economy\\Items\\VatGroupsProvisioner" }
     ],
 
     "panels": [
@@ -58,6 +75,15 @@
             "icon": "kinds",
             "table": "economy_items_kinds",
             "class": "Shipard\\Module\\Economy\\Items\\ItemKindsViewer"
+        },
+        {
+            "id": "economy.items.vatGroups",
+            "name": "VAT groups",
+            "name:cs": "Daňové skupiny",
+            "name:en": "VAT groups",
+            "icon": "vat",
+            "table": "economy_items_vat_groups",
+            "class": "Shipard\\Module\\Economy\\Items\\VatGroupsViewer"
         }
     ],
 
@@ -69,6 +95,16 @@
         {
             "table": "economy_items_kinds",
             "class": "Shipard\\Module\\Economy\\Items\\ItemKindsForm"
+        },
+        {
+            "table": "economy_items_vat_groups",
+            "class": "Shipard\\Module\\Economy\\Items\\VatGroupsForm"
+        },
+        {
+            // Přiřazení kódu — dialog sub-tabulky ve formuláři skupiny.
+            "table": "economy_items_vat_group_rows",
+            "id": "economy.items.vatGroupRows",
+            "class": "Shipard\\Module\\Economy\\Items\\VatGroupRowsForm"
         }
     ],
 
@@ -76,6 +112,10 @@
         {
             "table": "economy_items",
             "class": "Shipard\\Module\\Economy\\Items\\ItemsLookup"
+        },
+        {
+            "table": "economy_items_vat_groups",
+            "class": "Shipard\\Module\\Economy\\Items\\VatGroupsLookup"
         }
     ],
 
@@ -87,6 +127,14 @@
         {
             "table": "economy_items_kinds",
             "class": "Shipard\\Module\\Economy\\Items\\ItemKindDocument"
+        },
+        {
+            "table": "economy_items_vat_groups",
+            "class": "Shipard\\Module\\Economy\\Items\\VatGroupDocument"
+        },
+        {
+            "table": "economy_items_vat_group_rows",
+            "class": "Shipard\\Module\\Economy\\Items\\VatGroupRowDocument"
         }
     ],
 
@@ -106,6 +154,10 @@
         {
             "id": "economy.items.contentTagDefaults",
             "file": "config/contentTagDefaults.jsonc"
+        },
+        {
+            "id": "economy.items.formTexts",
+            "file": "config/formTexts.jsonc"
         }
     ]
 }
