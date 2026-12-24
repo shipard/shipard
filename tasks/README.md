@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 591 tasků: **naplánováno** 4 · **částečně** 36 · **zrušeno** 1 · **hotovo** 550.
+Celkem 592 tasků: **naplánováno** 5 · **částečně** 36 · **zrušeno** 1 · **hotovo** 550.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -29,6 +29,7 @@ nevypisují — níže je jen to, co není dokončené.
 | `auth-phase0a-hardening.md` | naplánováno | rate limiting a evidence neúspěšných přihlášení chybí |
 | `dashboard-alert-grouping.md` | naplánováno | design schválen 2026-07-16, neimplementováno |
 | `migration-check.md` | naplánováno | návrh, čeká na schválení rozhodnutí M1–M7, pak implementace |
+| `pos-registers.md` | naplánováno | upřesnění U1–U12 schválená 2026-12-24, připraveno k implementaci |
 | `accbal-operation-first.md` | částečně | kód, testy a docs hotové 2026-09-22 (5 commitů); ověřeno na `btpg-p` po resetu + reimportu 2026-09-22 (rok 2026: 104 dluhů, přeplatky 0, uzávěrkové řádky 0, nastavení `legacy`; zbývajících 8 párů proti starému = proformy → #69 D21); zbývá `ds-upgrade` + reset/reimport a srovnání `e8w1-i` |
 | `accbal-payment-side.md` | částečně | generátor, viewer, testy a docs hotové 2026-09-22 (3 commity, bez změny schématu); zbývá `btpg-p` po `old_shipard` task 41 + reimportu: `accbal-regenerate --all`, kontrola Přijaté zálohy 2026 (bankovní 324 jako předpisy, `bal_side` 0, +) a Poskytnuté zálohy ≈ starý 17 / 178 078, výsledek do #69 |
 | `accbal-prefix-precedence.md` | částečně | generátor, testy a docs hotové 2026-09-22 (2 commity, bez změny schématu); lookup přednost neuplatňuje (skupinu nese `balance` v klíči, `docs/accbal.md` §5.1); zbývá `btpg-p`: přesun 325201/325202 do Přijatých záloh (nastavení, David) + `accbal-regenerate --all` + kontrola 13 / ≈86 a výsledek do #69 |
@@ -548,6 +549,15 @@ issue #110. Předpoklady: `dimensions-core.md` (Účetnictví),
 | `work-orders-rows-readonly.md` | 2 | Oprava: řádky předpisu se řídí stavem zakázky (bez `independentRows` — V pořádku jen ke čtení, Přidat / Smazat v Konceptu a V opravě), backend guard `parent_read_only` |
 | `work-orders-import.md` | — | Výměnný formát zakázky `shpd.workOrders.workOrder.v1` (hlavička, předpis, řádky, *fakturovat od*, cílový stav, převzaté číslo) a endpointy validate / apply pro import ze starého Shipardu (#110 D9, D25, D26) |
 | `periodic-invoicing-sources.md` | — | Periodická fakturace jako modul jádra `economy.periodicInvoicing` se zdroji fakturace: registrace `periodicInvoicingSources`, evidence období per zdroj, společní přispěvatelé, jeden běh a upozornění, záložka Fakturace a akce jako `recordActions`; Zakázky první zdroj (#175 D1–D9) |
+
+## Maloobchodní kasa (economy.pos, #222)
+
+Doplněk s miniaplikací pro prodej na dotykovém zařízení. Předpokladem je
+daňová skupina a cena s DPH na položce (#223, oblast Osoby a číselníky).
+
+| Task | Co řeší |
+|------|---------|
+| `pos-registers.md` | Doplněk `economy.pos`: číselník kas, skupiny a tlačítka s položkami, prodejnost položky, převzetí tlačítek z jiné kasy (#222 D1–D3, D5, D13) |
 
 ## Došlá pošta (core.mail)
 
