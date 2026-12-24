@@ -1119,6 +1119,89 @@ každou cestu pod `/app/` — a o tom, co nakreslí, rozhoduje adresa.
   `mini-app-open-shipard`, `mini-app-logout`, `mini-app-unknown`,
   `mini-app-go-shipard`, `mini-app-failed`, `mini-app-crashed`.
 
+### Miniaplikace Kasa
+
+První skutečná miniaplikace (#222, `tasks/pos-sale-screen.md`): prodejní
+obrazovka doplňku Maloobchodní kasa na `/app/pos/`. Co dělá a jak mluví se
+serverem, popisuje [README doplňku](../modules/economy/pos/README.md);
+obecné vzory pro další miniaplikace [mini-apps.md](mini-apps.md) § 10.
+Všechno žije v `frontend/src/miniApps/pos/`, texty pod klíči `posApp.*`.
+
+- **Logika bez DOM** (čisté funkce, testy `tests/Unit/pos/`):
+
+  | Soubor | Co drží |
+  |---|---|
+  | `money.js` | částky v haléřích a množství v tisícinách jako celá čísla, čtení vstupu obsluhy; součet na obrazovce je předběžný, platí server |
+  | `saleRows.js` | řádky prodeje: slučování stejné položky, − / +, úprava, co se ptá tlačítko, sladění s řádky ze serveru |
+  | `saleSync.js` | stav prodeje a přechody (`beginSave` → `finishSave`), smyčka ukládání `createSaveLoop()` — síť a časovače dostává zvenku |
+  | `registerChoice.js` | pořadí výběru kasy, `deviceId` z mostu s limitem 2 s, paměť prohlížeče pod klíčem se zdrojem dat |
+  | `itemSearch.js` | co s načteným kódem, hledání se zdržením psaní a zahozením staršího výsledku |
+  | `wedgeScanner.js` | čtečka v režimu klávesnice (níže) |
+  | `screenLayout.js` | jeden nebo dva sloupce podle změřené plochy |
+  | `tileColors.js`, `display.js` | klíče barev dlaždic; formát ceny a množství |
+
+- **Komponenty:** `Pos.svelte` (fáze `loading` / `choose` / `none` /
+  `sale` / `failed`, ukládání, obnova tlačítek při návratu do okna a jednou
+  za 5 minut), `PosRegisterChoice`, `PosTiles` (skupiny a dlaždice),
+  `PosRows`, `PosTotal`, `PosAskDialog`, `PosRowDialog`, `PosSearchDialog`.
+  Dialogy jsou sdílený `Modal`.
+- **Rozložení** řídí změřená plocha komponenty (`bind:clientWidth` /
+  `clientHeight`), ne okno:
+  dva sloupce od `48rem`, když je plocha širší než vyšší
+  ([design-system.md](design-system.md) §8 → Responzivita).
+- **Zařízení:** `deviceIdFromBridge()` čte `info` mostu
+  (`native/bridge.js`) jen při startu; bez mostu, při chybě a po 2 s bez
+  odpovědi pokračuje bez zařízení.
+- **Čtečka přes most:** `onScan()` z `native/scanRouter.js` je přihlášený
+  jen při otevřené kase se zapnutým hledáním — první odběratel čteček
+  v aplikaci.
+- **Čtečka v režimu klávesnice** (`wedgeScanner.js`, U26): čtečka píše jako
+  klávesnice a od člověka ji odliší jen rychlost. Kód = aspoň 3 znaky
+  s prodlevou nejvýš 60 ms zakončené Enterem; klávesy v textovém poli se
+  neposuzují (tam čtečka píše jako člověk), klávesa s Ctrl / Alt / Meta je
+  zkratka, Shift řadu nepřerušuje. `createWedgeDetector().feed()` dostává
+  jen popis klávesy a čas; posluchač `keydown` na okně je v `Pos.svelte`
+  a Enter, který kód zakončil, spolkne — jinak by stiskl tlačítko
+  s fokusem. Detektor zatím žije u kasy; druhá obrazovka se čtečkou ho
+  přesune do `utils/`.
+- **`data-testid`:** `pos-app` (jen při otevřené kase; atributy
+  `data-register` = id kasy a `data-layout` = `columns` / `stacked`),
+  `pos-loading`,
+  `pos-failed`, `pos-retry`, `pos-session-expired`, `pos-register-choice`,
+  `pos-pick-register-<id>`, `pos-no-register`,
+  `pos-device-register-unavailable`, `pos-device-cash-desk`,
+  `pos-register-name`, `pos-switch-register`, `pos-tiles`,
+  `pos-group-<id>`, `pos-tile-<id>`, `pos-no-buttons`, `pos-rows`,
+  `pos-rows-empty`, `pos-row` (`pos-row-minus`, `pos-row-plus`,
+  `pos-row-edit`, `pos-row-amount`), `pos-total`, `pos-total-amount`,
+  `pos-save-status`, `pos-sale-notice`, `pos-notice-dismiss`,
+  `pos-rejected`, `pos-read-only`, `pos-cancel-sale`, `pos-cancel-dialog`,
+  `pos-pay`, `pos-ask-dialog`, `pos-row-dialog`, `pos-search-open`,
+  `pos-search-dialog`, `pos-search-input`, `pos-search-results`,
+  `pos-search-item`, `pos-search-empty`, `pos-search-more`.
+
+### Číselná klávesnice (`ui/NumberPad.svelte`)
+
+Sdílená klávesnice na obrazovce pro zadání čísla prstem (#222 U27) — displej
+s rozepsaným číslem a mřížka 3 × 4. Vznikla pro kasu, ale kasu nezná.
+
+- **Displej není `<input>`:** fokus pole by na tabletu vysunul systémovou
+  klávesnici. `value` (bindable) je rozepsané číslo s desetinnou **tečkou**
+  (`''`, `'12'`, `'0.'`, `'1.5'`); čárku podle jazyka dosazuje až zobrazení.
+  Co je platná hodnota, rozhoduje volající (`invalid` jen obarví displej).
+- **Props:** `decimals` (0 = bez klávesy čárky), `maxIntegerDigits`, `unit`,
+  `label`, `invalid`, `onSubmit`, `testid`.
+- **První stisk nahrazuje předvyplněnou hodnotu** (jako psaní do označeného
+  pole), mazání ji upravuje. Komponenta proto vzniká s dialogem
+  (`{#if open}`), ne jednou pro víc zadání.
+- **Hardwarová klávesnice:** komponenta sama neposlouchá — volající jí
+  předá událost přes `handleKey(event)` z místa, které ví, že je navrchu
+  (`Modal` `onKeydown`). Vrací `true`, když klávesu zpracovala.
+- Čisté funkce `utils/numberPad.js` (`padPress`, `padKeyFromEvent`,
+  `padDisplay`; testy `tests/Unit/numberPad.test.mjs`), `data-testid`
+  `pad-display`, `pad-key-<0–9>`, `pad-key-decimal`, `pad-key-backspace`,
+  `pad-key-clear`.
+
 ### Stránka Doplňky
 
 Panel `addons` v Nastavení → Aplikace (`components/settings/AddonsPanel.svelte`,
@@ -3365,6 +3448,10 @@ navrchu), po jeho odhlášení zase předchozí, bez odběratele se zahodí.
 Jeden posluchač `shipard:scan` pro celou aplikaci; `subscriberCount()`
 a `onSubscriberCountChange()` pro panel simulace a testy. Obrazovka se
 přihlásí při otevření a odhlásí při zavření (`$effect` s úklidem).
+
+První odběratel je prodejní obrazovka kasy (→ Miniaplikace Kasa). Čtečku
+v režimu klávesnice most nevidí — událost neposílá a obrazovka ji čte
+z kláves sama.
 
 ### Validátory kontraktu (`native/contract.js`)
 

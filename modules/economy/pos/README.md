@@ -1,12 +1,18 @@
 # Modul: Maloobchodní kasa (economy.pos)
 
 **Doplněk** (`"kind": "addon"`, #170) — maloobchodní prodej přes kasu
-s tlačítky položek. Fáze 1 (`tasks/pos-registers.md`, #222) zakládá jen
-**nastavení**: číselník kas a jejich skupin s tlačítky. Kasa jde po ní celá
-připravit, prodávat na ní ještě ne — prodejní obrazovka (miniaplikace),
-úhrada a účtenka 80 mm přijdou dalšími tasky.
+s tlačítky položek (#222). Hotové jsou dva celky:
 
-Dokud nejde prodávat, doplněk se **nenabízí** (`"offer": "none"`, U1):
+- **nastavení** (`tasks/pos-registers.md`) — číselník kas a jejich skupin
+  s tlačítky;
+- **prodejní obrazovka** (`tasks/pos-sale-screen.md`) — miniaplikace `pos`
+  na `/app/pos/`: obsluha vybere kasu a tlačítky, hledáním nebo čtečkou
+  skládá prodej, který je průběžně uložený na serveru.
+
+**Zaplatit ještě nejde** — úhrada, prodejka a účtenka 80 mm přijdou dalším
+taskem; tlačítko Zaplatit je na obrazovce neaktivní.
+
+Dokud nejde zaplatit, doplněk se **nenabízí** (`"offer": "none"`, U1):
 stránka Doplňky ho neukáže a zapíná ho jen správce serveru z konzole:
 
 ```bash
@@ -14,7 +20,8 @@ shpd-ds ds-module enable economy.pos
 ```
 
 Pole `offer` zruší task s úhradou. Návod pro uživatele vznikne, až půjde
-prodávat; `help/co-dnes-nejde.md` doplněk neuvádí.
+zaplatit; `help/` doplněk zatím neuvádí — ani záložku Kasa ve formuláři
+zařízení, kterou bez zapnutého doplňku nikdo neuvidí.
 
 ## Pojmy
 
@@ -60,7 +67,10 @@ Tabulce zařízení `core_devices_devices` přidává doplněk sloupec
 
 ## Kde to uživatel najde
 
-**Nastavení → Maloobchodní kasa → Kasy** (vlastní sekce doplňku, U2).
+**Prodej → Kasa** v hlavní navigaci otevře prodejní obrazovku v novém okně
+(`/app/pos/`).
+
+**Nastavení → Maloobchodní kasa → Kasy** (vlastní sekce doplňku, U2):
 
 - **Seznam** (`RegistersViewer`): název, pokladna, úhrady, počet tlačítek.
 - **Detail**: Přehled a záložka **Tlačítka** — skupiny s tlačítky, cenou,
@@ -71,6 +81,9 @@ Tabulce zařízení `core_devices_devices` přidává doplněk sloupec
   v dialogu sub-tabulky ([docs/edit-forms.md](../../../docs/edit-forms.md)
   kap. 15.4). Nová skupina po **Přidat** zůstane otevřená, aby se pod ní
   hned zakládala tlačítka; pořadí skupin i tlačítek se mění šipkami.
+
+**Nastavení → Zařízení → záložka Kasa** ve formuláři zařízení — která kasa
+se na zařízení otevře ([Kasa na zařízení](#kasa-na-zařízení)).
 
 ## Pravidla kasy (`RegisterDocument`)
 
@@ -173,6 +186,34 @@ jiná kasa mimo koš s aspoň jednou skupinou.
 `PosTextsTest` hlídá, že každý klíč `economy.pos.texts` má použití, česky
 i anglicky stejné parametry a fallback v PHP shodný s holým `name`.
 
+## Životní cyklus prodeje
+
+```
+otevření kasy ──▶ první řádek ──▶ průběžné ukládání ──▶ Zrušit prodej (záznam zmizí)
+   (nic na serveru)   (UUID v prohlížeči,      (celý prodej + revize)   úklid po 7 dnech beze změny
+                       první uložení ho založí)                          dokončení — až task s úhradou
+```
+
+- **Prodej patří prohlížeči a kase** (U17): UUID vzniká v prohlížeči, který
+  si ho pro kasu pamatuje (`localStorage`, na zařízení a zdroj dat). Po
+  obnovení stránky se prodej vrátí ze serveru; jiný prohlížeč nebo jiná
+  kasa ho nevidí.
+- **Na serveru vznikne až prvním uložením** (U13), ne otevřením kasy —
+  prázdná obrazovka nic nezakládá.
+- **Ukládá se průběžně a celý** (D6, U14): každá změna řádků pošle celý
+  prodej s revizí, ze které okno vychází. Běží nejvýš jedno uložení; co se
+  mezitím změní, jde dalším.
+- **Výpadek prodej nezastaví** (D7): obrazovka ukáže „neuloženo“, zkouší to
+  znovu (2 s, 5 s, 10 s, pak po 30 s) a obsluha pokračuje. Opakované
+  odeslání týchž řádků server přijme bez zápisu.
+- **Dvě okna nad jedním prodejem se nepřepíšou** (U15): okno se starou
+  revizí a jinými řádky dostane stav ze serveru a obsluha oznámení.
+- **Cena řádku se do konce prodeje nemění** (U16): server ji určí při
+  vzniku řádku a podle klíče řádku ji dál drží.
+- **Konec:** Zrušit prodej (po potvrzení, záznam zmizí — U21), úklid
+  opuštěných prodejů po 7 dnech (U18), nebo dokončení úhradou (stav `done`
+  nastaví až task s úhradou — do té doby prodej dokončit nejde).
+
 ## Prodej na serveru (`Sale\`)
 
 Rozpracovaný prodej drží **server** (`tasks/pos-sale-screen.md`, #222 D6,
@@ -223,6 +264,12 @@ službách bez HTTP.
   'open'`. Prodej patří kase, kterou vznikl.
 - **Úklid:** `shpd-ds pos-sales-prune [--days=7]` (cron `daily`, jen ve
   stavu `active`) maže rozpracované prodeje beze změny 7 dní.
+
+## Prodejní obrazovka (frontend)
+
+Komponenta miniaplikace `pos` — vstup `frontend/src/miniApps/pos/Pos.svelte`,
+řádek registru `miniApps/index.js`. Texty jsou ve slovníku frontendu pod
+klíči `posApp.*`; texty ze serveru (důvody, chyby) v katalogu doplňku.
 
 **Logika obrazovky bez DOM** je ve frontendu v `frontend/src/miniApps/pos/`
 (testy `frontend/tests/Unit/pos/`): `money.js` (částky v haléřích a množství
@@ -293,9 +340,12 @@ s prázdným prodejem a jen když ji neurčilo zařízení.
   z `info` mostu; bez mostu, při chybě a po 2 s bez odpovědi pokračuje bez
   zařízení. V prohlížeči bez nativní aplikace se tedy nic neposílá.
 
-## Co fáze 1 neřeší
+## Co zatím není
 
-- Úhrada, prodejka, účtenka a tisk.
+- Úhrada, prodejka, účtenka a tisk — další task; do té doby je Zaplatit
+  neaktivní a prodej nejde dokončit.
+- Vynucení kasy zařízení na serveru — `deviceId` je nápověda (výše).
+- Návod pro uživatele v `help/`.
 - Datové sady a převod nastavení kasy ze starého Shipardu — kasa nemá
   přirozený klíč ani původ záznamu.
 
@@ -309,5 +359,8 @@ s prázdným prodejem a jen když ji neurčilo zařízení.
 - `tests/Integration/Pos/` — smazání skupiny s tlačítky, pořadí a přesun,
   zámek potvrzené kasy, převzetí tlačítek, prodej přes runner miniaplikací
   (`SalesTest`), kasa na zařízení přes formulář zařízení a operaci
-  `registers` (`DeviceRegisterTest`). Zapisují, proto jen nad zdrojem dat třídy `free` se
-  zapnutým doplňkem; jinak se přeskočí.
+  `registers` (`DeviceRegisterTest`). Zapisují, proto jen nad zdrojem dat
+  třídy `free` se zapnutým doplňkem; jinak se přeskočí.
+- `frontend/tests/Unit/pos/` — čisté funkce obrazovky (částky, řádky,
+  ukládání a souběh, výběr kasy, rozložení, čtečka v režimu klávesnice,
+  hledání); `frontend/tests/Unit/numberPad.test.mjs` — číselná klávesnice.

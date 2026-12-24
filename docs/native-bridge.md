@@ -261,6 +261,15 @@ při startu a po `device.sync`.
 | `profile.userId` | ID uživatele ve zdroji dat; `null`, dokud uživatel profilu není zařazený |
 | `capabilities` | co aplikace na tomto zařízení a v tomto režimu nabízí (§2.5) |
 
+**`deviceId` z `info` je nápověda, ne oprávnění.** Hodnotu čte webová
+aplikace a smí ji poslat serveru jako obyčejný parametr, aby se obrazovka
+zařídila podle záznamu zařízení — tak prodejní obrazovka kasy otevře kasu
+zařízení (#222 U22–U24, `modules/economy/pos/README.md` → Kasa na
+zařízení). Server ji přitom bere jen jako vodítko: neznámé nebo zneplatněné
+zařízení nic neznamená a nic se podle ní nepovoluje ani nezakazuje. Kdo
+potřebuje vědět, že volá opravdu toto zařízení, používá podepsaná volání
+(§7).
+
 ### 3.2 `device.register`
 
 Capability `device`. Podepíše výzvu serveru klíčem zařízení. Volá ji webová
@@ -591,7 +600,11 @@ Capability `scanner`. Čtečka něco načetla.
 | `at` | čas načtení, ISO 8601 se zónou |
 
 Čtečky v režimu klávesnice fungují i bez aplikace a tuhle událost
-neposílají.
+neposílají — obrazovka, která je chce číst, je rozpozná sama v proudu
+kláves ([frontend.md](frontend.md) → Miniaplikace Kasa).
+
+První odběratel události je prodejní obrazovka kasy (#222): načtený kód
+hledá jako EAN, kód nebo SKU položky.
 
 ### `shipard:peripheral`
 
@@ -1094,6 +1107,7 @@ Neznámý příkaz dá značku `unknown` s hex bajty a dekódování pokračuje.
 | 1 | 2026-12-20 | `auth.external` — průběh na serveru a ve webové aplikaci (§3.9, #177 U79–U84): parametr `native` startu (výzva PKCE S256), návrat na `shipard://auth?login=oidc&code=…` nebo `?login_error=…`, výměna kódu s `verifier`, přes most jdou všichni poskytovatelé kromě Shipard ID; `url` jen na originu volající stránky (zpřísnění — dosud povolený origin). Tři řádky v §9. Tvar volání metody se nemění, před implementací klienta, verze beze změny. |
 | 1 | 2026-12-20 | Server a webová strana `auth.external` hotové (task 7a): `NativeHandoff` a sloupec `native_challenge` transakce, `frontend/src/native/externalAuth.js` a přihlašovací obrazovka, karta rozboru `callbackUrl` na stránce Most (§9a). Kontrakt beze změny. |
 | 1 | 2026-12-21 | ⌘B / Ctrl+B patří webové aplikaci (§2.7, #218 D218 — skrytí sidebaru); aplikace zkratku nepoužije. Seznam vyhrazených zkratek se nemění, verze beze změny. |
+| 1 | 2026-12-24 | První obrazovka nad mostem mimo Nastavení — prodejní obrazovka kasy (#222): čte `deviceId` z `info` jako nápovědu pro výběr kasy (§3.1) a odebírá `shipard:scan` (§4); čtečku v režimu klávesnice čte z kláves sama. Kontrakt beze změny. |
 
 ---
 

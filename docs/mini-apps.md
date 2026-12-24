@@ -8,7 +8,10 @@ o žádné konkrétní miniaplikaci neví.
 
 Design: issue #184 (D1–D15), upřesnění U1–U9 v `tasks/mini-apps-core.md`.
 Tento dokument popisuje obecnou vrstvu. PWA miniaplikací, vazba na záznam
-zařízení a displeje jsou navazující práce (§ 10).
+zařízení a displeje jsou navazující práce (§ 11).
+
+První skutečná miniaplikace je **Kasa** doplňku Maloobchodní kasa
+(`/app/pos/`, #222); co z ní platí pro každou další, shrnuje § 10.
 
 ## 1. Pojem a hranice
 
@@ -266,20 +269,67 @@ Podrobnosti frontendu: [frontend.md](frontend.md) → Miniaplikace.
 4. **Texty** komponenty do `frontend/src/i18n/cs.js` a `en.js`
    (`npm run check:i18n`), texty ze serveru z katalogu modulu
    (`$ctx->texts()`).
-   Vzor celé cesty je miniaplikace Hodiny vývojářského doplňku
-   ([dev/mini-app-demo.md](dev/mini-app-demo.md)).
+   Nejmenší vzor celé cesty je miniaplikace Hodiny vývojářského doplňku
+   ([dev/mini-app-demo.md](dev/mini-app-demo.md)); skutečná miniaplikace
+   se stavem na serveru je Kasa (§ 10).
 5. **Ověření:** `php scripts/modules-index.php` po změně `module.jsonc`,
    `MiniAppRulesTest` (pravidla nad stromem), `npm test` (graf importů),
    `npm run build` (na konci kontrola chunků), pak `ds-upgrade` ve zdroji
    dat se zapnutým modulem.
 
-## 10. Co zatím není
+## 10. Vzor: Kasa
+
+Kasa (`modules/economy/pos/`, `frontend/src/miniApps/pos/`; popis v
+[README doplňku](../modules/economy/pos/README.md)) je první miniaplikace,
+která drží stav na serveru a běží na vyhrazeném zařízení. Obecná vrstva se
+kvůli ní neměnila. Další miniaplikace stejného druhu z ní berou tyto vzory:
+
+- **Třída endpointů jen rozděluje operace.** `PosApi::run()` čte tvar
+  vstupu a volá služby bez HTTP (`Sale\`); pravidla, která by šla testovat
+  jen přes endpoint, v ní nejsou. Operací je pět: tři čtení, dva zápisy.
+- **Zápis, který smí přijít dvakrát.** Obrazovka po ztracené odpovědi
+  pošle totéž znovu, proto je zápis idempotentní: záznam má UUID
+  z prohlížeče a revizi, opakované odeslání téhož je úspěch bez zápisu
+  a souběh dvou oken není chyba, ale stav v odpovědi (`saved` / `conflict`
+  / `missing` / `done`). Chyba vstupu zůstává 422 `MINI_APP_INVALID`.
+- **Výpadek spojení práci nezastaví.** Obrazovka ukazuje, že není uloženo,
+  a zkouší to znovu; co obsluha mezitím změní, jde dalším uložením.
+  `api.write()` ve zdroji dat jen ke čtení vrací 403 — to se neopakuje.
+- **Logika mimo komponenty.** Stav obrazovky a jeho přechody jsou čisté
+  funkce v souborech `.js` vedle komponent (síť a časovače dostávají
+  zvenku) s testy v `frontend/tests/Unit/<klíč>/`; komponenty Svelte jsou
+  tenké. Bez toho nejde souběh a výpadek otestovat.
+- **Zařízení je nápověda, ne oprávnění.** Miniaplikace si z mostu přečte
+  `deviceId` (`native/bridge.js`, s časovým limitem — most nemusí
+  odpovědět) a pošle ho jako parametr čtení; server podle záznamu zařízení
+  upraví nabídku. Uživatel má plnou relaci (§ 1), takže co nesmí, musí
+  odmítnout operace sama podle uživatele, ne podle `deviceId`. Sloupec na
+  záznamu zařízení přidává modul rozšířením tabulky a záložkou `formTabs`.
+- **Čtečka.** Událost mostu odebírá `native/scanRouter.js` (`onScan()`)
+  jen po dobu, kdy ji obrazovka umí zpracovat; čtečku v režimu klávesnice
+  čte `miniApps/pos/wedgeScanner.js` ([frontend.md](frontend.md) →
+  Miniaplikace Kasa); druhá miniaplikace se čtečkou ho přesune mezi
+  sdílené `utils/`.
+- **Rozložení podle změřené plochy.** Komponenta nedostává celé okno —
+  lištu a stavový řádek drží hostitel — a rozhoduje se podle své plochy,
+  ne podle `@media` ([design-system.md](design-system.md) § 8 →
+  Responzivita).
+- **Co si pamatuje prohlížeč**, ukládá do `localStorage` pod klíčem se
+  zdrojem dat (ve vývoji sdílí víc zdrojů dat jeden origin).
+- **Dotyk bez systémové klávesnice.** Čísla se zadávají sdílenou
+  `components/ui/NumberPad.svelte`; pole `<input>` by na tabletu vysunulo
+  klávesnici přes půl obrazovky.
+- **Položka v navigaci.** Kasa má `navSection`, takže ji uživatel otevře
+  z hlavní aplikace v novém okně; na zařízení se otevírá přímo adresou.
+
+## 11. Co zatím není
 
 - **PWA miniaplikace** (D7) — vlastní manifest a instalace:
   `tasks/mini-apps-pwa.md`.
 - **Zařízení** — výchozí a povolené miniaplikace na zařízení, kiosk (D6)
   a nativní aplikace (D8) čekají na nové promyšlení nativní aplikace
-  (#177).
+  (#177). Kasa si zatím sama čte z mostu `deviceId` a na záznamu zařízení
+  má vlastní pole (§ 10).
 - **Displeje** (D10–D15) mají vlastní tasky.
 - **Vynucení oddělení na serveru** — uživatel miniaplikace má plnou
   relaci (§ 1).

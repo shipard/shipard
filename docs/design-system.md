@@ -267,6 +267,34 @@ Vývojářský dashboard přepisuje `danger` i `danger-text` na `#c81e1e`
 o odstín světlejší než červená dashboardu (4,46 : 1 na jeho pozadí),
 `success-mark` má na pozadí dashboardu 3,04 : 1.
 
+### Barvy dlaždic
+
+Pojmenovaná paleta pro dlaždice, které si barvu volí **uživatel** — dnes
+tlačítka kasy (#222 D3). Osm klíčů, každý má plochu a text pro oba vzhledy:
+
+```
+--shpd-color-tile-<klíč>-bg     plocha dlaždice
+--shpd-color-tile-<klíč>-text   text a ikona na ní
+klíče: gray (výchozí) · blue · teal · green · yellow · orange · red · purple
+```
+
+- **Barva dlaždice nic neznamená.** Je to třídění, které si prodejna zvolí
+  sama (nápoje modře, jídlo oranžově) — stav, tón hlášky ani doc-state
+  barvou dlaždice nevyjadřuj a naopak dlaždici neber barvu ze stavových
+  tokenů. Že tlačítko nejde stisknout, říká `disabled`, ne barva.
+- **Do dat se ukládá klíč, ne barva** (`gray`, ne `#e5e7eb`) — vzhled se
+  tak dá změnit bez zásahu do dat a tmavý vzhled má vlastní hodnoty.
+  Neznámý nebo chybějící klíč se kreslí výchozí šedou.
+- **Text na dlaždici má kontrast AA** (4,5 : 1) v obou vzhledech; všech
+  osm dvojic hlídá `scripts/check-contrast.py`.
+- **Klíče jsou na čtyřech místech**, která musí souhlasit: číselník
+  doplňku (`buttonColors`), tokeny ve `styles/variables.css`, dvojice
+  v `check-contrast.py` a třídy dlaždic (`miniApps/pos/tileColors.js`,
+  `PosTiles.svelte`). Shodu hlídá `PosModuleTest`; nová barva = všechna
+  čtyři.
+- Další obrazovka s uživatelsky barvenými dlaždicemi bere tutéž paletu,
+  nezakládá vlastní.
+
 ---
 
 ## 4. Doc-state systém
@@ -1228,6 +1256,33 @@ písma a řádkování.
   příkazová paleta. Ovládací prvek lišty nejsou: záložky, položky nabídek
   a popoverů, vzorky barev, čipy a přepínače o velikosti `meta`.
 
+### Dotyková obrazovka (kasa)
+
+Obrazovka obsluhovaná prstem ve stoje (prodejní obrazovka kasy, #222 U27)
+má vlastní měřítko — tokeny výšky ovládacího prvku výše platí pro lišty
+a formuláře, ne pro ni.
+
+| Prvek | Rozměr |
+|---|---|
+| dlaždice tlačítka | nejméně `4.5rem` vysoká, mřížka `repeat(auto-fill, minmax(8rem, 1fr))` |
+| záložka skupiny, řádek prodeje | nejméně `3rem` |
+| − / + na řádku | `2.75rem` |
+| klávesa číselné klávesnice | nejméně `3.5rem`, číslice `1.5rem`, displej `2rem` |
+
+- **Co obsluha mačká při každém prodeji, má aspoň `2.75rem` (44 px)** —
+  dlaždice a klávesy jsou větší. Vedlejší akce (Hledat, Změnit kasu,
+  Zrušit prodej, Zaplatit, tlačítka v hláškách) jsou sdílený `Button`
+  s běžnou výškou z tokenu.
+- **Písmo neklesá pod `--shpd-font-size-body`**; název dlaždice a cena
+  řádku mají `--shpd-font-size-control`.
+- **Číslo se zadává číselnou klávesnicí na obrazovce**
+  (`ui/NumberPad.svelte`), ne polem — fokus pole vysune systémovou
+  klávesnici. Hardwarová klávesnice funguje také.
+- **Jedna hlavní akce** (Zaplatit) má `primary`, vše ostatní `secondary`;
+  nevratná akce (Zrušit prodej) se ptá potvrzovacím dialogem.
+- Dialogy a hlášky jsou sdílené komponenty (`Modal`, `Notice`,
+  `ConfirmDialog`).
+
 ### Popisky a pole
 
 Rozhodnutí D117–D119 z #157. Platí pro každou mřížku **popisek–ovládací
@@ -1820,6 +1875,7 @@ používají `@container`, ne `@media`.
 | `25rem` / `20rem` / `30rem` | JS, šířka vieweru (`VIEWER_LIST_WIDTH`, `VIEWER_LIST_MIN_WIDTH`, `VIEWER_DETAIL_MIN_WIDTH`) | viewer se seznamem: výchozí a nejmenší šířka seznamu a nejužší detail vedle něj (#212 D182, D183; D58). Viewer užší než `min(seznam, 25rem) + 30rem` — bez nastavené šířky `55rem` (880 px) — má seznam přes celou šířku a detail v draweru |
 | `16.25rem` / `12.5rem` / `25rem` | JS, šířka sidebaru (`SIDEBAR_WIDTH`, `SIDEBAR_MIN_WIDTH`, `SIDEBAR_MAX_WIDTH`) | sidebar shell na desktopu: výchozí, nejmenší a největší šířka sidebaru (#218 D219). Výchozí se musí rovnat tokenu `--shpd-sidebar-width`; tažení pod polovinu minima sidebar skryje |
 | `64rem` (1024 px) | JS, šířka sub-tabulky formuláře (`SUBTABLE_STACK_BELOW`) | řádky dokladu ve formuláři: užší sub-tabulka má popis nad čísly (#209 D174, §12 *Řádky dokladu ve formuláři*) |
+| `48rem` (768 px) | JS, plocha prodejní obrazovky kasy (`POS_TWO_COLUMNS_MIN` v `miniApps/pos/screenLayout.js`) | kasa: plocha aspoň takhle široká **a** širší než vyšší má dva sloupce (řádky a celkem vlevo, tlačítka vpravo), jinak řádky nahoře a tlačítka dole (#222 U27). Měří se plocha komponenty pod lištou hostitele, ne okno; hodnota se shoduje s breakpointem shellu záměrně |
 | `70rem` (1120 px) | JS, šířka detailu a karty modalu formuláře (`DETAIL_SPLIT_MIN`) | detail záznamu i editační formulář: širší detail / modal formuláře s přílohou, kterou jde zobrazit, má náhled přílohy vedle údajů / polí (#202 D162, D165, #209 D172, §12 *Široký detail s náhledem přílohy* a *Formulář s náhledem přílohy*); týž práh nad šířkou **okna** bez okrajů rozhoduje, jestli je obsahový modal — formulář i detail záznamu v modalu — velký (D171, D178, D179) |
 
 Px v závorce platí při výchozím písmu prohlížeče 16 px.
@@ -3280,6 +3336,7 @@ stejné roli meta; kontakty netiskne.
 | `frontend/src/components/ui/CardGrid.svelte` | Mřížka karet (§8 Karty, D34) — `auto-fill` s `min()` ve `minmax`, `minWidth` podle použití, karty v řádku stejně vysoké |
 | `frontend/src/components/ui/PropertyList.svelte` | Seznam popisek–hodnota jedné skupiny (§12, D29) — mřížka `max-content 1fr`, zalamování, prázdný popisek přes oba sloupce; `emptyValue` a položka se `snippet` (D51) |
 | `frontend/src/components/ui/PropertyGroups.svelte` | Skupiny vlastností ve dvou sloupcích, `wide`, container query 30 rem (§12, D29), `emptyValue`; výběr skupin čistá funkce `propertyGroups.js` |
+| `frontend/src/components/ui/NumberPad.svelte` | Číselná klávesnice na obrazovce (§8 *Dotyková obrazovka*, #222 U27) — displej a mřížka 3 × 4, bindable `value` s desetinnou tečkou, `decimals`, `unit`, `invalid`; hardwarovou klávesnici předává volající přes `handleKey()`; čisté funkce `utils/numberPad.js` |
 | `frontend/src/components/ui/Notice.svelte` | Hláška v obsahu (§8 Hlášky a pruhy, D40) — tóny z rodiny `alert-*`, rámeček 1 px, `title`, `icon`, `items` (text nebo `{label, text, meta}`), role podle tónu, bez okraje |
 | `frontend/src/components/ui/Badge.svelte` | Štítek hlavičky detailu a bloku `badges` (§5) — obecné i doc-state varianty, pilulka meta |
 | `frontend/src/components/ui/DetailHeader.svelte` | Hlavička detailu (§12 Pořadí, #139 D48) — ikona 40×40, titulek title, štítky `Badge`, podtitul body (D56); sdílená pro `ViewerDetail` i review dokladu |

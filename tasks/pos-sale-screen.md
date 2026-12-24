@@ -1,6 +1,6 @@
 # Maloobchodní kasa — prodejní obrazovka a rozpracovaný prodej (#222)
 
-**Stav:** částečně — commity 1 (prodej na serveru: tabulka, operace `registers` / `open` / `save` / `cancel`, úklid), 2 (logika obrazovky bez DOM v `frontend/src/miniApps/pos/`), 3 (obrazovka `Pos.svelte`, sdílená `NumberPad`, tokeny barev dlaždic), 4 (operace `search`, dialog hledání, čtečka přes most i v režimu klávesnice) a 5 (kasa na zařízení: sloupec `pos_register`, záložka Kasa ve formuláři zařízení, kontrola proti pokladně zařízení, `registers` podle `deviceId`) hotové 2026-12-24; zbývá commit 6 (dokumentace) a ruční proklik
+**Stav:** částečně — kód, testy a dokumentace hotové 2026-12-24 (6 commitů: prodej na serveru, logika obrazovky bez DOM, obrazovka `Pos.svelte` se sdílenou `NumberPad` a tokeny dlaždic, hledání a čtečka, kasa na zařízení, dokumentace); ověřeno integračními testy a v headless prohlížeči se simulací mostu nad `8yft` (obnovení stránky, výpadek spojení, dvě okna, čtečka, kasa zařízení, šířka telefonu a tabletu, tmavý vzhled); zbývá ruční proklik, zkouška se skutečnou čtečkou v režimu klávesnice a se zařízením v nativní aplikaci
 
 > Task pro Claude Code (6 commitů). Design: issue #222 (D1–D14). Druhý ze
 > čtyř tasků kasy, navazuje na `pos-registers.md` (hotový). Další task
@@ -210,11 +210,12 @@ odložené prodeje, QR platba, vratka, odběratel, kalkulačka „Ostatní prode
 
 ## Hotovo když
 
-- [ ] cílené PHPUnit, integrační testy, `npm test`, `npm run build`, celá sada
-- [ ] prodej přežije obnovení stránky i výpadek spojení uprostřed prodeje
-- [ ] dvě okna nad jedním prodejem se nepřepíšou
-- [ ] simulace mostu: `shipard:scan` přidá položku, zařízení otevře svou kasu
+- [x] cílené PHPUnit, integrační testy, `npm test`, `npm run build`, celá sada
+- [x] prodej přežije obnovení stránky i výpadek spojení uprostřed prodeje
+      (headless prohlížeč nad `8yft`)
+- [x] dvě okna nad jedním prodejem se nepřepíšou (headless prohlížeč)
+- [x] simulace mostu: `shipard:scan` přidá položku, zařízení otevře svou kasu
 - [ ] ruční proklik na počítači, na šířku tabletu a na telefonu, světlý
       i tmavý vzhled
 - [ ] ruční zkouška čtečky v režimu klávesnice, je-li po ruce
-- [ ] dokumentace aktualizovaná, **Stav** a index tasků
+- [x] dokumentace aktualizovaná, **Stav** a index tasků
