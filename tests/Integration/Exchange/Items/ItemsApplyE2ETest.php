@@ -7,6 +7,7 @@ namespace Shipard\Tests\Integration\Exchange\Items;
 use Shipard\Api\DocumentLoader;
 use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Module\ModulePathResolver;
+use Shipard\Module\Core\Exchange\Export\ItemExporter;
 use Shipard\Module\Core\Exchange\Item\ItemApplier;
 use Shipard\Module\Core\Exchange\Person\PersonApplier;
 use Shipard\Tests\Integration\IntegrationTestCase;
@@ -36,6 +37,8 @@ class ItemsApplyE2ETest extends IntegrationTestCase
     private array $createdKindIds = [];
     /** @var list<int> */
     private array $createdPersonIds = [];
+    /** @var list<int> */
+    private array $createdVatGroupIds = [];
 
     protected function setUp(): void
     {
@@ -83,6 +86,11 @@ class ItemsApplyE2ETest extends IntegrationTestCase
         foreach ($this->createdPersonIds as $id) {
             $dibi->query('DELETE FROM economy_items_supplier_codes WHERE person = %i', $id);
             $dibi->query('DELETE FROM base_persons_persons WHERE id = %i', $id);
+        }
+
+        foreach ($this->createdVatGroupIds as $id) {
+            $dibi->query('DELETE FROM economy_items_vat_group_rows WHERE vat_group = %i', $id);
+            $dibi->query('DELETE FROM economy_items_vat_groups WHERE id = %i', $id);
         }
 
         // Belt-and-suspenders cleanup for rows left by failed tests.
@@ -265,12 +273,11 @@ class ItemsApplyE2ETest extends IntegrationTestCase
         $this->assertNotNull($orphan, 'fullSync must NOT delete supplier-code mappings');
     }
 
-    // ── pole mimo výměnný formát (#223) ───────────────────────────────────
+    // ── pole, která pokyn neuvádí (#223 U31) ──────────────────────────────
 
     /**
-     * Výměnný formát položek daňovou skupinu ani cenu s DPH nezná (do
-     * třetího tasku #223) — import existující položky je proto nesmí
-     * smazat, ani v režimu fullSync.
+     * Pokyn, který daňovou skupinu ani cenu s DPH neuvádí, je existující
+     * položce nesmí smazat, ani v režimu fullSync (#223 U31).
      */
     public function testImportKeepsVatGroupAndPriceWithVat(): void
     {
@@ -308,6 +315,116 @@ class ItemsApplyE2ETest extends IntegrationTestCase
             $item = $this->db->fetchRow('SELECT * FROM economy_items WHERE id = %i', $existingId);
             $this->assertSame((int) $groupId, (int) $item['vat_group'], "{$fixture}: skupina zůstává");
             $this->assertEqualsWithDelta(35.0, (float) $item['sales_price_with_vat'], 0.0001, "{$fixture}: cena s DPH zůstává");
+        }
+    }
+
+    // ── vatGroup + salesPriceWithVat (#223 U29–U31) ───────────────────────
+
+    /**
+     * Základní skupina kódem (`reduced`) a cena s DPH: položka je nese a
+     * export je vrátí ve stejném tvaru.
+     */
+    public function testCreateWithBaseVatGroupAndPriceWithVatRoundTrips(): void
+    {
+        $reduced = $this->baseVatGroupId('reduced');
+        $payload = $this->vatGroupPayload('VG', ['vatGroup' => 'reduced', 'salesPriceWithVat' => 35.00]);
+        unset($payload['salesPriceNoVat']);
+
+        $result = $this->applier->apply($payload);
+        $this->assertTrue($result->success, "Apply failed: {$result->errorCode}: {$result->errorMessage}");
+        $this->createdItemIds[] = (int) $result->savedId;
+
+        $item = $this->db->fetchRow('SELECT * FROM economy_items WHERE id = %i', (int) $result->savedId);
+        $this->assertSame($reduced, (int) $item['vat_group']);
+        $this->assertEqualsWithDelta(35.0, (float) $item['sales_price_with_vat'], 0.0001);
+        $this->assertNull($item['sales_price_no_vat'], 'cena bez DPH se nedopočítává');
+
+        $exported = (new ItemExporter($this->db->getDibiConnection()))->exportByIds([(int) $result->savedId]);
+        $this->assertCount(1, $exported);
+        $this->assertSame('reduced', $exported[0]->data['vatGroup']);
+        $this->assertSame(35.0, $exported[0]->data['salesPriceWithVat']);
+        $this->assertArrayNotHasKey('salesPriceNoVat', $exported[0]->data);
+    }
+
+    /** Vlastní skupina se hledá svým kódem; archivovaná platí (U30). */
+    public function testCustomAndArchivedVatGroupsAreFoundByCode(): void
+    {
+        foreach ([40, 70] as $docState) {
+            $code = $this->uniqueCode('G' . $docState);
+            $groupId = $this->seedVatGroup($code, $docState);
+
+            $result = $this->applier->apply($this->vatGroupPayload('VC' . $docState, ['vatGroup' => $code]));
+            $this->assertTrue($result->success, "docState {$docState}: {$result->errorCode}: {$result->errorMessage}");
+            $this->createdItemIds[] = (int) $result->savedId;
+
+            $this->assertSame($groupId, (int) $this->db->fetchSingle(
+                'SELECT vat_group FROM economy_items WHERE id = %i', (int) $result->savedId,
+            ));
+        }
+    }
+
+    /** U30: neznámá skupina i skupina v koši je chyba a položka nevznikne. */
+    public function testUnknownAndTrashedVatGroupRejectTheItem(): void
+    {
+        $trashed = $this->uniqueCode('GT');
+        $this->seedVatGroup($trashed, 90);
+
+        foreach ([$trashed, $this->uniqueCode('GX')] as $i => $groupCode) {
+            $payload = $this->vatGroupPayload('VX' . $i, ['vatGroup' => $groupCode]);
+
+            $result = $this->applier->apply($payload);
+
+            $this->assertFalse($result->success);
+            $this->assertSame('validation_failed', $result->errorCode);
+            $this->assertSame(422, $result->statusCode);
+            $issues = array_values(array_filter(
+                $result->canonical['_resolve']['issues'] ?? [],
+                static fn(array $issue): bool => $issue['code'] === 'vat_group_not_found',
+            ));
+            $this->assertCount(1, $issues);
+            $this->assertSame(['error', 'vatGroup'], [$issues[0]['severity'], $issues[0]['path']]);
+            $this->assertNull(
+                $this->db->fetchSingle('SELECT id FROM economy_items WHERE code = %s', $payload['code']),
+                'položka s neznámou skupinou se neuloží ani bez skupiny',
+            );
+        }
+    }
+
+    /**
+     * Aktualizace podle strategie: fullSync skupinu a cenu přepíše,
+     * mergeAdd vyplněné nechá; `null` nemění nic v žádné z nich (U31).
+     */
+    public function testUpdateOfVatGroupAndPriceFollowsTheStrategy(): void
+    {
+        $standard = $this->baseVatGroupId('standard');
+        $reduced = $this->baseVatGroupId('reduced');
+        $cases = [
+            'fullSync' => [['vatGroup' => 'reduced', 'salesPriceWithVat' => 35.00], $reduced, 35.0],
+            'mergeAdd' => [['vatGroup' => 'reduced', 'salesPriceWithVat' => 35.00], $standard, 121.0],
+            'updateHeader' => [['vatGroup' => null, 'salesPriceWithVat' => null], $standard, 121.0],
+        ];
+
+        foreach ($cases as $strategy => [$fields, $expectedGroup, $expectedPrice]) {
+            $code = $this->uniqueCode('VU' . strtoupper(substr($strategy, 0, 1)));
+            $existingId = $this->seedItem([
+                'code'                 => $code,
+                'name'                 => self::TEST_NAME_PREFIX . 'Item with VAT group ' . $strategy,
+                'item_kind'            => $this->lookupKindId('service'),
+                'unit'                 => $this->lookupUnitId('hr'),
+                'vat_group'            => $standard,
+                'sales_price_with_vat' => 121.00,
+            ]);
+            $payload = $this->vatGroupPayload('unused', $fields);
+            $payload['code'] = $code;
+            $payload['applyOptions'] = ['mergeStrategy' => $strategy, 'targetDocState' => 40];
+
+            $result = $this->applier->apply($payload);
+            $this->assertTrue($result->success, "{$strategy}: {$result->errorCode}: {$result->errorMessage}");
+            $this->assertSame($existingId, $result->savedId);
+
+            $item = $this->db->fetchRow('SELECT * FROM economy_items WHERE id = %i', $existingId);
+            $this->assertSame($expectedGroup, (int) $item['vat_group'], $strategy);
+            $this->assertEqualsWithDelta($expectedPrice, (float) $item['sales_price_with_vat'], 0.0001, $strategy);
         }
     }
 
@@ -439,6 +556,57 @@ class ItemsApplyE2ETest extends IntegrationTestCase
             throw new \RuntimeException("Invalid JSON in fixture: {$path}");
         }
         return $decoded;
+    }
+
+    /**
+     * Minimální pokyn položky s unikátním kódem a poli navíc.
+     *
+     * @param array<string, mixed> $fields
+     * @return array<string, mixed>
+     */
+    private function vatGroupPayload(string $tag, array $fields): array
+    {
+        return $fields + [
+            'format'          => 'shpd.items.item',
+            'formatVersion'   => '1.0',
+            'code'            => $this->uniqueCode($tag),
+            'name'            => self::TEST_NAME_PREFIX . 'Item with VAT group ' . $tag,
+            'kind'            => ['code' => 'service'],
+            'unit'            => 'h',
+            'salesPriceNoVat' => 100.00,
+            'applyOptions'    => ['mergeStrategy' => 'createOnly', 'targetDocState' => 40],
+        ];
+    }
+
+    /** Základní daňová skupina zdroje dat; bez číselníku nebo skupiny se test přeskočí. */
+    private function baseVatGroupId(string $systemCode): int
+    {
+        if ($this->db->fetchRow("SHOW TABLES LIKE 'economy_items_vat_groups'") === null) {
+            $this->markTestSkipped('DS missing item VAT groups — run ds-upgrade.');
+        }
+        $id = $this->db->fetchSingle(
+            'SELECT id FROM economy_items_vat_groups WHERE system_code = %s AND docState <> 90', $systemCode,
+        );
+        if ($id === null) {
+            $this->markTestSkipped("DS has no base item VAT group `{$systemCode}`.");
+        }
+        return (int) $id;
+    }
+
+    /** Vlastní daňová skupina fixtur ve zvoleném stavu (40 V pořádku, 70 archiv, 90 koš). */
+    private function seedVatGroup(string $code, int $docState): int
+    {
+        $this->baseVatGroupId('standard');
+        $this->db->getDibiConnection()->insert('economy_items_vat_groups', [
+            'name'         => self::TEST_NAME_PREFIX . 'VAT group ' . $code,
+            'code'         => $code,
+            'sort_order'   => 900,
+            'docState'     => $docState,
+            'docStateMain' => $docState === 40 ? 2 : ($docState === 70 ? 5 : 4),
+        ])->execute();
+        $id = (int) $this->db->getDibiConnection()->getInsertId();
+        $this->createdVatGroupIds[] = $id;
+        return $id;
     }
 
     private function uniqueCode(string $tag): string

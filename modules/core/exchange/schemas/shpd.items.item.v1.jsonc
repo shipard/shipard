@@ -84,6 +84,14 @@
         // `salesPriceNoVat >= 0` is enforced by PHP ItemValidator
         // (JSON Schema's `minimum: 0` would reject sensibly-valid `null`).
         "salesPriceNoVat": { "type": ["number", "null"] },
+        // Cena s DPH (#223 U29) → economy_items.sales_price_with_vat; obě
+        // ceny jsou samostatné údaje, jedna z druhé se tu nedopočítává.
+        "salesPriceWithVat": { "type": ["number", "null"] },
+        // Daňová skupina položky kódem (`"reduced"`, `"knihy"`) →
+        // economy_items.vat_group. Neznámá nebo smazaná skupina je chyba
+        // `vat_group_not_found` (U30); chybějící pole a `null` skupinu
+        // existující položky nemění (U31).
+        "vatGroup":        { "type": ["string", "null"], "minLength": 1 },
         "unit":            { "type": "string", "minLength": 1 },
 
         // Účet z účtového rozvrhu (economy_items.accounting_account, extension

@@ -19,6 +19,7 @@ use Shipard\Module\Core\Exchange\Person\PersonApplier;
 use Shipard\Module\Core\Exchange\Resolve\AccountResolver;
 use Shipard\Module\Core\Exchange\Resolve\ResolveResult;
 use Shipard\Module\Core\Exchange\Resolve\UnitResolver;
+use Shipard\Module\Core\Exchange\Resolve\VatGroupCodeResolver;
 use Shipard\Module\Core\Exchange\Schema\SchemaLoader;
 use Shipard\Module\Core\Exchange\Schema\SchemaValidator;
 
@@ -645,6 +646,7 @@ class ItemApplierTest extends TestCase
         ?TransactionlessTableGateway $kindsGateway = null,
         ?PersonApplier $personApplier = null,
         ?AccountResolver $accountResolver = null,
+        ?VatGroupCodeResolver $vatGroupResolver = null,
     ): TestableItemApplier {
         $db ??= $this->createMock(Connection::class);
         $resolver ??= $this->stubResolver(
@@ -668,6 +670,7 @@ class ItemApplierTest extends TestCase
             unitResolver: $unitResolver,
             personApplier: $personApplier,
             accountResolver: $accountResolver,
+            vatGroupResolver: $vatGroupResolver,
         );
     }
 
@@ -723,5 +726,192 @@ class ItemApplierTest extends TestCase
 
         $result = $this->buildApplier(itemsGateway: $gateway)->apply($this->validPayload(['contentTags' => []]));
         $this->assertTrue($result->success);
+    }
+
+    // ── vatGroup + salesPriceWithVat (#223 U29–U31) ────────────────────────
+
+    /** @param array<string, ?int> $groups kód skupiny → id (`null` = neznámá) */
+    private function vatGroups(array $groups): VatGroupCodeResolver
+    {
+        $resolver = $this->createMock(VatGroupCodeResolver::class);
+        $resolver->method('resolve')->willReturnCallback(
+            static fn(string $code): ?int => $groups[$code] ?? null,
+        );
+        return $resolver;
+    }
+
+    /** Uložení existující položky: zachytí data, která applier pošle do gateway. */
+    private function updateOf(array $existing, array $payload, ?VatGroupCodeResolver $groups = null): ?array
+    {
+        $db = $this->createMock(Connection::class);
+        $db->method('fetch')->willReturn(new Row($existing + ['id' => 50, 'name' => 'Old', 'item_kind' => 5, 'unit' => 3]));
+        $resolver = $this->stubResolver(
+            header: ResolveResult::matched(50, 'ourCode'),
+            kind:   ResolveResult::matched(5, 'system_code'),
+            unit:   ResolveResult::matched(3, 'alias'),
+        );
+        $captured = null;
+        $gateway = $this->createMock(TransactionlessTableGateway::class);
+        $gateway->method('saveDocument')->willReturnCallback(
+            function ($data) use (&$captured): DocumentResult {
+                $captured = $data;
+                return DocumentResult::ok(['id' => 50]);
+            },
+        );
+
+        $applier = $this->buildApplier(
+            db: $db, resolver: $resolver, itemsGateway: $gateway,
+            vatGroupResolver: $groups ?? $this->vatGroups(['reduced' => 2, 'knihy' => 7]),
+        );
+        $result = $applier->apply($this->validPayload($payload));
+        $this->assertTrue($result->success, "Expected success; got {$result->errorCode}: {$result->errorMessage}");
+
+        return $captured;
+    }
+
+    public function testApplyCreatesItemWithVatGroupAndPriceWithVat(): void
+    {
+        $gateway = $this->createMock(TransactionlessTableGateway::class);
+        $gateway->expects($this->once())
+            ->method('saveDocument')
+            ->with($this->callback(static fn(array $p): bool => ($p['vat_group'] ?? null) === 7
+                && ($p['sales_price_with_vat'] ?? null) === 35.0
+                && array_key_exists('sales_price_no_vat', $p) && $p['sales_price_no_vat'] === null))
+            ->willReturn(DocumentResult::ok(['id' => 42]));
+
+        $applier = $this->buildApplier(itemsGateway: $gateway, vatGroupResolver: $this->vatGroups(['knihy' => 7]));
+        $result = $applier->apply($this->validPayload(['vatGroup' => 'knihy', 'salesPriceWithVat' => 35]));
+
+        $this->assertTrue($result->success, "Expected success; got {$result->errorCode}: {$result->errorMessage}");
+        $this->assertNotContains('vat_group_not_found', array_column($result->canonical['_resolve']['issues'] ?? [], 'code'));
+    }
+
+    /** U31: bez pole i s `null` se skupina nehledá a nová položka ji nedostane. */
+    public function testCreateWithoutVatGroupLeavesTheColumnOut(): void
+    {
+        foreach ([[], ['vatGroup' => null]] as $payload) {
+            $groups = $this->createMock(VatGroupCodeResolver::class);
+            $groups->expects($this->never())->method('resolve');
+            $gateway = $this->createMock(TransactionlessTableGateway::class);
+            $gateway->expects($this->once())
+                ->method('saveDocument')
+                ->with($this->callback(static fn(array $p): bool => !array_key_exists('vat_group', $p)))
+                ->willReturn(DocumentResult::ok(['id' => 42]));
+
+            $result = $this->buildApplier(itemsGateway: $gateway, vatGroupResolver: $groups)
+                ->apply($this->validPayload($payload));
+            $this->assertTrue($result->success);
+        }
+    }
+
+    /** U30: neznámá (i smazaná) skupina je chyba — nic se neuloží, transakce nezačne. */
+    public function testUnknownVatGroupIsErrorAndNothingIsSaved(): void
+    {
+        $db = $this->createMock(Connection::class);
+        $db->expects($this->never())->method('begin');
+        $gateway = $this->createMock(TransactionlessTableGateway::class);
+        $gateway->expects($this->never())->method('saveDocument');
+
+        $applier = $this->buildApplier(db: $db, itemsGateway: $gateway, vatGroupResolver: $this->vatGroups([]));
+        $result = $applier->apply($this->validPayload(['vatGroup' => 'neznama']));
+
+        $this->assertFalse($result->success);
+        $this->assertSame('validation_failed', $result->errorCode);
+        $this->assertSame(422, $result->statusCode);
+        $issues = array_values(array_filter(
+            $result->canonical['_resolve']['issues'] ?? [],
+            static fn(array $i): bool => $i['code'] === 'vat_group_not_found',
+        ));
+        $this->assertCount(1, $issues);
+        $this->assertSame('error', $issues[0]['severity']);
+        $this->assertSame('vatGroup', $issues[0]['path']);
+        $this->assertStringContainsString("'neznama'", $issues[0]['message']);
+    }
+
+    public function testUnknownVatGroupStopsUpdateOfExistingItemToo(): void
+    {
+        $db = $this->createMock(Connection::class);
+        $db->expects($this->never())->method('begin');
+        $resolver = $this->stubResolver(
+            header: ResolveResult::matched(50, 'ourCode'),
+            kind:   ResolveResult::matched(5, 'system_code'),
+            unit:   ResolveResult::matched(3, 'alias'),
+        );
+        $applier = $this->buildApplier(db: $db, resolver: $resolver, vatGroupResolver: $this->vatGroups([]));
+
+        $result = $applier->apply($this->validPayload([
+            'vatGroup' => 'neznama', 'applyOptions' => ['mergeStrategy' => 'fullSync'],
+        ]));
+
+        $this->assertSame('validation_failed', $result->errorCode);
+    }
+
+    public function testVatGroupWithoutResolverIsError(): void
+    {
+        $result = $this->buildApplier()->apply($this->validPayload(['vatGroup' => 'reduced']));
+
+        $this->assertSame('validation_failed', $result->errorCode);
+        $this->assertContains('vat_group_not_found', array_column($result->canonical['_resolve']['issues'] ?? [], 'code'));
+    }
+
+    public function testEmptyVatGroupIsSchemaInvalid(): void
+    {
+        $result = $this->buildApplier()->apply($this->validPayload(['vatGroup' => '']));
+
+        $this->assertSame('schema_invalid', $result->errorCode);
+    }
+
+    /** Validace a náhled skupinu nehledají — jako účet jde nález jen do /apply. */
+    public function testValidateAndPreviewDoNotResolveTheVatGroup(): void
+    {
+        $groups = $this->createMock(VatGroupCodeResolver::class);
+        $groups->expects($this->never())->method('resolve');
+        $applier = $this->buildApplier(vatGroupResolver: $groups);
+        $payload = $this->validPayload(['vatGroup' => 'neznama']);
+
+        $this->assertTrue($applier->validate($payload)->success);
+        $this->assertTrue($applier->preview($payload)->success);
+    }
+
+    public function testFullSyncAndUpdateHeaderOverwriteVatGroupAndPrice(): void
+    {
+        foreach (['fullSync', 'updateHeader'] as $strategy) {
+            $saved = $this->updateOf(
+                ['vat_group' => 1, 'sales_price_with_vat' => '121.00', 'sales_price_no_vat' => '100.0000'],
+                ['vatGroup' => 'reduced', 'salesPriceWithVat' => 35.0, 'applyOptions' => ['mergeStrategy' => $strategy]],
+            );
+
+            $this->assertSame(2, $saved['vat_group'], $strategy);
+            $this->assertSame(35.0, $saved['sales_price_with_vat'], $strategy);
+            $this->assertSame('100.0000', $saved['sales_price_no_vat'], "{$strategy}: neuvedená cena zůstává");
+        }
+    }
+
+    public function testMergeAddFillsVatGroupAndPriceOnlyWhenEmpty(): void
+    {
+        $payload = ['vatGroup' => 'reduced', 'salesPriceWithVat' => 35.0, 'applyOptions' => ['mergeStrategy' => 'mergeAdd']];
+
+        $filled = $this->updateOf(['vat_group' => null, 'sales_price_with_vat' => null], $payload);
+        $this->assertSame(2, $filled['vat_group']);
+        $this->assertSame(35.0, $filled['sales_price_with_vat']);
+
+        $kept = $this->updateOf(['vat_group' => 1, 'sales_price_with_vat' => '121.00', 'description' => null], $payload + ['description' => 'Popis']);
+        $this->assertSame(1, $kept['vat_group']);
+        $this->assertSame('121.00', $kept['sales_price_with_vat']);
+    }
+
+    /** U31: chybějící pole a `null` hodnotu nemění ani při přepisu. */
+    public function testMissingAndNullFieldsKeepVatGroupAndPrice(): void
+    {
+        $existing = ['vat_group' => 7, 'sales_price_with_vat' => '35.00', 'description' => 'Starý popis'];
+        foreach ([[], ['vatGroup' => null, 'salesPriceWithVat' => null]] as $fields) {
+            $saved = $this->updateOf($existing, $fields + [
+                'description' => 'Nový popis', 'applyOptions' => ['mergeStrategy' => 'fullSync'],
+            ]);
+
+            $this->assertSame('Nový popis', $saved['description']);
+            $this->assertSame(7, $saved['vat_group']);
+            $this->assertSame('35.00', $saved['sales_price_with_vat']);
+        }
     }
 }

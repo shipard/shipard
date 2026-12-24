@@ -20,7 +20,8 @@ class ItemExporterTest extends TestCase
             'id' => 11, 'code' => 'K-001', 'name' => 'Konzultace IT', 'sku' => null, 'ean' => '8590000000012',
             'item_kind' => 5, 'item_type' => 0, 'content_tags' => '["it.software","services.accounting"]',
             'description' => 'Hodinová sazba', 'valid_from' => '2024-01-01', 'valid_to' => null,
-            'sales_price_no_vat' => '1500.0000', 'unit' => 3,
+            'sales_price_no_vat' => '1500.0000', 'sales_price_with_vat' => '1815.00', 'unit' => 3,
+            'vat_group' => 1, 'vat_group_code' => 'standard', 'vat_group_state' => 40,
             'source_kind' => null, 'source_ref' => null,
             'docState' => 40, 'docStateMain' => 2,
             'kind_code' => 'service', 'kind_name' => 'Služba', 'kind_item_type' => 0,
@@ -67,6 +68,8 @@ class ItemExporterTest extends TestCase
         $this->assertSame(['code' => 'service', 'name' => 'Služba', 'itemType' => 0], $c['kind']);
         $this->assertSame('2024-01-01', $c['validFrom']);
         $this->assertSame(1500.0, $c['salesPriceNoVat']);
+        $this->assertSame(1815.0, $c['salesPriceWithVat']);
+        $this->assertSame('standard', $c['vatGroup']);
         $this->assertSame('hour', $c['unit'], 'unit system_code wins over shortcut');
         $this->assertSame('518100', $c['accountingAccount']);
         $this->assertSame(['it.software', 'services.accounting'], $c['contentTags']);
@@ -83,6 +86,40 @@ class ItemExporterTest extends TestCase
 
         $issues = (new SchemaValidator(SchemaLoader::default()))->validate($c, 'shpd.items.item', '1');
         $this->assertSame([], $issues, 'exported canonical must validate against the items schema');
+    }
+
+    /** #223 U29: skupina jde kódem; archivovaná platí, položka bez skupiny pole nemá. */
+    public function testVatGroupIsExportedByItsCode(): void
+    {
+        $exporter = new ItemExporter($this->db());
+
+        $custom = $exporter->exportItem(['vat_group' => 7, 'vat_group_code' => 'knihy', 'vat_group_state' => 70] + $this->itemRow());
+        $this->assertSame('knihy', $custom->data['vatGroup']);
+
+        $none = $exporter->exportItem(
+            ['vat_group' => null, 'vat_group_code' => null, 'vat_group_state' => null, 'sales_price_with_vat' => null]
+            + $this->itemRow(),
+        );
+        $this->assertArrayNotHasKey('vatGroup', $none->data);
+        $this->assertArrayNotHasKey('salesPriceWithVat', $none->data);
+        $this->assertSame([], $exporter->getWarnings());
+    }
+
+    /** Skupinu v koši by import odmítl — pole se vynechá a dump to řekne. */
+    public function testTrashedOrLostVatGroupIsLeftOutWithWarning(): void
+    {
+        $exporter = new ItemExporter($this->db());
+
+        $trashed = $exporter->exportItem(['vat_group_state' => 90] + $this->itemRow());
+        $lost = $exporter->exportItem(['code' => 'K-002', 'vat_group_code' => null, 'vat_group_state' => null] + $this->itemRow());
+
+        $this->assertArrayNotHasKey('vatGroup', $trashed->data);
+        $this->assertArrayNotHasKey('vatGroup', $lost->data);
+        $warnings = $exporter->getWarnings();
+        $this->assertCount(2, $warnings);
+        $this->assertStringContainsString('K-001', $warnings[0]);
+        $this->assertStringContainsString('vatGroup', $warnings[0]);
+        $this->assertStringContainsString('K-002', $warnings[1]);
     }
 
     public function testCustomKindIsExportedWithItsCode(): void

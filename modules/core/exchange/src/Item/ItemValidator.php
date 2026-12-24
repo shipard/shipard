@@ -12,8 +12,9 @@ namespace Shipard\Module\Core\Exchange\Item;
  *   - `name` and `unit` are required — schema enforces this too; we mirror
  *     the check so the issue carries our path/code shape rather than the
  *     raw JSON Schema `required` shape (defense in depth).
- *   - `salesPriceNoVat >= 0` when non-null (schema accepts `null` for
- *     unpriced items; `minimum: 0` in schema would falsely reject `null`).
+ *   - `salesPriceNoVat >= 0` and `salesPriceWithVat >= 0` when non-null
+ *     (schema accepts `null` for unpriced items; `minimum: 0` in schema
+ *     would falsely reject `null`).
  *   - `kind` must carry at least one of `code` / `name` / `itemType` —
  *     otherwise KindResolver has nothing to dispatch on.
  *   - `code` pattern: when filled, `/^\S{1,25}$/` — matches the DB column
@@ -36,6 +37,12 @@ final class ItemValidator
     /** Soft sanity caps for free-form identifiers — DB widths. */
     private const SKU_MAX_LENGTH = 50;
     private const EAN_MAX_LENGTH = 20;
+
+    /** Pole ceny → text nálezu `price_negative`. */
+    private const PRICE_FIELDS = [
+        'salesPriceNoVat'   => 'Prodejní cena bez DPH nesmí být záporná.',
+        'salesPriceWithVat' => 'Prodejní cena s DPH nesmí být záporná.',
+    ];
 
     /**
      * @param array<string, mixed> $canonical
@@ -110,23 +117,15 @@ final class ItemValidator
      */
     private function checkPricing(array $canonical, array &$issues): void
     {
-        if (!array_key_exists('salesPriceNoVat', $canonical)) {
-            return;
-        }
-        $price = $canonical['salesPriceNoVat'];
-        if ($price === null) {
-            return;
-        }
-        if (!is_int($price) && !is_float($price)) {
-            // Schema already rejects non-numeric; defensive fallback only.
-            return;
-        }
-        if ((float) $price < 0.0) {
-            $issues[] = $this->error(
-                'salesPriceNoVat',
-                'price_negative',
-                'Prodejní cena bez DPH nesmí být záporná.',
-            );
+        foreach (self::PRICE_FIELDS as $field => $message) {
+            $price = $canonical[$field] ?? null;
+            // Schema already rejects non-numeric; `null` = cena neuvedena.
+            if (!is_int($price) && !is_float($price)) {
+                continue;
+            }
+            if ((float) $price < 0.0) {
+                $issues[] = $this->error($field, 'price_negative', $message);
+            }
         }
     }
 

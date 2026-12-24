@@ -161,6 +161,31 @@ class ItemValidatorTest extends TestCase
         $this->assertSame('price_negative', $issue['code']);
     }
 
+    /** #223 U29: cena s DPH má stejné pravidlo jako cena bez DPH. */
+    public function testNegativeSalesPriceWithVatProducesError(): void
+    {
+        $issues = $this->v->validate([
+            'name' => 'X',
+            'unit' => 'h',
+            'kind' => ['code' => 'service'],
+            'salesPriceNoVat'   => 10.0,
+            'salesPriceWithVat' => -0.01,
+        ]);
+        $issue = $this->findByPath($issues, 'salesPriceWithVat');
+        $this->assertNotNull($issue);
+        $this->assertSame('price_negative', $issue['code']);
+        $this->assertSame('error', $issue['severity']);
+        $this->assertNull($this->findByPath($issues, 'salesPriceNoVat'));
+    }
+
+    public function testZeroAndMissingSalesPriceWithVatAreValid(): void
+    {
+        foreach ([['salesPriceWithVat' => 0], ['salesPriceWithVat' => null], []] as $price) {
+            $issues = $this->v->validate($price + ['name' => 'X', 'unit' => 'h', 'kind' => ['code' => 'service']]);
+            $this->assertNull($this->findByPath($issues, 'salesPriceWithVat'));
+        }
+    }
+
     public function testZeroSalesPriceIsValid(): void
     {
         $issues = $this->v->validate([

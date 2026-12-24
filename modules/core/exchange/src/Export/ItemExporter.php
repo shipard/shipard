@@ -19,10 +19,16 @@ use Shipard\Module\Core\Exchange\Dataset\ValueNormalizer as V;
  * dodavatel identifikátory osoby. `accountingAccount` (číslo účtu) a
  * `contentTags` jsou rozšíření formátu z fáze 1 datasetů — bez účtu
  * položky by se seedované doklady zaúčtovaly jinak než originál.
+ *
+ * Daňová skupina (#223 U29) jde kódem skupiny `code` — u základní rovným
+ * systémovému kódu, takže ji najde každý zdroj dat. Skupina v koši se
+ * nevyváží: pole se vynechá a dump to řekne varováním (import by ji stejně
+ * odmítl jako neznámou).
  */
 final class ItemExporter implements RecordExporter
 {
     private const ACTIVE_STATES = [10, 40, 80];
+    private const TRASH = 90;
 
     private ?bool $hasAccounting = null;
 
@@ -83,11 +89,13 @@ final class ItemExporter implements RecordExporter
             ? ' LEFT JOIN [economy_accounting_accounts] AS [a] ON [a.id] = [i.accounting_account]'
             : '';
         return 'SELECT [i.*], COALESCE(NULLIF([k.code], \'\'), [k.system_code]) AS [kind_code], [k.name] AS [kind_name], [k.item_type] AS [kind_item_type],'
-            . ' [u.system_code] AS [unit_code], [u.shortcut] AS [unit_shortcut], [u.name] AS [unit_name]'
+            . ' [u.system_code] AS [unit_code], [u.shortcut] AS [unit_shortcut], [u.name] AS [unit_name],'
+            . ' [g.code] AS [vat_group_code], [g.docState] AS [vat_group_state]'
             . $account
             . ' FROM [economy_items] AS [i]'
             . ' LEFT JOIN [economy_items_kinds] AS [k] ON [k.id] = [i.item_kind]'
             . ' LEFT JOIN [core_units] AS [u] ON [u.id] = [i.unit]'
+            . ' LEFT JOIN [economy_items_vat_groups] AS [g] ON [g.id] = [i.vat_group]'
             . $join;
     }
 
@@ -142,6 +150,8 @@ final class ItemExporter implements RecordExporter
             'validFrom'       => V::date($i['valid_from'] ?? null),
             'validTo'         => V::date($i['valid_to'] ?? null),
             'salesPriceNoVat' => V::float($i['sales_price_no_vat'] ?? null),
+            'salesPriceWithVat' => V::float($i['sales_price_with_vat'] ?? null),
+            'vatGroup'        => $this->vatGroup($i),
             'unit'            => V::str($i['unit_code'] ?? null)
                                  ?? V::str($i['unit_shortcut'] ?? null)
                                  ?? V::str($i['unit_name'] ?? null)
@@ -160,6 +170,28 @@ final class ItemExporter implements RecordExporter
         $slug = trim((V::str($i['code'] ?? null) ?? '') . ' ' . (V::str($i['name'] ?? null) ?? ''));
 
         return new ExportedRecord($id, $slug !== '' ? $slug : 'item', V::prune($canonical));
+    }
+
+    /**
+     * Kód daňové skupiny položky; `null` = položka skupinu nemá, nebo ji
+     * vyvézt nejde (skupina v koši nebo bez kódu — s varováním).
+     *
+     * @param array<string, mixed> $i
+     */
+    private function vatGroup(array $i): ?string
+    {
+        if (V::int($i['vat_group'] ?? null) === null) {
+            return null;
+        }
+        $code = V::str($i['vat_group_code'] ?? null);
+        if ($code !== null && V::int($i['vat_group_state'] ?? null) !== self::TRASH) {
+            return $code;
+        }
+        $this->warnings[] = sprintf(
+            'Položka %s: daňová skupina je v koši nebo nemá kód — pole vatGroup se vynechává.',
+            V::str($i['code'] ?? null) ?? ('#' . (int) $i['id']),
+        );
+        return null;
     }
 
     /**

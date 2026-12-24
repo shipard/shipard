@@ -20,6 +20,7 @@ use Shipard\Module\Core\Exchange\Resolve\ResolveResult;
 use Shipard\Module\Core\Exchange\Resolve\ResolveStatus;
 use Shipard\Module\Core\Exchange\Resolve\SupplierCodesResolver;
 use Shipard\Module\Core\Exchange\Resolve\UnitResolver;
+use Shipard\Module\Core\Exchange\Resolve\VatGroupCodeResolver;
 use Shipard\Module\Core\Exchange\Resolve\PartyResolver;
 use Shipard\Module\Core\Exchange\Schema\SchemaLoader;
 use Shipard\Module\Core\Exchange\Schema\SchemaValidator;
@@ -34,7 +35,9 @@ use Shipard\Module\Docs\Core\OwnCompanyResolver;
  *                + code_conflict probe). No DB writes.
  *   /apply     — validate + resolve + reconcile with userAction + outer
  *                transaction { side-create kind, header upsert,
- *                supplier-code mappings, lineage stamp }.
+ *                supplier-code mappings, lineage stamp }. Účet a daňová
+ *                skupina se hledají jen tady, před transakcí: neznámý
+ *                účet je varování, neznámá skupina chyba.
  *
  * Items Phase 1 has one sub-collection (supplierCodes), so the pipeline
  * is strictly simpler than the Person flow.
@@ -82,6 +85,7 @@ class ItemApplier
         private readonly UnitResolver $unitResolver,
         private readonly ?PersonApplier $personApplier = null,
         private readonly ?AccountResolver $accountResolver = null,
+        private readonly ?VatGroupCodeResolver $vatGroupResolver = null,
     ) {}
 
     /**
@@ -122,6 +126,7 @@ class ItemApplier
             unitResolver: $unitResolver,
             personApplier: $personApplier,
             accountResolver: new AccountResolver($db),
+            vatGroupResolver: new VatGroupCodeResolver($db),
         );
     }
 
@@ -227,6 +232,14 @@ class ItemApplier
             $validatorIssues[] = $accountIssue;
         }
 
+        // 3c. Daňová skupina položky (kód skupiny, #223 U29) → id. Neznámá
+        //     nebo smazaná skupina je chyba (U30): položka uložená bez
+        //     skupiny by se tiše prodávala se základní sazbou.
+        [$vatGroupId, $vatGroupIssue] = $this->resolveVatGroup($canonical);
+        if ($vatGroupIssue !== null) {
+            $validatorIssues[] = $vatGroupIssue;
+        }
+
         // 4. Reconcile header userAction
         $clientResolve = is_array($canonical['_resolve'] ?? null) ? $canonical['_resolve'] : [];
         $headerUserAction = $clientResolve['header']['userAction'] ?? null;
@@ -274,7 +287,7 @@ class ItemApplier
         try {
             $kindId = $this->resolveOrSideCreateKind($resolve, $clientResolve);
             $unitId = $this->resolveOrFallbackUnit($resolve);
-            $savedItemId = $this->saveHeader($canonical, $resolve, $headerDecision, $kindId, $unitId, $accountingAccountId);
+            $savedItemId = $this->saveHeader($canonical, $resolve, $headerDecision, $kindId, $unitId, $accountingAccountId, $vatGroupId);
             $this->saveSupplierCodes($canonical, $resolve, $savedItemId, $clientResolve);
             // Původ jen při založení (#185 D92): aktualizace existující
             // položky ho nemění, ani když payload nese `source.kind`.
@@ -437,13 +450,14 @@ class ItemApplier
         int $kindId,
         int $unitId,
         ?int $accountingAccountId = null,
+        ?int $vatGroupId = null,
     ): int {
         $useExistingId = $decision['useExistingId'];
         $strategy = MergeStrategy::fromCanonical($canonical['applyOptions']['mergeStrategy'] ?? null);
         $targetDocState = (int) ($canonical['applyOptions']['targetDocState'] ?? self::DEFAULT_TARGET_DOC_STATE);
 
         if ($useExistingId === null) {
-            $payload = $this->transformHeaderForCreate($canonical, $kindId, $unitId, $targetDocState, $accountingAccountId);
+            $payload = $this->transformHeaderForCreate($canonical, $kindId, $unitId, $targetDocState, $accountingAccountId, $vatGroupId);
             $result = $this->itemsGateway->saveDocument($payload);
             if (!$result->isSuccess()) {
                 throw new \RuntimeException('Header create failed: ' . $this->describeSaveFailure($result));
@@ -457,9 +471,9 @@ class ItemApplier
         }
 
         if ($strategy === MergeStrategy::UpdateHeader || $strategy === MergeStrategy::FullSync) {
-            $patch = $this->transformHeaderForUpdate($canonical, $existing, $kindId, $unitId, overwrite: true, accountingAccountId: $accountingAccountId);
+            $patch = $this->transformHeaderForUpdate($canonical, $existing, $kindId, $unitId, overwrite: true, accountingAccountId: $accountingAccountId, vatGroupId: $vatGroupId);
         } elseif ($strategy === MergeStrategy::MergeAdd) {
-            $patch = $this->transformHeaderForUpdate($canonical, $existing, $kindId, $unitId, overwrite: false, accountingAccountId: $accountingAccountId);
+            $patch = $this->transformHeaderForUpdate($canonical, $existing, $kindId, $unitId, overwrite: false, accountingAccountId: $accountingAccountId, vatGroupId: $vatGroupId);
         } else {
             // CreateOnly should never reach here (rejected in reconcileHeader).
             return $useExistingId;
@@ -482,8 +496,14 @@ class ItemApplier
      * @param array<string, mixed> $canonical
      * @return array<string, mixed>
      */
-    private function transformHeaderForCreate(array $canonical, int $kindId, int $unitId, int $targetDocState, ?int $accountingAccountId = null): array
-    {
+    private function transformHeaderForCreate(
+        array $canonical,
+        int $kindId,
+        int $unitId,
+        int $targetDocState,
+        ?int $accountingAccountId = null,
+        ?int $vatGroupId = null,
+    ): array {
         $status = is_array($canonical['status'] ?? null) ? $canonical['status'] : [];
 
         $payload = [
@@ -494,12 +514,16 @@ class ItemApplier
             'item_kind'         => $kindId,
             'unit'              => $unitId,
             'sales_price_no_vat' => $this->floatOrNull($canonical['salesPriceNoVat'] ?? null),
+            'sales_price_with_vat' => $this->floatOrNull($canonical['salesPriceWithVat'] ?? null),
             'valid_from'        => $this->normalize($canonical['validFrom'] ?? null),
             'valid_to'          => $this->normalize($canonical['validTo'] ?? null),
             'docState'          => $targetDocState,
         ];
         if ($accountingAccountId !== null) {
             $payload['accounting_account'] = $accountingAccountId;
+        }
+        if ($vatGroupId !== null) {
+            $payload['vat_group'] = $vatGroupId;
         }
         $tags = $this->contentTags($canonical);
         if ($tags !== null) {
@@ -523,6 +547,10 @@ class ItemApplier
      * `is_closed`-equivalent — items don't have a separate is_closed
      * column; status changes stay an explicit user decision).
      *
+     * Pole, které payload neuvádí nebo nese `null`, se nemění v žádné
+     * strategii — cenu, účet ani daňovou skupinu importem vymazat nejde
+     * (#223 U31).
+     *
      * @param array<string, mixed> $canonical
      * @param array<string, mixed> $existing
      * @return array<string, mixed>
@@ -534,6 +562,7 @@ class ItemApplier
         int $unitId,
         bool $overwrite,
         ?int $accountingAccountId = null,
+        ?int $vatGroupId = null,
     ): array {
         $candidates = [
             'name'               => $this->normalize($canonical['name'] ?? null),
@@ -543,6 +572,8 @@ class ItemApplier
             'item_kind'          => $kindId,
             'unit'               => $unitId,
             'sales_price_no_vat' => $this->floatOrNull($canonical['salesPriceNoVat'] ?? null),
+            'sales_price_with_vat' => $this->floatOrNull($canonical['salesPriceWithVat'] ?? null),
+            'vat_group'          => $vatGroupId,
             'valid_from'         => $this->normalize($canonical['validFrom'] ?? null),
             'valid_to'           => $this->normalize($canonical['validTo'] ?? null),
             'accounting_account' => $accountingAccountId,
@@ -887,6 +918,33 @@ class ItemApplier
             return [null, $issue("Účet '{$number}' nebyl v účtovém rozvrhu nalezen; položka se uloží bez účtu.")];
         }
         return [$id, null];
+    }
+
+    /**
+     * Daňová skupina položky podle kódu z payloadu. Bez pole (i s `null`)
+     * se skupina nehledá a položce se nemění.
+     *
+     * @param array<string, mixed> $canonical
+     * @return array{0: ?int, 1: ?array{severity: string, path: string, code: string, message: string}}
+     */
+    private function resolveVatGroup(array $canonical): array
+    {
+        $code = $canonical['vatGroup'] ?? null;
+        if (!is_string($code) || $code === '') {
+            return [null, null];
+        }
+        $id = $this->vatGroupResolver?->resolve($code);
+        if ($id !== null) {
+            return [$id, null];
+        }
+        return [null, [
+            'severity' => 'error',
+            'path'     => 'vatGroup',
+            'code'     => 'vat_group_not_found',
+            'message'  => $this->vatGroupResolver === null
+                ? "Daňovou skupinu '{$code}' nelze přiřadit: resolver daňových skupin není k dispozici."
+                : "Daňová skupina '{$code}' neexistuje nebo je smazaná.",
+        ]];
     }
 
     /**
