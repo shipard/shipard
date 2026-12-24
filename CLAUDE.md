@@ -315,7 +315,17 @@ smí názvy nést — tam jsou potřeba k práci.
   skládá jen `Conversion\ConnectionCommands` — z údajů hostingu a sekce
   `conversion.gateway` číselníku systémů (`Conversion\SystemGateway`), jen
   z hodnot, které projdou svým tvarem, a nic tajného — a detail starého
-  zdroje dat je ukazuje na tabu Propojení v blocích `code` s `copy: true`
+  zdroje dat je ukazuje na tabu Propojení v blocích `code` s `copy: true`.
+  Doplněk `economy.pos` (Maloobchodní kasa, #222,
+  `modules/economy/pos/README.md`) má zatím jen nastavení — číselník
+  **kas** se skupinami a tlačítky; prodejní obrazovka přijde dalšími tasky
+  a do té doby se doplněk nenabízí (`offer: "none"`). **Kasa** je prodejní
+  místo, **pokladna** účetní místo hotovosti (kasa má právě jednu), prodej
+  se účtuje **prodejkou** — pojmy se nezaměňují. Skupiny a tlačítka nemají
+  vlastní stavy a jdou měnit jen u kasy v Konceptu a V opravě (zámky podle
+  rodiče). Jestli tlačítko dnes jde prodat a za kolik, říká jen
+  `ButtonAvailability` (položka, platnost, daňová skupina plátce, cena) —
+  seznam, uložení, převzetí tlačítek i budoucí prodej se ptají jí
 - Definiční soubory: `.jsonc` (ručně psané), `.json` (generované)
 - Vícejazyčnost: suffix `:lang` (`"name:cs": "Název"`), holé pole povinné jako fallback
 - Fallback: požadovaný jazyk → `en` → holé pole

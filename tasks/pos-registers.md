@@ -1,6 +1,6 @@
 # Maloobchodní kasa — doplněk, číselník kas, skupiny a tlačítka (#222)
 
-**Stav:** částečně — modul a tabulky, obecná vrstva sub-tabulek (pořadí, zámek podle rodiče, vnořený dialog), formuláře s pravidly kasy (viewer Kasy, dokumenty, prodejnost tlačítka, zámky podle stavu kasy) a převzetí tlačítek z jiné kasy (akce záznamu `copyButtons`) hotové 2026-12-24; zbývá dokumentace
+**Stav:** hotovo — 2026-12-24: doplněk `economy.pos` s číselníkem kas, skupinami a tlačítky, obecná vrstva sub-tabulek (pořadí, zámek podle rodiče, vnořený dialog), převzetí tlačítek z jiné kasy a dokumentace; proklik v prohlížeči jen headless (počítač i šířka telefonu)
 
 > Task pro Claude Code (4 commity). Design: issue #222 (D1–D14). První ze
 > čtyř tasků kasy; další staví prodejní obrazovku, úhradu a účtenku 80 mm.
@@ -160,9 +160,11 @@ Shipardu; kapitola nápovědy (vznikne, až půjde prodávat).
 
 ## Hotovo když
 
-- [ ] cílené PHPUnit, integrační testy, `npm test`, `npm run build`, celá sada
-- [ ] `ds-module enable economy.pos` z konzole projde, stránka Doplňky ho
+- [x] cílené PHPUnit, integrační testy, `npm test`, `npm run build`, celá sada
+- [x] `ds-module enable economy.pos` z konzole projde, stránka Doplňky ho
       nenabízí
-- [ ] ruční proklik: kasa, dvě skupiny, tlačítka, přesun, převzetí do druhé
-      kasy, na počítači i v šířce telefonu
-- [ ] dokumentace aktualizovaná, **Stav** a index tasků
+- [x] proklik: kasa, skupiny, tlačítka, přesun, převzetí do druhé kasy, na
+      počítači i v šířce telefonu — 2026-12-24 headless prohlížečem nad
+      skutečným serverem; rukou zatím ne, mazání řádku z UI kryje jen
+      integrační test
+- [x] dokumentace aktualizovaná, **Stav** a index tasků

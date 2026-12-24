@@ -1,0 +1,42 @@
+# Tabulka: Kasy (economy_pos_registers)
+
+Číselník kas maloobchodního prodeje (#222). Kasa je **prodejní místo** —
+nastavení obrazovky, na které obsluha prodává; hotovost a účtování drží
+pokladna, na kterou kasa odkazuje (pojmy v [README modulu](../README.md)).
+
+`tableId = 501`. Stavový model: `core.system.docStatesArchive`. Přechody
+stavů běží přes dokument (`stateTransitionsRunDocumentHooks`), aby
+potvrzení prošlo kontrolou platebního terminálu.
+
+## Struktura
+
+| Sloupec | Typ | Popis |
+|---|---|---|
+| `name` | varchar(100), NOT NULL | Název kasy — jedinečný mezi nesmazanými, kasu rozlišuje (kód se nezavádí) |
+| `notice` | varchar(250), nullable | Poznámka |
+| `cash_desk` | int, NOT NULL | Pokladna (`economy_codebooks_cash_desks`) — právě jedna, v domácí měně |
+| `sort_order` | smallint, default 0 | Pořadí v seznamu kas |
+| `pay_cash` | boolean, default 1 | Kasa bere hotovost |
+| `pay_card` | boolean, default 0 | Kasa bere kartu — chce výchozí terminál pokladny |
+| `show_payment_buttons` | boolean, default 1 | Prodejní obrazovka ukáže tlačítka úhrady |
+| `allow_item_search` | boolean, default 1 | Obsluha smí hledat položky mimo tlačítka |
+| `allow_price_change` | boolean, default 0 | Obsluha smí měnit cenu |
+| `receipt_print` | enumString(10), default `onRequest` | Tisk účtenky: `always` / `onRequest` (`economy.pos.receiptPrintModes`) |
+
+Sloupce `show_payment_buttons`, `allow_item_search`, `allow_price_change`
+a `receipt_print` zatím jen ukládají nastavení — číst je začne prodejní
+obrazovka.
+
+## Indexy
+
+- `idx_cash_desk` (`cash_desk`)
+- `idx_doc_state` (`docStateMain`, `sort_order`, `name`) — řazení seznamu
+
+## Pravidla
+
+Hlídá `RegisterDocument` — přehled s kódy chyb v
+[README modulu](../README.md) → Pravidla kasy. Jedna pokladna smí mít víc
+kas, proto `cash_desk` unikátní index nemá.
+
+Skupiny kasy jsou v [economy_pos_groups](economy_pos_groups.md); kasa
+v Konceptu a V opravě je dovolí měnit, jinak jsou jen ke čtení.

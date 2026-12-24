@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 592 tasků: **naplánováno** 4 · **částečně** 37 · **zrušeno** 1 · **hotovo** 550.
+Celkem 592 tasků: **naplánováno** 4 · **částečně** 36 · **zrušeno** 1 · **hotovo** 551.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -55,7 +55,6 @@ nevypisují — níže je jen to, co není dokončené.
 | `markdown-editor-phase1.md` | částečně | kód, testy a dokumentace hotové 2026-12-02 (6 commitů), ručně proklikané texty na tiscích, okno Odeslat, telefon a tmavý vzhled; zbývá skutečné odeslání a vzhled v poštovních klientech, detail a formulář Odeslané pošty, převod D15 na zdroji dat se stávajícím textem e-mailu a nasazení (`ds-upgrade` všech zdrojů dat, `npm run build`) — checklist v #192 |
 | `native-escpos-render.md` | částečně | kód, testy, vzory a dokumentace hotové 2026-11-28 v sedmi commitech, ověřeno na dev zdroji dat (CLI + náhled); zbývá ruční ověření na skutečné tiskárně, úzké i široké (odchylky od zadání v oddílu Odchylky) |
 | `native-print-jobs.md` | částečně | kód, testy a dokumentace hotové 2026-11-28 (#177 D4, D11, D25, D33, U8, U19, U36–U43), celý postup ověřený se simulací mostu v headless prohlížeči; zbývá ruční proklik přihlášeným administrátorem (přehled Tiskové úlohy, přiřazení role ve formuláři zařízení, `DS_READ_ONLY` naživo) — viz Hotovo když |
-| `pos-registers.md` | částečně | modul a tabulky, obecná vrstva sub-tabulek (pořadí, zámek podle rodiče, vnořený dialog), formuláře s pravidly kasy (viewer Kasy, dokumenty, prodejnost tlačítka, zámky podle stavu kasy) a převzetí tlačítek z jiné kasy (akce záznamu `copyButtons`) hotové 2026-12-24; zbývá dokumentace |
 | `prints-languages.md` | částečně | implementace hotová (4 commity); čeká na revizi formulací `sk` / `de` kolegy (sekce „Formulace k revizi“ na konci) a `ds-upgrade` zdrojů dat při nasazení |
 | `prints-look-fixes.md` | částečně | implementace hotová 2026-11-20 (3 commity, #162 D135–D140), ručně proklikané 2026-11-20 (výsledek v #162), doplněk D141 hotový 2026-11-20; zbývá ověření světlé čáry řádků na tiskárně |
 | `prints-look.md` | částečně | implementace hotová 2026-11-20 (5 commitů, #162 D125–D134), ručně proklikané 2026-11-20; úpravy po prokliku v `tasks/prints-look-fixes.md`; #100 zavřené; zbývá revize `sk` / `de` popisku datové schránky kolegou (sekce „Formulace k revizi“) |

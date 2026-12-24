@@ -1595,6 +1595,13 @@ v hlavním formuláři a `readOnly` se dědí dolů. Zavření dialogu uložené
 ve vnořené sub-tabulce se do buněk řádku propíšou bez uložení řádku
 samotného. Rodič se při tom nepřenačítá.
 
+Vzor je doplněk Maloobchodní kasa (`modules/economy/pos/`): `RegistersForm`
+má sub-tabulku skupin, `GroupsForm` sub-tabulku tlačítek, obě s
+`orderColumn`. Skupiny a tlačítka nemají vlastní stavy — jestli jdou měnit,
+říká stav kasy přes `AbstractParentStateLockProvider` (kap. 15.5 bod 3,
+`docs/document-system.md` §16); vnořený dialog stav kasy sám nezná, proto
+ho nehlídá formulář, ale zámek.
+
 Ukládání v `FormEditor` je rozdělené na sdílené `saveRecord()` (POST / PUT,
 zobrazí validační i ostatní chyby, vrátí záznam nebo `null`) a obálky
 `handleSave()` / `handleSaveAndContinue()`. Při chybě uložení se nic
