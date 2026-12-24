@@ -791,8 +791,10 @@ nový doklad ve formuláři** — týmž kódem (§ 12c): datum vystavení,
 registraci DPH, vlastní účet, způsob úhrady, pohyb řádku, obsah z karty
 položky, kód DPH, automatické zaokrouhlení tam, kde platí (proto generátor
 nepředává `totals`). **Pozor na dvě věci:** řádek dokladu s DPH bez kódu
-dostane první kód nabídky (základní sazbu) — generátor, který sazbu zná,
-kód posílá; a co má na dokladu zůstat prázdné, i když pro to výchozí
+dostane výchozí kód — u prodeje v tuzemsku kód daňové skupiny položky
+k datu sazby, jinak první kód nabídky (základní sazbu). Generátor, který
+sazbu zná, kód posílá; generátor, který ji nechává na položce (periodická
+fakturace), ho neposílá záměrně. A co má na dokladu zůstat prázdné, i když pro to výchozí
 hodnota existuje (kopie dokladu bez jednotky, řádek záměrně bez kódu),
 posílá **výslovným `null`** — chybějící klíč by se doplnil
 (`CorrectiveDocBuilder` u řádků opravného dokladu).
@@ -855,9 +857,18 @@ a prázdný text.
 | Sloupec | Pravidlo |
 |---|---|
 | `operation` | řádek s položkou: mapa `docs.core.applyRowOperations` podle typu položky (typ mimo mapu její `default`); řádek bez položky a typ dokladu bez záznamu: první pohyb nabídky typu dokladu (u pokladního dokladu podle směru). Formulář pohyb při výběru položky přenastaví, jen je-li automatický (`isAutomaticOperation()`) |
-| `description`, `unit_price`, `unit` | z karty položky (název, `sales_price_no_vat` je-li vyplněná, jednotka). Formulář jimi při výběru položky přepisuje vždy, pokyn jen doplňuje |
+| `description`, `unit` | z karty položky (název, jednotka). Formulář jimi při výběru položky přepisuje vždy, pokyn jen doplňuje |
 | `quantity` | 1 |
-| `vat_code` | první kód nabídky `DocHeadVatContext::vatCodeOptions()` k datu sazby řádku, bez „Mimo DPH“; jen u hlavičky s DPH |
+| `vat_code` | `vatCodeFor()` (#223 D8, D10, D12): **prodej v tuzemsku** a položka s daňovou skupinou → kód skupiny k zemi registrace DPH dokladu a k datu sazby řádku (`VatGroupResolver`); skupina, která k datu kód nemá, → řádek **bez kódu** (`null`, ve výčtu doplněných je). Jinak — položka bez skupiny, řádek bez položky, přijatý doklad, plnění do EU a třetích zemí — první kód nabídky `DocHeadVatContext::vatCodeOptions()` k datu sazby řádku, bez „Mimo DPH“. Jen u hlavičky s DPH. Určuje se **před cenou** |
+| `unit_price` | `unitPriceFor()` (#223 D7, U23–U26): cena z karty položky podle režimu dokladu — z ceny celkem `sales_price_with_vat`, jinak `sales_price_no_vat`; chybějící se u prodeje v tuzemsku dopočítá z druhé sazbou **kódu řádku** k datu sazby (kód s `noPayTax` bere v obou režimech cenu bez DPH; řádek bez kódu nebo bez sazby nic nepočítá). Doklad Bez DPH bere cenu bez DPH, neplátce bez ní cenu s DPH; mimo prodej v tuzemsku jen cenu bez DPH. Tabulka případů v `docs/vat-calculation.md` § 1.2 |
+
+**Formulář řádku při výběru položky** (`DocRowsForm::recalculate('item')`,
+#223 U21–U23) volá tytéž dvě metody, ale přepisuje: kód nastaví, jen když
+ho určila skupina (i na „bez kódu“) — položka bez skupiny kód řádku nemění
+a kód mimo `VatRateResolver::itemVatCodes()` (přenesení daňové povinnosti)
+zůstává; cenu nastaví, když ji pravidlo dá. Ruční změna kódu cenu
+nepřepočítává. U pole Kód DPH ukazuje dvě nápovědy z `docs.core.formTexts`:
+skupina k datu kód nemá, a položka bez skupiny s jiným než výchozím kódem.
 
 Řádek kontace (`acc_side`, pohyb s `rowSide`) dostane jen pohyb, textový
 řádek nic; importní mód pokynu obsah řádku nedoplňuje (`$content = false`,

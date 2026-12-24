@@ -208,7 +208,9 @@ znovu dostat nesmí. `afterPersist()` originál nedostává, proto si dokument
 vložení / změnu druhu poznamená v `beforeSave()`; kopie je jeden
 `INSERT … SELECT` v transakci uložení (`copyTemplateRows()`), pořadí
 šablony, platnost prázdná. Šablona nese i výchozí kód DPH řádků (D33) —
-typ smlouvy žádnou takovou vlastnost nemá.
+typ smlouvy žádnou takovou vlastnost nemá. Kód řádku šablony i smlouvy smí
+zůstat prázdný: faktura ho pak vezme z daňové skupiny položky k svému datu
+(#223 U27, `modules/economy/periodicInvoicing/README.md` → Řádek předpisu).
 
 **Dva mechanismy na jednom formuláři:** místa jsou `multilookup` nad child
 tabulkou (ukládá je uložení smlouvy), řádky sub-tabulka (ukládá je dialog

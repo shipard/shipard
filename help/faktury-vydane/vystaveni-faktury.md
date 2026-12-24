@@ -83,9 +83,11 @@ toho, kdo ti kolik dluží — a doklad, který mu pošleš.
      jak se řádek zaúčtuje. Po výběru položky se přepne podle jejího typu:
      u *Zásoby* na *Prodej zboží*, u *Účetní položky* na *Účetní položka*.
      Pohyb, který sis vybral jinak (třeba odpočet zálohy), zůstane.
-   - **Položka** z katalogu — vytáhne popis, jednotku a prodejní cenu.
-     Chybějící položku založíš přímo z řádku, viz
-     [Založení položky](../polozky/zalozeni-polozky.md).
+   - **Položka** z katalogu — vytáhne popis, jednotku, prodejní cenu
+     a **Kód DPH** podle své daňové skupiny. Cena jde podle **Režimu DPH**
+     faktury: *Ze základu* cena bez DPH, *Z ceny celkem* cena s DPH; má-li
+     položka jen druhou z nich, dopočítá se. Chybějící položku založíš
+     přímo z řádku, viz [Založení položky](../polozky/zalozeni-polozky.md).
    - **Množství** a **Cena/jednotka**; **Cena celkem** se dopočítá sama
      a nejde přepsat. Znáš-li naopak jen celkovou částku, přepni **Způsob
      výpočtu** na *Z ceny celkem* — pak zadáváš **Cena celkem** a dopočítá
@@ -95,7 +97,9 @@ toho, kdo ti kolik dluží — a doklad, který mu pošleš.
    - Nad polem řádku vidíš průběžně **Základ**, **DPH** a **Celkem**.
      Přepočítají se, jakmile opustíš upravené pole — nemusíš řádek ukládat,
      abys viděl, kolik dělá s daní.
-   - **Kód DPH** je předvybraný na základní sazbu (*Tuzemsko/Výstup/Základní*).
+   - **Kód DPH** je předvybraný na základní sazbu (*Tuzemsko/Výstup/Základní*);
+     položka s daňovou skupinou ho přepíše podle skupiny. Když kód ručně
+     změníš, cena na řádku se nepřepočítá — zkontroluj ji.
      Procento nezadáváš — je vidět v nabídce u každého kódu a platí k DUZP.
      Potřebuje-li řádek jinou sazbu, změň kód; má-li mít sazbu z jiného dne
      (odpočet zálohy), viz [Datum sazby DPH](../uctarna/datum-sazby-dph.md).
@@ -166,7 +170,10 @@ nemusíš.
 **„Řádek nemá kód DPH.“** Na faktuře s DPH musí mít kód každý řádek
 s částkou. Rozpracovaná faktura se bez něj uloží s upozorněním, do stavu
 **V pořádku** ji Shipard nepustí. Otevři řádek a vyber kód — nebo *Mimo
-DPH*, když řádek plněním není.
+DPH*, když řádek plněním není. Bez kódu zůstane i řádek s položkou, jejíž
+daňová skupina k datu faktury kód nemá; pod polem **Kód DPH** je to
+napsané, viz
+[Řádek mimo DPH a řádek bez kódu DPH](../uctarna/kod-dph-radku.md).
 
 **Nabídka Kód DPH je prázdná.** Řádek si bere údaje o DPH z *uloženého*
 dokladu, takže musí být vybraná **Registrace DPH** (záložka **Nastavení**)

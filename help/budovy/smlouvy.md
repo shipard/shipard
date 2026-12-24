@@ -117,7 +117,10 @@ uložení smlouvy.
 - Řádek přidáš tlačítkem **Přidat**: **Popis** (nebo vyber **Položku**,
   která popis a cenu předvyplní), **Množství**, **Jednotku**,
   **Cenu/jednotku**, **Kód DPH** a případně **Pohyb** (prázdný = výchozí
-  pohyb faktury).
+  pohyb faktury). Cena z položky jde podle **Režimu DPH** předpisu a **Kód
+  DPH** smíš u řádku s položkou nechat prázdný — faktura ho vezme z daňové
+  skupiny položky k svému datu, viz
+  [Periodická fakturace](../zakazky/periodicka-fakturace.md).
 - **Platnost od** a **Platnost do** nech prázdné u stálých řádků. Vyplněná
   platnost musí ležet uvnitř platnosti smlouvy.
 - Řádky smlouvy **V pořádku** jsou jen ke čtení. Změna ceny jde přes

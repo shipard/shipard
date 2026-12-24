@@ -2,7 +2,7 @@
 title: Periodická fakturace
 summary: Jak nastavit periodické zakázce fakturační předpis (druh, zakázka, řádky s platností), kdy a jak vznikají koncepty faktur, co s nimi udělat a jak období přegenerovat, obnovit nebo dovystavit.
 keywords: [periodická fakturace, opakovaná fakturace, pravidelná fakturace, fakturace nájmu, nájemné, nájem, paušál, paušální faktura, měsíční faktura, čtvrtletní faktura, roční faktura, roční záloha, zálohová faktura periodicky, fakturační předpis, předpis fakturace, řádky zakázky, řádek předpisu, platnost řádku, změna ceny od data, nová cena od, periodicita, fakturovat od, text dokladu, období, {období}, proměnná období, pevný variabilní symbol, trvalý příkaz, kdy vznikne faktura, faktura na počátku období, faktura na konci období, koncept faktury ke kontrole, koncepty ke kontrole, periodická faktura nevznikla, smazaný koncept, zastavené období, obnovit období, přegenerovat koncept, přegenerovat fakturu, vystavit dlužná období, dlužná období, dohánění, čeká na podklady, přispěvatel obsahu, přefakturace spotřeby, záložka fakturace, výchozí hodnoty fakturace, typ dokladu na druhu, řada dokladů na druhu, splatnost na druhu]
-related: [zakazky/zakazky.md, zakazky/nastaveni-zakazek.md, budovy/smlouvy.md, faktury-vydane/vystaveni-faktury.md, co-dnes-nejde.md]
+related: [zakazky/zakazky.md, zakazky/nastaveni-zakazek.md, budovy/smlouvy.md, faktury-vydane/vystaveni-faktury.md, polozky/zalozeni-polozky.md, uctarna/kod-dph-radku.md, co-dnes-nejde.md]
 ---
 
 # Periodická fakturace
@@ -56,10 +56,14 @@ rok. Nechceš faktury zakládat ručně a zapomínat na ně.
    zakázka platit hodnoty druhu — prázdné pole ukazuje, co z druhu
    platí (*Z druhu: …*). Vyplň jen to, co se u téhle zakázky liší.
 4. Ulož zakázku a na záložce **Řádky** přidej řádky předpisu: **Popis**
-   (nebo vyber **Položku**, která popis a cenu předvyplní), **Množství**,
-   **Jednotku**, **Cenu/jednotku**, **Kód DPH** a případně **Pohyb**
-   (prázdný = výchozí pohyb faktury). **Platnost od** a **Platnost do**
-   nech prázdné u stálých řádků.
+   (nebo vyber **Položku**, která popis, jednotku a cenu předvyplní),
+   **Množství**, **Jednotku**, **Cenu/jednotku** a případně **Pohyb**
+   (prázdný = výchozí pohyb faktury). Cena z položky jde podle **Režimu
+   DPH** předpisu — *Z ceny celkem* cena s DPH, jinak bez DPH. **Kód DPH**
+   nech u řádku s položkou prázdný: faktura ho vezme z daňové skupiny
+   položky k svému datu. Vyplň ho jen tam, kde má řádek jiný kód než
+   položka, a u řádku bez položky s jinou než základní sazbou.
+   **Platnost od** a **Platnost do** nech prázdné u stálých řádků.
 5. Dej **V pořádku**. Potvrdit jde jen zakázka s periodicitou, typem
    dokladu, řadou (ze zakázky nebo z druhu) a aspoň jedním řádkem.
 
@@ -134,6 +138,23 @@ se zprávou, Dashboard ukáže upozornění na zakázku a další běh to zkusí
 znovu. Oprav předpis a buď počkej na noc, nebo dej **Vystavit dlužná
 období**.
 
+**Čeká tě změna sazby DPH? Nech Kód DPH na řádku prázdný.** Řádek
+s prázdným kódem dostane na každé faktuře kód podle daňové skupiny
+položky k datu té faktury — faktura za prosinec starou sazbu, za leden
+novou, a do předpisu nesaháš. Řádek s vyplněným kódem ho nese na všechny
+faktury; při změně sazby bys mu musel ukončit platnost a přidat nový.
+Položka bez skupiny a řádek bez položky dostanou základní sazbu.
+
+**Cena v předpisu se po změně sazby nepřepočítá.** Cena se z položky
+dosadí ve chvíli, kdy ji na řádek vybereš, a pak je pevná. U předpisu
+*Ze základu* se s novou sazbou změní částka faktury s daní, u předpisu
+*Z ceny celkem* základ. Chceš-li jinou cenu, změň ji od data — viz výše.
+
+**Koncept má na řádku prázdný Kód DPH a nejde potvrdit.** Daňová skupina
+položky k datu faktury kód nemá (vlastní skupina s mezerou v platnosti).
+Vyber kód na konceptu ručně, nebo skupinu doplň a dej **Přegenerovat** —
+viz [Řádek mimo DPH a řádek bez kódu DPH](../uctarna/kod-dph-radku.md).
+
 **Koncept má datum vystavení v minulosti.** To je záměr — datum vystavení
 a DUZP určuje předpis (počátek nebo konec období), ne den, kdy koncept
 potvrdíš.
@@ -155,4 +176,7 @@ faktury zatím není, viz [Co Shipard dnes neumí](../co-dnes-nejde.md).
 - [Zakázky](zakazky.md)
 - [Nastavení zakázek](nastaveni-zakazek.md)
 - [Vystavení faktury](../faktury-vydane/vystaveni-faktury.md)
+- [Založení položky](../polozky/zalozeni-polozky.md) — daňová skupina
+  a dvě ceny položky
+- [Řádek mimo DPH a řádek bez kódu DPH](../uctarna/kod-dph-radku.md)
 - [Co Shipard dnes neumí](../co-dnes-nejde.md)

@@ -85,6 +85,22 @@ záznamu = hodnota druhu). Zakázky mají záznam 1 : 1 jako řádek své tabulk
 (`valid_from ≤ den ≤ valid_to`, prázdné = neomezeno); řádek s `contributor`
 vzniká s množstvím 0 a doplní ho přispěvatel.
 
+**Prázdný `vat_code` = kód podle daňové skupiny položky k datu faktury**
+(#223 U27). `InvoiceBuilder` prázdný kód do pokynu neposílá a doplní ho
+`DocRowDefaults` jako u každého pokynu (`docs/vat-calculation.md` § 1.2):
+kód skupiny k datu sazby faktury, u položky bez skupiny a řádku bez
+položky základní sazba. Předpis tak změnu sazby nebo skupiny nemusí znát —
+faktura za období před změnou a po ní dostane jiný kód
+(`InvoiceVatGroupTest`). Skupina, která k datu kód nemá, dá koncept
+s řádkem bez kódu, který nejde potvrdit. Výslovný kód řádku jde do pokynu
+beze změny.
+
+Formulář řádku při výběru položky kód nevyplňuje a cenu dosadí podle
+efektivního režimu DPH předpisu (`InvoicingSettings::$vatMode`) týmž
+pravidlem jako řádek dokladu, **k dnešku** — chybějící cenu dopočítá
+sazbou kódu, který faktura dostane (výslovný kód řádku, jinak kód skupiny).
+Cena v předpisu je pak pevná: pozdější změna sazby ji nepřepočítá.
+
 ### Sloupce předpisu
 
 `InvoicingSettings::COLUMNS` jsou sloupce společné druhu a záznamu (sedm
@@ -102,7 +118,7 @@ Namespace `Rows\` (#174 D31) — zdroj z něj dědí a dodá jen rodiče:
 
 | Třída | Co dává | Co dodá potomek |
 |-------|---------|-----------------|
-| `AbstractPrescriptionRowsForm` | pole řádku, nabídka kódů DPH a pohybů podle efektivního typu dokladu, předvyplnění z položky, pole přispěvatele | `parentColumn()`, `loadParentHeadAndKind()`, `rowTitle()`, `rowTitleNew()` |
+| `AbstractPrescriptionRowsForm` | pole řádku, nabídka kódů DPH a pohybů podle efektivního typu dokladu, předvyplnění z položky (cena podle režimu DPH předpisu, kód se nevyplňuje — #223 U27), pole přispěvatele | `parentColumn()`, `loadParentHeadAndKind()`, `rowTitle()`, `rowTitleNew()` |
 | `AbstractPrescriptionRowDocument` | tvarová validace, pořadí nového řádku | `rowsTable()`, `parentColumn()`, `parentRequiredMessage()`; volitelně `validateAgainstParent()` |
 | `AbstractPrescriptionRowLockProvider` | zámek řádků podle stavů rodiče s `readOnly` | tabulka a sloupec rodiče, cfgItem jeho stavů, předmět a texty důvodu |
 | `PrescriptionRowsSubtable` | `render()` pro `renderSubtable()` formuláře rodiče, `unitShortcuts()` | popisky sloupců (`subtableLabel()`) |

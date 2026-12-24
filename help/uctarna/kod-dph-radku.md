@@ -2,7 +2,7 @@
 title: Řádek mimo DPH a řádek bez kódu DPH
 summary: Kdy dát řádku dokladu kód „Mimo DPH“, kdy „Osvobozeno“, co znamená upozornění, že řádek nemá kód DPH, a proč faktura od neplátce kódy nemá.
 keywords: [mimo DPH, kód mimo DPH, řádek mimo DPH, řádek bez DPH, nedaňový řádek, není plnění, odpočet zálohy, odpočet nezdaněné zálohy, kauce, vratná záloha, místní poplatek, poplatek z pobytu, průběžná položka, bez daně, kód bez daně, osvobozeno, osvobozené plnění, pojištění, poštovné, řádek nemá kód DPH, chybí kód DPH, kód DPH není vyplněný, nevyplněný kód DPH, doklad nejde potvrdit, faktura od neplátce, dodavatel neplátce, třístranný obchod, řádek 26, řádek 30, řádek 31]
-related: [uctarna/datum-sazby-dph.md, uctarna/dph-podani.md, faktury-vydane/vystaveni-faktury.md, faktury-prijate/dokonceni-dokladu.md, posta/kontrola-vytezeni.md, co-dnes-nejde.md]
+related: [uctarna/datum-sazby-dph.md, uctarna/dph-podani.md, polozky/zalozeni-polozky.md, faktury-vydane/vystaveni-faktury.md, faktury-prijate/dokonceni-dokladu.md, posta/kontrola-vytezeni.md, co-dnes-nejde.md]
 ---
 
 # Řádek mimo DPH a řádek bez kódu DPH
@@ -67,8 +67,27 @@ daně i z přiznání.
 
 **Nový řádek dostane kód sám.** Ve formuláři je **Kód DPH** předvybraný
 na první kód nabídky (u vydané faktury základní sazba), nikdy ne na *Mimo
-DPH*. Řádek bez kódu proto potkáš hlavně u dokladů, které vznikly jinak
-než ručně.
+DPH*. Když na vydané faktuře nebo prodejce vybereš **Položku** s daňovou
+skupinou, kód se přepíše podle skupiny — sníženou sazbu, osvobození nebo
+co skupina k datu sazby dává. Kód, který jsi řádku dal kvůli přenesení
+daňové povinnosti, výběr položky nezmění.
+
+**Skupina položky k datu dokladu kód nemá.** Pak řádek zůstane **bez
+kódu** a pod polem je napsáno proč: *Daňová skupina … nemá k … kód DPH.
+Vyberte kód ručně, nebo doplňte skupinu.* Základní sazbu Shipard v tom
+případě nedosadí — neví, jestli by byla správně. Stává se to u vlastní
+skupiny s mezerou v platnosti a u **Snížené sazby** na dokladech z let
+2015–2023, kdy platily dvě snížené sazby. Vyber kód ručně, nebo skupině
+doplň řádek pro to období (viz
+[Založení položky](../polozky/zalozeni-polozky.md)).
+
+**Položka nemá daňovou skupinu.** Kód na řádku se jejím výběrem nemění.
+Zůstal-li na řádku jiný kód než základní sazba — třeba po předchozí
+položce —, je pod polem upozornění *Položka nemá daňovou skupinu, její
+výběr proto kód DPH nezměnil. Zkontrolujte ho.*
+
+Řádek bez kódu jinak potkáš hlavně u dokladů, které vznikly jinak než
+ručně.
 
 **Mimo DPH není „plnění v zahraničí“.** Dodání do EU, vývoz nebo služba
 pro zahraničního odběratele plněním jsou a mají vlastní kódy (*EU/Výstup/…*,
@@ -107,6 +126,8 @@ a *VÝVOZ/Výstup/Služby a ostatní*. Kam se v přiznání počítají, je v
 
 - [Datum sazby DPH](datum-sazby-dph.md)
 - [Podání DPH](dph-podani.md)
+- [Založení položky](../polozky/zalozeni-polozky.md) — daňová skupina,
+  podle které řádek kód dostává
 - [Vystavení faktury](../faktury-vydane/vystaveni-faktury.md)
 - [Dokončení dokladu](../faktury-prijate/dokonceni-dokladu.md)
 - [Kontrola vytěženého dokladu](../posta/kontrola-vytezeni.md)

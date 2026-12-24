@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 590 tasků: **naplánováno** 4 · **částečně** 36 · **zrušeno** 1 · **hotovo** 549.
+Celkem 590 tasků: **naplánováno** 4 · **částečně** 35 · **zrušeno** 1 · **hotovo** 550.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -45,7 +45,6 @@ nevypisují — níže je jen to, co není dokončené.
 | `help-inactive-modules.md` | částečně | kód, testy a dokumentace hotové 2026-11-29 (2 commity); zbývá ověřit v chatu ve zdroji dat bez doplňku, že model poznámku respektuje (jinak doplnit `systemPrompt`) |
 | `hosting-09-federated-login.md` | částečně | kód + testy + docs hotové 2026-08-14 (commity 1–3); zbývá ds-upgrade na hostingu, zapnutí Google/GitHub na alfě dle runbooku (mutace — David) a ruční E2E řetěz |
 | `import-accounting-rules.md` | částečně | implementace hotová 2026-12-09 (U1–U7); ověřeno 2026-12-10 kódem, cílenými testy a převodem v `kb33-r…` (kap. Výsledek ověření): od 2024 rozpad 602 po analytikách přesně, starší roky jen součty (známé omezení D11, varianta A); zbývá ověření na dalších zdrojích dat — #185 D156–D161 (#197 D11, etapa 3) |
-| `items-vat-groups-docs.md` | částečně | commity 1–4 hotové 2026-12-24 (jazyk výchozích dat modulů, U28; kód ze skupiny a cena podle režimu v `DocRowDefaults`, pokyn; formulář řádku dokladu; řádek předpisu periodické fakturace); zbývá commit 5 (dokumentace a nápověda) |
 | `local-dev-bootstrap.md` | částečně | skripty, cloud-init a docs hotové 2026-10-03 (4 commity, #96 D17–D25); ověřeno na čisté Multipass VM 26.04 (aarch64) podle `docs/local-dev.md`: cloud-init bootstrap, opakovaný běh s `--with-render --with-ssh`; zbývá WSL na Windows (čeká na Windows build `remote-dev-bridge`) |
 | `mail-import-partner-title.md` | částečně | implementace, testy a dokumentace hotové 2026-09-10 (5 commitů), backfill ověřen na dev DS; zbývá nasazení na alfu, re-import a SQL kontroly ze sekce „Ověření na alfě“ |
 | `mail-message-centric.md` | částečně | Fáze A–D v tomto repozitáři hotové (schéma, /result v4, |

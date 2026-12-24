@@ -166,7 +166,7 @@ vůbec (#166 D32): payload, který ho nese, projde s jedním info nálezem
 |---|---|
 | `vat.place` | z payloadu; chybí = tuzemsko |
 | `vat.mode` | z payloadu; chybí = výchozí hodnota jako ve formuláři (`fromBase`, u neplátce a účetního dokladu `none`). Doklad s `none` kódy řádků nenese (jako ve formuláři) a neověřují se |
-| `rows[].vat.code` | z payloadu, ověřený proti číselníku země registrace k datu sazby řádku; neznámý = chyba `vat_code_unknown`. Chybí-li (i objekt `vat` bez klíče `code`), doplní se první kód nabídky jako ve formuláři; výslovné `"code": null` je „záměrně bez kódu“ a rozhodne `DocDocument` (`vat_code_missing`, `docs/vat-calculation.md` § 1.1). Importní mód kód nedoplňuje |
+| `rows[].vat.code` | z payloadu, ověřený proti číselníku země registrace k datu sazby řádku; neznámý = chyba `vat_code_unknown`. Chybí-li (i objekt `vat` bez klíče `code`), doplní se výchozí kód jako ve formuláři — u prodeje v tuzemsku kód daňové skupiny položky k datu sazby řádku, jinak první kód nabídky (`docs/vat-calculation.md` § 1.2); skupina, která k datu kód nemá, nechá řádek bez kódu. Výslovné `"code": null` je „záměrně bez kódu“ a rozhodne `DocDocument` (`vat_code_missing`, `docs/vat-calculation.md` § 1.1). Importní mód kód nedoplňuje |
 | `rows[].vat.pct` | nepoužije se — procento je vždy z kódu a data sazby |
 | registrace DPH | reference `vat.registration` (`"@cz"`, #166 D36); chybí = výchozí registrace zdroje dat jako ve formuláři (první podle země a id, platná k datu dokladu), jen u dokladu s DPH; `null` = bez registrace. Signál `vat.registrationCountry` pokyn odmítá (`signal_not_allowed`). Mimo importní mód musí platit k datu dokladu |
 | `vat.recapSource` | z payloadu; chybí = `computed`. `declared` vyžaduje `vatRecap` s kódem DPH na každém řádku — chybějící rekapitulace (`vat_recap_missing`), chybějící kód (`vat_recap_code_missing`) i neznámý kód (`vat_code_unknown`) je chyba, ne tichý přepočet z řádků |
@@ -247,8 +247,11 @@ se nedoplňují (§ 10 „Importní mód“).
 a úhrady, kód DPH, kód pohybu, systémový kód jednotky, u reference id
 záznamu) — v `/preview` i po `/apply`, i když apply skončí chybou. Payload
 v odpovědi zůstává, jak přišel. Výchozí kód DPH mění částky: skript, který
-kód neposílá, dostane základní sazbu, a `defaults` s `_resolve.computed`
-jsou místo, kde to uvidí.
+kód neposílá, dostane u prodeje v tuzemsku kód daňové skupiny položky
+(řádek bez položky a položka bez skupiny základní sazbu) a cenu podle režimu
+dokladu (#223, `docs/vat-calculation.md` § 1.2) — `defaults`
+s `_resolve.computed` jsou místo, kde to uvidí. Skupina bez kódu k datu
+je v `defaults` jako `rows.N.vat.code` s hodnotou `null`.
 
 ```jsonc
 "_resolve": {
@@ -1929,7 +1932,7 @@ odkaz.
 | zámky | **zápis do zamčených období** — zámky záznamu se nevyhodnocují (`docs/document-system.md` § 16) |
 | pokladna a řady | přijme i **archivovanou pokladnu**; její řady vzniknou archivované |
 | registrace DPH | **bez ohledu na platnost k datu** dokladu — uvedená i výchozí |
-| výchozí hodnoty (§ 3) | **datum vystavení se nedoplňuje** (chybějící je chyba `required`) a **obsah řádku** — kód DPH, cena, text, jednotka, množství — se z karty položky a z nabídky nebere: historický řádek bez kódu by jinak tiše dostal základní sazbu a cenu z dnešní karty. Ostatní výchozí hodnoty platí, i pohyb řádku |
+| výchozí hodnoty (§ 3) | **datum vystavení se nedoplňuje** (chybějící je chyba `required`) a **obsah řádku** — kód DPH, cena, text, jednotka, množství — se z karty položky a z nabídky nebere: historický řádek bez kódu by jinak tiše dostal kód dnešní daňové skupiny položky (nebo základní sazbu) a cenu z dnešní karty. Ostatní výchozí hodnoty platí, i pohyb řádku |
 | kurz | **z lístku se nedohledává** — chybějící kurz zůstane chybějící; u opravného dokladu se nepřebírá ani z původního |
 | cílový stav | smí být **V opravě** (`targetDocState: 80`) — parkovací cíl migrace a výslovná volba volajícího; mimo import chyba `target_state_80_requires_import`, přes exchange jinak dosažitelný není |
 | sazba k datu | kód DPH bez sazby k datu sazby řádku (`vat_rate_missing`) je chyba vždy, nejen při potvrzení |
@@ -2251,7 +2254,8 @@ z payloadu vždy vyhrává:
   pokyn doplnil sám (cesta a hodnota), v `_resolve.issues` vše, co by apply
   odmítl (nenalezená reference, chybějící partner pro cílový stav),
   a v `_resolve.computed` částky, které doklad spočítá. Výchozí kód DPH
-  je základní sazba — jinou sazbu uveď kódem.
+  prodeje v tuzemsku je kód daňové skupiny položky, bez skupiny základní
+  sazba — jinou sazbu uveď kódem.
 - **`null` je „záměrně prázdné“**: `"payment": {"ownBankAccount": null}`
   uloží doklad bez vlastního účtu, `"vat": {"code": null}` řádek bez kódu.
   Chybějící klíč se doplní.

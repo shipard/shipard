@@ -47,7 +47,8 @@ s pohybem *Úhrada pohledávky*, nebo na faktuře zvol platbu *Hotovost* rovnou.
 
 4. **Dej Uložit** a přidej řádky: **Pohyb** *Prodej zboží* nebo *Prodej
    služeb*, **Položka**, **Množství**, cena a **Kód DPH** — stejně jako na
-   vydané faktuře.
+   vydané faktuře. Položka s daňovou skupinou nastaví **Kód DPH** sama
+   a cenu dosadí podle **Režimu DPH** prodejky.
 
 5. **Dej V pořádku.** Prodejka dostane číslo (například
    `14HP12600001`), zaúčtuje se — hotovost na pokladnu, karta, brána
@@ -85,6 +86,14 @@ každou stranu.
 a dej na řádek záporné množství (nebo zápornou cenu). Zvláštní druh dokladu
 ani směr prodejka nemá; celková částka pak vyjde záporná a zaúčtuje se
 opačně.
+
+**Prodáváš za ceny s daní? Přepni Režim DPH na „Z ceny celkem“.** Na
+záložce **Nastavení** je u nové prodejky **Režim DPH** *Ze základu* — cena
+na řádku je bez DPH a daň se připočte. S režimem *Z ceny celkem* je cena
+na řádku konečná a položka na řádek dosadí svou **Prodejní cenu s DPH**:
+zboží za 35 Kč ve snížené sazbě stojí na prodejce přesně 35 Kč. Režim
+přepni dřív, než přidáš řádky — hotový řádek si cenu z položky znovu
+nevezme.
 
 **Prodejka kartou, dobírkou nebo bránou bez plátce nejde uložit.** Bez
 terminálu, brány nebo dopravy s osobou pro saldokonto musíš vyplnit

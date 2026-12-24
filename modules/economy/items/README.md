@@ -177,10 +177,14 @@ v režimu převodu ne. Pravidla dokumentů a tvary tabulek:
 [economy_items_vat_groups](tables/economy_items_vat_groups.md),
 [economy_items_vat_group_rows](tables/economy_items_vat_group_rows.md).
 
-> **Doklady skupinu zatím nepoužívají.** Řádek dokladu dostává kód DPH
-> jako dřív (první kód nabídky, `DocRowDefaults`); použití skupiny na
-> dokladech a v periodické fakturaci je druhý task #223, výměnný formát,
-> datové sady a převod třetí.
+**Na doklad se skupina dostává jako výchozí kód DPH řádku** — u prodeje
+v tuzemsku, k zemi registrace DPH dokladu a k datu sazby řádku. Pravidlo
+je v `docs.core` (`DocRowDefaults::vatCodeFor()`), jedním kódem pro
+formulář řádku, pokyn výměnného formátu a periodickou fakturaci; skupina
+bez kódu k datu nechá řádek bez kódu a doklad nejde potvrdit. Řádek
+předpisu periodické fakturace kód ze skupiny neukládá — určí ho až faktura
+k svému datu. Viz `docs/vat-calculation.md` § 1.2. Výměnný formát položek,
+datové sady a převod skupinu zatím neznají (třetí task #223).
 
 ## Cena
 
@@ -204,6 +208,9 @@ s DPH a změna sazby mu ji nepřepíše.
   upozornění a uložení neblokuje.
 - **Neplátce** (`economy.vatAgenda` výslovně `false`) daňovou skupinu
   ani cenu s DPH ve formuláři nevidí, dokud nemají hodnotu (U6).
+- **Doklad** bere cenu podle svého režimu DPH: z ceny celkem cenu s DPH,
+  jinak cenu bez DPH; chybějící dopočítá sazbou kódu řádku
+  (`DocRowDefaults::unitPriceFor()`, `docs/vat-calculation.md` § 1.2).
 - **Seznam** ukazuje cenu s DPH, je-li vyplněná, jinak cenu bez DPH,
   s označením, o kterou jde; u neplátce je jediná cena bez označení.
   Dopočtená cena se v seznamu neukazuje. Detail má obě ceny a skupinu.

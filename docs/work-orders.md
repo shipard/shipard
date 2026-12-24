@@ -346,9 +346,14 @@ DPH kód, pohyb, platnost od/do, příznak **proměnný** (D10).
 
 - Řádek se na fakturu použije, když jeho platnost pokrývá DUZP období
   (změna ceny k datu bez zásahu do starých řádků).
-- DPH kód je na řádku — nová položka sazbu DPH nenese. Pohyb smí být
-  prázdný: použije se výchozí pohyb cílového dokladu, jako u nového
-  řádku faktury.
+- DPH kód je na řádku a **smí být prázdný** (#223 U27): položka nese
+  daňovou skupinu a kód z ní určí až faktura k svému datu — plánovaná
+  změna sazby se tak projeví sama, bez zásahu do předpisu. Výběr položky
+  proto kód nevyplňuje; cenu dosadí podle režimu DPH předpisu (z ceny
+  celkem cenu s DPH) stejným pravidlem jako řádek dokladu
+  (`docs/vat-calculation.md` § 1.2). Řádek s výslovným kódem platí beze
+  změny. Pohyb smí být prázdný: použije se výchozí pohyb cílového
+  dokladu, jako u nového řádku faktury.
 - Tabulka je navržená tak, aby se do ní vešel i předmět dodávky externí
   jednorázové zakázky (později).
 

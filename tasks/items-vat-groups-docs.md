@@ -1,6 +1,6 @@
 # Daňová skupina a cena s DPH na dokladech a v periodické fakturaci (#223)
 
-**Stav:** částečně — commity 1–4 hotové 2026-12-24 (jazyk výchozích dat modulů, U28; kód ze skupiny a cena podle režimu v `DocRowDefaults`, pokyn; formulář řádku dokladu; řádek předpisu periodické fakturace); zbývá commit 5 (dokumentace a nápověda)
+**Stav:** hotovo — 2026-12-24 (5 commitů: jazyk výchozích dat modulů, U28; kód ze skupiny a cena podle režimu v `DocRowDefaults`, pokyn; formulář řádku dokladu; řádek předpisu periodické fakturace; dokumentace a nápověda); zbývá ruční proklik formuláře řádku a předpisu a `ds-upgrade` zdrojů dat (nové texty nápověd)
 
 > Task pro Claude Code (5 commitů). Design: issue #223 (D1–D12). Druhý ze
 > tří tasků, navazuje na `items-vat-groups.md` (hotový). Oba se nasazují
@@ -181,6 +181,11 @@ předpisů; OSS.
   `zakazky/periodicka-fakturace.md` — včetně rady nechat u plánované změny
   sazby kód na předpisu prázdný. Pak `python3 scripts/help-index.py`.
 - **Stav** a `python3 scripts/tasks-index.py`.
+- ✓ Hotovo: navíc `docs/work-orders.md` § 5.3 (řádek předpisu),
+  `modules/facility/buildings/README.md` a `help/budovy/smlouvy.md` (řádky
+  smlouvy mají týž formulář) a odrážka výchozích hodnot v `CLAUDE.md`.
+  `help/co-dnes-nejde.md` říká, co zůstává: přijaté doklady a prodej do
+  zahraničí, doklad v cizí měně, importy a sady, zpětná změna.
 
 ## Testy
 
@@ -202,14 +207,15 @@ předpisů; OSS.
 
 ## Hotovo když
 
-- [ ] cílené PHPUnit, integrační testy na zdroji dat třídy `free` a na
+- [x] cílené PHPUnit, integrační testy na zdroji dat třídy `free` a na
       konci celá sada
-- [ ] doklad s položkou **bez skupiny** a jen s cenou bez DPH v režimu ze
-      základu je stejný jako dřív
+- [x] doklad s položkou **bez skupiny** a jen s cenou bez DPH v režimu ze
+      základu je stejný jako dřív (`DocRowDefaultsTest`, `DocRowsFormTest`,
+      `PrescriptionRowsBaseTest`)
 - [ ] ruční proklik: faktura a prodejka s položkou ve snížené sazbě; skupina
       bez kódu k datu dá nápovědu a doklad nejde potvrdit
 - [ ] ruční proklik: řádek předpisu s položkou, vygenerovaný koncept má kód
       ze skupiny
-- [ ] nikde v `docs/` ani `help/` nezůstala věta, že se skupina na doklad
+- [x] nikde v `docs/` ani `help/` nezůstala věta, že se skupina na doklad
       nepřenáší
-- [ ] **Stav** a index tasků
+- [x] **Stav** a index tasků

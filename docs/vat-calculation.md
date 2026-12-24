@@ -67,12 +67,44 @@ místo — `VatGroupResolver::resolve()` v `economy.items`: základní skupině
 Skupina, která k datu kód nemá, **nedosazuje nic** — ani základní sazbu
 (D12); u snížené sazby jsou to roky 2015–2023.
 
-> **Doklady skupinu zatím nepoužívají.** Řádek dokladu dostává kód DPH jako
-> dřív — první kód nabídky (`DocRowDefaults`, § 1.1). Skupinu dnes čte jen
-> formulář položky pro přepočet mezi cenou bez DPH a s DPH (`ItemVatRate`
-> k zemi zdroje dat a k dnešku). Na doklad se skupina dostane ve druhém
-> tasku #223: kód k **zemi registrace DPH** dokladu a k **datu sazby
-> řádku** (§ 5.2).
+**Řádek dokladu bere kód ze skupiny své položky** (#223 D8, D10) — jen
+u **prodeje v tuzemsku** (směr výstup, místo plnění tuzemsko), k **zemi
+registrace DPH** dokladu a k **datu sazby řádku** (§ 5.2). Rozhoduje
+`DocRowDefaults::vatCodeFor()` v `docs.core`, jedním kódem pro formulář
+řádku, pokyn výměnného formátu a faktury z periodické fakturace:
+
+| Řádek | Výchozí kód |
+|---|---|
+| položka se skupinou, skupina k datu kód má | kód skupiny |
+| položka se skupinou, skupina k datu kód nemá (nebo v číselníku není) | **žádný** — řádek zůstane bez kódu a doklad nejde potvrdit (`vat_code_missing`, § 1.1); základní sazba se nedosazuje (D12) |
+| položka bez skupiny, řádek bez položky | první kód nabídky (základní sazba) |
+| přijatý doklad, plnění do EU a třetích zemí | první kód nabídky — skupina se nečte (U25) |
+
+Kód skupiny se proti nabídce hlavičky neověřuje; kód, který hlavička
+nenabízí, odmítne až validace dokladu. Ručně zvolený a výslovně poslaný
+kód má vždy přednost — pravidla, kdy se výchozí kód použije, jsou v
+`docs/document-system.md` § 12c.
+
+**Cena řádku jde podle režimu dokladu** (D7, § 2) — `DocRowDefaults::
+unitPriceFor()`, vždy **po** kódu (U23):
+
+| Doklad | Cena řádku z karty položky |
+|---|---|
+| Bez DPH | cena bez DPH; není-li vyplněná, u neplátce cena s DPH, u plátce nic (U26) |
+| mimo prodej v tuzemsku | cena bez DPH, je-li vyplněná; nic se nedopočítává (U25) |
+| prodej v tuzemsku, ze základu | cena bez DPH; chybí-li, dopočtená z ceny s DPH |
+| prodej v tuzemsku, z ceny celkem | cena s DPH; chybí-li, dopočtená z ceny bez DPH |
+| kód, u kterého odběratel daň neplatí (`noPayTax`) | v obou režimech cena bez DPH — celá cena řádku je základ (U24, § 4) |
+
+Dopočet (`ItemPrice` z `economy.items`) jde sazbou **skutečného kódu
+řádku** k datu sazby řádku, ne sazbou skupiny — poslaný kód tak dá správnou
+cenu. Řádek bez kódu, s neznámým kódem nebo s kódem bez sazby k datu dostane
+jen cenu, která je na položce vyplněná přímo; kód „Mimo DPH“ znamená sazbu
+0. Prodejka v cenách s DPH s položkou za 35,00 ve snížené sazbě tak vyjde
+přesně na 35,00 × množství.
+
+Skupinu čte i formulář položky — jen pro přepočet mezi cenou bez DPH
+a s DPH v nápovědě (`ItemVatRate` k zemi zdroje dat a k dnešku).
 
 Podrobně `modules/economy/items/README.md` → Daňové skupiny, Cena.
 

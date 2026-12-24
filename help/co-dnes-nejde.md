@@ -177,11 +177,19 @@ zálohy Shipard sám nedoplní — zadáš ho ručně. **Fakturu z pošty s odpo
 zálohy ve staré sazbě** návrh nezvládne, takový doklad založ ručně; u faktury
 z pošty přes změnu sazby si **DPPD** zkontroluj a případně doplň sám.
 
-**Daňová skupina položky se na doklad zatím nepřenáší.** Položka nese
-daňovou skupinu a může mít cenu s DPH, ale řádek dokladu z ní dál bere jen
-cenu bez DPH a kód DPH na něm vybíráš sám — stejně tak předpis periodické
-fakturace. Importy a datové sady daňovou skupinu ani cenu s DPH nepřenášejí.
-Viz [Založení položky](polozky/zalozeni-polozky.md).
+**Daňová skupina a cena s DPH položky se nepoužijí všude.** Řádek vydané
+faktury, zálohové faktury, prodejky a faktura z periodické fakturace kód
+DPH podle skupiny a cenu podle režimu DPH dostanou (viz
+[Založení položky](polozky/zalozeni-polozky.md)). Zatím ne:
+
+- **Přijaté doklady a prodej do zahraničí** skupinu nepoužijí — kód DPH
+  vybíráš sám a z položky jde jen cena bez DPH.
+- **Doklad v cizí měně** cenu položky nepřepočítá kurzem: na řádek se
+  přenese částka v domácí měně tak, jak je. Přepiš ji.
+- **Importy, datové sady a převod dat** daňovou skupinu ani cenu s DPH
+  nepřenášejí.
+- **Hotové doklady a řádky předpisů se zpětně nemění.** Změníš-li položce
+  skupinu nebo cenu, platí to až pro řádky, na které ji vybereš potom.
 
 **Výzvu k platbě od dodavatele Shipard z pošty sám nezaloží.** AI ji
 v poště pozná a dá ji na Dashboard do sekce **K vyřízení**, doklad z ní ale
