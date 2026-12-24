@@ -1,6 +1,6 @@
 # Daňová skupina a cena s DPH na dokladech a v periodické fakturaci (#223)
 
-**Stav:** částečně — commity 1–3 hotové 2026-12-24 (jazyk výchozích dat modulů, U28; kód ze skupiny a cena podle režimu v `DocRowDefaults`, pokyn; formulář řádku dokladu); zbývají commity 4 a 5 (periodická fakturace, dokumentace a nápověda)
+**Stav:** částečně — commity 1–4 hotové 2026-12-24 (jazyk výchozích dat modulů, U28; kód ze skupiny a cena podle režimu v `DocRowDefaults`, pokyn; formulář řádku dokladu; řádek předpisu periodické fakturace); zbývá commit 5 (dokumentace a nápověda)
 
 > Task pro Claude Code (5 commitů). Design: issue #223 (D1–D12). Druhý ze
 > tří tasků, navazuje na `items-vat-groups.md` (hotový). Oba se nasazují
@@ -157,6 +157,17 @@ předpisů; OSS.
   faktury, bez skupiny základní sazba. Zachovat dnešní nápovědu bez typu
   dokladu.
 - `InvoiceBuilder` se nemění — prázdný kód už dnes nechává na pokynu.
+- ✓ Hotovo: `AbstractPrescriptionRowsForm::itemUnitPrice()` a
+  `vatCodeHint()`, text `row.vatCodeEmptyHint` v
+  `economy.periodicInvoicing.formTexts`; `InvoiceBuilder` beze změny.
+  Chybějící cena se dopočítá sazbou kódu, který faktura dostane: výslovný
+  kód řádku, jinak kód skupiny položky k dnešku (bez skupiny první kód
+  nabídky); skupina bez kódu k dnešku cenu nemění. Nová nápověda je jen
+  u předpisu faktury s DPH — bez typu dokladu zůstává dosavadní, u režimu
+  Bez DPH žádná. Položku čte `DocRowDefaults::item()`, vlastní `loadItem()`
+  formuláře zanikl. Kód k datu faktury hlídá integrační test
+  `InvoiceVatGroupTest` (skutečný `InvoiceBuilder` → `DocumentApplier`,
+  skupina se změnou kódu mezi dvěma obdobími).
 
 ### Commit 5 — dokumentace, nápověda, stav
 

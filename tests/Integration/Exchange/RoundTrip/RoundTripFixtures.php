@@ -385,6 +385,40 @@ final class RoundTripFixtures
         ]);
     }
 
+    /**
+     * Vlastní daňová skupina, které se od `$changeDate` mění kód (#223 U27):
+     * do předchozího dne snížená sazba, od `$changeDate` základní.
+     */
+    public function vatGroupChangingAt(string $changeDate): int
+    {
+        $this->vatGroupId('standard');
+        $code = self::PREFIX . '-SK-ZMENA';
+        $id = $this->db->fetchSingle('SELECT [id] FROM [economy_items_vat_groups] WHERE [code] = %s', $code);
+        if ($id !== null) {
+            return (int) $id;
+        }
+        $groupId = $this->db->insertRow('economy_items_vat_groups', [
+            'code'         => $code,
+            'name'         => self::PREFIX . ' skupina se změnou kódu',
+            'docState'     => 40,
+            'docStateMain' => 3,
+        ]);
+        $dayBefore = (new \DateTimeImmutable($changeDate))->modify('-1 day')->format('Y-m-d');
+        $this->db->insertRow('economy_items_vat_group_rows', [
+            'vat_group' => $groupId,
+            'country'   => $this->country(),
+            'valid_to'  => $dayBefore,
+            'vat_code'  => $this->vatCode('output', 'domestic', 'reduced', date: $dayBefore),
+        ]);
+        $this->db->insertRow('economy_items_vat_group_rows', [
+            'vat_group'  => $groupId,
+            'country'    => $this->country(),
+            'valid_from' => $changeDate,
+            'vat_code'   => $this->vatCode('output', 'domestic', 'standard', date: $changeDate),
+        ]);
+        return $groupId;
+    }
+
     /** Kód položky (přirozený klíč) pro referenci `"@kód"`. */
     public function itemCode(int $itemId): string
     {
@@ -639,7 +673,14 @@ final class RoundTripFixtures
             $this->db->execute('DELETE FROM [economy_codebooks_cost_centers] WHERE [code] LIKE %s', $like);
         }
         if ($this->tableExists('economy_items_vat_groups')) {
-            $this->db->execute('DELETE FROM [economy_items_vat_groups] WHERE [code] LIKE %s', $like);
+            $groupIds = array_map('intval', array_column(
+                $this->db->fetchAll('SELECT [id] FROM [economy_items_vat_groups] WHERE [code] LIKE %s', $like),
+                'id',
+            ));
+            if ($groupIds !== []) {
+                $this->db->execute('DELETE FROM [economy_items_vat_group_rows] WHERE [vat_group] IN %in', $groupIds);
+                $this->db->execute('DELETE FROM [economy_items_vat_groups] WHERE [id] IN %in', $groupIds);
+            }
         }
 
         $this->restoreSeriesKinds();

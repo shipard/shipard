@@ -6,6 +6,7 @@ namespace Shipard\Tests\Unit\Module\Economy\WorkOrders;
 
 use PHPUnit\Framework\TestCase;
 use Shipard\Core\Config\ConfigRuntime;
+use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Database\TableDefinition;
 use Shipard\Core\Form\FormDefinition;
 use Shipard\Core\Form\FormElement;
@@ -43,11 +44,6 @@ class WorkOrderRowsFormTest extends TestCase
                     : ['doc_type' => $this->docType, 'country' => null, 'direction' => 'output', 'place' => 'domestic'];
             }
 
-            protected function loadItem(int $itemId): ?array
-            {
-                return $itemId === 42 ? ['name' => 'Nájem kanceláře', 'sales_price_no_vat' => '12000.0000', 'unit' => 3] : null;
-            }
-
             protected function unitOptions(): array
             {
                 return [['value' => 3, 'label' => 'měsíc (měs)']];
@@ -61,6 +57,14 @@ class WorkOrderRowsFormTest extends TestCase
         $config = $this->createMock(ConfigRuntime::class);
         $config->method('cfgItem')->willReturnMap([['docs.core.rowOperations', self::OPERATIONS]]);
         $form->setConfig($config);
+        // Položku čte společné pravidlo řádku dokladu (DocRowDefaults) z databáze.
+        $db = $this->createMock(DataSourceConnection::class);
+        $db->method('fetchRow')->willReturnCallback(
+            static fn(string $sql, mixed ...$params): ?array => str_contains($sql, '`economy_items`') && ($params[0] ?? null) === 42
+                ? ['name' => 'Nájem kanceláře', 'sales_price_no_vat' => '12000.0000', 'sales_price_with_vat' => null, 'vat_group' => null, 'unit' => 3, 'item_type' => 0]
+                : null,
+        );
+        $form->setDb($db);
         $form->setTableDef(TableDefinition::fromArray(JsoncParser::parseFile(self::MODULE . '/tables/economy_work_orders_rows.jsonc')));
         return $form;
     }

@@ -18,6 +18,12 @@
             "name:cs": "Nabídka kódů DPH se řídí typem dokladu záznamu nebo jeho druhu.",
             "name:en": "The VAT codes on offer follow the document type of the record or its kind."
         },
+        // Kód DPH řádku předpisu faktury s DPH: co znamená prázdné pole (#223 U27).
+        "row.vatCodeEmptyHint": {
+            "name": "Empty = the code follows the tax group of the item at the date of the invoice; an item without a group gets the standard rate.",
+            "name:cs": "Prázdné = kód podle daňové skupiny položky k datu faktury; položka bez skupiny dostane základní sazbu.",
+            "name:en": "Empty = the code follows the tax group of the item at the date of the invoice; an item without a group gets the standard rate."
+        },
         "row.operationHint": {
             "name": "Empty = the default operation of the target document.",
             "name:cs": "Prázdné = výchozí pohyb cílového dokladu.",

@@ -7,6 +7,7 @@ namespace Shipard\Module\Economy\PeriodicInvoicing\Rows;
 use Shipard\Core\Form\FormDefinition;
 use Shipard\Core\Form\RecalculateResult;
 use Shipard\Core\Form\TableForm;
+use Shipard\Module\Docs\Core\Defaults\DocRowDefaults;
 use Shipard\Module\Docs\Core\DocDocument;
 use Shipard\Module\Docs\Core\DocHeadVatContext;
 use Shipard\Module\Docs\Core\DocRowOperationRules;
@@ -23,7 +24,14 @@ use Shipard\Module\Economy\PeriodicInvoicing\InvoicingSettingsResolver;
  * výchozí registrace DPH (DocHeadVatContext::vatCodeOptions), pohyby
  * cílového dokladu z `docs.core.rowOperations` (prázdný = výchozí pohyb
  * dokladu, systémové pohyby se nenabízí). Výběr položky dosadí popis,
- * jednotku a prodejní cenu jako u řádku dokladu (DocRowsForm).
+ * jednotku a prodejní cenu jako u řádku dokladu (DocRowsForm) — cenu podle
+ * režimu DPH předpisu stejným pravidlem (`DocRowDefaults::unitPriceFor()`,
+ * #223 D7) k dnešku.
+ *
+ * **Kód DPH výběr položky nevyplňuje** (#223 U27): prázdné pole znamená
+ * „podle daňové skupiny položky k datu faktury“ — kód určí až pokyn při
+ * generování faktury, takže se plánovaná změna skupiny projeví sama. Řádek
+ * s výslovným kódem platí beze změny.
  *
  * Řádek šablony na druhu nemá záznam ani platnost: `loadParentHeadAndKind()`
  * vrací `head` null (typ dokladu jde jen z druhu) a `hasValidity()` false
@@ -35,6 +43,9 @@ use Shipard\Module\Economy\PeriodicInvoicing\InvoicingSettingsResolver;
  */
 abstract class AbstractPrescriptionRowsForm extends TableForm
 {
+    /** Společná pravidla položky na řádku dokladu — cena podle režimu, kód skupiny. */
+    private ?DocRowDefaults $rowDefaults = null;
+
     /** Sloupec řádku s id rodiče (záznam zdroje, u šablony druh). */
     abstract protected function parentColumn(): string;
 
@@ -92,9 +103,7 @@ abstract class AbstractPrescriptionRowsForm extends TableForm
                         'vat_code',
                         options: $this->vatCodeOptions($parent),
                         required: false,
-                        hint: $docType === null
-                            ? $this->formText('economy.periodicInvoicing.formTexts', 'row.vatCodeHint', 'The VAT codes on offer follow the document type of the record or its kind.')
-                            : null,
+                        hint: $this->vatCodeHint($parent),
                     )
                     ->select(
                         'operation',
@@ -135,14 +144,17 @@ abstract class AbstractPrescriptionRowsForm extends TableForm
     public function recalculate(string $changedColumn, array $data): RecalculateResult
     {
         if ($changedColumn === 'item' && !empty($data['item'])) {
-            $item = $this->loadItem((int) $data['item']);
+            $item = $this->rowDefaults()->item($data['item']);
             if ($item !== null) {
-                $data['description'] = (string) ($item['name'] ?? '');
-                if (!empty($item['sales_price_no_vat'])) {
-                    $data['unit_price'] = (float) $item['sales_price_no_vat'];
+                $data['description'] = $item['description'];
+                if ($item['unit'] !== null) {
+                    $data['unit'] = $item['unit'];
                 }
-                if (!empty($item['unit'])) {
-                    $data['unit'] = (int) $item['unit'];
+                // Kód DPH se nevyplňuje (#223 U27); položka bez ceny pro režim
+                // předpisu cenu řádku nemění.
+                $unitPrice = $this->itemUnitPrice($data);
+                if ($unitPrice !== null) {
+                    $data['unit_price'] = $unitPrice;
                 }
             }
         }
@@ -150,10 +162,63 @@ abstract class AbstractPrescriptionRowsForm extends TableForm
     }
 
     /**
-     * Kontext rodiče pro nabídky: efektivní typ dokladu a kontext DPH (země
-     * výchozí registrace, směr podle typu dokladu).
+     * Cena položky pro řádek předpisu (#223 D7, U27): stejné pravidlo jako
+     * řádek dokladu ({@see DocRowDefaults::unitPriceFor()}) nad kontextem
+     * faktury, kterou předpis vystaví — efektivní typ dokladu a režim DPH
+     * předpisu, tuzemsko, **k dnešku**. Chybějící cena se dopočítá sazbou
+     * kódu, který faktura dostane: výslovný kód řádku, jinak kód daňové
+     * skupiny položky (bez skupiny první kód nabídky). Skupina bez kódu
+     * k dnešku nic nepočítá.
      *
-     * @return array{doc_type: ?string, country: ?string, direction: ?string, place: string}|null
+     * @param array<string, mixed> $data řádek předpisu
+     */
+    private function itemUnitPrice(array $data): ?float
+    {
+        $context = $this->loadParentContext($data[$this->parentColumn()] ?? null);
+        if ($context !== null) {
+            $context['issue_date'] = $this->today();
+        }
+        $row = ['item' => $data['item'], 'vat_code' => $data['vat_code'] ?? null];
+        if (trim((string) ($row['vat_code'] ?? '')) === '') {
+            $row['vat_code'] = $this->rowDefaults()->vatCodeFor($row, $context)->code;
+        }
+        return $this->rowDefaults()->unitPriceFor($row, $context);
+    }
+
+    /**
+     * Nápověda pole Kód DPH: bez typu dokladu, čím se řídí nabídka; u
+     * předpisu faktury s DPH, co znamená prázdné pole (#223 U27).
+     *
+     * @param array<string, mixed>|null $parent {@see loadParentContext()}
+     */
+    private function vatCodeHint(?array $parent): ?string
+    {
+        if (($parent['doc_type'] ?? null) === null) {
+            return $this->formText('economy.periodicInvoicing.formTexts', 'row.vatCodeHint', 'The VAT codes on offer follow the document type of the record or its kind.');
+        }
+        if (DocRowDefaults::headHasVat($parent) && DocRowDefaults::isDomesticSale($parent)) {
+            return $this->formText('economy.periodicInvoicing.formTexts', 'row.vatCodeEmptyHint', 'Empty = the code follows the tax group of the item at the date of the invoice; an item without a group gets the standard rate.');
+        }
+        return null;
+    }
+
+    private function rowDefaults(): DocRowDefaults
+    {
+        return $this->rowDefaults ??= new DocRowDefaults($this->db, $this->config);
+    }
+
+    /** Dnešek v zóně zdroje dat — datum, ke kterému se cena položky dopočítává (#179 D4). */
+    protected function today(): string
+    {
+        return date('Y-m-d');
+    }
+
+    /**
+     * Kontext rodiče pro nabídky a cenu položky: efektivní typ dokladu
+     * a režim DPH předpisu a kontext DPH (země výchozí registrace, směr
+     * podle typu dokladu, tuzemsko).
+     *
+     * @return array{doc_type: ?string, vat_mode?: int, country: ?string, direction: ?string, place: string}|null
      */
     protected function loadParentContext(mixed $parentId): ?array
     {
@@ -164,7 +229,8 @@ abstract class AbstractPrescriptionRowsForm extends TableForm
         if ($parent === null) {
             return null;
         }
-        $docType = InvoicingSettingsResolver::resolve($parent['head'] ?? [], $parent['kind'] ?? null)->docType;
+        $settings = InvoicingSettingsResolver::resolve($parent['head'] ?? [], $parent['kind'] ?? null);
+        $docType = $settings->docType;
 
         $direction = null;
         if ($docType !== null) {
@@ -181,22 +247,11 @@ abstract class AbstractPrescriptionRowsForm extends TableForm
 
         return [
             'doc_type'  => $docType,
+            'vat_mode'  => $settings->vatMode,
             'country'   => is_string($country) && $country !== '' ? $country : null,
             'direction' => $direction,
             'place'     => 'domestic',
         ];
-    }
-
-    /** Položka (name, sales_price_no_vat, unit), null = neexistuje. */
-    protected function loadItem(int $itemId): ?array
-    {
-        if ($this->db === null) {
-            return null;
-        }
-        return $this->db->fetchRow(
-            'SELECT `name`, `sales_price_no_vat`, `unit` FROM `economy_items` WHERE `id` = %i',
-            $itemId,
-        );
     }
 
     /**
