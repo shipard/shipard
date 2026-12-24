@@ -1,6 +1,6 @@
 # Daňová skupina a cena s DPH na položce — číselník, konfigurace, formulář (#223)
 
-**Stav:** částečně — commity 1 a 2 ze 4 hotové 2026-12-24 (základní skupiny v `world.vat`; číselník Daňové skupiny — tabulky, dokumenty, `VatGroupResolver`, provisioner, formuláře, viewer, lookup, testy); zbývá pole na položce, dokumentace a nápověda
+**Stav:** částečně — commity 1–3 ze 4 hotové 2026-12-24 (základní skupiny v `world.vat`; číselník Daňové skupiny; daňová skupina a cena s DPH na položce — sloupec, validace, `ItemPrice`, `ItemVatRate`, sekce Cena formuláře, seznam a detail, testy); zbývá dokumentace a nápověda
 
 > Task pro Claude Code (4 commity). Design: issue #223 (D1–D12). První ze
 > tří tasků: tady vzniká číselník a nová pole na položce, **doklady je
@@ -108,6 +108,24 @@ Doplněno při commitu 2 (rozhodnutí implementace, předem neschválená):
   snížená`) v nabídce řádku, v sub-tabulce i v přehledu základní skupiny;
   sazbu k dnešku ukazuje jen viewer (řádek skupiny platí pro víc dat
   a sazba se v čase mění). Sazbu bez výjimky čte `VatRateResolver::vatPctAt()`.
+
+Doplněno při commitu 3 (rozhodnutí implementace, předem neschválená):
+
+- **U17 — Sazbu pro přepočet cen položky dává jedna služba `ItemVatRate`**
+  (skupina → kód → sazba, bez skupiny základní sazba, důvody `noCode` /
+  `noRate` / `unknownGroup`); čte ji formulář položky i „Kód DPH dnes“ ve
+  vieweru skupin. Kód „Mimo DPH“ znamená sazbu 0 — cena s DPH se rovná ceně
+  bez DPH.
+- **U18 — Dvě zadané ceny si odpovídají, když sedí aspoň jedním směrem**
+  (`ItemPrice::matches()`): z ceny bez DPH vyjde cena s DPH, nebo z ceny
+  s DPH vyjde cena bez DPH po zaokrouhlení na haléře. Kdo drží 28,93
+  a 35,00 při 21 %, upozornění nedostane.
+- **U19 — Neplátce má v seznamu položek cenu bez označení.** Zadání chce
+  označení vždy; neplátce ale druhou cenu nevidí (U6) a „bez DPH“ by u něj
+  mátlo. Cena s DPH, pokud ji položka z dřívějška má, se označí i u něj.
+- **U20 — Prázdná skupina a prázdná cena s DPH se ukládají jako `NULL`**
+  (`ItemDocument::beforeSave()`), jen když klíč v datech je — chybějící
+  klíč se nepřidává, import tak pole nemaže.
 
 ## Rozsah
 

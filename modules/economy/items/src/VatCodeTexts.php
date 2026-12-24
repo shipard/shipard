@@ -35,9 +35,12 @@ final class VatCodeTexts
     public function pct(string $country, string $code, string $date): ?string
     {
         $pct = $this->rates->vatPctAt($country, $code, $date);
-        if ($pct === null) {
-            return null;
-        }
+        return $pct === null ? null : $this->formatPct($pct);
+    }
+
+    /** Procento bez jednotky a bez zbytečných nul (`21`, `12,5`). */
+    public function formatPct(float $pct): string
+    {
         $text = rtrim(rtrim(number_format($pct, 2, '.', ''), '0'), '.');
         return $this->language === 'cs' ? str_replace('.', ',', $text) : $text;
     }

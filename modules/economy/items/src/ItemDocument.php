@@ -57,6 +57,20 @@ class ItemDocument extends Document
             }
         }
 
+        if (array_key_exists('sales_price_with_vat', $data)
+            && $data['sales_price_with_vat'] !== null
+            && $data['sales_price_with_vat'] !== ''
+            && (float) $data['sales_price_with_vat'] < 0
+        ) {
+            $result->addError('sales_price_with_vat', 'Cena nesmí být záporná', 'invalid');
+        }
+
+        // Daňová skupina (#223 D4) je nepovinná; vyplněná musí existovat
+        // a nesmí být v koši. Archivovanou položka nést smí (U7).
+        if (!empty($data['vat_group']) && !$this->vatGroupUsable((int) $data['vat_group'])) {
+            $result->addError('vat_group', 'Daňová skupina neexistuje nebo je smazaná', 'invalid');
+        }
+
         // Účet (extension z economy.accounting) musí odkazovat na existující
         // aktivní analytický účet (account_level = 4). Klientský filtr
         // lookupu není bezpečnostní hranice — tady je tvrdé vynucení.
@@ -142,12 +156,35 @@ class ItemDocument extends Document
             }
         }
 
+        // Prázdná skupina a prázdná cena s DPH jsou NULL, ne 0 ani ''.
+        if (array_key_exists('vat_group', $data) && empty($data['vat_group'])) {
+            $data['vat_group'] = null;
+        }
+        if (array_key_exists('sales_price_with_vat', $data) && $data['sales_price_with_vat'] === '') {
+            $data['sales_price_with_vat'] = null;
+        }
+
         // JSON sloupce nemají auto-serializaci — encode tady, prázdný výběr → NULL.
         if (array_key_exists('content_tags', $data) && is_array($data['content_tags'])) {
             $data['content_tags'] = $data['content_tags'] === []
                 ? null
                 : json_encode(array_values($data['content_tags']), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         }
+    }
+
+    /** Existuje skupina mimo koš? Bez DB se nehlídá (přepsatelné v testech). */
+    protected function vatGroupUsable(int $vatGroupId): bool
+    {
+        if ($this->db === null) {
+            return true;
+        }
+        $row = $this->db->fetch(
+            'SELECT [id] FROM %n WHERE [id] = %i AND [docState] <> %i',
+            VatGroupDocument::TABLE,
+            $vatGroupId,
+            VatGroupDocument::STATE_DELETED,
+        );
+        return $row !== null && $row !== false;
     }
 
     private function generateCode(): string

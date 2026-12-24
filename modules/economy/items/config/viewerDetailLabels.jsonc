@@ -24,6 +24,9 @@
         "groupClassification": { "name": "Classification", "name:cs": "Klasifikace", "name:en": "Classification" },
         "groupPrice": { "name": "Price", "name:cs": "Cena", "name:en": "Price" },
         "groupDetails": { "name": "Details", "name:cs": "Detaily", "name:en": "Details" },
+        // ItemsViewer — cena v seznamu říká, o kterou jde (#223).
+        "priceWithVat": { "name": "{price} incl. VAT", "name:cs": "{price} s DPH", "name:en": "{price} incl. VAT" },
+        "priceNoVat": { "name": "{price} excl. VAT", "name:cs": "{price} bez DPH", "name:en": "{price} excl. VAT" },
         // ItemKindsViewer — skupina Přehledu druhu položky.
         "groupItemKind": { "name": "Item kind", "name:cs": "Druh položky", "name:en": "Item kind" },
         // VatGroupsViewer — daňové skupiny (#223): štítek základní skupiny,

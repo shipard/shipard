@@ -197,22 +197,17 @@ class VatGroupsViewer extends TableViewer
         if ($resolver === null || $rates === null) {
             return '';
         }
-        $country = $this->dsConfig?->getCountry() ?? 'cz';
-        $today = $this->today();
+        $rate = new ItemVatRate($resolver, $rates)->at($groupId, $this->dsConfig?->getCountry() ?? 'cz', $this->today());
 
-        $resolution = $resolver->resolve($groupId, $country, $today);
-        if (!$resolution->hasCode()) {
+        if ($rate->code === null) {
             return $this->text('vatGroupNoCode', 'no VAT code today');
         }
-        $code = (string) $resolution->code;
-        if ($rates->isOutOfScopeCode($country, $code)) {
-            // „Mimo DPH“ sazbu nemá a mít nemá.
-            return new VatCodeTexts($rates, $this->language)->titled($country, $code);
-        }
-        $pct = new VatCodeTexts($rates, $this->language)->pct($country, $code, $today);
-        return $pct !== null
-            ? $this->text('vatGroupCodeRate', '{code} — {pct} %', ['code' => $code, 'pct' => $pct])
-            : $this->text('vatGroupCodeNoRate', '{code} — no rate today', ['code' => $code]);
+        return $rate->pct !== null
+            ? $this->text('vatGroupCodeRate', '{code} — {pct} %', [
+                'code' => $rate->code,
+                'pct'  => new VatCodeTexts($rates, $this->language)->formatPct($rate->pct),
+            ])
+            : $this->text('vatGroupCodeNoRate', '{code} — no rate today', ['code' => $rate->code]);
     }
 
     /** Kolik položek mimo koš skupinu nese. */

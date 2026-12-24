@@ -21,10 +21,15 @@ class ItemsViewer extends TableViewer
      */
     private ?string $priceSuffix = null;
 
+    /** Neplátce (`economy.vatAgenda` výslovně vypnutá) — načítá se jednou na instanci. */
+    private ?bool $vatAgendaDisabled = null;
+
+    private ?SettingsStore $settings = null;
+
     public function selectRows(?string $search, array $filters, int $pageNumber): array
     {
         $sql = 'SELECT i.`id`, i.`code`, i.`name`, i.`description`, i.`item_kind`, i.`item_type`,'
-            . ' i.`unit`, i.`sales_price_no_vat`, i.`docState`, i.`docStateMain`,'
+            . ' i.`unit`, i.`sales_price_no_vat`, i.`sales_price_with_vat`, i.`docState`, i.`docStateMain`,'
             . ' k.`name` AS kind_name, u.`shortcut` AS unit_shortcut'
             . ' FROM `' . $this->table . '` i'
             . ' LEFT JOIN `economy_items_kinds` k ON k.`id` = i.`item_kind`'
@@ -98,28 +103,52 @@ class ItemsViewer extends TableViewer
         }
         $row['t2'] = $t2 !== [] ? $t2 : null;
 
-        $price = $rowData['sales_price_no_vat'] ?? null;
-        if ($price !== null && $price !== '') {
-            $shortcut = (string) ($rowData['unit_shortcut'] ?? '');
-            $formatted = number_format((float) $price, 2, ',', ' ') . $this->priceSuffix();
-            if ($shortcut !== '') {
-                $formatted .= ' / ' . $shortcut;
-            }
-            $row['t3'] = $formatted;
-        } else {
-            $row['t3'] = null;
-        }
+        $row['t3'] = $this->listPrice($rowData);
 
         return $row;
+    }
+
+    /**
+     * Cena v seznamu (#223): cena s DPH, je-li vyplněná, jinak cena bez DPH —
+     * vždy s označením, o kterou jde. Dopočtená cena se neukazuje. Neplátce
+     * má jedinou cenu, ta zůstává bez označení.
+     *
+     * @param array<string, mixed> $rowData
+     */
+    private function listPrice(array $rowData): ?string
+    {
+        $withVat = $rowData['sales_price_with_vat'] ?? null;
+        $noVat = $rowData['sales_price_no_vat'] ?? null;
+
+        if ($withVat !== null && $withVat !== '') {
+            $formatted = $this->text('priceWithVat', '{price} incl. VAT', ['price' => $this->money($withVat)]);
+        } elseif ($noVat !== null && $noVat !== '') {
+            $formatted = $this->vatAgendaDisabled()
+                ? $this->money($noVat)
+                : $this->text('priceNoVat', '{price} excl. VAT', ['price' => $this->money($noVat)]);
+        } else {
+            return null;
+        }
+
+        $shortcut = (string) ($rowData['unit_shortcut'] ?? '');
+        return $shortcut !== '' ? $formatted . ' / ' . $shortcut : $formatted;
+    }
+
+    /** Částka na dvě místa se symbolem domácí měny. */
+    private function money(mixed $amount): string
+    {
+        return number_format((float) $amount, 2, ',', ' ') . $this->priceSuffix();
     }
 
     protected function loadDetailRecord(int $recordId): ?array
     {
         return $this->db->fetchRow(
-            'SELECT i.*, k.`name` AS kind_name, u.`name` AS unit_name, u.`shortcut` AS unit_shortcut'
+            'SELECT i.*, k.`name` AS kind_name, u.`name` AS unit_name, u.`shortcut` AS unit_shortcut,'
+            . ' g.`name` AS vat_group_name'
             . ' FROM `' . $this->table . '` i'
             . ' LEFT JOIN `economy_items_kinds` k ON k.`id` = i.`item_kind`'
             . ' LEFT JOIN `core_units` u ON u.`id` = i.`unit`'
+            . ' LEFT JOIN `' . VatGroupDocument::TABLE . '` g ON g.`id` = i.`vat_group`'
             . ' WHERE i.`id` = %i',
             $recordId,
         );
@@ -137,12 +166,21 @@ class ItemsViewer extends TableViewer
         $this->addItem($classificationItems, $this->columnLabel('item_type', 'Item type'), $this->resolveItemTypeLabel((int) ($record['item_type'] ?? 3)));
 
         $pricingItems = [];
+        $this->addItem($pricingItems, $this->columnLabel('vat_group', 'VAT group'), $record['vat_group_name'] ?? null);
         $price = $record['sales_price_no_vat'] ?? null;
         if ($price !== null && $price !== '') {
             $this->addItem(
                 $pricingItems,
                 $this->columnLabel('sales_price_no_vat', 'Sales price (no VAT)'),
-                number_format((float) $price, 2, ',', ' ') . $this->priceSuffix(),
+                $this->money($price),
+            );
+        }
+        $priceWithVat = $record['sales_price_with_vat'] ?? null;
+        if ($priceWithVat !== null && $priceWithVat !== '') {
+            $this->addItem(
+                $pricingItems,
+                $this->columnLabel('sales_price_with_vat', 'Sales price (incl. VAT)'),
+                $this->money($priceWithVat),
             );
         }
         $unitName = trim((string) ($record['unit_name'] ?? ''));
@@ -197,7 +235,7 @@ class ItemsViewer extends TableViewer
     private function priceSuffix(): string
     {
         if ($this->priceSuffix === null) {
-            $value = (new SettingsStore($this->db))->get('economy.homeCurrency');
+            $value = $this->settings()->get('economy.homeCurrency');
             $code = is_string($value) ? strtolower(trim($value)) : '';
             if ($code === '') {
                 $this->priceSuffix = '';
@@ -208,6 +246,16 @@ class ItemsViewer extends TableViewer
             }
         }
         return $this->priceSuffix;
+    }
+
+    private function vatAgendaDisabled(): bool
+    {
+        return $this->vatAgendaDisabled ??= $this->settings()->get('economy.vatAgenda') === false;
+    }
+
+    private function settings(): SettingsStore
+    {
+        return $this->settings ??= new SettingsStore($this->db);
     }
 
     /**

@@ -8,7 +8,11 @@ use Shipard\Core\Form\EnumOptionsHelper;
 use Shipard\Core\Form\FormDefinition;
 use Shipard\Core\Form\FormHeaderInfo;
 use Shipard\Core\Form\RecalculateResult;
+use Shipard\Core\Form\SubtableCellFormatter;
+use Shipard\Core\Form\TabBuilder;
 use Shipard\Core\Form\TableForm;
+use Shipard\Core\Settings\SettingsStore;
+use Shipard\Module\World\Vat\VatRateResolver;
 
 class ItemsForm extends TableForm
 {
@@ -113,8 +117,8 @@ class ItemsForm extends TableForm
                     )
 
             ->section(title: 'Cena')
-                ->col()
-                    ->number('sales_price_no_vat')
+                ->col();
+        $basic = $this->addPriceElements($basic, $data)
 
             ->section(title: 'Platnost')
                 ->col()
@@ -142,6 +146,154 @@ class ItemsForm extends TableForm
             titleNew: 'Nová položka',
             tabs: [$basic, $description, $this->attachmentsTab(), $settings],
         );
+    }
+
+    /**
+     * Sekce Cena (#223 D4, D6, U6, U8, U9): daňová skupina s dnešní sazbou
+     * a obě ceny. Je-li vyplněná jediná cena, nápověda u druhé ukáže
+     * dopočtenou hodnotu — **do dat formuláře se nezapisuje**. Nesouhlasí-li
+     * obě zadané ceny, formulář jen upozorní. Neplátce skupinu ani cenu
+     * s DPH nevidí, leda když už hodnotu mají.
+     *
+     * Sazba je k zemi zdroje dat a k dnešku; doklad si kód určí sám ke své
+     * registraci DPH a datu sazby.
+     *
+     * @param array<string, mixed> $data
+     */
+    private function addPriceElements(TabBuilder $tab, array $data): TabBuilder
+    {
+        $groupId = (int) ($data['vat_group'] ?? 0);
+        $noVat = self::priceOrNull($data['sales_price_no_vat'] ?? null);
+        $withVat = self::priceOrNull($data['sales_price_with_vat'] ?? null);
+
+        $vatDisabled = $this->vatAgendaDisabled();
+        $groupHidden = $vatDisabled && $groupId <= 0;
+        $withVatHidden = $vatDisabled && $withVat === null;
+
+        // Neplátce bez skupiny a bez ceny s DPH: jedna cena jako dřív.
+        $rate = $groupHidden && $withVatHidden ? null : $this->vatRate($groupId);
+        $pct = $rate?->pct !== null ? $this->pctText($rate->pct) : null;
+
+        $groupHint = null;
+        if ($rate !== null && !$groupHidden) {
+            $groupHint = match (true) {
+                $rate->pct !== null && $rate->fromGroup => $this->formText(
+                    'economy.items.formTexts', 'item.vatGroupToday', 'Today: {code} — {pct} %.',
+                    ['code' => (string) $rate->code, 'pct' => (string) $pct],
+                ),
+                $rate->pct !== null => $this->formText(
+                    'economy.items.formTexts', 'item.vatGroupNone', 'Without a group the prices are converted at the standard rate ({pct} %).',
+                    ['pct' => (string) $pct],
+                ),
+                $rate->reason === ItemVatRateResult::NO_RATE => $this->formText(
+                    'economy.items.formTexts', 'item.vatGroupNoRate', 'VAT code {code} has no rate today — the prices are not converted.',
+                    ['code' => (string) $rate->code],
+                ),
+                $rate->fromGroup => $this->formText(
+                    'economy.items.formTexts', 'item.vatGroupNoCode', 'The group has no VAT code today — the prices are not converted.',
+                ),
+                default => null,
+            };
+        }
+
+        $noVatHint = null;
+        $withVatHint = null;
+        $mismatch = null;
+        if ($rate?->pct !== null) {
+            if ($noVat === null && $withVat !== null) {
+                $noVatHint = $this->formText(
+                    'economy.items.formTexts', 'item.priceComputed', 'Computed: {price} at {pct} % — shown only, not saved.',
+                    ['price' => (string) SubtableCellFormatter::price(ItemPrice::noVat($withVat, $rate->pct)), 'pct' => (string) $pct],
+                );
+            } elseif ($noVat !== null && $withVat === null && !$withVatHidden) {
+                $withVatHint = $this->formText(
+                    'economy.items.formTexts', 'item.priceComputed', 'Computed: {price} at {pct} % — shown only, not saved.',
+                    ['price' => (string) SubtableCellFormatter::money(ItemPrice::withVat($noVat, $rate->pct)), 'pct' => (string) $pct],
+                );
+            } elseif ($noVat !== null && $withVat !== null && !ItemPrice::matches($noVat, $withVat, $rate->pct)) {
+                $mismatch = $this->formText(
+                    'economy.items.formTexts', 'item.priceMismatch', 'The two prices do not match at {pct} %: the price without VAT gives {withVat} with VAT. Both are saved as entered.',
+                    ['pct' => (string) $pct, 'withVat' => (string) SubtableCellFormatter::money(ItemPrice::withVat($noVat, $rate->pct))],
+                );
+            }
+        }
+
+        $tab = $tab
+            ->select(
+                'vat_group',
+                options: $this->resolveVatGroupOptions($groupId),
+                triggers: 'reload',
+                required: false,
+                hidden: $groupHidden,
+                hint: $groupHint,
+            )
+            ->number('sales_price_no_vat', hint: $noVatHint, triggers: $withVatHidden ? null : 'reload')
+            ->number('sales_price_with_vat', hidden: $withVatHidden, hint: $withVatHint, triggers: 'reload');
+
+        if ($mismatch !== null) {
+            $tab = $tab->content([['type' => 'notice', 'tone' => 'warning', 'text' => $mismatch]]);
+        }
+        return $tab;
+    }
+
+    /** Cena z dat formuláře; prázdná nebo nečíselná hodnota = `null`. */
+    private static function priceOrNull(mixed $value): ?float
+    {
+        return $value !== null && $value !== '' && is_numeric($value) ? (float) $value : null;
+    }
+
+    /** Sazba, kterou se dnes přepočítávají ceny položky; `null` bez databáze nebo konfigurace. */
+    private function vatRate(int $groupId): ?ItemVatRateResult
+    {
+        if ($this->db === null || $this->config === null) {
+            return null;
+        }
+        $rates = new VatRateResolver($this->config);
+        return new ItemVatRate(new VatGroupResolver($this->db, $rates), $rates)
+            ->at($groupId > 0 ? $groupId : null, $this->dsConfig?->getCountry() ?? 'cz', $this->today());
+    }
+
+    private function pctText(float $pct): string
+    {
+        return new VatCodeTexts(new VatRateResolver($this->config), $this->language)->formatPct($pct);
+    }
+
+    /** Neplátce (#223 U6): `economy.vatAgenda` je výslovně vypnutá. */
+    protected function vatAgendaDisabled(): bool
+    {
+        return $this->db !== null
+            && (new SettingsStore($this->db))->get('economy.vatAgenda') === false;
+    }
+
+    /** Dnešek v zóně zdroje dat (přepsatelné v testech). */
+    protected function today(): string
+    {
+        return date('Y-m-d');
+    }
+
+    /**
+     * Živé daňové skupiny, základní první; skupina, kterou položka už nese,
+     * je v nabídce i z archivu.
+     *
+     * @return list<array{value: int, label: string}>
+     */
+    private function resolveVatGroupOptions(int $currentId): array
+    {
+        if ($this->db === null) {
+            return [];
+        }
+        $rows = $this->db->fetchAll(
+            'SELECT `id`, `name` FROM `' . VatGroupDocument::TABLE . '`'
+            . ' WHERE `docState` IN %in OR `id` = %i'
+            . ' ORDER BY `sort_order` ASC, `name` ASC, `id` ASC',
+            VatGroupDocument::LIVE_STATES,
+            $currentId,
+        );
+        $options = [];
+        foreach ($rows as $row) {
+            $options[] = ['value' => (int) $row['id'], 'label' => (string) $row['name']];
+        }
+        return $options;
     }
 
     public function buildHeaderInfo(array $data): ?FormHeaderInfo

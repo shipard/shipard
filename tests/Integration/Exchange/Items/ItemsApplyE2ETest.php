@@ -265,6 +265,52 @@ class ItemsApplyE2ETest extends IntegrationTestCase
         $this->assertNotNull($orphan, 'fullSync must NOT delete supplier-code mappings');
     }
 
+    // ── pole mimo výměnný formát (#223) ───────────────────────────────────
+
+    /**
+     * Výměnný formát položek daňovou skupinu ani cenu s DPH nezná (do
+     * třetího tasku #223) — import existující položky je proto nesmí
+     * smazat, ani v režimu fullSync.
+     */
+    public function testImportKeepsVatGroupAndPriceWithVat(): void
+    {
+        if ($this->db->fetchRow("SHOW COLUMNS FROM economy_items LIKE 'sales_price_with_vat'") === null
+            || $this->db->fetchRow("SHOW TABLES LIKE 'economy_items_vat_groups'") === null
+        ) {
+            $this->markTestSkipped('DS missing item VAT group columns — run ds-upgrade.');
+        }
+        $groupId = $this->db->fetchSingle(
+            'SELECT id FROM economy_items_vat_groups WHERE docState <> 90 ORDER BY id LIMIT 1',
+        );
+        if ($groupId === null) {
+            $this->markTestSkipped('DS has no item VAT group.');
+        }
+
+        foreach (['item_update_fullSync.json' => 'FV', 'item_update_mergeAdd.json' => 'MV'] as $fixture => $tag) {
+            $existingCode = $this->uniqueCode($tag);
+            $existingId = $this->seedItem([
+                'code'                 => $existingCode,
+                'name'                 => self::TEST_NAME_PREFIX . 'Pre-existing item with VAT group',
+                'item_kind'            => $this->lookupKindId('service'),
+                'unit'                 => $this->lookupUnitId('hr'),
+                'vat_group'            => (int) $groupId,
+                'sales_price_no_vat'   => null,
+                'sales_price_with_vat' => 35.00,
+            ]);
+
+            $payload = $this->loadFixture($fixture);
+            $payload['code'] = $existingCode;
+
+            $result = $this->applier->apply($payload);
+            $this->assertTrue($result->success, "Apply failed: {$result->errorCode}: {$result->errorMessage}");
+            $this->assertSame($existingId, $result->savedId);
+
+            $item = $this->db->fetchRow('SELECT * FROM economy_items WHERE id = %i', $existingId);
+            $this->assertSame((int) $groupId, (int) $item['vat_group'], "{$fixture}: skupina zůstává");
+            $this->assertEqualsWithDelta(35.0, (float) $item['sales_price_with_vat'], 0.0001, "{$fixture}: cena s DPH zůstává");
+        }
+    }
+
     // ── item_supplier_unknown ─────────────────────────────────────────────
 
     public function testSupplierUnknownSavesItemWithoutMapping(): void

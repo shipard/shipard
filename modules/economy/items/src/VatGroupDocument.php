@@ -26,7 +26,7 @@ class VatGroupDocument extends Document
 {
     public const TABLE = VatGroupCodeGenerator::TABLE;
     public const STATE_DELETED = 90;
-    /** Stavy živé skupiny (Koncept, V pořádku, Archiv k nahlédnutí) — nabízí se na položce. */
+    /** Stavy živé skupiny (Koncept, V pořádku, V opravě) — nabízí se na položce; archiv a koš ne. */
     public const LIVE_STATES = [10, 40, 80];
 
     public function validate(array &$data): ValidationResult

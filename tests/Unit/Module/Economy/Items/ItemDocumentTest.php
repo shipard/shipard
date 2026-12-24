@@ -59,6 +59,67 @@ class ItemDocumentTest extends TestCase
         $this->assertContains('sales_price_no_vat', $columns);
     }
 
+    public function testValidateNegativePriceWithVatFails(): void
+    {
+        $data = ['name' => 'Konzultace', 'item_kind' => 1, 'unit' => 1, 'sales_price_with_vat' => -0.01];
+        $result = $this->doc()->validate($data);
+
+        $this->assertSame(['sales_price_with_vat'], array_column($result->toArray(), 'column'));
+
+        foreach ([0, '35.00', null, ''] as $price) {
+            $data = ['name' => 'Konzultace', 'item_kind' => 1, 'unit' => 1, 'sales_price_with_vat' => $price];
+            $this->assertTrue($this->doc()->validate($data)->isValid(), var_export($price, true));
+        }
+    }
+
+    /** Daňová skupina (#223 D4, U7): nepovinná; vyplněná musí existovat mimo koš. */
+    public function testValidateVatGroupMustExistOutsideTrash(): void
+    {
+        $doc = new class extends ItemDocument {
+            /** @var list<int> */
+            public array $asked = [];
+
+            protected function vatGroupUsable(int $vatGroupId): bool
+            {
+                $this->asked[] = $vatGroupId;
+                return $vatGroupId === 2; // 2 = živá nebo archivovaná, ostatní neexistují / jsou v koši
+            }
+        };
+
+        $data = ['name' => 'Kniha', 'item_kind' => 1, 'unit' => 1, 'vat_group' => 2];
+        $this->assertTrue($doc->validate($data)->isValid());
+
+        $data['vat_group'] = 9;
+        $result = $doc->validate($data);
+        $this->assertSame(['vat_group'], array_column($result->toArray(), 'column'));
+        $this->assertSame('invalid', $result->toArray()[0]['code']);
+
+        foreach ([null, '', 0] as $empty) {
+            $data['vat_group'] = $empty;
+            $this->assertTrue($doc->validate($data)->isValid(), 'prázdná skupina je v pořádku');
+        }
+        $this->assertSame([2, 9], $doc->asked, 'na prázdnou skupinu se neptá');
+    }
+
+    public function testBeforeSaveTurnsEmptyVatGroupAndPriceWithVatIntoNull(): void
+    {
+        $data = ['name' => 'Kniha', 'code' => 'kniha', 'vat_group' => 0, 'sales_price_with_vat' => ''];
+        $this->doc()->beforeSave($data);
+
+        $this->assertNull($data['vat_group']);
+        $this->assertNull($data['sales_price_with_vat']);
+
+        $data = ['name' => 'Kniha', 'code' => 'kniha', 'vat_group' => 2, 'sales_price_with_vat' => '35.00'];
+        $this->doc()->beforeSave($data);
+        $this->assertSame(2, $data['vat_group']);
+        $this->assertSame('35.00', $data['sales_price_with_vat']);
+
+        $data = ['name' => 'Kniha', 'code' => 'kniha'];
+        $this->doc()->beforeSave($data);
+        $this->assertArrayNotHasKey('vat_group', $data, 'chybějící klíč se nepřidává — import pole nemaže');
+        $this->assertArrayNotHasKey('sales_price_with_vat', $data);
+    }
+
     public function testValidateAllOkWithoutDb(): void
     {
         // Without a DB the validator skips reference / uniqueness checks but

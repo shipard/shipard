@@ -17,6 +17,38 @@
             "name:cs": "Shipard pro tuto skupinu žádné kódy DPH nemá.",
             "name:en": "Shipard has no VAT codes for this group."
         },
+        // ItemsForm — sekce Cena (#223 D6, U8): dnešní sazba skupiny,
+        // dopočtená druhá cena (jen se ukazuje) a nesoulad obou cen.
+        "item.vatGroupToday": {
+            "name": "Today: {code} — {pct} %.",
+            "name:cs": "Dnes: {code} — {pct} %.",
+            "name:en": "Today: {code} — {pct} %."
+        },
+        "item.vatGroupNone": {
+            "name": "Without a group the prices are converted at the standard rate ({pct} %).",
+            "name:cs": "Bez skupiny se ceny přepočítávají základní sazbou ({pct} %).",
+            "name:en": "Without a group the prices are converted at the standard rate ({pct} %)."
+        },
+        "item.vatGroupNoCode": {
+            "name": "The group has no VAT code today — the prices are not converted.",
+            "name:cs": "Skupina dnes nemá kód DPH — ceny se nepřepočítávají.",
+            "name:en": "The group has no VAT code today — the prices are not converted."
+        },
+        "item.vatGroupNoRate": {
+            "name": "VAT code {code} has no rate today — the prices are not converted.",
+            "name:cs": "Kód DPH {code} dnes nemá sazbu — ceny se nepřepočítávají.",
+            "name:en": "VAT code {code} has no rate today — the prices are not converted."
+        },
+        "item.priceComputed": {
+            "name": "Computed: {price} at {pct} % — shown only, not saved.",
+            "name:cs": "Dopočteno: {price} při sazbě {pct} % — jen se ukazuje, neukládá se.",
+            "name:en": "Computed: {price} at {pct} % — shown only, not saved."
+        },
+        "item.priceMismatch": {
+            "name": "The two prices do not match at {pct} %: the price without VAT gives {withVat} with VAT. Both are saved as entered.",
+            "name:cs": "Ceny si při sazbě {pct} % neodpovídají: z ceny bez DPH vychází {withVat} s DPH. Uloží se obě tak, jak jsou zadané.",
+            "name:en": "The two prices do not match at {pct} %: the price without VAT gives {withVat} with VAT. Both are saved as entered."
+        },
         // VatGroupRowsForm — platnost řádku vlastní skupiny (#223 D3).
         "vatGroupRow.validityHint": {
             "name": "Both dates are inclusive; empty = no limit.",

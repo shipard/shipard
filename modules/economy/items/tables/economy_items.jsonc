@@ -191,6 +191,19 @@
             "group": "pricing"
         },
         {
+            // Prodejní cena s DPH (#223 D6) — stačí jedna z obou cen; druhá
+            // se neukládá, formulář ji jen ukáže dopočtenou (`ItemPrice`).
+            "id": "sales_price_with_vat",
+            "name": "Sales price (incl. VAT)",
+            "name:cs": "Prodejní cena s DPH",
+            "name:en": "Sales price (incl. VAT)",
+            "type": "numeric",
+            "precision": 15,
+            "scale": 4,
+            "nullable": true,
+            "group": "pricing"
+        },
+        {
             "id": "unit",
             "name": "Unit",
             "name:cs": "Jednotka",

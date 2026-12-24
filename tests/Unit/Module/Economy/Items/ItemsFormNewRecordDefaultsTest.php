@@ -38,6 +38,9 @@ class ItemsFormNewRecordDefaultsTest extends TestCase
         // Výchozí druh typu položky — dotaz `ItemKinds::defaultFor()`.
         $db->method('fetchSingle')->willReturnCallback(
             static function (string $sql, mixed ...$params) use ($hasOtherKind, &$queries): mixed {
+                if (str_contains($sql, 'core_system_settings')) {
+                    return null; // nastavení zdroje dat (sekce Cena) — nic nastaveno
+                }
                 if ($queries !== null) {
                     $queries[] = $sql;
                 }
