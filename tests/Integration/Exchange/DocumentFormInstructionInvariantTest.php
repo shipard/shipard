@@ -31,6 +31,10 @@ use Shipard\Tests\Integration\IntegrationTestCase;
  * se výchozí hodnoty formuláře a pokynu rozešly — obě cesty je mají brát ze
  * společných tříd `docs.core` (`Defaults\DocHeadDefaults`, `DocRowDefaults`).
  *
+ * Položka s daňovou skupinou (#223 D8, tasks/items-vat-groups-docs.md):
+ * formulář i pokyn dají řádku kód skupiny a cenu podle režimu dokladu —
+ * v režimu ze základu i z ceny celkem ({@see testItemWithVatGroupGivesTheSameRow()}).
+ *
  * Test po sobě uklízí (doklady partnerů fixtur, čítače řad) a běží jen nad
  * zdrojem dat s třídou `free`.
  */
@@ -97,6 +101,71 @@ class DocumentFormInstructionInvariantTest extends IntegrationTestCase
         );
         // Odpověď říká, co pokyn doplnil sám (D44).
         $this->assertNotSame([], $result->canonical['_resolve']['defaults'] ?? []);
+    }
+
+    /** @return iterable<string, array{0: int, 1: string, 2: float}> režim hlavičky, režim formátu, cena řádku */
+    public static function vatModes(): iterable
+    {
+        yield 'ze základu' => [1, 'fromBase', 31.25];
+        yield 'z ceny celkem' => [2, 'fromTotal', 35.0];
+    }
+
+    /**
+     * Položka ve snížené sazbě jen s cenou s DPH: formulář (výběr položky)
+     * i pokyn (`rows: [{item}]`) dají řádku kód skupiny — ne první kód
+     * nabídky — a cenu podle režimu dokladu, dopočtenou sazbou toho kódu.
+     */
+    #[DataProvider('vatModes')]
+    public function testItemWithVatGroupGivesTheSameRow(int $vatMode, string $formatMode, float $unitPrice): void
+    {
+        $f = $this->fixtures;
+        try {
+            $reduced = $f->vatCode('output', 'domestic', 'reduced');
+            $item = $f->groupItem('SNIZENA-S-DPH', $f->vatGroupId('reduced'), null, 35.00);
+            $partner = $f->person('customer');
+            $series = $f->seriesId('invno');
+        } catch (FixtureUnavailable $e) {
+            $this->markTestSkipped($e->getMessage());
+        }
+
+        $head = $this->formPath->open('docs_core_heads', ['doc_type' => 'invno', 'number_series' => $series]);
+        $head = $this->formPath->change('docs_core_heads', $head, 'partner', $partner);
+        if ((int) $head['vat_mode'] !== $vatMode) {
+            $head = $this->formPath->change('docs_core_heads', $head, 'vat_mode', $vatMode);
+        }
+        $formId = $this->formPath->save('docs_core_heads', $head);
+        $this->formRow($formId, $item);
+        $this->formPath->transition('docs_core_heads', $formId, 40);
+
+        $result = $this->applier->apply(self::ENVELOPE + [
+            'docType'      => 'invoiceIssued',
+            'customer'     => '@' . $f->personNumber($partner),
+            'vat'          => ['mode' => $formatMode],
+            'rows'         => [['item' => '@' . $f->itemCode($item)]],
+            'applyOptions' => ['targetDocState' => 40],
+        ]);
+        $this->assertTrue(
+            $result->success,
+            "Pokyn selhal: {$result->errorCode} — {$result->errorMessage}\n"
+                . json_encode($result->canonical['_resolve']['issues'] ?? [], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE),
+        );
+
+        $form = SavedDocument::load($this->db, $formId);
+        $instructed = SavedDocument::load($this->db, (int) $result->savedId);
+        $this->assertSame(40, (int) $form->head['docState'], 'doklad z formuláře je V pořádku');
+        $this->assertSame($vatMode, (int) $form->head['vat_mode']);
+        $this->assertSame([$reduced], array_column($form->rows, 'vat_code'), 'formulář: kód skupiny');
+        $this->assertSame($unitPrice, round((float) $form->rows[0]['unit_price'], 4), 'formulář: cena podle režimu');
+        $this->assertSame(35.0, round((float) $form->head['total_amount'], 2));
+
+        $diff = (new SavedDocumentComparator($this->tables, $f->referenceLabel(...)))->compare($form, $instructed);
+        unset($diff['head.payment_reference']);
+        $this->assertSame(
+            [],
+            $diff,
+            "režim {$formatMode}: pokyn dal jiný doklad než formulář (formulář → pokyn):\n"
+                . json_encode($diff, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE),
+        );
     }
 
     /**

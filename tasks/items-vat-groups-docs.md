@@ -1,6 +1,6 @@
 # Daňová skupina a cena s DPH na dokladech a v periodické fakturaci (#223)
 
-**Stav:** částečně — commity 1 a 2 hotové 2026-12-24 (jazyk výchozích dat modulů, U28; kód ze skupiny a cena podle režimu v `DocRowDefaults`, pokyn); zbývají commity 3–5 (formulář řádku, periodická fakturace, dokumentace)
+**Stav:** částečně — commity 1–3 hotové 2026-12-24 (jazyk výchozích dat modulů, U28; kód ze skupiny a cena podle režimu v `DocRowDefaults`, pokyn; formulář řádku dokladu); zbývají commity 4 a 5 (periodická fakturace, dokumentace a nápověda)
 
 > Task pro Claude Code (5 commitů). Design: issue #223 (D1–D12). Druhý ze
 > tří tasků, navazuje na `items-vat-groups.md` (hotový). Oba se nasazují
@@ -138,6 +138,15 @@ předpisů; OSS.
   formuláře (cs + en).
 - `applyNewRecordDefaults()` jde přes `apply()` — řádek s předvyplněnou
   položkou dostane kód ze skupiny.
+- ✓ Hotovo: `DocRowsForm::applyItemVatCode()` a `vatCodeHint()`, texty
+  `vatCode.groupNoCode` / `groupUnknown` / `itemWithoutGroup` v
+  `docs.core.formTexts`. Nápovědy jsou bezstavové — počítají se z toho, co
+  řádek právě nese: „skupina nemá kód“ jen u řádku bez kódu (po ručním
+  výběru kódu mizí), „položka nemá skupinu“ jen u prodeje v tuzemsku, kódu
+  jiného než výchozí a ne u kódu přenesení daňové povinnosti (ten volí
+  uživatel podle odběratele, výběr položky se ho netýká). Položka bez ceny
+  pro režim dokladu cenu řádku nemění (jako dřív). `DocRowDefaults::item()`
+  už klíč `unit_price` nevrací — cenu dává jen `unitPriceFor()`.
 
 ### Commit 4 — periodická fakturace
 

@@ -625,4 +625,240 @@ class DocRowsFormTest extends TestCase
             $result->formDefinition->liveSummary,
         );
     }
+
+    // ── Daňová skupina položky a cena podle režimu (#223 U21–U23) ───────────
+
+    /**
+     * Položky: 10 základní skupina s oběma cenami, 11 snížená jen s cenou
+     * s DPH, 12 snížená jen s cenou bez DPH, 15 bez skupiny jen s cenou bez
+     * DPH, 16 skupina, kterou číselník nezná.
+     */
+    private const GROUP_ITEMS = [
+        10 => ['name' => 'Služba', 'sales_price_no_vat' => '1000.0000', 'sales_price_with_vat' => '1210.00', 'vat_group' => 1, 'unit' => 4, 'item_type' => 0],
+        11 => ['name' => 'Kniha', 'sales_price_no_vat' => null, 'sales_price_with_vat' => '35.00', 'vat_group' => 2, 'unit' => null, 'item_type' => 1],
+        12 => ['name' => 'Sešit', 'sales_price_no_vat' => '31.2500', 'sales_price_with_vat' => null, 'vat_group' => 2, 'unit' => null, 'item_type' => 1],
+        15 => ['name' => 'Bez skupiny', 'sales_price_no_vat' => '200.0000', 'sales_price_with_vat' => null, 'vat_group' => null, 'unit' => null, 'item_type' => 0],
+        16 => ['name' => 'Osiřelá', 'sales_price_no_vat' => '50.0000', 'sales_price_with_vat' => null, 'vat_group' => 9, 'unit' => null, 'item_type' => 0],
+    ];
+
+    private const VAT_GROUPS = [
+        1 => ['system_code' => 'standard', 'name' => 'Základní sazba'],
+        2 => ['system_code' => 'reduced', 'name' => 'Snížená sazba'],
+    ];
+
+    /**
+     * Formulář nad hlavičkou s registrací DPH, položkami a daňovými
+     * skupinami — databáze rozlišuje dotazy podle tabulky.
+     *
+     * @param array<string, mixed> $head sloupce hlavičky přes výchozí fakturu vydanou ze základu
+     */
+    private function formWithItems(array $head = []): DocRowsForm
+    {
+        $db = $this->createMock(DataSourceConnection::class);
+        $db->method('fetchRow')->willReturnCallback(
+            static function (mixed ...$args) use ($head): ?array {
+                $sql = (string) ($args[0] ?? '');
+                $id = (int) ($args[1] ?? 0);
+                return match (true) {
+                    str_contains($sql, 'economy_items_vat_groups') => isset(self::VAT_GROUPS[$id])
+                        ? ['name' => self::VAT_GROUPS[$id]['name']]
+                        : null,
+                    str_contains($sql, 'economy_items')     => self::GROUP_ITEMS[$id] ?? null,
+                    str_contains($sql, 'vat_registrations') => ['country' => 'cz'],
+                    default => $head + [
+                        'doc_type' => 'invno', 'cash_dir' => 0, 'vat_place' => 0, 'vat_duzp' => '2026-05-06',
+                        'issue_date' => '2026-05-06', 'vat_mode' => 1, 'vat_registration' => 1,
+                        'doc_currency' => 'czk', 'home_currency' => 'czk', 'exchange_rate' => 1.0,
+                    ],
+                };
+            },
+        );
+        $db->method('fetchAll')->willReturnCallback(
+            static function (mixed ...$args): array {
+                if (!str_contains((string) ($args[0] ?? ''), '`economy_items_vat_groups`')) {
+                    return [];
+                }
+                $rows = [];
+                foreach ((array) ($args[1] ?? []) as $id) {
+                    if (isset(self::VAT_GROUPS[(int) $id])) {
+                        $rows[] = ['id' => (int) $id, 'system_code' => self::VAT_GROUPS[(int) $id]['system_code']];
+                    }
+                }
+                return $rows;
+            },
+        );
+        $form = $this->createForm();
+        $form->setDb($db);
+        $form->setConfig(ConfigRuntimeFactory::fromItems([
+            'world.vat.cz'       => JsoncParser::parseFile(dirname(__DIR__, 5) . '/modules/world/vat/config/vat-cz.jsonc'),
+            'docs.core.docTypes' => ['invno' => ['trade_dir' => 1], 'invni' => ['trade_dir' => 2]],
+        ]));
+        return $form;
+    }
+
+    /** Řádek, jak ho formulář pošle po výběru položky. @param array<string, mixed> $row */
+    private static function rowWithItem(int $item, array $row = []): array
+    {
+        return $row + ['doc_head' => 1, 'row_kind' => 1, 'price_calc_mode' => 0, 'quantity' => '1', 'item' => $item];
+    }
+
+    /** U21, U23: výběr položky přepíše kód kódem skupiny a cenu dopočítá jeho sazbou. */
+    public function testSelectingItemSetsGroupCodeAndPriceByItsRate(): void
+    {
+        $result = $this->formWithItems()->recalculate('item', self::rowWithItem(11, ['vat_code' => 'cz-120', 'unit_price' => '999']));
+
+        $this->assertSame('Kniha', $result->data['description']);
+        $this->assertSame('cz-121', $result->data['vat_code'], 'snížená sazba ze skupiny, ne dosavadní kód');
+        $this->assertSame(12.0, (float) $result->data['vat_pct']);
+        $this->assertSame(31.25, $result->data['unit_price'], '35,00 s DPH při 12 %');
+        $this->assertSame(35.0, $result->data['vat_total']);
+        $this->assertNull($this->findElement($result->formDefinition, 'vat_code')->hint);
+    }
+
+    public function testSwappingItemBetweenGroupsFollowsTheNewGroup(): void
+    {
+        $form = $this->formWithItems();
+        $reduced = $form->recalculate('item', self::rowWithItem(11))->data;
+        $this->assertSame('cz-121', $reduced['vat_code']);
+
+        $standard = $form->recalculate('item', ['item' => 10] + $reduced)->data;
+        $this->assertSame('cz-120', $standard['vat_code']);
+        $this->assertSame(1000.0, $standard['unit_price']);
+        $this->assertSame(4, $standard['unit']);
+    }
+
+    /** U22: položka bez skupiny kód nemění — řádek zůstane s kódem předchozí položky a formulář to řekne. */
+    public function testItemWithoutGroupKeepsTheCodeAndShowsHint(): void
+    {
+        $form = $this->formWithItems();
+        $result = $form->recalculate('item', self::rowWithItem(15, ['vat_code' => 'cz-121']));
+
+        $this->assertSame('cz-121', $result->data['vat_code']);
+        $this->assertSame(200.0, $result->data['unit_price']);
+        $hint = (string) $this->findElement($result->formDefinition, 'vat_code')->hint;
+        $this->assertStringContainsString('no tax group', $hint);
+
+        // Výchozí kód nabídky a řádek bez kódu nápovědu nemají.
+        foreach (['cz-120', null] as $code) {
+            $result = $form->recalculate('item', self::rowWithItem(15, ['vat_code' => $code]));
+            $this->assertSame($code, $result->data['vat_code']);
+            $this->assertNull($this->findElement($result->formDefinition, 'vat_code')->hint);
+        }
+    }
+
+    /** Hotovo když: položka bez skupiny jen s cenou bez DPH v režimu ze základu je jako dřív. */
+    public function testItemWithoutGroupAndPriceWithoutVatBehavesAsBefore(): void
+    {
+        $result = $this->formWithItems()->recalculate('item', self::rowWithItem(15, ['vat_code' => 'cz-120', 'quantity' => '2']));
+
+        $this->assertSame('Bez skupiny', $result->data['description']);
+        $this->assertSame('cz-120', $result->data['vat_code']);
+        $this->assertSame(200.0, $result->data['unit_price']);
+        $this->assertSame([400.0, 84.0, 484.0], [$result->data['vat_base'], $result->data['vat_amount'], $result->data['vat_total']]);
+    }
+
+    /**
+     * U21: tuzemské přenesení daňové povinnosti volí uživatel podle odběratele —
+     * výběr položky ani oprava její karty z řádku ho nezahodí; cena je bez DPH (U24).
+     */
+    public function testReverseChargeCodeSurvivesItemSelectionAndCardEdit(): void
+    {
+        $form = $this->formWithItems();
+        $row = self::rowWithItem(10, ['vat_code' => 'cz-150', 'vat_reverse_charge_subject' => '4']);
+
+        $result = $form->recalculate('item', $row);
+        $this->assertSame('cz-150', $result->data['vat_code']);
+        $this->assertSame('4', $result->data['vat_reverse_charge_subject']);
+        $this->assertSame(1000.0, $result->data['unit_price']);
+        $this->assertNull($this->findElement($result->formDefinition, 'vat_code')->hint);
+
+        // Položka jen s cenou s DPH: cena bez DPH se dopočítá sazbou kódu řádku.
+        $result = $form->recalculate('item', ['item' => 11] + $result->data);
+        $this->assertSame('cz-150', $result->data['vat_code']);
+        $this->assertSame(28.9256, $result->data['unit_price']);
+
+        // Položka bez skupiny: kód přenesení nápovědu „zkontrolujte kód“ nedostává.
+        $result = $form->recalculate('item', ['item' => 15] + $result->data);
+        $this->assertSame('cz-150', $result->data['vat_code']);
+        $this->assertNull($this->findElement($result->formDefinition, 'vat_code')->hint);
+    }
+
+    /** Oprava karty položky z řádku (`editTriggers`) je znovu výběr položky: ručně změněný kód se vrátí ke skupině. */
+    public function testEditingItemCardFromTheRowReappliesTheGroupCode(): void
+    {
+        $form = $this->formWithItems();
+        $row = $form->recalculate('item', self::rowWithItem(11))->data;
+
+        $manual = $form->recalculate('vat_code', ['vat_code' => 'cz-120'] + $row)->data;
+        $this->assertSame('cz-120', $manual['vat_code']);
+        $this->assertSame(31.25, $manual['unit_price'], 'ruční změna kódu cenu nepřepočítává');
+        $this->assertSame(21.0, (float) $manual['vat_pct']);
+
+        $edited = $form->recalculate('item', $manual)->data;
+        $this->assertSame('cz-121', $edited['vat_code']);
+        $this->assertSame(31.25, $edited['unit_price']);
+    }
+
+    /** D12: skupina bez kódu k datu sazby nechá řádek bez kódu a nápověda řekne proč. */
+    public function testGroupWithoutCodeClearsTheCodeAndExplainsWhy(): void
+    {
+        $form = $this->formWithItems(['vat_duzp' => '2020-06-10', 'issue_date' => '2020-06-10']);
+        $result = $form->recalculate('item', self::rowWithItem(11, ['vat_code' => 'cz-120', 'unit_price' => '77']));
+
+        $this->assertNull($result->data['vat_code']);
+        $this->assertSame(77.0, $result->data['unit_price'], 'bez kódu se cena nedopočítá a zůstává, jak byla');
+        $hint = (string) $this->findElement($result->formDefinition, 'vat_code')->hint;
+        $this->assertStringContainsString('Snížená sazba', $hint);
+        $this->assertStringContainsString('2020-06-10', $hint);
+
+        // Uživatel kód vybral sám — nápověda mizí.
+        $chosen = $form->recalculate('vat_code', ['vat_code' => 'cz-120'] + $result->data);
+        $this->assertNull($this->findElement($chosen->formDefinition, 'vat_code')->hint);
+
+        // Skupina, kterou číselník nezná: řádek bez kódu a obecná nápověda.
+        $orphan = $this->formWithItems()->recalculate('item', self::rowWithItem(16, ['vat_code' => 'cz-120']));
+        $this->assertNull($orphan->data['vat_code']);
+        $this->assertStringContainsString('no longer exists', (string) $this->findElement($orphan->formDefinition, 'vat_code')->hint);
+    }
+
+    /** D7: doklad z ceny celkem bere cenu s DPH, chybějící dopočítá. */
+    public function testDocumentFromTotalTakesThePriceWithVat(): void
+    {
+        $form = $this->formWithItems(['vat_mode' => 2]);
+
+        $computed = $form->recalculate('item', self::rowWithItem(12, ['quantity' => '3']))->data;
+        $this->assertSame('cz-121', $computed['vat_code']);
+        $this->assertSame(35.0, $computed['unit_price'], '31,25 bez DPH při 12 %');
+        $this->assertSame(105.0, $computed['vat_total']);
+
+        $this->assertSame(1210.0, $form->recalculate('item', self::rowWithItem(10))->data['unit_price']);
+    }
+
+    /** D10, U25: přijatý doklad a doklad Bez DPH skupinu nepoužijí a berou jen cenu bez DPH. */
+    public function testOutsideDomesticSaleTheItemChangesNeitherCodeNorComputesPrice(): void
+    {
+        $purchase = $this->formWithItems(['doc_type' => 'invni']);
+        $result = $purchase->recalculate('item', self::rowWithItem(11, ['vat_code' => 'cz-110', 'unit_price' => '5']));
+        $this->assertSame('cz-110', $result->data['vat_code']);
+        $this->assertSame(5.0, $result->data['unit_price'], 'z ceny s DPH se nic nedopočítává');
+        $this->assertNull($this->findElement($result->formDefinition, 'vat_code')->hint);
+        $this->assertSame(1000.0, $purchase->recalculate('item', self::rowWithItem(10))->data['unit_price']);
+
+        $noVat = $this->formWithItems(['vat_mode' => 0]);
+        $result = $noVat->recalculate('item', self::rowWithItem(10));
+        $this->assertArrayNotHasKey('vat_code', $result->data);
+        $this->assertSame(1000.0, $result->data['unit_price']);
+    }
+
+    /** Nový řádek s předvyplněnou položkou jde přes společné výchozí hodnoty — kód ze skupiny, cena jeho sazbou. */
+    public function testNewRowWithPrefilledItemGetsGroupCodeAndPrice(): void
+    {
+        $data = ['doc_head' => 1, 'item' => 11];
+        $this->formWithItems()->applyNewRecordDefaults($data);
+
+        $this->assertSame('cz-121', $data['vat_code']);
+        $this->assertSame(31.25, $data['unit_price']);
+        $this->assertSame('Kniha', $data['description']);
+        $this->assertSame(12.0, (float) $data['vat_pct']);
+    }
 }

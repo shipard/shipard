@@ -64,6 +64,24 @@
             "name:cs": "{label} — k datu bez sazby",
             "name:en": "{label} — no rate at this date"
         },
+        // Nápovědy pole Kód DPH u řádku s položkou (#223 D12, U22): daňová
+        // skupina položky k datu sazby řádku kód nemá; skupina v číselníku
+        // není; položka bez skupiny a kód jiný než výchozí.
+        "vatCode.groupNoCode": {
+            "name": "Tax group {group} has no VAT code at {date}. Choose the code yourself, or complete the group.",
+            "name:cs": "Daňová skupina {group} nemá k {date} kód DPH. Vyberte kód ručně, nebo doplňte skupinu.",
+            "name:en": "Tax group {group} has no VAT code at {date}. Choose the code yourself, or complete the group."
+        },
+        "vatCode.groupUnknown": {
+            "name": "The tax group of the item no longer exists. Choose the VAT code yourself.",
+            "name:cs": "Daňová skupina položky už neexistuje. Vyberte kód DPH ručně.",
+            "name:en": "The tax group of the item no longer exists. Choose the VAT code yourself."
+        },
+        "vatCode.itemWithoutGroup": {
+            "name": "The item has no tax group, so selecting it did not change the VAT code. Check the code.",
+            "name:cs": "Položka nemá daňovou skupinu, její výběr proto kód DPH nezměnil. Zkontrolujte ho.",
+            "name:en": "The item has no tax group, so selecting it did not change the VAT code. Check the code."
+        },
         // Název kódu DPH s předmětem plnění tuzemského přenesení (#89 D14) —
         // řádek rekapitulace i buňka kódu DPH v řádcích dokladu.
         "recap.reverseChargeSubject": {

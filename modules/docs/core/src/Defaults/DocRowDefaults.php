@@ -53,7 +53,7 @@ use Shipard\Module\World\Vat\VatRateResolver;
 final class DocRowDefaults
 {
     /**
-     * @var array<int, array{description: string, unit_price: ?float, unit: ?int, item_type: ?int,
+     * @var array<int, array{description: string, unit: ?int, item_type: ?int,
      *     price_no_vat: ?float, price_with_vat: ?float, vat_group: ?int}|null>
      */
     private array $itemCache = [];
@@ -173,10 +173,7 @@ final class DocRowDefaults
      * Formulář jimi při výběru položky řádek **přepisuje** vždy, pokyn jimi
      * jen doplňuje, co payload neuvádí (D42).
      *
-     * `unit_price` je cena bez DPH bez ohledu na doklad — čte ji už jen
-     * formulář řádku, dokud nepřejde na `unitPriceFor()`.
-     *
-     * @return array{description: string, unit_price: ?float, unit: ?int, item_type: ?int,
+     * @return array{description: string, unit: ?int, item_type: ?int,
      *     price_no_vat: ?float, price_with_vat: ?float, vat_group: ?int}|null
      */
     public function item(mixed $itemId): ?array
@@ -198,14 +195,12 @@ final class DocRowDefaults
         }
         // Cena 0 na kartě = nevyplněná (řádek by jinak dostal cenu 0 místo prázdné).
         $price = static fn (mixed $value): ?float => (float) ($value ?? 0) !== 0.0 ? (float) $value : null;
-        $noVat = $price($row['sales_price_no_vat'] ?? null);
 
         return $this->itemCache[$id] = [
             'description'    => (string) ($row['name'] ?? ''),
-            'unit_price'     => $noVat,
             'unit'           => !empty($row['unit']) ? (int) $row['unit'] : null,
             'item_type'      => isset($row['item_type']) && $row['item_type'] !== '' ? (int) $row['item_type'] : null,
-            'price_no_vat'   => $noVat,
+            'price_no_vat'   => $price($row['sales_price_no_vat'] ?? null),
             'price_with_vat' => $price($row['sales_price_with_vat'] ?? null),
             'vat_group'      => !empty($row['vat_group']) ? (int) $row['vat_group'] : null,
         ];

@@ -13,6 +13,8 @@ use Shipard\Core\Form\SubtableCellFormatter;
 use Shipard\Core\Form\TableForm;
 use Shipard\Core\Settings\SettingsStore;
 use Shipard\Module\Docs\Core\Defaults\DocRowDefaults;
+use Shipard\Module\Docs\Core\Defaults\RowVatCodeSource;
+use Shipard\Module\Economy\Items\VatGroupDocument;
 use Shipard\Module\World\Vat\VatRateResolver;
 
 /**
@@ -27,6 +29,10 @@ use Shipard\Module\World\Vat\VatRateResolver;
  * Cena, základ, DPH a celkem řádku se přepočítávají živě při každém
  * recalculate stejným kódem jako při uložení (`DocRowCalculator`, #71) —
  * viz applyLiveCalculation.
+ *
+ * Výběr položky přepisuje text, jednotku, kód DPH a cenu řádku (#223 U21–
+ * U23): kód dává daňová skupina položky, cenu režim dokladu — obojí
+ * z `DocRowDefaults`, stejně jako pokynu. Ruční změna kódu cenu nemění.
  */
 class DocRowsForm extends TableForm
 {
@@ -185,6 +191,7 @@ class DocRowsForm extends TableForm
                         triggers: 'reload',
                         required: $showVat,
                         hidden: !$showVat,
+                        hint: $showVat ? $this->vatCodeHint($data, $headContext) : null,
                     )
                     ->select(ReverseChargeSubjects::COLUMN,
                         options: ReverseChargeSubjects::options($headContext, $this->config, $rateDate),
@@ -609,18 +616,23 @@ class DocRowsForm extends TableForm
         if ($changedColumn === 'item' && !empty($data['item'])) {
             $item = $this->rowDefaults()->item($data['item']);
             if ($item !== null) {
-                // Položka = řádek: název, prodejní cena a jednotka z položky se vždy
-                // propisují do řádku (#166 D42 — pokyn jimi jen doplňuje, co payload
-                // neuvádí). Platí pro výběr z dropdownu, vytvoření nové položky,
+                // Položka = řádek: název, jednotka, kód DPH a prodejní cena z položky
+                // se vždy propisují do řádku (#166 D42 — pokyn jimi jen doplňuje, co
+                // payload neuvádí). Platí pro výběr z dropdownu, vytvoření nové položky,
                 // i edit existující položky (editTriggers: true na lookup). Uživatelské
                 // úpravy unit_price (sleva) se řeší přes samostatná pole
                 // discount_pct / discount_amount, ne přepisem unit_price.
                 $data['description'] = $item['description'];
-                if ($item['unit_price'] !== null) {
-                    $data['unit_price'] = $item['unit_price'];
-                }
                 if ($item['unit'] !== null) {
                     $data['unit'] = $item['unit'];
+                }
+                // Nejdřív kód, potom cena (#223 U23): chybějící cena se dopočítá
+                // sazbou kódu, který řádek po výběru položky nese. Položka bez
+                // ceny pro režim dokladu cenu řádku nemění.
+                $this->applyItemVatCode($data, $headContext);
+                $unitPrice = $this->rowDefaults()->unitPriceFor($data, $headContext);
+                if ($unitPrice !== null) {
+                    $data['unit_price'] = $unitPrice;
                 }
                 // Pohyb podle typu položky — jen když ho uživatel nezvolil sám:
                 // prázdný a automatický pohyb se přenastaví, ručně zvolený
@@ -661,6 +673,122 @@ class DocRowsForm extends TableForm
             $this->buildFormDefinition($data, $isNew),
             $data,
         );
+    }
+
+    /**
+     * Kód DPH řádku po výběru položky (#223 U21, U22). Daňová skupina položky
+     * kód řádku **přepíše** — i tím, že k datu sazby žádný nemá: řádek pak
+     * zůstane bez kódu a nic se nedosazuje (D12). Dvě výjimky:
+     *
+     *  - položka bez skupiny (i každý doklad mimo prodej v tuzemsku) kód
+     *    nemění — řádek smí zůstat s kódem předchozí položky a formulář na
+     *    to upozorní ({@see vatCodeHint()});
+     *  - kód, který daňová skupina nést nesmí (tuzemské přenesení daňové
+     *    povinnosti — {@see VatRateResolver::itemVatCodes()}), zůstává: volí
+     *    ho uživatel podle odběratele a oprava karty položky z řádku by ho
+     *    jinak zahodila.
+     *
+     * @param array<string, mixed> $data
+     * @param array<string, mixed>|null $headContext
+     */
+    private function applyItemVatCode(array &$data, ?array $headContext): void
+    {
+        $vatCode = $this->rowDefaults()->vatCodeFor($data, $headContext);
+        if (!$vatCode->decidedByGroup()) {
+            return;
+        }
+        $current = trim((string) ($data['vat_code'] ?? ''));
+        if ($current !== '' && !$this->isItemVatCode($headContext, $current)) {
+            return;
+        }
+        $data['vat_code'] = $vatCode->code;
+    }
+
+    /**
+     * Nápověda pole Kód DPH u řádku prodeje v tuzemsku s položkou (#223 D12,
+     * U22) — počítá se z toho, co řádek právě nese, ne z toho, co se stalo:
+     *
+     *  - řádek bez kódu a daňová skupina položky k datu sazby kód nemá: proč
+     *    je pole prázdné (název skupiny a datum);
+     *  - položka bez skupiny a kód jiný než výchozí: výběr položky kód
+     *    nezměnil, ať si ho uživatel zkontroluje. Kód, který skupina nést
+     *    nesmí (přenesení daňové povinnosti), volí uživatel podle odběratele
+     *    a nápovědu nedostává.
+     *
+     * @param array<string, mixed> $data
+     * @param array<string, mixed>|null $headContext
+     */
+    private function vatCodeHint(array $data, ?array $headContext): ?string
+    {
+        if (empty($data['item']) || !DocRowDefaults::isDomesticSale($headContext)) {
+            return null;
+        }
+        $item = $this->rowDefaults()->item($data['item']);
+        if ($item === null) {
+            return null;
+        }
+        $vatCode = $this->rowDefaults()->vatCodeFor($data, $headContext);
+        $current = trim((string) ($data['vat_code'] ?? ''));
+
+        if ($vatCode->source === RowVatCodeSource::GroupWithoutCode) {
+            if ($current !== '') {
+                return null;
+            }
+            $group = $this->vatGroupName((int) $vatCode->vatGroup);
+            return $group === null
+                ? $this->formText(
+                    'docs.core.formTexts',
+                    'vatCode.groupUnknown',
+                    'The tax group of the item no longer exists. Choose the VAT code yourself.',
+                )
+                : $this->formText(
+                    'docs.core.formTexts',
+                    'vatCode.groupNoCode',
+                    'Tax group {group} has no VAT code at {date}. Choose the code yourself, or complete the group.',
+                    ['group' => $group, 'date' => (string) $this->formatDate($vatCode->date)],
+                );
+        }
+        if ($vatCode->source === RowVatCodeSource::Default
+            && $item['vat_group'] === null
+            && $current !== ''
+            && $current !== (string) $vatCode->code
+            && $this->isItemVatCode($headContext, $current)
+        ) {
+            return $this->formText(
+                'docs.core.formTexts',
+                'vatCode.itemWithoutGroup',
+                'The item has no tax group, so selecting it did not change the VAT code. Check the code.',
+            );
+        }
+        return null;
+    }
+
+    /**
+     * Smí kód nést daňová skupina položky ({@see VatRateResolver::itemVatCodes()})?
+     * Bez země a konfigurace ne — kód se pak bere jako volba uživatele.
+     *
+     * @param array<string, mixed>|null $headContext
+     */
+    private function isItemVatCode(?array $headContext, string $vatCode): bool
+    {
+        if ($headContext === null || empty($headContext['country']) || $this->config === null) {
+            return false;
+        }
+        return array_key_exists(
+            $vatCode,
+            (new VatRateResolver($this->config))->itemVatCodes((string) $headContext['country']),
+        );
+    }
+
+    /** Název daňové skupiny pro nápovědu; `null` = skupina v číselníku není. */
+    private function vatGroupName(int $vatGroupId): ?string
+    {
+        $row = $this->db?->fetchRow(
+            'SELECT `name` FROM `' . VatGroupDocument::TABLE . '` WHERE `id` = %i',
+            $vatGroupId,
+        );
+        $name = trim((string) ($row['name'] ?? ''));
+        return $name !== '' ? $name : null;
     }
 
     /**
