@@ -1,0 +1,176 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Shipard\Tests\Unit\Module\Economy\Pos;
+
+use PHPUnit\Framework\TestCase;
+use Shipard\Core\Database\DataSourceConnection;
+use Shipard\Core\MiniApp\MiniAppContext;
+use Shipard\Core\MiniApp\MiniAppInputException;
+use Shipard\Module\Economy\Pos\PosApi;
+use Shipard\Module\Economy\Pos\Sale\RegisterScreen;
+use Shipard\Module\Economy\Pos\Sale\SaleService;
+use Shipard\Module\Economy\Pos\Texts;
+use Shipard\Tests\Unit\Module\Economy\Pos\Sale\FakeRegisters;
+use Shipard\Tests\Unit\Module\Economy\Pos\Sale\InMemorySaleStore;
+
+/**
+ * Operace miniaplikace `pos` (#222 D6): třída jen rozděluje operace a čte
+ * tvar vstupu — id z adresy i z těla, UUID, revize, velikost těla — a čas
+ * i uživatele bere z kontextu.
+ */
+class PosApiTest extends TestCase
+{
+    use PosTestSupport;
+
+    private const string UUID = '11111111-2222-4333-8444-555555555555';
+
+    private InMemorySaleStore $store;
+
+    protected function setUp(): void
+    {
+        $this->store = new InMemorySaleStore();
+    }
+
+    private function api(): PosApi
+    {
+        $store = $this->store;
+        $registers = new FakeRegisters(
+            registers: [1 => ['name' => 'Bar'], 2 => ['name' => 'Terasa']],
+            groups: [['id' => 100, 'register' => 1, 'name' => 'Nápoje']],
+            buttons: [['id' => 1, 'button_group' => 100, 'item' => 10, 'label' => '', 'color' => 'gray', 'ask' => 'none']],
+        );
+        $availability = $this->availability([10 => self::item()]);
+        $texts = Texts::of($this->posConfig());
+
+        return new class($store, $registers, $availability, $texts) extends PosApi {
+            public function __construct(
+                private readonly InMemorySaleStore $store,
+                private readonly FakeRegisters $registers,
+                private readonly FakeButtonAvailability $fakeAvailability,
+                private readonly Texts $texts,
+            ) {}
+
+            protected function screen(MiniAppContext $ctx): RegisterScreen
+            {
+                return new RegisterScreen($this->registers, $this->store, $this->fakeAvailability, $this->texts);
+            }
+
+            protected function sales(MiniAppContext $ctx): SaleService
+            {
+                return new SaleService($this->store, $this->registers, $this->fakeAvailability, $this->texts);
+            }
+
+            protected function currency(MiniAppContext $ctx): string
+            {
+                return 'CZK';
+            }
+        };
+    }
+
+    private function context(int $bodyLength = 0, ?int $userId = 7, string $now = '2026-12-24 23:30:00'): MiniAppContext
+    {
+        return new MiniAppContext(
+            'pos',
+            $this->createStub(DataSourceConnection::class),
+            new \DateTimeImmutable($now, new \DateTimeZone('Europe/Prague')),
+            userId: $userId,
+            bodyLength: $bodyLength,
+        );
+    }
+
+    /** @param array<string, mixed> $input */
+    private function refused(string $operation, array $input, int $bodyLength = 0): MiniAppInputException
+    {
+        try {
+            $this->api()->run($operation, $input, $this->context($bodyLength));
+        } catch (MiniAppInputException $e) {
+            return $e;
+        }
+        $this->fail("operace {$operation} měla vstup odmítnout");
+    }
+
+    public function testRegistersListsRegistersToChooseFrom(): void
+    {
+        $data = $this->api()->run('registers', [], $this->context());
+
+        $this->assertSame(['Bar', 'Terasa'], array_column($data['registers'], 'name'));
+        $this->assertNull($data['fixed']);
+    }
+
+    public function testOpenReadsIdsFromTheQueryStringAndTakesTodayFromTheContext(): void
+    {
+        $this->store->put(self::UUID, 1, [], 3);
+
+        // GET: všechno jsou řetězce; UUID velkými písmeny je totéž UUID.
+        $data = $this->api()->run('open', ['register' => '1', 'sale' => strtoupper(self::UUID)], $this->context());
+
+        $this->assertSame('Bar', $data['register']['name']);
+        $this->assertSame('2026-12-24', $data['today'], 'dnešek zdroje dat, ne hodiny procesu');
+        $this->assertSame('CZK', $data['currency']);
+        $this->assertSame(3, $data['sale']['revision']);
+
+        $this->assertNull($this->api()->run('open', ['register' => 1], $this->context())['sale']);
+        $this->assertNull($this->api()->run('open', ['register' => 1, 'sale' => ''], $this->context())['sale']);
+    }
+
+    public function testSaveAndCancelUseTheUserAndTimeOfTheContext(): void
+    {
+        $api = $this->api();
+        $saved = $api->run('save', [
+            'sale' => self::UUID, 'register' => 1, 'revision' => 0,
+            'rows' => [['key' => 'a', 'item' => 10, 'button' => 1, 'quantity' => 2]],
+        ], $this->context(bodyLength: 120));
+
+        $this->assertSame('saved', $saved['status']);
+        $this->assertSame(90.0, $saved['sale']['total']);
+        $this->assertSame(7, $this->store->sales[self::UUID]['user']);
+        $this->assertSame('2026-12-24 23:30:00', $this->store->sales[self::UUID]['updated']);
+
+        $this->assertSame(['status' => 'cancelled'], $api->run('cancel', ['sale' => self::UUID, 'register' => 1], $this->context()));
+        $this->assertSame([], $this->store->sales);
+    }
+
+    public function testInputShapeIsChecked(): void
+    {
+        $valid = ['sale' => self::UUID, 'register' => 1, 'revision' => 0, 'rows' => []];
+
+        foreach ([
+            'register' => [null, 0, -1, 'abc', '1.5', 1.0, true, []],
+            'sale'     => [null, '', 'abc', '11111111-2222-4333-8444-55555555555', self::UUID . "\n", 5, []],
+            'revision' => [null, -1, '0', 1.5, true],
+        ] as $field => $values) {
+            foreach ($values as $value) {
+                $e = $this->refused('save', [$field => $value] + $valid);
+                $this->assertSame($field, $e->details[0]['field'], var_export($value, true));
+                $this->assertSame('invalid', $e->details[0]['code']);
+            }
+        }
+        $this->assertSame('rows', $this->refused('save', ['rows' => 'x'] + $valid)->details[0]['field']);
+        $this->assertSame('register', $this->refused('open', ['sale' => self::UUID])->details[0]['field']);
+        $this->assertSame('sale', $this->refused('open', ['register' => '1', 'sale' => 'x'])->details[0]['field']);
+        $this->assertSame('sale', $this->refused('cancel', ['register' => 1])->details[0]['field']);
+        $this->assertSame([], $this->store->sales);
+    }
+
+    public function testWriteWithATooLargeBodyIsRefusedBeforeAnythingElse(): void
+    {
+        foreach (['save', 'cancel'] as $operation) {
+            $e = $this->refused($operation, [], PosApi::MAX_BODY_BYTES + 1);
+            $this->assertSame('_form', $e->details[0]['field']);
+            $this->assertSame('too_large', $e->details[0]['code']);
+        }
+
+        $ok = $this->api()->run('save', ['sale' => self::UUID, 'register' => 1, 'revision' => 0, 'rows' => []], $this->context(PosApi::MAX_BODY_BYTES));
+        $this->assertSame('saved', $ok['status']);
+    }
+
+    public function testApiWithoutConfigurationFailsLoudly(): void
+    {
+        // Skutečná třída bez přepsaných služeb: bez kompilované konfigurace
+        // neumí říct, co jde prodat — runner z toho udělá 500, ne tichý prodej.
+        $this->expectException(\LogicException::class);
+        (new PosApi())->run('open', ['register' => '1'], $this->context());
+    }
+}

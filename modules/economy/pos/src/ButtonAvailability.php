@@ -162,7 +162,15 @@ class ButtonAvailability
             $reason ??= self::NO_PRICE;
         }
 
-        return new ButtonItemState($itemId, true, $name, trim((string) ($item['code'] ?? '')), $price, $reason);
+        return new ButtonItemState(
+            $itemId,
+            true,
+            $name,
+            trim((string) ($item['code'] ?? '')),
+            $price,
+            $reason,
+            trim((string) ($item['unit_shortcut'] ?? '')),
+        );
     }
 
     /** Krátký štítek důvodu do seznamu tlačítek. */
@@ -242,7 +250,7 @@ class ButtonAvailability
     // ── DB přístup (přepsatelné v testech) ──────────────────────────────────
 
     /**
-     * Položky podle id — jedním dotazem.
+     * Položky podle id — jedním dotazem, se zkratkou jednotky pro řádek prodeje.
      *
      * @param list<int> $ids
      * @return list<array<string, mixed>>
@@ -253,8 +261,10 @@ class ButtonAvailability
             return [];
         }
         return $this->db->fetchAll(
-            'SELECT `id`, `code`, `name`, `vat_group`, `sales_price_no_vat`, `sales_price_with_vat`,'
-            . ' `valid_from`, `valid_to`, `docState` FROM `economy_items` WHERE `id` IN %in',
+            'SELECT i.`id`, i.`code`, i.`name`, i.`vat_group`, i.`sales_price_no_vat`, i.`sales_price_with_vat`,'
+            . ' i.`valid_from`, i.`valid_to`, i.`docState`, u.`shortcut` AS `unit_shortcut`'
+            . ' FROM `economy_items` i LEFT JOIN `core_units` u ON u.`id` = i.`unit`'
+            . ' WHERE i.`id` IN %in',
             $ids,
         );
     }

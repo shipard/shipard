@@ -42,6 +42,9 @@ class RegisterDocument extends Document
     /** Stavy, ve kterých jde měnit skupiny a tlačítka kasy (U8). */
     public const array EDITABLE_STATES = [self::STATE_DRAFT, self::STATE_EDIT];
 
+    /** Stavy, ve kterých kasa prodává — V pořádku i V opravě (#222 U8). */
+    public const array SELLING_STATES = [self::STATE_CONFIRMED, self::STATE_EDIT];
+
     /** Stavy, ve kterých kasa žije (mimo archiv a koš). */
     public const array LIVE_STATES = [self::STATE_DRAFT, self::STATE_CONFIRMED, self::STATE_EDIT];
 

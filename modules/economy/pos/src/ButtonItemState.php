@@ -21,6 +21,8 @@ final readonly class ButtonItemState
         public ?float $price,
         /** Důvod z {@see ButtonAvailability}::REASONS, `null` = jde prodat. */
         public ?string $reason,
+        /** Zkratka jednotky položky — na řádek prodeje. */
+        public string $unit = '',
     ) {}
 
     public function isAvailable(): bool

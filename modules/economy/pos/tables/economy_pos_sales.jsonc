@@ -1,0 +1,160 @@
+{
+    "tableId": 504,
+    "name": "Register sales",
+    "name:cs": "Prodeje kasy",
+    "name:en": "Register sales",
+
+    // Prodej kasy (#222 D6, U13–U18): jeden záznam na prodej, řádky jako
+    // JSON. Řádky jsou pracovní — trvalou podobu dostanou až na prodejce,
+    // proto nemají vlastní tabulku. UUID vytváří prohlížeč a task s úhradou
+    // ho použije jako `source.ref` prodejky. Záznam vznikne prvním uložením,
+    // ne otevřením kasy.
+    //
+    // Bez Document třídy — řádky zakládá a mění jen `Sale\SaleStore`
+    // (uložení s revizí je jeden podmíněný UPDATE, U15), rozpracované
+    // prodeje beze změny maže úloha cronu `pos-sales-prune` (U18). Mimo
+    // `keepOnReset`: prodej odkazuje na kasu a položky, `ds-reset` ho zahodí.
+    //
+    // `sale_uuid` má collation `utf8mb4_bin`: UUID se porovnává přesně.
+    // Všechny sloupce jsou `system` a tabulka `adminOnly` — obecné CRUD do
+    // ní nezapíše a ne-správci ji nečte; prodejní obrazovka jde přes operace
+    // miniaplikace.
+
+    "hideFromNavigation": true,
+    "adminOnly": true,
+    "systemManaged": true,
+
+    "columns": [
+        {
+            "id": "id",
+            "name": "ID",
+            "type": "int",
+            "autoIncrement": true,
+            "primaryKey": true
+        },
+        {
+            "id": "sale_uuid",
+            "name": "Sale UUID",
+            "name:cs": "UUID prodeje",
+            "name:en": "Sale UUID",
+            "type": "varchar",
+            "length": 36,
+            "collation": "utf8mb4_bin",
+            "nullable": false,
+            "system": true
+        },
+        {
+            // Prodej patří kase, kterou vznikl — jiná ho neuloží ani nezruší.
+            "id": "register",
+            "name": "Register",
+            "name:cs": "Kasa",
+            "name:en": "Register",
+            "type": "int",
+            "nullable": false,
+            "reference": "economy_pos_registers",
+            "system": true
+        },
+        {
+            // Kdo prodej založil (první uložení).
+            "id": "created_by",
+            "name": "User",
+            "name:cs": "Uživatel",
+            "name:en": "User",
+            "type": "int",
+            "nullable": true,
+            "reference": "core_system_users",
+            "system": true
+        },
+        {
+            "id": "state",
+            "name": "State",
+            "name:cs": "Stav",
+            "name:en": "State",
+            "type": "enumString",
+            "length": 10,
+            "cfgItem": "economy.pos.saleStates",
+            "default": "open",
+            "nullable": false,
+            "system": true
+        },
+        {
+            // Potvrzené řádky prodeje (`Sale\SaleRows`): klíč od prohlížeče,
+            // položka, tlačítko, text, jednotka, množství, cena, částka.
+            "id": "sale_rows",
+            "name": "Rows",
+            "name:cs": "Řádky",
+            "name:en": "Rows",
+            "type": "json",
+            "nullable": true,
+            "system": true
+        },
+        {
+            // Roste každým uložením; uložení nese revizi, ze které vychází (U15).
+            "id": "revision",
+            "name": "Revision",
+            "name:cs": "Revize",
+            "name:en": "Revision",
+            "type": "int",
+            "default": 1,
+            "nullable": false,
+            "system": true
+        },
+        {
+            // Součet částek řádků, jak ho potvrdil server (D7).
+            "id": "total",
+            "name": "Total",
+            "name:cs": "Celkem",
+            "name:en": "Total",
+            "type": "numeric",
+            "precision": 15,
+            "scale": 2,
+            "default": 0,
+            "nullable": false,
+            "system": true
+        },
+        {
+            "id": "created_at",
+            "name": "Created",
+            "name:cs": "Vytvořeno",
+            "name:en": "Created",
+            "type": "datetime",
+            "nullable": false,
+            "system": true
+        },
+        {
+            // Poslední uložení — podle něj úklid pozná opuštěný prodej (U18).
+            "id": "updated_at",
+            "name": "Changed",
+            "name:cs": "Změněno",
+            "name:en": "Changed",
+            "type": "datetime",
+            "nullable": false,
+            "system": true
+        }
+    ],
+
+    "indexes": [
+        {
+            "id": "unq_sale_uuid",
+            "type": "unique",
+            "columns": [
+                {"column": "sale_uuid"}
+            ]
+        },
+        {
+            "id": "idx_state_updated",
+            "type": "index",
+            "columns": [
+                {"column": "state"},
+                {"column": "updated_at"}
+            ]
+        },
+        {
+            "id": "idx_register",
+            "type": "index",
+            "columns": [
+                {"column": "register"}
+            ]
+        }
+    ]
+}

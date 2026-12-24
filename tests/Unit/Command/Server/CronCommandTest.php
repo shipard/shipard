@@ -135,7 +135,7 @@ class CronCommandTest extends TestCase
         ],
         'two-minutes'  => [],
         'five-minutes' => ['device-challenges-prune', 'exchange-rates-download', 'sales-registration-reconcile', 'alerts-run'],
-        'daily'        => ['mail-idempotency-prune', 'print-jobs-prune', 'vat-periods-ensure', 'periodic-invoicing-run'],
+        'daily'        => ['mail-idempotency-prune', 'print-jobs-prune', 'pos-sales-prune', 'vat-periods-ensure', 'periodic-invoicing-run'],
         'weekly'       => ['alerts-prune'],
     ];
 
@@ -222,6 +222,9 @@ class CronCommandTest extends TestCase
             'core/prints'        => ['core.prints', ['core.system', 'core.devices'], [
                 ['command' => 'print-jobs-prune', 'slot' => 'daily'],
             ]],
+            'economy/pos'        => ['economy.pos', ['core.system'], [
+                ['command' => 'pos-sales-prune', 'slot' => 'daily'],
+            ]],
             'economy/vat'        => ['economy.vat', ['core.system'], [
                 ['command' => 'vat-periods-ensure', 'slot' => 'daily'],
             ]],
@@ -237,7 +240,7 @@ class CronCommandTest extends TestCase
             ]],
             'install/mailless'   => ['install.mailless', ['core.system', 'core.alerts'], []],
             'install/portal'     => ['install.portal', ['core.system', 'core.alerts', 'core.mailOutbound'], []],
-            'install/full'       => ['install.full', ['core.system', 'core.alerts', 'core.devices', 'core.mail', 'core.prints', 'economy.vat', 'economy.periodicInvoicing', 'economy.exchangeRates', 'economy.salesRegistration'], []],
+            'install/full'       => ['install.full', ['core.system', 'core.alerts', 'core.devices', 'core.mail', 'core.prints', 'economy.pos', 'economy.vat', 'economy.periodicInvoicing', 'economy.exchangeRates', 'economy.salesRegistration'], []],
         ];
         foreach ($defs as $path => [$id, $deps, $cronJobs]) {
             mkdir($root . '/' . $path, 0755, true);
@@ -377,12 +380,12 @@ class CronCommandTest extends TestCase
         $exit = $tester->execute(['--slot' => 'daily']);
 
         $this->assertSame(0, $exit);
-        // server job ds-state-check + 2 DS × (mail-idempotency-prune, print-jobs-prune, vat-periods-ensure, periodic-invoicing-run)
-        $this->assertCount(9, $cmd->callLog);
+        // server job ds-state-check + 2 DS × (mail-idempotency-prune, print-jobs-prune, pos-sales-prune, vat-periods-ensure, periodic-invoicing-run)
+        $this->assertCount(11, $cmd->callLog);
 
         $hb = $this->readHeartbeat('daily');
         $this->assertSame(1, $hb['failedCount']);
-        $this->assertSame(9, $hb['jobsRun']);
+        $this->assertSame(11, $hb['jobsRun']);
         $this->assertSame('aaaa-aaaa-aaaa-aaaa', $hb['failures'][0]['ds']);
         $this->assertSame('mail-idempotency-prune', $hb['failures'][0]['job']);
         $this->assertSame(1, $hb['failures'][0]['exitCode']);
@@ -428,6 +431,7 @@ class CronCommandTest extends TestCase
             ['ds' => '(server)', 'job' => 'ds-state-check'],
             ['ds' => 'aaaa-aaaa-aaaa-aaaa', 'job' => 'mail-idempotency-prune'],
             ['ds' => 'aaaa-aaaa-aaaa-aaaa', 'job' => 'print-jobs-prune'],
+            ['ds' => 'aaaa-aaaa-aaaa-aaaa', 'job' => 'pos-sales-prune'],
             ['ds' => 'aaaa-aaaa-aaaa-aaaa', 'job' => 'vat-periods-ensure'],
             ['ds' => 'aaaa-aaaa-aaaa-aaaa', 'job' => 'periodic-invoicing-run'],
         ], $cmd->callLog);
@@ -1004,6 +1008,7 @@ class CronCommandTest extends TestCase
         $this->assertSame([
             ['ds' => 'aaaa-aaaa-aaaa-aaaa', 'job' => 'mail-idempotency-prune'],
             ['ds' => 'aaaa-aaaa-aaaa-aaaa', 'job' => 'print-jobs-prune'],
+            ['ds' => 'aaaa-aaaa-aaaa-aaaa', 'job' => 'pos-sales-prune'],
             ['ds' => 'aaaa-aaaa-aaaa-aaaa', 'job' => 'vat-periods-ensure'],
             ['ds' => 'aaaa-aaaa-aaaa-aaaa', 'job' => 'periodic-invoicing-run'],
         ], $cmd->callLog);

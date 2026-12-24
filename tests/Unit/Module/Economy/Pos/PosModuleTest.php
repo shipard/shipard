@@ -15,12 +15,17 @@ use Shipard\Core\Module\ModuleLoader;
 use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Module\ModuleResolver;
 use Shipard\Core\Utils\JsoncParser;
+use Shipard\Module\Economy\Pos\Command\PosSalesPruneCommand;
+use Shipard\Module\Economy\Pos\PosApi;
+use Shipard\Module\Economy\Pos\Sale\SaleState;
 
 /**
  * Deklarace doplňku economy.pos nad skutečnými soubory (#222 D1, U1, U2,
- * U7, U8, U12): doplněk mimo install.base spravovaný jen z konzole, tři
+ * U7, U8, U12): doplněk mimo install.base spravovaný jen z konzole,
  * tabulky s unikátními tableId, skupiny a tlačítka mimo navigaci, výchozí
  * hodnoty sloupců proti svým číselníkům a pravidlo „jádro o doplňku neví“.
+ * Prodejní obrazovka (U13, U18): miniaplikace `pos`, tabulka prodejů psaná
+ * jen službou a denní úklid.
  */
 class PosModuleTest extends TestCase
 {
@@ -64,12 +69,64 @@ class PosModuleTest extends TestCase
             $ids[$table] = TableDefinition::fromArray(self::table($table))->tableId;
         }
         $this->assertSame(
-            ['economy_pos_registers' => 501, 'economy_pos_groups' => 502, 'economy_pos_buttons' => 503],
+            ['economy_pos_registers' => 501, 'economy_pos_groups' => 502, 'economy_pos_buttons' => 503, 'economy_pos_sales' => 504],
             $ids,
         );
+    }
 
-        // Miniaplikaci přinese až task prodejní obrazovky (U1).
-        $this->assertArrayNotHasKey('miniApps', self::module());
+    public function testSaleScreenIsAMiniAppWithItsOwnOperations(): void
+    {
+        $apps = self::module()['miniApps'];
+        $this->assertCount(1, $apps);
+        $this->assertSame('pos', $apps[0]['id']);
+        $this->assertSame('pos', $apps[0]['component']);
+        $this->assertSame(PosApi::class, $apps[0]['api']);
+        $this->assertSame('sales', $apps[0]['navSection'], 'v navigaci v sekci Prodej');
+        $this->assertArrayNotHasKey('adminOnly', $apps[0], 'prodává obsluha, ne jen správce');
+
+        // Co zapisuje, je POST — zdroj dat jen ke čtení to odmítne před třídou.
+        $this->assertSame(
+            ['registers' => 'GET', 'open' => 'GET', 'save' => 'POST', 'cancel' => 'POST'],
+            (new PosApi())->operations(),
+        );
+    }
+
+    public function testSalesTableIsWrittenOnlyByItsService(): void
+    {
+        $table = self::table('economy_pos_sales');
+        $this->assertTrue($table['systemManaged']);
+        $this->assertTrue($table['adminOnly']);
+        $this->assertTrue($table['hideFromNavigation']);
+
+        $columns = self::columns('economy_pos_sales');
+        foreach ($columns as $id => $column) {
+            if ($id !== 'id') {
+                $this->assertTrue($column->system, "sloupec {$id} nesmí jít přepsat obecným CRUD");
+            }
+        }
+        $this->assertSame('utf8mb4_bin', self::table('economy_pos_sales')['columns'][1]['collation']);
+        $this->assertSame(SaleState::CFG_ITEM, $columns['state']->cfgItem);
+        $this->assertSame(
+            [SaleState::OPEN, SaleState::DONE],
+            array_keys(JsoncParser::parseFile(self::MODULE . '/config/saleStates.jsonc')),
+        );
+
+        $unique = array_values(array_filter(
+            $table['indexes'],
+            static fn (array $index): bool => ($index['type'] ?? '') === 'unique',
+        ));
+        $this->assertSame([['column' => 'sale_uuid']], $unique[0]['columns'], 'souběžné první uložení hlídá unikátní UUID');
+
+        // Prodej odkazuje na kasu a položky — reset ho zahodí s nimi.
+        $this->assertNotContains('economy_pos_sales', self::module()['keepOnReset'] ?? []);
+    }
+
+    public function testAbandonedSalesArePrunedDailyInActiveDataSourcesOnly(): void
+    {
+        $module = self::module();
+        $this->assertSame([PosSalesPruneCommand::class], $module['commands']);
+        $this->assertSame([['command' => 'pos-sales-prune', 'slot' => 'daily']], $module['cronJobs']);
+        $this->assertSame('pos-sales-prune', (new PosSalesPruneCommand())->getName());
     }
 
     public function testTableIdsAreUniqueAcrossAllModules(): void

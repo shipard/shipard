@@ -48,6 +48,7 @@ o doplňku neví (`ModuleKindRules`).
 | [economy_pos_registers](tables/economy_pos_registers.md) | Kasy: pokladna, povolené úhrady, co smí obsluha, tisk účtenky |
 | [economy_pos_groups](tables/economy_pos_groups.md) | Skupiny tlačítek kasy (záložky prodejní obrazovky) |
 | [economy_pos_buttons](tables/economy_pos_buttons.md) | Tlačítka skupiny: položka, text, barva, dotaz |
+| [economy_pos_sales](tables/economy_pos_sales.md) | Prodeje kasy: jeden záznam na prodej, řádky jako JSON, revize |
 
 Skupiny a tlačítka nemají vlastní seznam ani stavy (`hideFromNavigation`) —
 spravují se z formuláře kasy a řídí se jejím stavem.
@@ -167,6 +168,47 @@ jiná kasa mimo koš s aspoň jednou skupinou.
 `PosTextsTest` hlídá, že každý klíč `economy.pos.texts` má použití, česky
 i anglicky stejné parametry a fallback v PHP shodný s holým `name`.
 
+## Prodej na serveru (`Sale\`)
+
+Rozpracovaný prodej drží **server** (`tasks/pos-sale-screen.md`, #222 D6,
+D7, U13–U21); prodejní obrazovka je miniaplikace `pos` a se serverem mluví
+jen přes operace `PosApi` (`GET|POST /_ui/mini-apps/pos/op/<operace>`).
+Třída `PosApi` jen rozděluje operace a čte tvar vstupu, pravidla jsou ve
+službách bez HTTP.
+
+| Operace | Metoda | Co dělá |
+|---|---|---|
+| `registers` | GET | kasy k výběru — jen ty, na kterých jde prodávat |
+| `open` | GET | kasa, skupiny s **prodejnými** tlačítky a rozpracovaný prodej podle UUID |
+| `save` | POST | celý prodej s revizí → potvrzený stav, nebo stav ze serveru |
+| `cancel` | POST | zrušení rozpracovaného prodeje (záznam zmizí) |
+
+- **Kasa prodává V pořádku i V opravě** (`RegisterDocument::SELLING_STATES`,
+  čte `Sale\Registers`); jiná se neotevře ani neuloží.
+- **Řádky potvrzuje `Sale\SaleRows`** — čistá třída nad vstupem obrazovky,
+  uloženými řádky a `ButtonAvailability`. Řádek nese klíč od prohlížeče:
+  známý řádek si drží položku, text, jednotku i cenu z okamžiku vzniku
+  (cena se do konce prodeje nemění, ani když položka zdraží nebo přestane
+  jít prodat), nový dostane cenu položky k dnešku a položka musí jít prodat.
+  Cenu od obsluhy server přijme jen na kase s `allow_price_change`,
+  u tlačítka s dotazem na cenu a u položky bez ceny; jinak vstup odmítne.
+  Množství je kladné, nejvýš 3 desetinná místa; částku řádku počítá
+  `DocRowCalculator::computePrice()`.
+- **Uložení (`Sale\SaleService`) není chyba, ale stav:** `saved`,
+  `conflict` (na serveru je jiná revize s jinými řádky — nic se nepřepsalo,
+  odpověď nese stav ze serveru), `missing` (prodej zrušilo jiné okno nebo
+  úklid) a `done` (dokončený prodej uložit ani zrušit nejde). Opakované
+  odeslání týchž řádků je `saved` bez zápisu. Chyba vstupu (neplatný řádek,
+  nedovolená cena, cizí kasa `sale_register_mismatch`) je 422.
+- **Zapisuje jen `Sale\SaleStore`:** první uložení hlídá unikátní UUID,
+  další je jeden podmíněný `UPDATE … WHERE revision = <výchozí> AND state =
+  'open'`. Prodej patří kase, kterou vznikl.
+- **Úklid:** `shpd-ds pos-sales-prune [--days=7]` (cron `daily`, jen ve
+  stavu `active`) maže rozpracované prodeje beze změny 7 dní.
+
+Komponenta obrazovky, čtečka kódů, hledání položek a kasa na zařízení
+přijdou dalšími commity téhož tasku.
+
 ## Co fáze 1 neřeší
 
 - Prodejní obrazovka a její endpointy, úhrada, prodejka, účtenka a tisk.
@@ -179,7 +221,9 @@ i anglicky stejné parametry a fallback v PHP shodný s holým `name`.
 ## Testy
 
 - `tests/Unit/Module/Economy/Pos/` — modul a tabulky, dokumenty, zámky,
-  prodejnost, viewer, formuláře, texty, akce převzetí.
+  prodejnost, viewer, formuláře, texty, akce převzetí, operace miniaplikace
+  a úklid; `Sale/` — řádky prodeje, uložení a souběh, otevření kasy, zápis.
 - `tests/Integration/Pos/` — smazání skupiny s tlačítky, pořadí a přesun,
-  zámek potvrzené kasy, převzetí tlačítek. Zapisují, proto jen nad zdrojem
-  dat třídy `free` se zapnutým doplňkem; jinak se přeskočí.
+  zámek potvrzené kasy, převzetí tlačítek, prodej přes runner miniaplikací
+  (`SalesTest`). Zapisují, proto jen nad zdrojem dat třídy `free` se
+  zapnutým doplňkem; jinak se přeskočí.

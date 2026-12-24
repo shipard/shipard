@@ -1,8 +1,7 @@
 {
     // Maloobchodní kasa (#222) — doplněk: číselník kas a jejich skupin
-    // s tlačítky. Prodejní obrazovka (miniaplikace `pos`), úhrada a účtenka
-    // přijdou dalšími tasky; tenhle zakládá jen nastavení, ze kterého budou
-    // brát, co prodávají a kam se prodej účtuje.
+    // s tlačítky a prodejní obrazovka (miniaplikace `pos`) s rozpracovaným
+    // prodejem na serveru. Úhrada, prodejka a účtenka přijdou dalším taskem.
     "id": "economy.pos",
     "name": "Point of sale",
     "name:cs": "Maloobchodní kasa",
@@ -25,7 +24,34 @@
     "tables": [
         "economy_pos_registers",
         "economy_pos_groups",
-        "economy_pos_buttons"
+        "economy_pos_buttons",
+        "economy_pos_sales"
+    ],
+
+    // Prodejní obrazovka (#222 D1) na `/app/pos/`. Se serverem mluví jen
+    // přes operace `PosApi`; v navigaci je v sekci Prodej za prodejkami.
+    "miniApps": [
+        {
+            "id": "pos",
+            "name": "Point of sale",
+            "name:cs": "Kasa",
+            "name:en": "Point of sale",
+            "icon": "cash-register",
+            "component": "pos",
+            "api": "Shipard\\Module\\Economy\\Pos\\PosApi",
+            "navSection": "sales",
+            "navOrder": 22
+        }
+    ],
+
+    "commands": [
+        "Shipard\\Module\\Economy\\Pos\\Command\\PosSalesPruneCommand"
+    ],
+
+    // Úklid rozpracovaných prodejů beze změny 7 dní (#222 U18) — jen
+    // v aktivním zdroji dat (výchozí `states`).
+    "cronJobs": [
+        { "command": "pos-sales-prune", "slot": "daily" }
     ],
 
     // Vlastní sekce Nastavení (#222 U2). Skupiny a tlačítka samostatný
@@ -130,6 +156,11 @@
             // Na co se tlačítko po stisku zeptá (sloupec `ask`, #222 U5).
             "id": "economy.pos.buttonAsks",
             "file": "config/buttonAsks.jsonc"
+        },
+        {
+            // Stav prodeje (sloupec `economy_pos_sales.state`, #222 U13).
+            "id": "economy.pos.saleStates",
+            "file": "config/saleStates.jsonc"
         }
     ]
 }

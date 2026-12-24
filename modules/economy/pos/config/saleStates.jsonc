@@ -1,0 +1,11 @@
+{
+    // =========================================================================
+    // economy.pos.saleStates — stav prodeje kasy (#222 U13), sloupec
+    // `economy_pos_sales.state`. Konstanty `Sale\SaleState`.
+    //
+    //   open ──úhrada──▶ done   (dokončený prodej uložit ani zrušit nejde)
+    //     └── Zrušit prodej / úklid po 7 dnech beze změny = řádek zmizí
+    // =========================================================================
+    "open": { "name": "In progress", "name:cs": "Rozpracovaný", "name:en": "In progress" },
+    "done": { "name": "Completed",   "name:cs": "Dokončený",    "name:en": "Completed" }
+}

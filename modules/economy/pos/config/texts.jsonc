@@ -71,6 +71,49 @@
             "name": "Copied groups: {groups}, buttons: {buttons}. Buttons not copied: {skipped} — {reasons}.",
             "name:cs": "Převzato skupin: {groups}, tlačítek: {buttons}. Nepřevzatých tlačítek: {skipped} — {reasons}.",
             "name:en": "Copied groups: {groups}, buttons: {buttons}. Buttons not copied: {skipped} — {reasons}."
+        },
+
+        // --- Prodej (Sale\SaleRows, Sale\SaleService, #222 U16, U20) ---
+        // Chyby vstupu operací miniaplikace; `{reason}` je štítek `reason.*`.
+        "sale.registerUnavailable": {
+            "name": "This register cannot be used for selling right now.",
+            "name:cs": "Na této kase teď prodávat nejde.",
+            "name:en": "This register cannot be used for selling right now."
+        },
+        "sale.registerMismatch": {
+            "name": "The sale belongs to another register.",
+            "name:cs": "Prodej patří jiné kase.",
+            "name:en": "The sale belongs to another register."
+        },
+        "sale.tooManyRows": {
+            "name": "A sale can have at most {max} rows.",
+            "name:cs": "Prodej smí mít nejvýš {max} řádků.",
+            "name:en": "A sale can have at most {max} rows."
+        },
+        "sale.itemUnavailable": {
+            "name": "The item cannot be sold: {reason}.",
+            "name:cs": "Položku nejde prodat: {reason}.",
+            "name:en": "The item cannot be sold: {reason}."
+        },
+        "sale.quantityInvalid": {
+            "name": "The quantity must be positive with at most 3 decimal places.",
+            "name:cs": "Množství musí být kladné a mít nejvýš 3 desetinná místa.",
+            "name:en": "The quantity must be positive with at most 3 decimal places."
+        },
+        "sale.priceInvalid": {
+            "name": "The price must be positive with at most 2 decimal places.",
+            "name:cs": "Cena musí být kladná a mít nejvýš 2 desetinná místa.",
+            "name:en": "The price must be positive with at most 2 decimal places."
+        },
+        "sale.priceRequired": {
+            "name": "The item has no price — enter it.",
+            "name:cs": "Položka nemá cenu — zadej ji.",
+            "name:en": "The item has no price — enter it."
+        },
+        "sale.priceNotAllowed": {
+            "name": "The price of this item cannot be changed on this register.",
+            "name:cs": "Cenu této položky na této kase měnit nejde.",
+            "name:en": "The price of this item cannot be changed on this register."
         }
     }
 }

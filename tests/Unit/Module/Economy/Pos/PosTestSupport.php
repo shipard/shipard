@@ -53,6 +53,7 @@ trait PosTestSupport
             'economy.pos.receiptPrintModes'  => self::posJsonc($module . 'receiptPrintModes.jsonc'),
             'economy.pos.buttonColors'       => self::posJsonc($module . 'buttonColors.jsonc'),
             'economy.pos.buttonAsks'         => self::posJsonc($module . 'buttonAsks.jsonc'),
+            'economy.pos.saleStates'         => self::posJsonc($module . 'saleStates.jsonc'),
             'economy.pos.viewerDetailLabels' => self::posJsonc($module . 'viewerDetailLabels.jsonc'),
             'economy.pos.formTexts'          => self::posJsonc($module . 'formTexts.jsonc'),
             'economy.pos.texts'              => self::posJsonc($module . 'texts.jsonc'),
@@ -97,7 +98,7 @@ trait PosTestSupport
         return $override + [
             'code' => 'KAVA', 'name' => 'Káva', 'vat_group' => 1,
             'sales_price_no_vat' => null, 'sales_price_with_vat' => '45.0000',
-            'valid_from' => null, 'valid_to' => null, 'docState' => 40,
+            'valid_from' => null, 'valid_to' => null, 'docState' => 40, 'unit_shortcut' => 'ks',
         ];
     }
 }
