@@ -18,6 +18,11 @@ export function formatTotal(minor, currency) {
   return code === '' ? formatPrice(minor) : `${formatPrice(minor)} ${code}`;
 }
 
+/** Bankovka z haléřů: celá `1 000`, jinak jako částka (`0,50`). */
+export function formatNote(minor) {
+  return minor % 100 === 0 ? formatQuantity(minor * 10) : formatPrice(minor);
+}
+
 /** Množství z tisícin bez zbytečných nul: `2`, `0,35`, `1 250,125`. */
 export function formatQuantity(milli) {
   quantityFormat ??= new Intl.NumberFormat(language.current === 'en' ? 'en-US' : 'cs-CZ', { maximumFractionDigits: 3 });

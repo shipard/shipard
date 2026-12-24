@@ -4,12 +4,15 @@ import { addEntry, entryFromButton, fromServerRows, stepRow, toSaveRows } from '
 import {
   RETRY_DELAYS_MS,
   adoptOpened,
+  adoptPayConflict,
   beginSave,
   createSaveLoop,
   dismissNotice,
+  doneSale,
   failureKind,
   finishSave,
   isDirty,
+  isDone,
   needsServerCancel,
   newSale,
   rejectedRowIndexes,
@@ -143,15 +146,79 @@ test('novější revizi okno nepřepíše: převezme stav ze serveru a řekne to
   assert.equal(dismissNotice(after).notice, null);
 });
 
-test('prodej zrušený nebo dokončený jinde: okno začíná nový', () => {
+test('prodej zrušený jinde: okno začíná nový', () => {
   const state = finishSave(beginSave(withCoffee()).state, saved(1, [serverRow('a', COFFEE, 1)]), newUuid);
   const changed = withRows(state, stepRow(state.rows, 'a', 1));
 
-  for (const status of ['missing', 'done']) {
-    const after = finishSave(beginSave(changed).state, { success: true, data: { status } }, newUuid);
-    assert.deepEqual([after.uuid, after.revision, after.rows, after.notice, after.register], [NEXT, 0, [], status, 1]);
-    assert.equal(shouldSave(after), false);
-  }
+  const after = finishSave(beginSave(changed).state, { success: true, data: { status: 'missing' } }, newUuid);
+  assert.deepEqual([after.uuid, after.revision, after.rows, after.notice, after.register], [NEXT, 0, [], 'missing', 1]);
+  assert.equal(shouldSave(after), false);
+});
+
+test('prodej zaplacený jinde: okno zůstává u něj a čeká na výsledek (U34)', () => {
+  const state = finishSave(beginSave(withCoffee()).state, saved(1, [serverRow('a', COFFEE, 1)]), newUuid);
+  const changed = withRows(state, stepRow(state.rows, 'a', 1));
+
+  const after = finishSave(beginSave(changed).state, { success: true, data: { status: 'done' } }, newUuid);
+
+  assert.deepEqual([after.uuid, after.revision, after.rows, after.notice], [UUID, 1, [], null], 'tentýž prodej, bez řádků');
+  assert.deepEqual(after.done, { result: null }, 'výsledek načte obrazovka z open');
+  assert.equal(isDone(after), true);
+  assert.equal(shouldSave(after), false, 'dokončený prodej se neukládá');
+  assert.equal(saveStatus(after), 'saved');
+  assert.equal(needsServerCancel(after), false, 'a nejde zrušit');
+
+  const paid = { docId: 501, docNumber: 'PR-501', method: 'cash', amount: 46, completedAt: '2026-12-24 18:30:00' };
+  const loaded = adoptOpened(after, { uuid: UUID, state: 'done', paid }, newUuid);
+  assert.deepEqual(loaded.done.result, { docId: 501, docNumber: 'PR-501', method: 'cash', amountMinor: 4600, completedAt: '2026-12-24 18:30:00', receivedMinor: null });
+
+  // Server říká, že prodej dokončený není: platí jeho stav.
+  const reopened = adoptOpened(after, { uuid: UUID, state: 'open', revision: 1, rows: [serverRow('a', COFFEE, 1)] }, newUuid);
+  assert.deepEqual([isDone(reopened), reopened.rows.length, reopened.notice], [false, 1, null]);
+});
+
+test('částky k úhradě patří potvrzenému stavu a obnova je drží aktuální (U30)', () => {
+  const payables = { cash: { enabled: true, amount: 46 }, card: { enabled: false, amount: 45.5, reason: 'bez terminálu' } };
+  const response = saved(1, [serverRow('a', COFFEE, 1)]);
+  response.data.sale.payables = payables;
+  const state = finishSave(beginSave(withCoffee()).state, response, newUuid);
+  assert.deepEqual(state.payables, payables);
+
+  const same = { uuid: UUID, state: 'open', revision: 1, rows: [serverRow('a', COFFEE, 1)], payables };
+  assert.equal(adoptOpened(state, same, newUuid), state, 'stejná revize a stejné částky = nic nového');
+
+  // Pokladna dostala terminál: revize stejná, kartou už platit jde.
+  const withCard = { ...same, payables: { ...payables, card: { enabled: true, amount: 45.5, reason: null } } };
+  const refreshed = adoptOpened(state, withCard, newUuid);
+  assert.equal(refreshed.payables.card.enabled, true);
+  assert.equal(refreshed.rows, state.rows, 'řádky zůstávají');
+
+  const opened = adoptOpened(newSale(UUID, 1), same, newUuid);
+  assert.deepEqual(opened.payables, payables, 'obnovená stránka je má z open');
+});
+
+test('zaplacený prodej nese výsledek, s přijatou hotovostí jen v okně, které platilo', () => {
+  const state = finishSave(beginSave(withCoffee()).state, saved(3, [serverRow('a', COFFEE, 1)]), newUuid);
+  const paid = { docId: 501, docNumber: 'PR-501', method: 'cash', amount: 45.5, completedAt: '2026-12-24 18:30:00' };
+
+  const done = doneSale(state, paid, 5000);
+
+  assert.deepEqual([done.uuid, done.register, done.revision, done.rows, done.savedRows], [UUID, 1, 3, [], []]);
+  assert.deepEqual([done.done.result.amountMinor, done.done.result.receivedMinor], [4550, 5000]);
+  assert.equal(isDirty(done), false);
+  assert.equal(adoptOpened(done, { uuid: UUID, state: 'done', paid }, newUuid), done, 'obnova výsledek nepřepíše — přijato by zmizelo');
+  assert.equal(adoptOpened(done, null, newUuid), done);
+});
+
+test('úhrada skončila konfliktem: platí stav ze serveru a obsluha to ví (U35)', () => {
+  const state = finishSave(beginSave(withCoffee()).state, saved(1, [serverRow('a', COFFEE, 1)]), newUuid);
+  const server = { uuid: UUID, state: 'open', revision: 2, rows: [serverRow('a', COFFEE, 2)], payables: { cash: { enabled: true, amount: 90 } } };
+
+  const after = adoptPayConflict(state, server);
+
+  assert.deepEqual([after.revision, after.rows[0].quantity, after.notice], [2, 2000, 'payConflict']);
+  assert.deepEqual(after.payables, server.payables);
+  assert.equal(isDirty(after), false);
 });
 
 test('odmítnuté řádky zůstávají, neposílají se dokola a oprava je pustí znovu', () => {
@@ -243,12 +310,19 @@ test('obnova za běhu: změna jinde se převezme s hláškou, zmizelý a dokonč
   const missing = adoptOpened(state, null, newUuid);
   assert.deepEqual([missing.uuid, missing.rows, missing.notice], [NEXT, [], 'missing']);
 
+  // Dokončený prodej bez prodejky (nemá nastat): začíná nový.
   const done = adoptOpened(state, { uuid: UUID, state: 'done' }, newUuid);
   assert.deepEqual([done.uuid, done.notice], [NEXT, 'done']);
-
-  // Dokončený prodej z paměti prohlížeče po obnovení stránky: nový bez hlášky.
-  const stale = adoptOpened(newSale(UUID, 1), { uuid: UUID, state: 'done' }, newUuid);
+  const stale = adoptOpened(newSale(UUID, 1), { uuid: UUID, state: 'done', paid: { docId: null } }, newUuid);
   assert.deepEqual([stale.uuid, stale.notice], [NEXT, null]);
+
+  // Zaplacený prodej se otevře s výsledkem, ne jako prázdný — za běhu i po obnovení stránky (U34).
+  const paid = { docId: 501, docNumber: 'PR-501', method: 'card', amount: 45, completedAt: '2026-12-24 18:30:00' };
+  for (const before of [state, newSale(UUID, 1)]) {
+    const result = adoptOpened(before, { uuid: UUID, state: 'done', paid }, newUuid);
+    assert.deepEqual([result.uuid, result.rows, result.notice], [UUID, [], null]);
+    assert.deepEqual([result.done.result.docId, result.done.result.method, result.done.result.amountMinor], [501, 'card', 4500]);
+  }
 });
 
 test('obnova nepřepíše rozepsané změny ani běžící uložení', () => {

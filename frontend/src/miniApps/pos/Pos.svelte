@@ -10,11 +10,17 @@
   // (`shipard:scan`) i v režimu klávesnice vede do `scan()`, hledání obsluhy
   // do téže operace `search`. Kasa s vypnutým hledáním nemá ani jedno.
   //
+  // Úhrada (U29–U35, payment.js): platí se jen uložený prodej, částku dává
+  // server. Dokud není znám výsledek, je obrazovka zamčená — prodej nejde
+  // změnit, zrušit ani opustit a čtečka i dlaždice mlčí. Zaplacený prodej
+  // ukáže výsledek místo řádků (U39); další položka začne nový prodej.
+  //
   // Co komponenta drží:
   //   offer   nabídka kas z operace `registers`
   //   screen  otevřená kasa z operace `open` (nastavení kasy, skupiny, měna)
   //   sale    stav prodeje (saleSync.js) — jediné místo, kde se mění, jsou
-  //           `change()`, smyčka ukládání a převzetí stavu ze serveru
+  //           `change()`, smyčka ukládání, převzetí stavu ze serveru a výsledek úhrady
+  //   pay     stav úhrady (payment.js), `null` = neplatí se
   //
   // Obnova (tlačítka i prodej) běží při návratu do okna a jednou za 5 minut;
   // rozepsané řádky ani otevřený dialog nepřepíše (`adoptOpened`).
@@ -32,13 +38,30 @@
   import { noticeStore } from '../../stores/notice.svelte.js';
   import { statusItemsStore } from '../../stores/statusItems.svelte.js';
   import PosAskDialog from './PosAskDialog.svelte';
+  import PosPayment from './PosPayment.svelte';
   import PosRegisterChoice from './PosRegisterChoice.svelte';
+  import PosResult from './PosResult.svelte';
   import PosRowDialog from './PosRowDialog.svelte';
   import PosRows from './PosRows.svelte';
   import PosSearchDialog from './PosSearchDialog.svelte';
   import PosTiles from './PosTiles.svelte';
   import PosTotal from './PosTotal.svelte';
   import { itemAsButton, scanGate, scanOutcome, searchText } from './itemSearch.js';
+  import {
+    beginPay,
+    canConfirm,
+    chosen,
+    createPayRun,
+    defaultMethod,
+    isLocked,
+    isPayable,
+    openPayment,
+    paymentMethods,
+    receivedMinor,
+    refusedRowIndexes,
+    withMethod,
+    withReceived,
+  } from './payment.js';
   import {
     canSwitchRegister,
     chooseRegister,
@@ -62,10 +85,14 @@
     totalMinor,
   } from './saleRows.js';
   import {
+    NOTICE_MISSING,
     adoptOpened,
+    adoptPayConflict,
     createSaveLoop,
     dismissNotice,
+    doneSale,
     isDirty,
+    isDone,
     needsServerCancel,
     newSale,
     rejectedRowIndexes,
@@ -110,6 +137,10 @@
   // Čtečka psala do číselné klávesnice dialogu — dialog začne znovu.
   let dialogSeq = $state(0);
 
+  // Úhrada: stav obrazovky úhrady a důvody, proč prodejka nevznikla (U37, U38).
+  let pay = $state.raw(null);
+  let payRefusal = $state.raw(null); // {details}
+
   // Obnova tlačítek a prodeje: běží nejvýš jedna, čas poslední hlídá návrat do okna.
   let refreshing = false;
   let lastRefresh = 0;
@@ -146,6 +177,78 @@
     newUuid: randomUuid,
   });
   onDestroy(() => loop.stop());
+
+  // --- úhrada (U29–U35) -----------------------------------------------------
+
+  const payRun = createPayRun({
+    send: (body) => api.write('pay', body),
+    check: () => api.read('open', { register: pay.request.register, sale: pay.request.sale }),
+    getPay: () => pay,
+    setPay: (next) => {
+      pay = next;
+    },
+    onOutcome: settlePay,
+  });
+  onDestroy(() => payRun.stop());
+
+  /** K úhradě: způsob vybere tlačítko kasy, jinak obrazovka úhrady (U29). */
+  function startPay(method = null) {
+    if (!payable || pay !== null) return;
+    const wanted = method ?? defaultMethod(methods);
+    if (wanted === null) return;
+    payRefusal = null;
+    sale = dismissNotice(sale);
+    pay = openPayment(wanted);
+    // Neuložený prodej se nejdřív uloží (U30).
+    loop.poke();
+  }
+
+  function closePay() {
+    if (pay !== null && !isLocked(pay)) pay = null;
+  }
+
+  function confirmPay() {
+    if (!canConfirm(pay, sale, methods)) return;
+    // Přijato zná jen tohle okno — výsledek ho ukáže, na server nejde (D10).
+    payReceived = receivedMinor(pay);
+    pay = beginPay(pay, sale, chosen(pay, methods).minor).pay;
+    payRun.start();
+  }
+
+  let payReceived = null;
+
+  /** Úhrada má výsledek (payment.js `createPayRun`). */
+  function settlePay(outcome) {
+    switch (outcome.kind) {
+      case 'paid':
+        sale = doneSale(sale, outcome.paid, payReceived);
+        focusKey = null;
+        break;
+      case 'conflict':
+        sale = adoptPayConflict(sale, outcome.sale);
+        break;
+      case 'missing':
+        sale = { ...newSale(randomUuid(), sale.register), notice: NOTICE_MISSING };
+        break;
+      case 'refused':
+        payRefusal = { details: outcome.details ?? [] };
+        break;
+      case 'expired':
+        // Výsledek zjistí obrazovka po novém přihlášení operací `open`.
+        authStore.clearAuth();
+        break;
+      default:
+        // `failed`: obrazovka úhrady zůstává otevřená a řekne proč.
+        break;
+    }
+  }
+
+  /** Nový prodej po zaplaceném (U39). */
+  function nextSale() {
+    if (sale === null || !isDone(sale)) return;
+    sale = newSale(randomUuid(), sale.register);
+    focusKey = null;
+  }
 
   // --- výběr a otevření kasy (U24) ----------------------------------------
 
@@ -224,7 +327,8 @@
   // --- obnova tlačítek a prodeje -------------------------------------------
 
   async function refresh() {
-    if (phase !== 'sale' || refreshing || sessionExpired) return;
+    // Zamčená úhrada si výsledek zjišťuje sama — obnova by jí měnila prodej pod rukama.
+    if (phase !== 'sale' || refreshing || sessionExpired || isLocked(pay)) return;
     refreshing = true;
     const { uuid, register } = sale;
     const response = await api.read('open', { register, sale: uuid });
@@ -234,8 +338,8 @@
       expired();
       return;
     }
-    // Obsluha mezitím přešla jinam (jiná kasa, výběr).
-    if (phase !== 'sale' || sale.register !== register) return;
+    // Obsluha mezitím přešla jinam (jiná kasa, výběr) nebo odeslala úhradu.
+    if (phase !== 'sale' || sale.register !== register || isLocked(pay)) return;
     if (!response.success) {
       // Kasa přestala být k prodeji a prodej je prázdný: zpět na výběr.
       // S řádky na obrazovce to řekne uložení a prodej zůstává (D7).
@@ -262,11 +366,15 @@
     const onVisible = () => {
       if (document.visibilityState === 'visible') onFocus();
     };
-    // Spojení je zpět: neuložený prodej nečeká na další pokus.
-    const onOnline = () => loop.poke();
+    // Spojení je zpět: neuložený prodej ani úhrada nečekají na další pokus.
+    const onOnline = () => {
+      loop.poke();
+      payRun.poke();
+    };
     // Zavření stránky by neuložené řádky zahodilo — prohlížeč se zeptá.
+    // Stejně tak během úhrady, dokud není znám výsledek.
     const onBeforeUnload = (event) => {
-      if (sale !== null && saveStatus(sale) === 'unsaved') event.preventDefault();
+      if ((sale !== null && saveStatus(sale) === 'unsaved') || isLocked(pay)) event.preventDefault();
     };
     window.addEventListener('focus', onFocus);
     document.addEventListener('visibilitychange', onVisible);
@@ -288,7 +396,8 @@
 
   /** Obsluha změnila řádky: obrazovka hned, uložení na pozadí. */
   function change(rows, key = null) {
-    if (sale === null || rows === sale.rows) return;
+    if (sale === null || rows === sale.rows || pay !== null) return;
+    payRefusal = null;
     sale = withRows(dismissNotice(sale), rows);
     if (key !== null) {
       focusKey = key;
@@ -298,6 +407,9 @@
   }
 
   function add(entry) {
+    if (pay !== null) return;
+    // Po zaplaceném prodeji první položka rovnou začne nový (U39).
+    if (isDone(sale)) nextSale();
     const result = addEntry(sale.rows, entry, randomUuid());
     if (result.key === null) {
       noticeStore.show(t('posApp.rows.full', { max: MAX_ROWS }), { level: 'warning' });
@@ -357,7 +469,8 @@
     return scanGate({
       searchEnabled,
       blocked: readOnly || sessionExpired,
-      dialogOpen: ask !== null || editKey !== null || confirmCancel,
+      // Během úhrady čtečka nic nepřidá (U34).
+      dialogOpen: ask !== null || editKey !== null || confirmCancel || pay !== null,
     });
   }
 
@@ -450,7 +563,16 @@
   let rows = $derived(sale?.rows ?? []);
   let total = $derived(totalMinor(rows));
   let status = $derived(sale === null ? 'saved' : saveStatus(sale));
-  let rejected = $derived(sale === null ? new Set() : rejectedRowIndexes(sale));
+  let done = $derived(sale !== null && isDone(sale));
+  // Řádky s důvodem: odmítnuté uložením, nebo ty, kvůli kterým nevznikla prodejka.
+  let rejected = $derived.by(() => {
+    if (sale === null) return new Set();
+    return payRefusal === null ? rejectedRowIndexes(sale) : refusedRowIndexes(payRefusal.details);
+  });
+  let refusalMessages = $derived(
+    payRefusal === null ? [] : [...new Set(payRefusal.details.map((detail) => String(detail?.message ?? '')).filter((message) => message !== ''))],
+  );
+  let methods = $derived(screen === null ? [] : paymentMethods(screen.register, sale !== null && !isDirty(sale) ? sale.payables : null));
   let rejectedMessages = $derived(
     status === 'rejected' ? [...new Set(sale.details.map((detail) => String(detail?.message ?? '')).filter((message) => message !== ''))] : [],
   );
@@ -459,6 +581,23 @@
   let readOnly = $derived(status === 'readOnly' || statusItemsStore.items.some((item) => item.id === READ_ONLY_STATUS_ID));
   let groups = $derived(screen?.groups ?? []);
   let searchEnabled = $derived(phase === 'sale' && screen?.register.allowItemSearch === true);
+  // K úhradě jde prodej s řádky, který jde ukládat; uložení dožene obrazovka úhrady (U30).
+  let payable = $derived(
+    phase === 'sale' && sale !== null && !done && rows.length > 0 && !readOnly && !sessionExpired && status !== 'rejected' && methods.some((entry) => entry.enabled),
+  );
+  // Obrazovka úhrady nemá co platit: prodej se změnil jinde, zmizel, je
+  // zaplacený nebo ho server odmítl uložit — obsluha uvidí důvod v prodeji.
+  $effect(() => {
+    if (pay === null || isLocked(pay)) return;
+    if (done || rows.length === 0 || status === 'rejected' || sale.notice !== null) pay = null;
+  });
+  // Zaplacený prodej se otevřel bez výsledku (dokončilo ho jiné okno): načíst ho.
+  $effect(() => {
+    if (!done || sale.done.result !== null) return;
+    refresh();
+    const timer = setInterval(refresh, 5000);
+    return () => clearInterval(timer);
+  });
 
   // Čtečka jen při otevřené kase s hledáním (U25): odběr mostu i klávesy.
   $effect(() => {
@@ -483,6 +622,11 @@
       event.preventDefault();
       event.stopPropagation();
       if (ask !== null || editKey !== null) dialogSeq += 1;
+      // Čtečka psala do Přijato: číslice z kódu tam nepatří.
+      if (pay !== null && !isLocked(pay)) {
+        pay = withReceived(pay, '');
+        paySeq += 1;
+      }
       scan(code);
     };
     window.addEventListener('keydown', onKey, true);
@@ -491,7 +635,11 @@
       window.removeEventListener('keydown', onKey, true);
     };
   });
-  let hasNotices = $derived(sessionExpired || readOnly || status === 'rejected' || (sale !== null && sale.notice !== null));
+  // Obrazovka úhrady vzniká znovu, když jí čtečka zapsala do Přijato.
+  let paySeq = $state(0);
+  let hasNotices = $derived(
+    sessionExpired || readOnly || status === 'rejected' || payRefusal !== null || (sale !== null && sale.notice !== null),
+  );
 
   // Rozložení podle změřené plochy obrazovky kasy (U27).
   let width = $state(0);
@@ -525,7 +673,7 @@
               icon={iconSearch}
               variant="secondary"
               size="sm"
-              disabled={readOnly || sessionExpired}
+              disabled={readOnly || sessionExpired || pay !== null}
               onclick={() => openSearch()}
               testid="pos-search-open"
             />
@@ -555,6 +703,12 @@
               <p class="shpd-pos__notice-text">{t('posApp.rejected.text')}</p>
             </Notice>
           {/if}
+          {#if payRefusal !== null}
+            <Notice tone="danger" title={t('posApp.pay.refused.title')} items={refusalMessages} data-testid="pos-pay-refused">
+              <p class="shpd-pos__notice-text">{t('posApp.pay.refused.text')}</p>
+              <Button label={t('posApp.notice.dismiss')} variant="secondary" size="sm" onclick={() => (payRefusal = null)} testid="pos-pay-refused-dismiss" />
+            </Notice>
+          {/if}
           {#if sale.notice !== null}
             <Notice tone="warning" title={t(`posApp.notice.${sale.notice}.title`)} data-testid="pos-sale-notice" data-notice={sale.notice}>
               <p class="shpd-pos__notice-text">{t(`posApp.notice.${sale.notice}.text`)}</p>
@@ -564,12 +718,27 @@
         </div>
         {/if}
 
-        <PosRows {rows} {rejected} {focusKey} {focusSeq} onStep={(key, step) => change(stepRow(sale.rows, key, step), key)} onEdit={(key) => (editKey = key)} />
+        {#if done}
+          <PosResult result={sale.done.result} currency={screen.currency} onNext={nextSale} />
+        {:else}
+          <PosRows {rows} {rejected} {focusKey} {focusSeq} onStep={(key, step) => change(stepRow(sale.rows, key, step), key)} onEdit={(key) => (editKey = key)} />
+        {/if}
       </div>
     </section>
 
     <div class="shpd-pos__total">
-      <PosTotal {total} currency={screen.currency} {status} empty={rows.length === 0} onCancel={() => (confirmCancel = true)} />
+      <PosTotal
+        total={done ? (sale.done.result?.amountMinor ?? 0) : total}
+        currency={screen.currency}
+        {status}
+        empty={rows.length === 0}
+        {done}
+        {methods}
+        buttons={screen.register.showPaymentButtons}
+        {payable}
+        onPay={startPay}
+        onCancel={() => (confirmCancel = true)}
+      />
     </div>
 
     <div class="shpd-pos__tiles">
@@ -580,7 +749,7 @@
           </Notice>
         </div>
       {:else}
-        <PosTiles {groups} bind:groupId disabled={readOnly || sessionExpired} onPick={pickButton} />
+        <PosTiles {groups} bind:groupId disabled={readOnly || sessionExpired || pay !== null} onPick={pickButton} />
       {/if}
     </div>
   </div>
@@ -595,6 +764,23 @@
       onPick={pickFound}
       onClose={() => (searchOpen = false)}
     />
+  {/if}
+
+  {#if pay !== null}
+    {#key paySeq}
+      <PosPayment
+        {pay}
+        {methods}
+        currency={screen.currency}
+        notes={screen.quickCash ?? []}
+        ready={isPayable(sale)}
+        confirmable={canConfirm(pay, sale, methods)}
+        onMethod={(method) => (pay = withMethod(pay, method))}
+        onReceived={(text) => (pay = withReceived(pay, text))}
+        onConfirm={confirmPay}
+        onClose={closePay}
+      />
+    {/key}
   {/if}
 
   {#if ask !== null}

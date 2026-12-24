@@ -332,15 +332,21 @@ klíči `posApp.*`; texty ze serveru (důvody, chyby) v katalogu doplňku.
 (testy `frontend/tests/Unit/pos/`): `money.js` (částky v haléřích a množství
 v tisícinách — místní celek je předběžný, platí server), `saleRows.js`
 (slučování řádků, − / +, úprava), `saleSync.js` (stav prodeje, fronta
-ukládání a převzetí stavu ze serveru), `registerChoice.js` (pořadí výběru
+ukládání a převzetí stavu ze serveru), `payment.js` (úhrada — způsoby
+a částky ze serveru, Přijato a Vrátit, co s odpovědí `pay` a opakování
+po výpadku), `registerChoice.js` (pořadí výběru
 kasy a paměť prohlížeče), `wedgeScanner.js` (čtečka v režimu klávesnice)
 a `itemSearch.js` (co s načteným kódem, běh hledání se zdržením psaní
 a zahozením staršího výsledku).
 **Obrazovka** je `Pos.svelte` s dílčími komponentami tamtéž: výběr kasy
 (`PosRegisterChoice`), dlaždice tlačítek po skupinách (`PosTiles`), řádky
-prodeje s − / + (`PosRows`), celkem se Zrušit prodej a zatím neaktivním
-Zaplatit (`PosTotal`), dotaz tlačítka na množství nebo cenu (`PosAskDialog`)
-a úprava řádku (`PosRowDialog`). Množství a cena se zadávají sdílenou
+prodeje s − / + (`PosRows`), celkem se Zrušit prodej a Zaplatit — u kasy
+s tlačítky úhrady Hotově / Kartou — (`PosTotal`), obrazovka úhrady
+(`PosPayment`), výsledek zaplaceného prodeje (`PosResult`), dotaz tlačítka
+na množství nebo cenu (`PosAskDialog`) a úprava řádku (`PosRowDialog`).
+**Po stisku Zaplaceno obrazovka neodejde, dokud neví, jak úhrada dopadla**:
+při výpadku posílá totéž volání `pay` znovu, po chybě serveru se zeptá na
+prodej přes `open` — podrobně `docs/frontend.md` → Miniaplikace Kasa. Množství a cena se zadávají sdílenou
 číselnou klávesnicí `components/ui/NumberPad.svelte` (logika
 `utils/numberPad.js`), hardwarová klávesnice funguje také. Rozložení řídí
 změřená plocha (`screenLayout.js`): dva sloupce od šířky `48rem`, když je
@@ -399,8 +405,7 @@ s prázdným prodejem a jen když ji neurčilo zařízení.
 
 ## Co zatím není
 
-- Obrazovka úhrady, účtenka a tisk — server zaplatit umí (operace `pay`),
-  na obrazovce je Zaplatit zatím neaktivní.
+- Tisk účtenky, otevření zásuvky a přehled dnešních prodejů.
 - Vynucení kasy zařízení na serveru — `deviceId` je nápověda (výše).
 - Návod pro uživatele v `help/`.
 - Datové sady a převod nastavení kasy ze starého Shipardu — kasa nemá
@@ -422,5 +427,5 @@ s prázdným prodejem a jen když ji neurčilo zařízení.
   `registers` (`DeviceRegisterTest`). Zapisují, proto jen nad zdrojem dat
   třídy `free` se zapnutým doplňkem; jinak se přeskočí.
 - `frontend/tests/Unit/pos/` — čisté funkce obrazovky (částky, řádky,
-  ukládání a souběh, výběr kasy, rozložení, čtečka v režimu klávesnice,
-  hledání); `frontend/tests/Unit/numberPad.test.mjs` — číselná klávesnice.
+  ukládání a souběh, úhrada a výpadek v každém jejím okamžiku, výběr kasy,
+  rozložení, čtečka v režimu klávesnice, hledání); `frontend/tests/Unit/numberPad.test.mjs` — číselná klávesnice.

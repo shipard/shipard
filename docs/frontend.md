@@ -1121,8 +1121,9 @@ každou cestu pod `/app/` — a o tom, co nakreslí, rozhoduje adresa.
 
 ### Miniaplikace Kasa
 
-První skutečná miniaplikace (#222, `tasks/pos-sale-screen.md`): prodejní
-obrazovka doplňku Maloobchodní kasa na `/app/pos/`. Co dělá a jak mluví se
+První skutečná miniaplikace (#222, `tasks/pos-sale-screen.md`,
+`tasks/pos-payment.md`): prodejní obrazovka doplňku Maloobchodní kasa na
+`/app/pos/`. Co dělá a jak mluví se
 serverem, popisuje [README doplňku](../modules/economy/pos/README.md);
 obecné vzory pro další miniaplikace [mini-apps.md](mini-apps.md) § 10.
 Všechno žije v `frontend/src/miniApps/pos/`, texty pod klíči `posApp.*`.
@@ -1133,18 +1134,43 @@ Všechno žije v `frontend/src/miniApps/pos/`, texty pod klíči `posApp.*`.
   |---|---|
   | `money.js` | částky v haléřích a množství v tisícinách jako celá čísla, čtení vstupu obsluhy; součet na obrazovce je předběžný, platí server |
   | `saleRows.js` | řádky prodeje: slučování stejné položky, − / +, úprava, co se ptá tlačítko, sladění s řádky ze serveru |
-  | `saleSync.js` | stav prodeje a přechody (`beginSave` → `finishSave`), smyčka ukládání `createSaveLoop()` — síť a časovače dostává zvenku |
+  | `saleSync.js` | stav prodeje a přechody (`beginSave` → `finishSave`), smyčka ukládání `createSaveLoop()` — síť a časovače dostává zvenku; částky k úhradě ze serveru (`payables`) a zaplacený prodej s výsledkem (`doneSale()`, `isDone()`) |
+  | `payment.js` | úhrada: způsoby kasy s částkami ze serveru, Přijato a Vrátit, rychlé bankovky, přechody `beginPay` → `finishPay` / `resolveCheck` a běh `createPayRun()` (níže) |
   | `registerChoice.js` | pořadí výběru kasy, `deviceId` z mostu s limitem 2 s, paměť prohlížeče pod klíčem se zdrojem dat |
   | `itemSearch.js` | co s načteným kódem, hledání se zdržením psaní a zahozením staršího výsledku |
   | `wedgeScanner.js` | čtečka v režimu klávesnice (níže) |
   | `screenLayout.js` | jeden nebo dva sloupce podle změřené plochy |
-  | `tileColors.js`, `display.js` | klíče barev dlaždic; formát ceny a množství |
+  | `tileColors.js`, `display.js` | klíče barev dlaždic; formát ceny, množství a bankovky |
 
 - **Komponenty:** `Pos.svelte` (fáze `loading` / `choose` / `none` /
   `sale` / `failed`, ukládání, obnova tlačítek při návratu do okna a jednou
   za 5 minut), `PosRegisterChoice`, `PosTiles` (skupiny a dlaždice),
-  `PosRows`, `PosTotal`, `PosAskDialog`, `PosRowDialog`, `PosSearchDialog`.
-  Dialogy jsou sdílený `Modal`.
+  `PosRows`, `PosTotal`, `PosAskDialog`, `PosRowDialog`, `PosSearchDialog`,
+  `PosPayment` (obrazovka úhrady) a `PosResult` (výsledek místo řádků
+  zaplaceného prodeje). Dialogy jsou sdílený `Modal`.
+- **Úhrada** (`payment.js`, U29–U35): k úhradě vede Zaplatit, klepnutí na
+  částku, nebo — u kasy s tlačítky úhrady — rovnou Hotově / Kartou. Platit
+  jde jen prodej, který server potvrdil (`isPayable()`), a **částku
+  k úhradě dává jen server** (`sale.payables` z `open` a `save`; hotovost
+  zaokrouhlená, karta na haléře) — obrazovka ji nepočítá. Přijato je
+  nepovinné a zůstává jen v paměti okna. Po stisku **Zaplaceno** je úhrada
+  zamčená (`isLocked()`): prodej nejde měnit, zrušit ani zavřít a
+  `beforeunload` varuje. Výsledek volání `pay` třídí `finishPay()`:
+
+  | Co přišlo | Co obrazovka udělá |
+  |---|---|
+  | `paid` | výsledek (`doneSale()`) |
+  | výpadek sítě, `busy`, odpověď, které nerozumí | zůstává zamčená („Ověřuji, zda prodejka vznikla“) a posílá **totéž volání** znovu — prodlevy jako u ukládání, návrat spojení pokus uspíší |
+  | chyba serveru | zeptá se na prodej operací `open` (`resolveCheck()`): dokončený = výsledek, rozpracovaný v placené revizi = prodejka nevznikla a jde to zkusit znovu |
+  | `conflict` | úhrada se zavře, platí stav ze serveru a hláška `payConflict` |
+  | `refused`, 422 | úhrada se zavře, důvody jsou nad řádky prodeje a řádky z `rows.<n>` zvýrazněné |
+  | `missing` | nový prodej s hláškou |
+
+  Zaplacený prodej zůstává na obrazovce jako výsledek do **Nový prodej**
+  nebo do první další položky (dlaždice, hledání, čtečka), i po obnovení
+  stránky — tam bez Přijato a Vrátit. Okno, které se o zaplacení dozvědělo
+  jinak než odpovědí `pay` (`save` vrátil `done`), si výsledek načte přes
+  `open`.
 - **Rozložení** řídí změřená plocha komponenty (`bind:clientWidth` /
   `clientHeight`), ne okno:
   dva sloupce od `48rem`, když je plocha širší než vyšší
@@ -1176,7 +1202,15 @@ Všechno žije v `frontend/src/miniApps/pos/`, texty pod klíči `posApp.*`.
   `pos-row-edit`, `pos-row-amount`), `pos-total`, `pos-total-amount`,
   `pos-save-status`, `pos-sale-notice`, `pos-notice-dismiss`,
   `pos-rejected`, `pos-read-only`, `pos-cancel-sale`, `pos-cancel-dialog`,
-  `pos-pay`, `pos-ask-dialog`, `pos-row-dialog`, `pos-search-open`,
+  `pos-pay` (kasa s tlačítky úhrady `pos-pay-cash` / `pos-pay-card`),
+  `pos-pay-dialog` (`pos-pay-method-<způsob>`, `pos-pay-reason-<způsob>`,
+  `pos-pay-amount`, `pos-pay-pad`, `pos-pay-note-<haléře>`,
+  `pos-pay-change`, `pos-pay-card-reminder`, `pos-pay-saving`,
+  `pos-pay-progress`, `pos-pay-failed`, `pos-pay-back`, `pos-pay-confirm`),
+  `pos-pay-refused`, `pos-result` (`pos-result-amount`,
+  `pos-result-received`, `pos-result-change`, `pos-result-number`,
+  `pos-result-next`, `pos-result-loading`),
+  `pos-ask-dialog`, `pos-row-dialog`, `pos-search-open`,
   `pos-search-dialog`, `pos-search-input`, `pos-search-results`,
   `pos-search-item`, `pos-search-empty`, `pos-search-more`.
 

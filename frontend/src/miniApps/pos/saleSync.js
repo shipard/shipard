@@ -11,7 +11,9 @@
 //    a řekne to (`notice`);
 //  - řádky, které server odmítl, zůstávají na obrazovce a čekají na opravu;
 //    opakovaně se neposílají;
-//  - zdroj dat jen ke čtení se neukládá opakovaně.
+//  - zdroj dat jen ke čtení se neukládá opakovaně;
+//  - dokončený (zaplacený) prodej se neukládá a nemění — obrazovka ukáže
+//    výsledek úhrady a další řádek začne nový prodej (U34, U39).
 //
 // Stav prodeje:
 //   uuid, register  — prodej a kasa, které patří
@@ -22,7 +24,11 @@
 //   failures        — počet neúspěšných pokusů v řadě
 //   problem         — `null` | 'offline' | 'readOnly' | 'rejected'
 //   details         — chyby polí od serveru u `rejected`
-//   notice          — `null` | 'conflict' | 'missing' | 'done': co říct obsluze
+//   notice          — `null` | 'conflict' | 'missing' | 'done' | 'payConflict': co říct obsluze
+//   payables        — částky k úhradě potvrzeného stavu ze serveru (U30), jinak `null`;
+//                     platí jen pro `savedRows` — rozepsaný prodej je nemá
+//   done            — `null` = rozpracovaný; `{result}` = dokončený, `result` je
+//                     výsledek úhrady, nebo `null`, dokud ho obrazovka nenačte z `open`
 import { fromServerRows, reconcileRows, sameRows, toSaveRows } from './saleRows.js';
 
 export const PROBLEM_OFFLINE = 'offline';
@@ -32,6 +38,8 @@ export const PROBLEM_REJECTED = 'rejected';
 export const NOTICE_CONFLICT = 'conflict';
 export const NOTICE_MISSING = 'missing';
 export const NOTICE_DONE = 'done';
+/** Úhrada neprošla: prodej se změnil, nebo server počítá jinou částku (U35). */
+export const NOTICE_PAY_CONFLICT = 'payConflict';
 
 /** Prodleva před dalším pokusem po výpadku, podle počtu neúspěchů v řadě. */
 export const RETRY_DELAYS_MS = [2000, 5000, 10000, 30000];
@@ -49,6 +57,8 @@ export function newSale(uuid, register) {
     problem: null,
     details: [],
     notice: null,
+    payables: null,
+    done: null,
   };
 }
 
@@ -61,7 +71,62 @@ function confirmedSale(state, sale, notice = null) {
     rows,
     savedRows: rows,
     notice,
+    payables: sale.payables ?? null,
   };
+}
+
+/**
+ * Výsledek úhrady ze serveru (`sale.paid`) → tvar pro obrazovku, částka
+ * v haléřích. `receivedMinor` zná jen okno, které platilo (přijatá hotovost
+ * se neukládá — D10).
+ *
+ * @param {{docId: number, docNumber: ?string, method: string, amount: number, completedAt: ?string}} paid
+ * @param {number|null} [receivedMinor]
+ */
+export function paidResult(paid, receivedMinor = null) {
+  return {
+    docId: Number(paid.docId),
+    docNumber: paid.docNumber ?? null,
+    method: String(paid.method),
+    amountMinor: Math.round(Number(paid.amount) * 100),
+    completedAt: paid.completedAt ?? null,
+    receivedMinor,
+  };
+}
+
+/**
+ * Dokončený prodej: řádky už nejsou, obrazovka ukazuje výsledek. Bez
+ * výsledku (`paid` chybí) ho obrazovka načte operací `open`.
+ *
+ * @param {object} state
+ * @param {object|null} [paid]           `sale.paid` ze serveru
+ * @param {number|null} [receivedMinor]  přijatá hotovost, zná-li ji okno
+ */
+export function doneSale(state, paid = null, receivedMinor = null) {
+  return {
+    ...newSale(state.uuid, state.register),
+    revision: state.revision,
+    done: { result: paid === null ? null : paidResult(paid, receivedMinor) },
+  };
+}
+
+/** Úhrada skončila konfliktem: platí stav ze serveru a obsluha to ví (U35). */
+export function adoptPayConflict(state, sale) {
+  return confirmedSale(state, sale ?? { rows: [], revision: state.revision }, NOTICE_PAY_CONFLICT);
+}
+
+/** Je prodej dokončený (zaplacený)? */
+export function isDone(state) {
+  return state.done !== null;
+}
+
+/** Nese odpověď serveru o dokončeném prodeji i jeho prodejku? */
+function hasReceipt(sale) {
+  return sale?.paid !== null && sale?.paid !== undefined && sale.paid.docId !== null && sale.paid.docId !== undefined;
+}
+
+function samePayables(a, b) {
+  return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 }
 
 /** Obsluha změnila řádky. Odmítnuté řádky tím dostávají novou šanci. */
@@ -105,7 +170,7 @@ export function isDirty(state) {
 
 /** Je teď co odeslat? */
 export function shouldSave(state) {
-  if (state.sending !== null || !isDirty(state)) return false;
+  if (state.done !== null || state.sending !== null || !isDirty(state)) return false;
   return state.problem !== PROBLEM_REJECTED && state.problem !== PROBLEM_READ_ONLY;
 }
 
@@ -184,6 +249,7 @@ export function finishSave(state, envelope, newUuid) {
         failures: 0,
         problem: null,
         details: [],
+        payables: data.sale?.payables ?? null,
       };
     }
     case 'conflict':
@@ -192,7 +258,9 @@ export function finishSave(state, envelope, newUuid) {
     case 'missing':
       return { ...newSale(newUuid(), state.register), notice: NOTICE_MISSING };
     case 'done':
-      return { ...newSale(newUuid(), state.register), notice: NOTICE_DONE };
+      // Prodej je zaplacený (jiné okno, nebo úhrada, o které tohle okno
+      // neví): obrazovka načte výsledek, řádky už neplatí.
+      return doneSale(state);
     default:
       // Odpověď, které okno nerozumí, není potvrzení — zkusí to znovu.
       return { ...idle, problem: PROBLEM_OFFLINE, failures: state.failures + 1 };
@@ -209,21 +277,32 @@ export function finishSave(state, envelope, newUuid) {
  */
 export function adoptOpened(state, sale, newUuid) {
   if (state.sending !== null || isDirty(state)) return state;
+  if (state.done !== null && state.done.result !== null) return state;
   if (sale === null || sale === undefined) {
     // Server prodej nezná: buď ještě nevznikl, nebo ho zrušilo jiné okno či úklid.
     return state.revision === 0 ? state : { ...newSale(newUuid(), state.register), notice: NOTICE_MISSING };
   }
   if (sale.state !== 'open') {
+    // Dokončený prodej se otevře s výsledkem, ne jako prázdný (U34) — i po
+    // obnovení stránky. Bez prodejky (nemělo by nastat) začíná nový.
+    if (hasReceipt(sale)) return doneSale(state, sale.paid);
     return { ...newSale(newUuid(), state.register), notice: state.revision === 0 ? null : NOTICE_DONE };
   }
-  if (Number(sale.revision) === state.revision) return state;
+  if (state.done !== null) {
+    // Okno čekalo na výsledek, ale prodej je rozpracovaný: platí server.
+    return confirmedSale(state, sale);
+  }
+  if (Number(sale.revision) === state.revision) {
+    // Částky k úhradě se mění i bez změny řádků (terminál pokladny, kasa).
+    return samePayables(state.payables, sale.payables) ? state : { ...state, payables: sale.payables ?? null };
+  }
   // První otevření (obnovená stránka) hlášku nechce, změna za běhu ano.
   return confirmedSale(state, sale, state.revision === 0 ? null : NOTICE_CONFLICT);
 }
 
 /** Je na serveru co rušit? Prodej, který server nezná, stačí zahodit v okně. */
 export function needsServerCancel(state) {
-  return state.revision > 0;
+  return state.done === null && state.revision > 0;
 }
 
 /**
