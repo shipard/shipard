@@ -651,8 +651,9 @@ class VatRateResolverTest extends TestCase
     {
         $groups = $this->realResolver()->getItemVatGroups('cz');
 
-        // #223 U2: čtyři základní skupiny v pořadí konfigurace.
-        $this->assertSame(['standard', 'reduced', 'exemptWithCredit', 'exempt'], array_keys($groups));
+        // #223 U2, D13: pět základních skupin v pořadí konfigurace — „Mimo
+        // DPH“ poslední, aby ji existující zdroje dat dostaly za ostatní.
+        $this->assertSame(['standard', 'reduced', 'exemptWithCredit', 'exempt', 'outOfScope'], array_keys($groups));
         $this->assertSame('Standard rate', $groups['standard']['name']);
         $this->assertSame(
             [['code' => 'cz-120', 'validFrom' => null, 'validTo' => null]],
@@ -667,6 +668,11 @@ class VatRateResolverTest extends TestCase
         );
         $this->assertSame('cz-124', $groups['exemptWithCredit']['codes'][0]['code']);
         $this->assertSame('cz-123', $groups['exempt']['codes'][0]['code']);
+        $this->assertSame('Outside the scope of VAT', $groups['outOfScope']['name']);
+        $this->assertSame(
+            [['code' => 'cz-000', 'validFrom' => null, 'validTo' => null]],
+            $groups['outOfScope']['codes'],
+        );
     }
 
     public function testItemVatGroupCodeRespectsValidityBounds(): void
@@ -682,6 +688,9 @@ class VatRateResolverTest extends TestCase
         $this->assertSame('cz-120', $r->itemVatGroupCode('cz', 'standard', '2019-06-15'));
         $this->assertSame('cz-124', $r->itemVatGroupCode('cz', 'exemptWithCredit', '2026-12-24'));
         $this->assertSame('cz-123', $r->itemVatGroupCode('cz', 'exempt', '2026-12-24'));
+        // D13: „Mimo DPH“ platí bez omezení — i v letech, kdy snížená kód nemá.
+        $this->assertSame('cz-000', $r->itemVatGroupCode('cz', 'outOfScope', '2019-06-15'));
+        $this->assertSame('cz-000', $r->itemVatGroupCode('cz', 'outOfScope', '2026-12-24'));
     }
 
     public function testItemVatGroupCodeReadsOnlyTheDatePart(): void
@@ -815,7 +824,6 @@ class VatRateResolverTest extends TestCase
                     ['code' => 'cz-222', 'validFrom' => '2001-01-01', 'validTo' => '2001-12-31'],
                     ['code' => 'cz-203', 'validFrom' => '2002-01-01', 'validTo' => '2002-12-31'],
                     ['code' => 'cz-150', 'validFrom' => '2003-01-01', 'validTo' => '2003-12-31'],
-                    ['code' => 'cz-000', 'validFrom' => '2004-01-01', 'validTo' => '2004-12-31'],
                 ]],
             ],
             [
@@ -836,13 +844,39 @@ class VatRateResolverTest extends TestCase
                 "itemVatGroups['g'].codes[1]: code 'cz-222' is not a domestic code",
                 "itemVatGroups['g'].codes[2]: code 'cz-203' is hidden",
                 "itemVatGroups['g'].codes[3]: code 'cz-150' is a reverse charge code",
-                // „Mimo DPH“ nemá směr — základní skupina ho nenese.
-                "itemVatGroups['g'].codes[4]: code 'cz-000' is not an output code",
             ],
             $r->validateCountryConfig('cz'),
         );
         // Tytéž kódy nejsou ani v nabídce — pravidlo je jedno.
         $this->assertSame(['cz-120', 'cz-121', 'cz-311', 'cz-000'], array_keys($r->itemVatCodes('cz')));
+    }
+
+    public function testValidateItemVatGroupsAcceptsOutOfScopeCode(): void
+    {
+        // #223 D13: „Mimo DPH“ nemá směr ani místo, a přesto ho základní
+        // skupina nést smí — stejně jako vlastní (nabídka `itemVatCodes()`).
+        $r = $this->resolverFromArray($this->itemGroupsConfig([
+            'standard' => ['name' => 'S', 'codes' => [['code' => 'cz-120']]],
+            'outOfScope' => ['name' => 'O', 'codes' => [['code' => 'cz-000']]],
+        ]));
+
+        $this->assertSame([], $r->validateCountryConfig('cz'));
+        $this->assertSame('cz-000', $r->itemVatGroupCode('cz', 'outOfScope', '2026-12-24'));
+    }
+
+    public function testValidateItemVatGroupsRejectsHiddenOutOfScopeCode(): void
+    {
+        $cfg = $this->itemGroupsConfig([
+            'outOfScope' => ['name' => 'O', 'codes' => [['code' => 'cz-000']]],
+        ]);
+        $cfg['vatCodes']['cz-000']['hidden'] = 1;
+        $r = $this->resolverFromArray($cfg);
+
+        $this->assertSame(
+            ["itemVatGroups['outOfScope'].codes[0]: code 'cz-000' is hidden"],
+            $r->validateCountryConfig('cz'),
+        );
+        $this->assertArrayNotHasKey('cz-000', $r->itemVatCodes('cz'));
     }
 
     public function testValidateItemVatGroupsChecksDateShapeAndOrder(): void

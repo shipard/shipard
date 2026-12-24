@@ -20,13 +20,17 @@ class VatGroupsProvisionerTest extends TestCase
 {
     use VatGroupsConfig;
 
-    /** @param list<array<string, mixed>> $rows výchozí obsah tabulky */
+    /**
+     * @param list<array<string, mixed>> $rows výchozí obsah tabulky
+     * @param array<string, array<string, mixed>> $extraGroups základní skupiny konfigurace navíc
+     */
     private function context(
         \stdClass $store,
         array $rows = [],
         string $country = 'cz',
         ProvisioningMode $mode = ProvisioningMode::Standard,
         bool $withConfig = true,
+        array $extraGroups = [],
     ): ModuleProvisionContext {
         $store->rows = $rows;
 
@@ -57,7 +61,7 @@ class VatGroupsProvisionerTest extends TestCase
         $dsConfig->method('getCountry')->willReturn($country);
         $dsConfig->method('provisioningMode')->willReturn($mode);
 
-        return new ModuleProvisionContext($db, $dsConfig, $withConfig ? $this->vatGroupsConfig() : null);
+        return new ModuleProvisionContext($db, $dsConfig, $withConfig ? $this->vatGroupsConfig([], $extraGroups) : null);
     }
 
     public function testEmptyTableGetsEveryBaseGroupOfTheCountry(): void
@@ -120,6 +124,31 @@ class VatGroupsProvisionerTest extends TestCase
         $this->assertSame(['item VAT groups' => ['created' => 1, 'existing' => 1]], $result);
         $this->assertSame(['Reduced', 'standard'], array_column($store->rows, 'code'));
         $this->assertNull($store->rows[0]['system_code'], 'vlastní skupina zůstává vlastní');
+    }
+
+    public function testGroupAddedToConfigurationIsAppendedAfterTheExistingOnes(): void
+    {
+        // #223 D13: zdroj dat se staršími základními skupinami dostane při
+        // dalším `ds-upgrade` jen tu novou — s pořadím za ostatními.
+        $store = new \stdClass();
+        $rows = [
+            ['id' => 1, 'name' => 'Základní', 'code' => 'standard', 'system_code' => 'standard', 'sort_order' => 10, 'docState' => 40],
+            ['id' => 2, 'name' => 'Moje snížená', 'code' => 'reduced', 'system_code' => 'reduced', 'sort_order' => 20, 'docState' => 70],
+        ];
+        $extra = ['outOfScope' => ['name' => 'Mimo DPH', 'codes' => [['code' => 'cz-000']]]];
+
+        $result = new VatGroupsProvisioner()->provision($this->context($store, $rows, extraGroups: $extra));
+
+        $this->assertSame(['item VAT groups' => ['created' => 1, 'existing' => 2]], $result);
+        $this->assertSame([$rows[0], $rows[1]], array_slice($store->rows, 0, 2), 'existující řádky se nemění');
+        $this->assertSame(
+            [
+                'id' => 3, '_table' => 'economy_items_vat_groups', 'name' => 'Mimo DPH',
+                'code' => 'outOfScope', 'system_code' => 'outOfScope', 'sort_order' => 30,
+                'docState' => 40, 'docStateMain' => 3,
+            ],
+            $store->rows[2],
+        );
     }
 
     public function testCountryWithoutVatConfigurationCreatesNothing(): void

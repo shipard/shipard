@@ -59,9 +59,10 @@ class DsUpgradeProvisioningLanguageTest extends TestCase
         $dsConfig = $this->dsConfig(['country' => 'cz']);
 
         $names = $this->provisionedVatGroupNames($dsConfig);
-        $this->assertCount(4, $names);
+        $this->assertCount(5, $names);
         $this->assertSame('Základní sazba', $names[0]);
         $this->assertSame('Snížená sazba', $names[1]);
+        $this->assertSame('Mimo DPH', $names[4]);
         $this->assertSame('Budova', $this->command($dsConfig)->placeTypes($this->dsDir, $dsConfig)['building']['name']);
     }
 

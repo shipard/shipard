@@ -34,7 +34,7 @@ class DocRowDefaultsTest extends TestCase
      * 11 snížená jen s cenou s DPH, 12 snížená jen s cenou bez DPH,
      * 13 vlastní skupina s platností, 14 skupina, kterou číselník nezná,
      * 15 bez skupiny jen s cenou s DPH, 16 skupina s kódem bez sazby k datu,
-     * 17 základní bez cen.
+     * 17 základní bez cen, 18 a 19 „Mimo DPH“ jen s jednou z cen.
      */
     private const GROUP_ITEMS = [
         10 => ['name' => 'Služba', 'sales_price_no_vat' => '1000.0000', 'sales_price_with_vat' => '1210.00', 'vat_group' => 1, 'item_type' => 0],
@@ -45,9 +45,11 @@ class DocRowDefaultsTest extends TestCase
         15 => ['name' => 'Bez skupiny', 'sales_price_no_vat' => '0.0000', 'sales_price_with_vat' => '1210.00', 'vat_group' => null, 'item_type' => 0],
         16 => ['name' => 'Stará sazba', 'sales_price_no_vat' => null, 'sales_price_with_vat' => '110.00', 'vat_group' => 4, 'item_type' => 0],
         17 => ['name' => 'Bez cen', 'sales_price_no_vat' => null, 'sales_price_with_vat' => null, 'vat_group' => 1, 'item_type' => 0],
+        18 => ['name' => 'Záloha na obal', 'sales_price_no_vat' => null, 'sales_price_with_vat' => '3.00', 'vat_group' => 5, 'item_type' => 3],
+        19 => ['name' => 'Kauce', 'sales_price_no_vat' => '500.0000', 'sales_price_with_vat' => null, 'vat_group' => 5, 'item_type' => 3],
     ];
 
-    /** Skupiny: 1 a 2 základní (kódy z konfigurace země), 3 a 4 vlastní. */
+    /** Skupiny: 1, 2 a 5 základní (kódy z konfigurace země), 3 a 4 vlastní. */
     private const VAT_GROUPS = [
         1 => ['system_code' => 'standard'],
         2 => ['system_code' => 'reduced'],
@@ -56,6 +58,7 @@ class DocRowDefaultsTest extends TestCase
             ['country' => 'cz', 'valid_from' => '2026-09-01', 'vat_code' => 'cz-120'],
         ]],
         4 => ['system_code' => null, 'rows' => [['country' => 'cz', 'vat_code' => 'cz-311']]],
+        5 => ['system_code' => 'outOfScope'],
     ];
 
     /** @param array<string, mixed> $settings nastavení zdroje dat (`economy.vatAgenda`) */
@@ -276,6 +279,32 @@ class DocRowDefaultsTest extends TestCase
         $this->assertTrue($standard->decidedByGroup());
 
         $this->assertSame('cz-121', $defaults->vatCodeFor(['item' => 11], $head)->code, 'snížená není první kód nabídky');
+    }
+
+    /**
+     * D13: základní skupina „Mimo DPH“ dá kód mimo rekapitulaci a cenu
+     * položky beze změny — cena s DPH se rovná ceně bez DPH v obou režimech.
+     */
+    public function testOutOfScopeGroupGivesItsCodeAndThePriceAsItIs(): void
+    {
+        $defaults = $this->defaults();
+
+        $code = $defaults->vatCodeFor(['item' => 18], $this->head('invno'));
+        $this->assertSame(RowVatCodeSource::Group, $code->source);
+        $this->assertSame('cz-000', $code->code);
+        $this->assertSame(5, $code->vatGroup);
+
+        foreach ([1, 2] as $vatMode) {
+            $deposit = ['item' => 18];
+            $defaults->apply($deposit, $this->head('invno', vatMode: $vatMode));
+            $this->assertSame('cz-000', $deposit['vat_code']);
+            $this->assertSame(3.0, $deposit['unit_price'], "jen cena s DPH, režim {$vatMode}");
+
+            $bail = ['item' => 19];
+            $defaults->apply($bail, $this->head('invno', vatMode: $vatMode));
+            $this->assertSame('cz-000', $bail['vat_code']);
+            $this->assertSame(500.0, $bail['unit_price'], "jen cena bez DPH, režim {$vatMode}");
+        }
     }
 
     /** Vlastní skupina: kód podle platnosti řádku k datu sazby. */

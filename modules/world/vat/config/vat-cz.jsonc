@@ -1682,7 +1682,7 @@
     // `codes` = kód DPH s platností `validFrom` / `validTo` (YYYY-MM-DD, meze
     // včetně, chybějící = bez omezení); intervaly jedné skupiny se nesmí
     // překrývat. Kód musí být tuzemský výstupní, viditelný a bez přenesení
-    // daňové povinnosti (VatRateResolver::itemVatCodes()).
+    // daňové povinnosti, nebo „Mimo DPH“ (VatRateResolver::itemVatCodes()).
     //
     // Datum bez intervalu = skupina k němu kód nemá (#223 D12): položka pak
     // kód DPH nedostane a nedosadí se ani základní sazba.
@@ -1721,6 +1721,17 @@
             "name:en": "Exempt without right of deduction",
             "codes": [
                 {"code": "cz-123"}
+            ]
+        },
+        // Mimo DPH (#223 D13) — kauce, vratné obaly, poukazy: řádek není
+        // plněním a do rekapitulace nejde. Poslední, aby existující zdroje
+        // dat dostaly skupinu za ostatní základní.
+        "outOfScope": {
+            "name": "Outside the scope of VAT",
+            "name:cs": "Mimo DPH",
+            "name:en": "Outside the scope of VAT",
+            "codes": [
+                {"code": "cz-000"}
             ]
         }
     }

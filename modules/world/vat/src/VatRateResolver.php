@@ -269,10 +269,14 @@ final class VatRateResolver
 
     /**
      * Proč kód nemůže nést daňová skupina položky; `null` = může. Kód
-     * „Mimo DPH“ nemá směr ani místo — o něm rozhoduje volající.
+     * „Mimo DPH“ nemá směr ani místo a skupina ho nést smí (#223 D13) —
+     * vlastní i základní; skrytý ne.
      */
     private static function itemCodeProblem(array $codeDef): ?string
     {
+        if (self::isOutOfScopeDefinition($codeDef)) {
+            return !empty($codeDef['hidden']) ? 'is hidden' : null;
+        }
         if (($codeDef['direction'] ?? null) !== 'output') {
             return 'is not an output code';
         }
@@ -471,8 +475,8 @@ final class VatRateResolver
 
     /**
      * Kontrola `itemVatGroups` (#223): skupina má název a aspoň jeden kód;
-     * kód existuje a smí ho nést skupina položky ({@see itemCodeProblem()},
-     * „Mimo DPH“ základní skupina nenese); data platnosti mají tvar a pořadí;
+     * kód existuje a smí ho nést skupina položky ({@see itemCodeProblem()} —
+     * i „Mimo DPH“, D13); data platnosti mají tvar a pořadí;
      * intervaly jedné skupiny se nepřekrývají; kód má sazbu na začátku
      * intervalu (interval bez začátku k svému konci) a interval bez konce
      * má i sazbu bez konce — jinak by skupina dala kód, ke kterému doklad

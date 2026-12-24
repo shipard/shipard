@@ -13,8 +13,11 @@ use Shipard\Core\Config\ConfigRuntime;
  */
 trait VatGroupsConfig
 {
-    /** @param array<string, mixed> $extra další cfgItemy (id → obsah) */
-    private function vatGroupsConfig(array $extra = []): ConfigRuntime
+    /**
+     * @param array<string, mixed> $extra další cfgItemy (id → obsah)
+     * @param array<string, array<string, mixed>> $extraGroups základní skupiny navíc, za dvěma výchozími
+     */
+    private function vatGroupsConfig(array $extra = [], array $extraGroups = []): ConfigRuntime
     {
         $output = ['category' => 'standard', 'direction' => 'output', 'place' => 'domestic'];
         $items = $extra + [
@@ -36,6 +39,7 @@ trait VatGroupsConfig
                     ['code' => 'cz-121', 'from' => '2024-01-01', 'to' => '0000-00-00', 'value' => 12.0],
                     ['code' => 'cz-311', 'from' => '2015-01-01', 'to' => '2023-12-31', 'value' => 10.0],
                     ['code' => 'cz-124', 'from' => '0000-00-00', 'to' => '0000-00-00', 'value' => 0.0],
+                    ['code' => 'cz-000', 'from' => '0000-00-00', 'to' => '0000-00-00', 'value' => 0.0],
                 ],
                 'itemVatGroups' => [
                     'standard' => ['name' => 'Základní', 'codes' => [['code' => 'cz-120']]],
@@ -43,7 +47,7 @@ trait VatGroupsConfig
                         ['code' => 'cz-121', 'validTo' => '2014-12-31'],
                         ['code' => 'cz-121', 'validFrom' => '2024-01-01'],
                     ]],
-                ],
+                ] + $extraGroups,
             ],
         ];
         $config = $this->createMock(ConfigRuntime::class);

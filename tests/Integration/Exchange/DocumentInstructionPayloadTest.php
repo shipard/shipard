@@ -896,6 +896,44 @@ class DocumentInstructionPayloadTest extends IntegrationTestCase
     }
 
     /**
+     * D13: položka ve skupině „Mimo DPH“ (záloha na obal) dostane kód mimo
+     * rekapitulaci a cenu z karty beze změny — do rekapitulace jde jen
+     * řádek zboží, do částky dokladu oba.
+     */
+    public function testOutOfScopeGroupRowStaysOutsideTheRecapitulation(): void
+    {
+        $f = $this->fixtures;
+        $standard = $f->vatCode('output', 'domestic', 'standard');
+        $outOfScope = $f->outOfScopeCode();
+        $pct = (float) $f->rateAt($standard, F::DATE);
+        $goods = $f->groupItem('ZBOZI', $f->vatGroupId('standard'), 100.00, null);
+        $deposit = $f->groupItem('ZALOHA-OBAL', $f->vatGroupId('outOfScope'), null, 3.00);
+        $payload = $this->minimalIssuedPayload();
+        $payload['docText'] = F::PREFIX . ' faktura se zálohou na obal';
+        $payload['dates'] = ['issueDate' => F::DATE];
+        $payload['rows'] = [
+            ['item' => '@' . $f->itemCode($goods)],
+            ['item' => '@' . $f->itemCode($deposit), 'quantity' => 2],
+        ];
+
+        $result = $this->applier->apply($this->options($payload, 40));
+        $saved = $this->saved($result);
+        $defaults = self::defaults($result);
+
+        $this->assertSame(40, (int) $saved->head['docState']);
+        $this->assertSame($outOfScope, $defaults['rows.1.vat.code'] ?? null);
+        $this->assertSame([$standard, $outOfScope], array_column($saved->rows, 'vat_code'));
+        $this->assertSame(3.0, (float) $saved->rows[1]['unit_price'], 'cena s DPH = cena bez DPH');
+        $this->assertSame([$standard], array_column($saved->recap, 'vat_code'), 'záloha v rekapitulaci není');
+        $this->assertSame(100.0, round((float) $saved->recap[0]['base'], 2));
+        $this->assertSame(
+            round(100.0 * (1 + $pct / 100) + 6.0, 2),
+            round((float) $saved->head['total_amount'], 2),
+            'částka dokladu = zboží s daní + záloha',
+        );
+    }
+
+    /**
      * D12: skupina, která k datu kód nemá, nedosadí nic — koncept projde
      * s řádkem výslovně bez kódu (odpověď to říká v `_resolve.defaults`),
      * potvrzení skončí `vat_code_missing`.
