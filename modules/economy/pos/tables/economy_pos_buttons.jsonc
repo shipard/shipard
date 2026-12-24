@@ -1,0 +1,102 @@
+{
+    "tableId": 503,
+    "name": "Register buttons",
+    "name:cs": "Tlačítka kasy",
+    "name:en": "Register buttons",
+
+    // Tlačítko kasy (#222 D3): položka, vlastní text, barva a dotaz po
+    // stisku. Cena na tlačítku není — je na položce (D13). Stejná položka
+    // smí být na víc tlačítkách (U11). Vlastní stavy tlačítko nemá, řídí se
+    // stavem kasy (U8). Spravuje se z formuláře skupiny, proto mimo navigaci.
+
+    "displayPattern": "{label}",
+    "hideFromNavigation": true,
+
+    "columns": [
+        {
+            "id": "id",
+            "name": "ID",
+            "type": "int",
+            "autoIncrement": true,
+            "primaryKey": true
+        },
+        {
+            // `group` je vyhrazené slovo SQL.
+            "id": "button_group",
+            "name": "Group",
+            "name:cs": "Skupina",
+            "name:en": "Group",
+            "type": "int",
+            "nullable": false,
+            "reference": "economy_pos_groups"
+        },
+        {
+            "id": "item",
+            "name": "Item",
+            "name:cs": "Položka",
+            "name:en": "Item",
+            "type": "int",
+            "nullable": false,
+            "reference": "economy_items"
+        },
+        {
+            // Prázdný = název položky; změna názvu se pak projeví sama (U6).
+            "id": "label",
+            "name": "Button text",
+            "name:cs": "Text tlačítka",
+            "name:en": "Button text",
+            "type": "varchar",
+            "length": 40,
+            "nullable": true
+        },
+        {
+            "id": "color",
+            "name": "Color",
+            "name:cs": "Barva",
+            "name:en": "Color",
+            "type": "enumString",
+            "length": 10,
+            "cfgItem": "economy.pos.buttonColors",
+            "default": "gray",
+            "nullable": false
+        },
+        {
+            "id": "ask",
+            "name": "Ask for",
+            "name:cs": "Dotaz",
+            "name:en": "Ask for",
+            "type": "enumString",
+            "length": 10,
+            "cfgItem": "economy.pos.buttonAsks",
+            "default": "none",
+            "nullable": false
+        },
+        {
+            // Pořadí ve skupině; nové tlačítko jde na konec.
+            "id": "order_pos",
+            "name": "Sort order",
+            "name:cs": "Pořadí",
+            "name:en": "Sort order",
+            "type": "smallint",
+            "default": 0
+        }
+    ],
+
+    "indexes": [
+        {
+            "id": "idx_button_group",
+            "type": "index",
+            "columns": [
+                {"column": "button_group"},
+                {"column": "order_pos"}
+            ]
+        },
+        {
+            "id": "idx_item",
+            "type": "index",
+            "columns": [
+                {"column": "item"}
+            ]
+        }
+    ]
+}

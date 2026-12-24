@@ -1,0 +1,12 @@
+{
+    // =========================================================================
+    // economy.pos.receiptPrintModes — tisk účtenky po prodeji (#222 D2),
+    // sloupec `economy_pos_registers.receipt_print`.
+    //
+    //   - always    — účtenka se tiskne po každém prodeji
+    //   - onRequest — tiskne se, jen když si o ni obsluha řekne (výchozí);
+    //                 vytisknout ji na vyžádání musí jít vždy
+    // =========================================================================
+    "always":    { "name": "Always", "name:cs": "Vždy", "name:en": "Always" },
+    "onRequest": { "name": "On request", "name:cs": "Na požádání", "name:en": "On request" }
+}

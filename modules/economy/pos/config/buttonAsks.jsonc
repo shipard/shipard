@@ -1,0 +1,13 @@
+{
+    // =========================================================================
+    // economy.pos.buttonAsks — na co se tlačítko kasy po stisku zeptá
+    // (#222 D3, U5), sloupec `economy_pos_buttons.ask`. Jedna volba.
+    //
+    //   - none     — nic; přidá se 1 jednotka položky
+    //   - quantity — množství
+    //   - price    — cena; nezávisí na tom, zda obsluha smí cenu měnit (D2)
+    // =========================================================================
+    "none":     { "name": "Nothing", "name:cs": "Nic", "name:en": "Nothing" },
+    "quantity": { "name": "Quantity", "name:cs": "Množství", "name:en": "Quantity" },
+    "price":    { "name": "Price", "name:cs": "Cena", "name:en": "Price" }
+}

@@ -1,0 +1,212 @@
+{
+    "tableId": 501,
+    "name": "Registers",
+    "name:cs": "Kasy",
+    "name:en": "Registers",
+
+    // Kasa (#222 D2): prodejní místo nad jednou pokladnou — co smí obsluha
+    // a jak se platí. Jedna pokladna smí mít víc kas (dva tablety u jedné
+    // zásuvky, U3). Kód kasa nemá, rozlišuje ji název (U12), proto bez
+    // přirozeného klíče.
+
+    "displayPattern": "{name}",
+
+    "docStates": {
+        "stateColumn": "docState",
+        "mainColumn": "docStateMain",
+        "cfgItem": "core.system.docStatesArchive"
+    },
+
+    // Přechody stavů jdou přes dokument: kasu s úhradou kartou nejde dát do
+    // V pořádku bez výchozího terminálu pokladny (U4) a přímý UPDATE by
+    // kontrolu minul.
+    "stateTransitionsRunDocumentHooks": true,
+
+    "columnGroups": [
+        {
+            "id": "identity",
+            "name": "Identity",
+            "name:cs": "Identifikace",
+            "name:en": "Identity"
+        },
+        {
+            "id": "payments",
+            "name": "Payments",
+            "name:cs": "Úhrady",
+            "name:en": "Payments"
+        },
+        {
+            "id": "sale",
+            "name": "Sale",
+            "name:cs": "Prodej",
+            "name:en": "Sale"
+        }
+    ],
+
+    "columns": [
+        {
+            "id": "id",
+            "name": "ID",
+            "type": "int",
+            "autoIncrement": true,
+            "primaryKey": true
+        },
+
+        // --- identity ---
+
+        {
+            // Jedinečný mezi nesmazanými — hlídá dokument (koš se nepočítá,
+            // unikátní index by ho počítal).
+            "id": "name",
+            "name": "Name",
+            "name:cs": "Název",
+            "name:en": "Name",
+            "type": "varchar",
+            "length": 100,
+            "nullable": false,
+            "group": "identity"
+        },
+        {
+            "id": "notice",
+            "name": "Note",
+            "name:cs": "Poznámka",
+            "name:en": "Note",
+            "type": "varchar",
+            "length": 250,
+            "nullable": true,
+            "group": "identity"
+        },
+        {
+            // Pokladna v domácí měně (U3) — ceny položek měnu nemají.
+            "id": "cash_desk",
+            "name": "Cash desk",
+            "name:cs": "Pokladna",
+            "name:en": "Cash desk",
+            "type": "int",
+            "nullable": false,
+            "reference": "economy_codebooks_cash_desks",
+            "group": "identity"
+        },
+        {
+            "id": "sort_order",
+            "name": "Order",
+            "name:cs": "Pořadí",
+            "name:en": "Order",
+            "type": "smallint",
+            "default": 0,
+            "nullable": false,
+            "group": "identity"
+        },
+
+        // --- payments (U4: aspoň jedna zapnutá) ---
+
+        {
+            "id": "pay_cash",
+            "name": "Cash",
+            "name:cs": "Hotově",
+            "name:en": "Cash",
+            "type": "boolean",
+            "default": 1,
+            "nullable": false,
+            "group": "payments"
+        },
+        {
+            // Vyžaduje výchozí terminál pokladny V pořádku s osobou pro
+            // saldokonto.
+            "id": "pay_card",
+            "name": "Card",
+            "name:cs": "Kartou",
+            "name:en": "Card",
+            "type": "boolean",
+            "default": 0,
+            "nullable": false,
+            "group": "payments"
+        },
+        {
+            // Bez tlačítek se k úhradě jde klepnutím na částku.
+            "id": "show_payment_buttons",
+            "name": "Show payment buttons",
+            "name:cs": "Zobrazit tlačítka úhrady",
+            "name:en": "Show payment buttons",
+            "type": "boolean",
+            "default": 1,
+            "nullable": false,
+            "group": "payments"
+        },
+
+        // --- sale ---
+
+        {
+            "id": "allow_item_search",
+            "name": "Item search",
+            "name:cs": "Hledání položek",
+            "name:en": "Item search",
+            "type": "boolean",
+            "default": 1,
+            "nullable": false,
+            "group": "sale"
+        },
+        {
+            "id": "allow_price_change",
+            "name": "Price change",
+            "name:cs": "Změna ceny",
+            "name:en": "Price change",
+            "type": "boolean",
+            "default": 0,
+            "nullable": false,
+            "group": "sale"
+        },
+        {
+            "id": "receipt_print",
+            "name": "Receipt printing",
+            "name:cs": "Tisk účtenky",
+            "name:en": "Receipt printing",
+            "type": "enumString",
+            "length": 10,
+            "cfgItem": "economy.pos.receiptPrintModes",
+            "default": "onRequest",
+            "nullable": false,
+            "group": "sale"
+        },
+
+        // --- doc state (systémové, bez skupiny) ---
+
+        {
+            "id": "docState",
+            "name": "Document state",
+            "name:cs": "Stav dokumentu",
+            "name:en": "Document state",
+            "type": "tinyint",
+            "default": 10,
+            "system": true
+        },
+        {
+            "id": "docStateMain",
+            "name": "Document state (sort)",
+            "name:cs": "Stav dokumentu (řazení)",
+            "name:en": "Document state (sort)",
+            "type": "tinyint",
+            "default": 1,
+            "system": true
+        }
+    ],
+
+    "indexes": [
+        {
+            "id": "idx_cash_desk",
+            "type": "index",
+            "columns": [
+                {"column": "cash_desk"}
+            ]
+        },
+        {
+            "id": "idx_doc_state",
+            "type": "index",
+            "columns": [
+                {"column": "docStateMain", "order": "ASC"},
+                {"column": "sort_order", "order": "ASC"},
+                {"column": "name", "order": "ASC"}
+            ]
+        }
+    ]
+}

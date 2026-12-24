@@ -1,0 +1,69 @@
+{
+    "tableId": 502,
+    "name": "Register groups",
+    "name:cs": "Skupiny kasy",
+    "name:en": "Register groups",
+
+    // Skupina tlačítek kasy (#222 D3) — záložka na prodejní obrazovce.
+    // Patří jedné kase (sdílené skupiny nejsou, D5), vlastní stavy nemá
+    // a řídí se stavem kasy (U8). Spravuje se jen z formuláře kasy
+    // (sub-tabulka), proto mimo navigaci.
+
+    "displayPattern": "{name}",
+    "hideFromNavigation": true,
+
+    // Smazání skupiny smaže její tlačítka v téže transakci. Při uložení
+    // skupiny se na tlačítka nesahá — formulář klíč `buttons` neposílá
+    // a tlačítka mají vlastní dialog.
+    "childTables": [
+        { "table": "economy_pos_buttons", "foreignKey": "button_group", "dataKey": "buttons" }
+    ],
+
+    "columns": [
+        {
+            "id": "id",
+            "name": "ID",
+            "type": "int",
+            "autoIncrement": true,
+            "primaryKey": true
+        },
+        {
+            "id": "register",
+            "name": "Register",
+            "name:cs": "Kasa",
+            "name:en": "Register",
+            "type": "int",
+            "nullable": false,
+            "reference": "economy_pos_registers"
+        },
+        {
+            "id": "name",
+            "name": "Name",
+            "name:cs": "Název",
+            "name:en": "Name",
+            "type": "varchar",
+            "length": 60,
+            "nullable": false
+        },
+        {
+            // Pořadí záložky v kase; nová skupina jde na konec.
+            "id": "order_pos",
+            "name": "Sort order",
+            "name:cs": "Pořadí",
+            "name:en": "Sort order",
+            "type": "smallint",
+            "default": 0
+        }
+    ],
+
+    "indexes": [
+        {
+            "id": "idx_register",
+            "type": "index",
+            "columns": [
+                {"column": "register"},
+                {"column": "order_pos"}
+            ]
+        }
+    ]
+}

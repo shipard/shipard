@@ -1,6 +1,6 @@
 # Maloobchodní kasa — doplněk, číselník kas, skupiny a tlačítka (#222)
 
-**Stav:** naplánováno — upřesnění U1–U12 schválená 2026-12-24, připraveno k implementaci
+**Stav:** částečně — commit 1 (modul a tabulky) hotový 2026-12-24; zbývá obecná vrstva sub-tabulek, formuláře a pravidla, převzetí tlačítek, dokumentace
 
 > Task pro Claude Code (4 commity). Design: issue #222 (D1–D14). První ze
 > čtyř tasků kasy; další staví prodejní obrazovku, úhradu a účtenku 80 mm.

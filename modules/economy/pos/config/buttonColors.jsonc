@@ -1,0 +1,16 @@
+{
+    // =========================================================================
+    // economy.pos.buttonColors — paleta barev tlačítka kasy (#222 D3, U7),
+    // sloupec `economy_pos_buttons.color`. Ukládá se klíč; odstíny pro světlý
+    // a tmavý vzhled přidá task prodejní obrazovky, tady je výběr podle názvu.
+    // Pořadí = pořadí v nabídce, šedá je výchozí.
+    // =========================================================================
+    "gray":   { "name": "Gray", "name:cs": "Šedá", "name:en": "Gray" },
+    "blue":   { "name": "Blue", "name:cs": "Modrá", "name:en": "Blue" },
+    "teal":   { "name": "Teal", "name:cs": "Tyrkysová", "name:en": "Teal" },
+    "green":  { "name": "Green", "name:cs": "Zelená", "name:en": "Green" },
+    "yellow": { "name": "Yellow", "name:cs": "Žlutá", "name:en": "Yellow" },
+    "orange": { "name": "Orange", "name:cs": "Oranžová", "name:en": "Orange" },
+    "red":    { "name": "Red", "name:cs": "Červená", "name:en": "Red" },
+    "purple": { "name": "Purple", "name:cs": "Fialová", "name:en": "Purple" }
+}
