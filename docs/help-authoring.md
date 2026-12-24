@@ -172,7 +172,8 @@ V režimu `--check` (volá pre-commit hook) skript zastaví commit, když:
   (výjimky drží `CATALOG_EXEMPT`),
 - **agenda z levého menu nemá v katalogu řádek** — nebo naopak katalog má
   řádek, který žádné agendě neodpovídá. Zdrojem pravdy jsou viewery
-  a stránky modulů (`pages`, #194) s `navSection` v `module.jsonc`;
+  a stránky modulů (`pages`, #194) i miniaplikace (`miniApps`, #184)
+  s `navSection` v `module.jsonc` — mimo vývojářské doplňky skupiny `dev`;
   položky menu, které nejsou ani jedno (Dashboard, Chat, reporty), drží
   `CATALOG_EXTRA_AGENDAS`.
 

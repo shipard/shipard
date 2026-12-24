@@ -1,8 +1,8 @@
 ---
 title: Co Shipard dnes neumí
 summary: Poctivý seznam chybějících funkcí a míst, kde ještě nemusí souhlasit čísla.
-keywords: [neumí, nejde, chybí, omezení, alfa, přehled firmy, stav firmy, přepočet měn, kurz, kurzovní lístek, kurz ČNB, hromadné odeslání faktur, automatické odesílání, odeslat upomínku, vlastní text e-mailu, doručenka, vzhled faktury, dobropis, opravný daňový doklad, daňová skupina, cena s DPH u položky, druh dokladu, účtování podle druhu dokladu, filtr podle druhu, ISDOC, přiznání k DPH, kontrolní hlášení, záloha, zálohová faktura přijatá, výzva k platbě, nefunguje, odpisy, majetek, odepisování, samovyměření, reverse charge, přenesení daňové povinnosti, dovoz zboží, celní doklad, identifikovaná osoba, neplátce DPH, pravidlo odesílatele, navrhne pravidlo, sklad, zásoby, příjemka, výdejka, zakázky, vyhodnocení zakázek, střediska, výsledovka po střediscích, účetní závěrka, uzávěrka roku, platební příkaz, napojení na banku, opakovaná fakturace, převod majetku, PDF na telefonu, náhled PDF, PDF se nezobrazí, jen první stránka, místa, strom míst, přetáhnout místo myší, umístění majetku, rezervace místností, obsazenost míst, volná místa, filtr volných míst, časová osa obsazenosti]
-related: [slovnicek.md, uctarna/datum-sazby-dph.md]
+keywords: [neumí, nejde, chybí, omezení, alfa, kasa, maloobchodní kasa, vratka na kase, storno na kase, rozdělená úhrada, část hotově část kartou, QR platba na kase, propojení s terminálem, uzávěrka kasy, denní uzávěrka, tisk účtenky z prohlížeče, kasa bez internetu, offline kasa, sleva na kase, zákaznický displej, přehled firmy, stav firmy, přepočet měn, kurz, kurzovní lístek, kurz ČNB, hromadné odeslání faktur, automatické odesílání, odeslat upomínku, vlastní text e-mailu, doručenka, vzhled faktury, dobropis, opravný daňový doklad, daňová skupina, cena s DPH u položky, druh dokladu, účtování podle druhu dokladu, filtr podle druhu, ISDOC, přiznání k DPH, kontrolní hlášení, záloha, zálohová faktura přijatá, výzva k platbě, nefunguje, odpisy, majetek, odepisování, samovyměření, reverse charge, přenesení daňové povinnosti, dovoz zboží, celní doklad, identifikovaná osoba, neplátce DPH, pravidlo odesílatele, navrhne pravidlo, sklad, zásoby, příjemka, výdejka, zakázky, vyhodnocení zakázek, střediska, výsledovka po střediscích, účetní závěrka, uzávěrka roku, platební příkaz, napojení na banku, opakovaná fakturace, převod majetku, PDF na telefonu, náhled PDF, PDF se nezobrazí, jen první stránka, místa, strom míst, přetáhnout místo myší, umístění majetku, rezervace místností, obsazenost míst, volná místa, filtr volných míst, časová osa obsazenosti]
+related: [slovnicek.md, uctarna/datum-sazby-dph.md, pokladna/kasa-prodej.md]
 ---
 
 # Co Shipard dnes neumí
@@ -296,6 +296,48 @@ ani dokladu místo nepřiřadíš; rezervace místností, plocha a kapacita
 místa nejsou. Místa z jiného systému převede jen krok **Místa** převodu
 dat ([Kroky a oblasti převodu](import-dat/kroky-a-oblasti.md#místa)) —
 a jen když je konektor původního systému umí předat.
+
+---
+
+## Maloobchodní kasa
+
+Doplněk **Maloobchodní kasa** prodává z tlačítek, přijme úhradu hotově nebo
+kartou a vystaví prodejku — viz [Kasa — prodej](pokladna/kasa-prodej.md)
+a [Kasa — nastavení](pokladna/kasa-nastaveni.md).
+
+**Účtenku z prohlížeče nevytiskneš.** Tisk účtenky a otevření pokladní
+zásuvky jdou jen přes nativní aplikaci Shipardu na zařízení s účtenkovou
+tiskárnou, a ta ještě není vydaná. V prohlížeči kasa prodá a vystaví
+prodejku, účtenku ale nevytiskne — ani při volbě **Vždy**. Prodejku si
+vytiskneš jako PDF na A4 z jejího detailu.
+
+**Vratku ani storno na kase neuděláš.** Prodejku stornuješ v Shipardu
+(z okna **Dnešní prodeje** tlačítkem **Otevřít v Shipardu**), vratku zadáš
+ručně jako prodejku se záporným řádkem.
+
+**Úhradu nejde rozdělit.** Jeden prodej se platí celý hotově, nebo celý
+kartou. Stravenky, poukazy, převod ani platba QR kódem na kase nejsou.
+
+**Platební terminál není s kasou propojený.** Částku na terminálu zadáváš
+sám a úhradu kartou potvrzuješ ručně; Shipard se nedozví, jestli platba
+prošla.
+
+**Uzávěrka a součty dne nejsou.** **Dnešní prodeje** ukážou seznam prodejů
+dne, ne součet hotovosti a karet, a starší den v kase nenajdeš — prodejky
+jsou v **Prodej → Prodejky**. Počáteční stav a počítání hotovosti chybí
+stejně jako pokladní kniha.
+
+**Bez připojení nezaplatíš.** Prodej jde skládat i při výpadku, prodejka
+ale vzniká na serveru — úhradu dokončíš, až se připojení vrátí.
+
+**Slevy, zákaznické karty a zákazník na prodejce nejsou.** Prodejka z kasy
+je bez partnera; cenu jde jen přepsat, když to kasa dovolí. Zákaznický
+displej kasa nemá.
+
+**Sklad kasa neodepisuje** — Shipard sklad nevede.
+
+**Nastavení kasy ze starého Shipardu se nepřevádí** a kasy s tlačítky
+nejsou v datových sadách.
 
 ---
 

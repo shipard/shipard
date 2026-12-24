@@ -1,6 +1,6 @@
 # Maloobchodní kasa — úhrada, prodejka a dnešní prodeje (#222)
 
-**Stav:** naplánováno — upřesnění U29–U43 schválená 2026-12-24, připraveno k implementaci
+**Stav:** hotovo — kód, testy, dokumentace a nápověda hotové 2026-12-24 (6 commitů: kontext miniaplikace a částky k úhradě, operace `pay`, obrazovka úhrady, tisk účtenky a zásuvka, dnešní prodeje s adresou záznamu v hlavní aplikaci, nabídka doplňku a nápověda); ověřeno integračními testy a v headless prohlížeči nad `8yft` (úhrada hotově i kartou, ztracená odpověď po Zaplaceno = jedna prodejka, obnovení stránky, tisk a zásuvka se simulací mostu, dnešní prodeje, vypnutí a zapnutí doplňku ze stránky Doplňky); zbývá ruční proklik na zařízeních a tisk na skutečné tiskárně v nativní aplikaci
 
 > Task pro Claude Code (6 commitů). Design: issue #222 (D1–D14). Třetí ze
 > čtyř tasků kasy, navazuje na `pos-registers.md` a `pos-sale-screen.md`.

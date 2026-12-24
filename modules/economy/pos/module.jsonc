@@ -1,20 +1,18 @@
 {
     // Maloobchodní kasa (#222) — doplněk: číselník kas a jejich skupin
     // s tlačítky a prodejní obrazovka (miniaplikace `pos`) s rozpracovaným
-    // prodejem na serveru, který úhrada dokončí prodejkou.
+    // prodejem na serveru, který úhrada dokončí prodejkou. Zapíná se na
+    // stránce Doplňky; kontrolu před vypnutím nemá — hotové prodejky na
+    // doplňku nezávisí.
     "id": "economy.pos",
     "name": "Point of sale",
     "name:cs": "Maloobchodní kasa",
     "name:en": "Point of sale",
-    "description": "Retail point of sale: registers, their button groups and item buttons",
-    "description:cs": "Maloobchodní kasa: kasy, jejich skupiny a tlačítka s položkami",
-    "description:en": "Retail point of sale: registers, their button groups and item buttons",
+    "description": "Retail point of sale: a full-screen sales screen with item buttons, cash and card payment and a receipt for every sale",
+    "description:cs": "Maloobchodní kasa: prodejní obrazovka s tlačítky položek, úhrada hotově a kartou a prodejka za každý prodej",
+    "description:en": "Retail point of sale: a full-screen sales screen with item buttons, cash and card payment and a receipt for every sale",
 
     "kind": "addon",
-
-    // Do dokončení fáze 1 jen z konzole (#222 U1): bez prodejní obrazovky by
-    // si doplněk nikdo zapínat neměl. Pole zruší task s úhradou.
-    "offer": "none",
 
     // Položky a jejich daňové skupiny (tlačítko nese položku), pokladny
     // a platební terminály (kasa patří pokladně), prodejky (kam se prodej

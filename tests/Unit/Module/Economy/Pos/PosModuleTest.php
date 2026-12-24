@@ -59,13 +59,15 @@ class PosModuleTest extends TestCase
         return $columns;
     }
 
-    public function testModuleIsAnAddonManagedFromTheConsoleOnly(): void
+    public function testModuleIsAnAddonOfferedOnTheAddonsPage(): void
     {
         $module = ModuleDefinition::fromArray(self::module());
 
         $this->assertSame('economy.pos', $module->id);
         $this->assertSame(ModuleKind::Addon, $module->kind);
-        $this->assertSame(AddonOffer::None, $module->offer, 'do dokončení fáze 1 se doplněk nenabízí (U1)');
+        $this->assertSame(AddonOffer::Enable, $module->offer, 'kasa se nabízí na stránce Doplňky');
+        $this->assertArrayNotHasKey('offer', self::module(), 'výchozí nabídka — pole se nepíše');
+        $this->assertSame([], self::module()['disableChecks'] ?? [], 'hotové prodejky na doplňku nezávisí');
         $this->assertSame(
             ['core.system', 'core.exchange', 'core.devices', 'economy.codebooks', 'economy.items', 'docs.cashRegister'],
             $module->dependencies,

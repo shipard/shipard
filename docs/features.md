@@ -78,7 +78,8 @@ Legenda: `[x]` hotovo · `[ ] 🟠` částečně · `[ ]` plánováno
 
 - [x] Pokladní doklady — příjmové a výdajové
 - [ ] Pokladní kniha
-- [ ] 🟠 Maloobchodní kasa — doplněk s nastavením kas, skupin a tlačítek položek a s prodejní obrazovkou `/app/pos/` (tlačítka, hledání, čtečka, rozpracovaný prodej na serveru, kasa na zařízení; #222, zatím jen z konzole); úhrada, prodejka a účtenky na POS tiskárnu plánované
+- [x] Maloobchodní kasa — doplněk s nastavením kas, skupin a tlačítek položek a s prodejní obrazovkou `/app/pos/` (tlačítka, hledání, čtečka, rozpracovaný prodej na serveru, kasa na zařízení), úhradou hotově a kartou, prodejkou V pořádku za každý prodej (právě jednou i při výpadku spojení), tiskem účtenky a zásuvkou přes nativní aplikaci a přehledem dnešních prodejů (#222)
+- [ ] Kasa — účtenka z prohlížeče a na displeji, vratka a storno z kasy, uzávěrka dne, rozdělená úhrada
 
 ## Účtárna
 

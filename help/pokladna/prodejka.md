@@ -2,7 +2,7 @@
 title: Prodejka
 summary: Jak zapsat prodej za hotové, kartou, přes bránu nebo na dobírku na pokladně bez faktury, jak udělat vratku a jak prodejku vytisknout.
 keywords: [prodejka, prodej za hotové, prodej na pokladně, paragon, účtenka, platba kartou, prodej kartou, prodej na dobírku, dobírka, platební brána, tržba, vratka, vrácení zboží, storno prodeje, prodejky, plátce, tisk prodejky, vytisknout prodejku, PDF prodejky, prodejka daňový doklad, prodejka vratka, zaokrouhlení prodejky, zaokrouhlení na celé koruny, automatické zaokrouhlení, zaokrouhlení částky]
-related: [pokladna/pokladni-doklad.md, pokladna/platba-kartou-branou-dobirkou.md, faktury-vydane/tisk-faktury.md, polozky/zalozeni-polozky.md, uctarna/dph-zive-vystupy.md, co-dnes-nejde.md, zarizeni.md]
+related: [pokladna/pokladni-doklad.md, pokladna/kasa-prodej.md, pokladna/platba-kartou-branou-dobirkou.md, faktury-vydane/tisk-faktury.md, polozky/zalozeni-polozky.md, uctarna/dph-zive-vystupy.md, co-dnes-nejde.md, zarizeni.md]
 ---
 
 # Prodejka
@@ -16,6 +16,11 @@ pokladní doklad patří vždy jedné pokladně a má její číselnou řadu.
 Prodáváš zboží nebo služby na místě, zákazník platí hned a fakturu nechce.
 Když zákazník platí hotově *fakturu*, použij [Pokladní doklad](pokladni-doklad.md)
 s pohybem *Úhrada pohledávky*, nebo na faktuře zvol platbu *Hotovost* rovnou.
+
+Prodáváš u pultu pořád stejný sortiment? S doplňkem **Maloobchodní kasa**
+prodejku nevyplňuješ ve formuláři — složíš ji z tlačítek a po zaplacení
+vznikne sama, viz [Kasa — prodej](kasa-prodej.md). Takovou prodejku najdeš
+tady v seznamu jako každou jinou.
 
 ## Postup
 
@@ -113,6 +118,8 @@ a [Co Shipard dnes neumí](../co-dnes-nejde.md).
 ## Souvisí
 
 - [Pokladní doklad](pokladni-doklad.md) — příjem a výdej hotovosti, úhrady faktur
+- [Kasa — prodej](kasa-prodej.md) — prodej z tlačítek s doplňkem
+  Maloobchodní kasa
 - [Platba kartou, přes bránu a dobírkou](platba-kartou-branou-dobirkou.md) —
   terminály, brány, dopravci a kde najdeš pohledávku za nimi
 - [Založení položky](../polozky/zalozeni-polozky.md) — co se dá dát na řádek

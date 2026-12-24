@@ -256,13 +256,18 @@ def load_modules() -> tuple[list[dict], list[str]]:
 def nav_agendas() -> tuple[dict[str, str], list[str]]:
     """Agendy levého menu: {český popisek: id vieweru nebo stránky}.
 
-    Zdroj pravdy je `navSection` u vieweru a u stránky modulu (`pages`,
-    #194) v module.jsonc — stejně jako ho čte NavigationController.
+    Zdroj pravdy je `navSection` u vieweru, u stránky modulu (`pages`,
+    #194) a u miniaplikace (`miniApps`, #184 — položka menu, která otevírá
+    nové okno) v module.jsonc — stejně jako ho čte NavigationController.
     """
     agendas: dict[str, str] = {}
     modules, errors = load_modules()
     for data in modules:
-        for kind in ("viewers", "pages"):
+        # Vývojářské doplňky (skupina `dev`) nejsou agenda pro uživatele —
+        # zapínají se jen s povolením politiky serveru.
+        if str(data.get("id", "")).startswith("dev."):
+            continue
+        for kind in ("viewers", "pages", "miniApps"):
             for item in data.get(kind, []):
                 if "navSection" not in item:
                     continue

@@ -2,7 +2,7 @@
 title: Zařízení a jejich registrace
 summary: Kde v Nastavení zaregistruješ zařízení s nativní aplikací Shipardu, jak mu přiřadíš tiskárnu účtenek a pokladnu, jak z něj vytiskneš účtenku a jak ztracené zařízení zneplatníš.
 keywords: [zařízení, registrace zařízení, registrovat zařízení, toto zařízení, pracoviště, sdílené pracoviště, osobní zařízení, nativní aplikace, aplikace pro Mac, aplikace pro iPad, aplikace pro iPhone, tiskárna účtenek, pokladní tiskárna, čtečka, periferie, role periferie, účtenky, zneplatnit zařízení, zneplatnění, ztracené zařízení, odcizené zařízení, synchronizovat, automatické zamčení, pokladna zařízení, tisk na účtenkovou tiskárnu, tisk účtenky, zkušební tisk, otevřít šuplík, pokladní zásuvka, tiskové úlohy, zkusit znovu, tiskárna netiskne, došel papír]
-related: [co-dnes-nejde.md, instalace-aplikace.md, slovnicek.md, pokladna/prodejka.md]
+related: [co-dnes-nejde.md, instalace-aplikace.md, slovnicek.md, pokladna/prodejka.md, pokladna/kasa-nastaveni.md]
 ---
 
 # Zařízení a jejich registrace
@@ -45,7 +45,11 @@ Zařízení registruje a spravuje **administrátor**.
 2. Na první záložce upravíš **Název**, **Režim**, **Automatické zamčení po
    (minuty)** a **Pokladnu**.
 3. Na záložce **Periferie** otevři tiskárnu a nastav jí roli **Účtenky**.
-4. Ulož. Zařízení si změny převezme při příštím startu aplikace, nebo hned
+4. Se zapnutým doplňkem **Maloobchodní kasa** je tu i záložka **Kasa**:
+   vyber kasu, kterou zařízení otevře. Obsluha pak jinou nevybere;
+   s prázdným polem vybírá sama — z kas **Pokladny** zařízení, bez pokladny
+   ze všech. Viz [Kasa — nastavení](pokladna/kasa-nastaveni.md).
+5. Ulož. Zařízení si změny převezme při příštím startu aplikace, nebo hned
    tlačítkem **Synchronizovat** v panelu **Toto zařízení**.
 
 ### Tisk účtenky, zkušební tisk a šuplík
@@ -100,6 +104,9 @@ dopadlo — **Odesláno**, **Chyba** s kódem chyby, nebo **Neověřeno**.
   **Tiskové úlohy** tisk zopakovat nejde.
 - **Přehled drží tisky 30 dní,** starší se mažou.
 - **Pole Pokladna** je jen ve zdroji dat s číselníkem pokladen.
+- **Záložka Kasa** je jen se zapnutým doplňkem **Maloobchodní kasa**
+  a s aspoň jednou kasou. Kasa musí patřit **Pokladně** zařízení, má-li ji
+  zařízení nastavenou.
 - **Zařízení platí pro jeden zdroj dat.** Pracuješ-li na jednom počítači
   s víc zdroji dat, registruješ ho v každém zvlášť.
 - Ztracené zařízení, ke kterému se nedostaneš ani do Shipardu, zneplatní
@@ -111,3 +118,5 @@ dopadlo — **Odesláno**, **Chyba** s kódem chyby, nebo **Neověřeno**.
 - [Instalace aplikace](instalace-aplikace.md)
 - [Slovníček](slovnicek.md)
 - [Prodejka](pokladna/prodejka.md) — doklad, ze kterého se účtenka tiskne
+- [Kasa — nastavení](pokladna/kasa-nastaveni.md) — kasa zařízení, tisk
+  účtenky a zásuvka po prodeji

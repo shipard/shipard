@@ -1,27 +1,27 @@
 # Modul: Maloobchodní kasa (economy.pos)
 
 **Doplněk** (`"kind": "addon"`, #170) — maloobchodní prodej přes kasu
-s tlačítky položek (#222). Hotové jsou dva celky:
+s tlačítky položek (#222). Hotové jsou tři celky:
 
 - **nastavení** (`tasks/pos-registers.md`) — číselník kas a jejich skupin
   s tlačítky;
 - **prodejní obrazovka** (`tasks/pos-sale-screen.md`) — miniaplikace `pos`
   na `/app/pos/`: obsluha vybere kasu a tlačítky, hledáním nebo čtečkou
-  skládá prodej, který je průběžně uložený na serveru.
+  skládá prodej, který je průběžně uložený na serveru;
+- **úhrada** (`tasks/pos-payment.md`) — hotově nebo kartou; potvrzení
+  založí prodejku V pořádku a prodej dokončí v jedné transakci, účtenka
+  a zásuvka jdou přes nativní aplikaci, dnešní prodeje jsou na obrazovce.
 
-**Zaplatit ještě nejde** — úhrada, prodejka a účtenka 80 mm přijdou dalším
-taskem; tlačítko Zaplatit je na obrazovce neaktivní.
+Doplněk se **nabízí na stránce Doplňky** (Nastavení → Aplikace) a zapíná
+ho administrátor zdroje dat; z konzole `shpd-ds ds-module enable
+economy.pos`. Kontrolu před vypnutím nemá: hotové prodejky jsou běžné
+doklady modulu `docs.cashRegister` a na doplňku nezávisí, kasy, tlačítka
+i prodeje zůstávají v databázi a po zapnutí jsou zpět. Rozpracované prodeje
+po vypnutí nikdo neuklízí (úloha `pos-sales-prune` patří doplňku) — uklidí
+se po opětovném zapnutí.
 
-Dokud nejde zaplatit, doplněk se **nenabízí** (`"offer": "none"`, U1):
-stránka Doplňky ho neukáže a zapíná ho jen správce serveru z konzole:
-
-```bash
-shpd-ds ds-module enable economy.pos
-```
-
-Pole `offer` zruší task s úhradou. Návod pro uživatele vznikne, až půjde
-zaplatit; `help/` doplněk zatím neuvádí — ani záložku Kasa ve formuláři
-zařízení, kterou bez zapnutého doplňku nikdo neuvidí.
+Návod pro uživatele: `help/pokladna/kasa-nastaveni.md`
+a `help/pokladna/kasa-prodej.md`.
 
 ## Pojmy
 
@@ -42,7 +42,7 @@ a rozlišuje ji název, jedinečný mezi nesmazanými kasami (U12).
 - `core.system`
 - `economy.codebooks` — pokladny a platební terminály
 - `economy.items` — položky, jejich daňové skupiny a ceny
-- `docs.cashRegister` — prodejky, kam se prodej bude účtovat
+- `docs.cashRegister` — prodejky, kterými se prodej účtuje
 - `core.exchange` — gateway bez vlastní transakce pro převzetí tlačítek
 - `core.devices` — záznam zařízení, kterému doplněk přidává kasu
 
@@ -439,7 +439,8 @@ s prázdným prodejem a jen když ji neurčilo zařízení.
 - Vratka, storno z kasy a součty dne (uzávěrka) — prodejka se stornuje
   v Shipardu.
 - Vynucení kasy zařízení na serveru — `deviceId` je nápověda (výše).
-- Návod pro uživatele v `help/`.
+- Rozdělená úhrada, QR platba, propojení s platebním terminálem, slevy
+  a zákazník na prodejce.
 - Datové sady a převod nastavení kasy ze starého Shipardu — kasa nemá
   přirozený klíč ani původ záznamu.
 

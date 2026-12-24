@@ -292,7 +292,9 @@ Podrobnosti frontendu: [frontend.md](frontend.md) → Miniaplikace.
 Kasa (`modules/economy/pos/`, `frontend/src/miniApps/pos/`; popis v
 [README doplňku](../modules/economy/pos/README.md)) je první miniaplikace,
 která drží stav na serveru a běží na vyhrazeném zařízení. Obecná vrstva se
-kvůli ní neměnila. Další miniaplikace stejného druhu z ní berou tyto vzory:
+kvůli ní rozšířila jen o to, co kontext operace nese (§ 4 — registr
+dokumentů, definice tabulek a dispečer událostí pro operaci, která zakládá
+doklad). Další miniaplikace stejného druhu z ní berou tyto vzory:
 
 - **Třída endpointů jen rozděluje operace.** `PosApi::run()` čte tvar
   vstupu a volá služby bez HTTP (`Sale\`); pravidla, která by šla testovat
@@ -343,6 +345,15 @@ kvůli ní neměnila. Další miniaplikace stejného druhu z ní berou tyto vzor
   klávesnici přes půl obrazovky.
 - **Položka v navigaci.** Kasa má `navSection`, takže ji uživatel otevře
   z hlavní aplikace v novém okně; na zařízení se otevírá přímo adresou.
+- **Odkaz na záznam vede do hlavní aplikace.** Miniaplikace záznam sama
+  neukazuje ani neupravuje — otevře ho v novém okně adresou záznamu
+  (`openRecord(viewerId, recordId)` z `miniApps/route.js`,
+  [frontend.md](frontend.md) → Adresa záznamu). Kasa tak vede z dnešních
+  prodejů na prodejku, kde se stornuje.
+- **Doklad vzniká pokynem.** Operace, která zakládá doklad, skládá pokyn
+  výměnného formátu a ukládá ho `DocumentApplier` — s `source.kind`
+  a `source.ref` jako klíčem idempotence a s navazujícím zápisem ve stejné
+  transakci ([document-system.md](document-system.md) § 12b).
 
 ## 11. Co zatím není
 

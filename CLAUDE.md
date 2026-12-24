@@ -319,9 +319,8 @@ smí názvy nést — tam jsou potřeba k práci.
   Doplněk `economy.pos` (Maloobchodní kasa, #222,
   `modules/economy/pos/README.md`) má nastavení — číselník **kas** se
   skupinami a tlačítky — a **prodejní obrazovku**, miniaplikaci `pos` na
-  `/app/pos/` (`tasks/pos-sale-screen.md`); **zaplatit ještě nejde**
-  (úhrada, prodejka a účtenka přijdou dalším taskem) a do té doby se
-  doplněk nenabízí (`offer: "none"`). **Kasa** je prodejní
+  `/app/pos/` (`tasks/pos-sale-screen.md`) s **úhradou**
+  (`tasks/pos-payment.md`); nabízí se na stránce Doplňky. **Kasa** je prodejní
   místo, **pokladna** účetní místo hotovosti (kasa má právě jednu), prodej
   se účtuje **prodejkou** — pojmy se nezaměňují. Skupiny a tlačítka nemají
   vlastní stavy a jdou měnit jen u kasy v Konceptu a V opravě (zámky podle
@@ -335,8 +334,26 @@ smí názvy nést — tam jsou potřeba k práci.
   chyba, a opakované odeslání téhož je úspěch bez zápisu. Řádky potvrzuje
   jen `Sale\SaleRows` — cena řádku se do konce prodeje nemění a cenu od
   obsluhy server přijme jen tam, kde to kasa nebo tlačítko dovolí.
-  Operace `PosApi`: `registers`, `open`, `search` (čtení), `save`, `cancel`
-  (zápis); úklid opuštěných prodejů `pos-sales-prune` (cron `daily`).
+  **Úhrada** (U29–U38): operace `pay` → `Sale\SalePayment` — pokyn
+  prodejky (`SaleDocumentBuilder`, cílový stav V pořádku, `source.kind`
+  `pos` + `source.ref` = UUID prodeje) uloží `DocumentApplier` a prodej se
+  dokončí **v téže transakci** pod zámkem zdroje pokynu; opakovaná úhrada
+  téhož prodeje vrací tutéž prodejku (`paid`), jiná revize nebo jiná částka
+  než viděná je `conflict`, odmítnutí dokladu `refused` s důvody u řádků.
+  Částku k úhradě dává jen `Sale\Payables` (hotově podle automatického
+  zaokrouhlení dokladu, kartou na haléře; karta jen s výchozím terminálem
+  pokladny) a po uložení se porovnává s hlavičkou prodejky přesně na haléř.
+  Řádek, kterému by pokyn tiše doplnil výchozí kód DPH (položka bez daňové
+  skupiny), úhradu zastaví. Přijatá hotovost se neukládá. Obrazovka po
+  ztracené odpovědi posílá totéž volání, dokud výsledek nezná
+  (`payment.js`); tisk účtenky a zásuvka po zaplacení jdou tiskovou úlohou
+  přes most a jen jednou na prodej (`afterPay.js`, značka v `localStorage`).
+  **Dnešní prodeje** (`Sale\TodaySales`, operace `sales`) čtou dokončené
+  prodeje kasy se stavem prodejky; storno se dělá v hlavní aplikaci, kam
+  vede adresa záznamu (níže Miniaplikace). Dokončené prodeje se nemažou.
+  Operace `PosApi`: `registers`, `open`, `search`, `sales` (čtení), `save`,
+  `cancel`, `pay` (zápis); úklid opuštěných prodejů `pos-sales-prune`
+  (cron `daily`).
   **Kasa na zařízení** (U22–U24): sloupec `pos_register` přidává doplněk
   rozšířením `core_devices_devices` se záložkou Kasa (`formTabs`)
   a kontrolou proti pokladně zařízení při uložení
@@ -344,8 +361,8 @@ smí názvy nést — tam jsou potřeba k práci.
   oprávnění** — čte ho jen `Device\DeviceSettings` pro operaci `registers`
   a `open` / `save` / `search` se na zařízení neptají. Frontend
   `frontend/src/miniApps/pos/` má logiku jako čisté funkce (`saleRows.js`,
-  `saleSync.js`, `registerChoice.js`, `wedgeScanner.js` — čtečka v režimu
-  klávesnice) a číslo se na dotykové obrazovce zadává sdílenou
+  `saleSync.js`, `payment.js`, `afterPay.js`, `todaySales.js`,
+  `registerChoice.js`, `wedgeScanner.js` — čtečka v režimu klávesnice) a číslo se na dotykové obrazovce zadává sdílenou
   `ui/NumberPad.svelte`; barvy dlaždic jsou tokeny
   `--shpd-color-tile-<klíč>-bg` / `-text` (klíč v datech, ne barva — shodu
   číselníku, tokenů, kontrastu a tříd hlídá `PosModuleTest`). Viz
@@ -456,7 +473,12 @@ smí názvy nést — tam jsou potřeba k práci.
   čtení skončí 403 dřív, než se třída vytvoří. Třídu volá a izoluje jen
   `MiniAppRunner` (výjimka i výsledek mimo kontrakt = log a 500
   `MINI_APP_FAILED`) — třída chybu databáze nechytá; čas bere z
-  `MiniAppContext::$now`. Miniaplikace s `navSection` je v navigaci
+  `MiniAppContext::$now`. Kontext nese nepovinně i `documents` / `tables` /
+  `dispatcher` pro operaci, která zakládá doklad (#222 — jako kontext akce
+  záznamu). **Záznam miniaplikace neukazuje — otevírá ho v hlavní aplikaci**
+  adresou záznamu `/app/?viewer=<id vieweru>&record=<id>`
+  (`utils/recordLink.js`, `openRecord()` z `miniApps/route.js`; start ji
+  přečte, vyčistí a po načtení navigace otevře viewer se záznamem). Miniaplikace s `navSection` je v navigaci
   položka `miniApp`, bez ní v navigaci není; `adminOnly` je v navigaci
   úklid, bariéra je v endpointech. **Frontend:** komponenta žije v
   `frontend/src/miniApps/<klíč>/` a do buildu vstupuje jen řádkem registru

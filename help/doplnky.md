@@ -1,14 +1,14 @@
 ---
 title: Doplňky — zapnutí a vypnutí
-summary: Kde administrátor zapne nebo vypne doplněk (Budovy, Evidence tržeb), co se po zapnutí a vypnutí stane s daty a sekcemi, proč vypnutí někdy nejde, proč některý doplněk na stránce chybí nebo ho spravuje správce serveru a co dělat, když změna skončí jako Nedokončeno.
-keywords: [doplňky, doplněk, zapnout doplněk, zapnutí doplňku, vypnout doplněk, vypnutí doplňku, jak zapnu budovy, jak zapnu evidenci tržeb, zapnout EET, stránka Doplňky, nastavení doplňků, doplněk nejde vypnout, doplněk nejde zapnout, nedokončeno, dokončit změnu, probíhá, zapnuto jako závislost, potřebuje ho, historie změn doplňků, kdo zapnul doplněk, sekce doplňku zmizela, sekce v menu není, přijdu o data když vypnu doplněk, doplněk na stránce chybí, doplněk není povolený, povolení doplňku, spravuje správce serveru, doplněk bez tlačítek, doplněk nemá tlačítko Vypnout, doplněk potřebuje agendu, jak zapnu import dat, kdo zapíná import dat, data po vypnutí doplňku, položku Doplňky nevidím, moduly, zapnutí modulu]
-related: [co-shipard-umi.md, budovy/smlouvy.md, evidence-trzeb/registrace-a-certifikat.md, co-dnes-nejde.md]
+summary: Kde administrátor zapne nebo vypne doplněk (Budovy, Evidence tržeb, Maloobchodní kasa), co se po zapnutí a vypnutí stane s daty a sekcemi, proč vypnutí někdy nejde, proč některý doplněk na stránce chybí nebo ho spravuje správce serveru a co dělat, když změna skončí jako Nedokončeno.
+keywords: [doplňky, doplněk, zapnout doplněk, zapnutí doplňku, vypnout doplněk, vypnutí doplňku, jak zapnu budovy, jak zapnu evidenci tržeb, zapnout EET, jak zapnu kasu, zapnout maloobchodní kasu, stránka Doplňky, nastavení doplňků, doplněk nejde vypnout, doplněk nejde zapnout, nedokončeno, dokončit změnu, probíhá, zapnuto jako závislost, potřebuje ho, historie změn doplňků, kdo zapnul doplněk, sekce doplňku zmizela, sekce v menu není, přijdu o data když vypnu doplněk, doplněk na stránce chybí, doplněk není povolený, povolení doplňku, spravuje správce serveru, doplněk bez tlačítek, doplněk nemá tlačítko Vypnout, doplněk potřebuje agendu, jak zapnu import dat, kdo zapíná import dat, data po vypnutí doplňku, položku Doplňky nevidím, moduly, zapnutí modulu]
+related: [co-shipard-umi.md, budovy/smlouvy.md, evidence-trzeb/registrace-a-certifikat.md, pokladna/kasa-nastaveni.md, co-dnes-nejde.md]
 ---
 
 # Doplňky — zapnutí a vypnutí
 
-Doplněk je agenda, kterou většina firem nepoužije — třeba **Budovy** nebo
-**Evidence tržeb**. Není zapnutá sama: zapíná se pro celý Shipard tvé firmy
+Doplněk je agenda, kterou většina firem nepoužije — třeba **Budovy**,
+**Evidence tržeb** nebo **Maloobchodní kasa**. Není zapnutá sama: zapíná se pro celý Shipard tvé firmy
 v **Nastavení aplikace → Aplikace → Doplňky**.
 
 ## Kdy to potřebuješ
@@ -126,4 +126,5 @@ doplňky, které server tvé firmě nabízí — i ty, které nepoužiješ.
 - [Co Shipard umí](co-shipard-umi.md) — přehled agend včetně doplňků
 - [Smlouvy](budovy/smlouvy.md) — doplněk Budovy
 - [Evidence tržeb — registrace a certifikát](evidence-trzeb/registrace-a-certifikat.md)
+- [Kasa — nastavení](pokladna/kasa-nastaveni.md) — doplněk Maloobchodní kasa
 - [Co Shipard dnes neumí](co-dnes-nejde.md)
