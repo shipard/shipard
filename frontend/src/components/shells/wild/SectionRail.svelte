@@ -113,6 +113,8 @@
     flex-shrink: 0;
     padding: var(--shpd-space-sm) 0;
     background: var(--shpd-sidebar-bg-image, var(--shpd-color-bg-sidebar));
+    /* Hrana vůči obsahu jako u sidebaru (#221 D225) — jen tmavý vzhled. */
+    border-right: 1px solid var(--shpd-color-sidebar-edge);
     /* Bez overflow: hidden — side-overlay dropdown UserMenu (compact)
        vyjíždí doprava MIMO rail a ořez by ho skryl; scroll řeší __nav. */
   }

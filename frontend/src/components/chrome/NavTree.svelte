@@ -191,7 +191,7 @@
   /* Badge stavu sekce — tečka v barvě severity + počet. Header má
      uppercase a 0.75rem, badge si drží vlastní neutrální podobu.
      Tečka je plocha tónu s obrysem v `text-on-fill` (#153 D88): vůči
-     sidebaru by sama měla 2,5–2,8 : 1 a vlastní vzhled barvu sidebaru
+     sidebaru by sama měla 2,2–2,6 : 1 a vlastní vzhled barvu sidebaru
      mění, vůči obrysu drží 4,8 (danger) a 5,0 (warning) vždy. Obrys je
      čára `1px` (D96) — širší by kolem malé tečky dal víc bílé než barvy. */
   .shpd-navtree__badge {

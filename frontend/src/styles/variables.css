@@ -161,6 +161,20 @@
   --shpd-color-sidebar-active-bg:       var(--shpd-color-primary);
   --shpd-color-sidebar-active-bg-hover: var(--shpd-color-primary-hover);
 
+  /* Hrana mezi sidebarem a obsahem (#221 D225): `border-right` sidebaru,
+     proužku skrytého sidebaru, pásu classic shellu a railu wild shellu.
+     Viditelná je jen v tmavém vzhledu (blok [data-theme="dark"]); světlý
+     vzhled odliší sidebar barvou a vlastní vzhled ji přepisuje na
+     `transparent` i na tmavé bázi (deriveSidebarTokens). */
+  --shpd-color-sidebar-edge: transparent;
+
+  /* Šipka podnabídky na zvýrazněném řádku uživatelského menu — pod
+     kurzorem a u otevřené podnabídky (#221 U8). Tady tlumená barva
+     (3,45 : 1 na zvýrazněném řádku); tmavý vzhled ji přepisuje na běžný
+     text sidebaru a vlastní vzhled vrací tlumenou — viz
+     deriveSidebarTokens(). */
+  --shpd-color-sidebar-arrow-hover: var(--shpd-color-text-sidebar-muted);
+
   /* --shpd-sidebar-bg-image (gradient custom tématu) se tu ZÁMĚRNĚ
      nedeklaruje — existuje pouze jako inline property z theme storu.
      Fallback var(--shpd-sidebar-bg-image, ...) v Sidebar.svelte funguje
@@ -288,6 +302,10 @@
   --shpd-shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
   --shpd-shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
   --shpd-shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+  /* Stín sidebaru vysunutého přes obsah (#221 D226) — bere ho jen
+     `.shpd-shell__sidebar--overlay`. Na tmavé bázi je výraznější (blok
+     [data-theme="dark"]): 10% černý stín na ní není vidět. */
+  --shpd-shadow-sidebar: var(--shpd-shadow-lg);
 
   /* Layout — v rem (#133 D46): shell roste s písmem prohlížeče. */
   --shpd-sidebar-width: 16.25rem;          /* 260px při 16px */
@@ -330,8 +348,8 @@
  *   - 'dark'  → force dark   (data-theme="dark")
  *   - 'auto'  → podle prefers-color-scheme media query
  *
- * Pro dark mód předefinujeme jen barevné tokeny. Spacing,
- * typografie a layout zůstávají stejné.
+ * Pro dark mód předefinujeme jen barevné tokeny a stín vysunutého
+ * sidebaru (#221 D226). Spacing, typografie a layout zůstávají stejné.
  *
  * Designová rozhodnutí:
  *   - Pozadí je tmavá šedá s lehkým modrým nádechem (ne čistá
@@ -399,11 +417,23 @@
   --shpd-color-bg-secondary: #1a1d23;
   --shpd-color-bg-hover:     #2d3340;
 
-  /* Sidebar — SVĚTLEJŠÍ než obsah, obsah dominuje */
-  --shpd-color-bg-sidebar:          #2a2e38;
-  --shpd-color-bg-sidebar-elevated: #353a47;
-  --shpd-color-bg-sidebar-hover:    rgb(255 255 255 / 0.06);
+  /* Sidebar — SVĚTLEJŠÍ než obsah, obsah dominuje (#221 D224, D227):
+     `bg-sidebar` má 1,35 : 1 na `bg` a 1,53 na `bg-secondary`, plocha
+     nabídky nad ním (`-elevated`) 1,33 na `bg-sidebar` (#221 D229).
+     Děliče (`-border`) na něm vyjdou na `#464c58` — skoro jako hrana.
+     Zvýraznění (`-hover`, #221 D228) je 12% bílá: 1,44 : 1 na sidebaru
+     a 1,39 na ploše nabídky — sdílí ho položka pod kurzorem v celém
+     sidebaru i vybraná volba v uživatelském menu. */
+  --shpd-color-bg-sidebar:          #363c4a;
+  --shpd-color-bg-sidebar-elevated: #474e5f;
+  --shpd-color-bg-sidebar-hover:    rgb(255 255 255 / 0.12);
   --shpd-color-bg-sidebar-border:   rgb(255 255 255 / 0.08);
+  /* Světlá hrana mezi sidebarem a obsahem (#221 D225): 1,83 : 1 na `bg`.
+     Vlastní vzhled s tmavou bází ji přepisuje na `transparent`. */
+  --shpd-color-sidebar-edge:        var(--shpd-color-border-strong);
+  /* Šipka podnabídky na zvýrazněném řádku menu (#221 U8): tlumená by
+     tu měla 2,59 : 1, běžný text sidebaru má 4,88. */
+  --shpd-color-sidebar-arrow-hover: var(--shpd-color-text-sidebar);
 
   /* Výběr záznamu v seznamu */
   --shpd-color-bg-selected:       #2c3850;
@@ -412,8 +442,12 @@
   /* Text */
   --shpd-color-text:               #e6e8eb;
   --shpd-color-text-secondary:     #9ba3af;
+  /* Na `bg-sidebar` 8,99 : 1 a 4,77 (tlumený), na `bg-sidebar-elevated`
+     6,78 a 3,60 — tam je tlumenou barvou jen šipka podnabídky (#221 D227,
+     D229). Na zvýrazněném řádku má text 6,24 v sidebaru a 4,88 v menu
+     (D228). Hlídá check-contrast.py. */
   --shpd-color-text-sidebar:       #e6e8eb;
-  --shpd-color-text-sidebar-muted: #8a92a0;
+  --shpd-color-text-sidebar-muted: #a3abb8;
   /* Stejná hodnota jako ve světlém motivu — plné barvy jsou i v tmavém
      motivu dost syté na bílý text (D59). */
   --shpd-color-text-on-fill:       #ffffff;
@@ -434,6 +468,11 @@
 
   /* Overlay — tmavší v dark módu */
   --shpd-color-overlay:       rgb(0 0 0 / 0.65);
+
+  /* Stín vysunutého sidebaru (#221 D226) — jediný stín, který tmavý
+     vzhled přepisuje; `--shpd-shadow-md` a `-lg` zůstávají. Řídí se
+     bází, platí tedy i pro vlastní vzhled s tmavou bází. */
+  --shpd-shadow-sidebar:      0 0 24px rgb(0 0 0 / 0.5);
 
   /* Doc-state palette — dark variants.
    * Pruhy (-bar) zůstávají stejné (jasné barvy fungujou na tmavém) —

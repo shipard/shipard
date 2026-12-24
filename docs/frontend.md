@@ -2738,7 +2738,7 @@ s `'follow'` (prázdná DS cache → Shipard light).
 
 | Soubor | Co dělá |
 |---|---|
-| `frontend/src/styles/variables.css` | Light tokeny v `:root`, dark tokeny v `[data-theme="dark"]`, tokeny `--shpd-color-sidebar-active-bg(-hover)` |
+| `frontend/src/styles/variables.css` | Light tokeny v `:root`, dark tokeny v `[data-theme="dark"]`, tokeny `--shpd-color-sidebar-active-bg(-hover)`, hrana `--shpd-color-sidebar-edge` a stín `--shpd-shadow-sidebar` (#221) |
 | `frontend/index.html` | Inline `<script>` bootstrap — aplikuje téma před prvním renderem (anti-flash); pro `custom` čte override token cache, pro `follow` DS default cache |
 | `frontend/src/stores/theme.svelte.js` | Store s `mode`, `custom`, `follow`, `dsDefault`, `setMode/setCustom/setFollow/setDsDefault/applyFromServer`; efektivní vzhled; persistence (override + DS cache) |
 | `frontend/src/stores/appInfo.svelte.js` | Nese DS default (`theme`); po loadu `themeStore.setDsDefault()` (push appInfo → theme) |

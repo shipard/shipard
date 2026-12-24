@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 593 tasků: **naplánováno** 5 · **částečně** 36 · **zrušeno** 1 · **hotovo** 551.
+Celkem 594 tasků: **naplánováno** 5 · **částečně** 36 · **zrušeno** 1 · **hotovo** 552.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -263,6 +263,7 @@ v [`docs/design-system.md`](../docs/design-system.md).
 | `viewer-filter-bar.md` | Lišta vieweru přes seznam i detail: stav v rozbalovacím tlačítku, akce seznamu nezávislé na výběru řádku, filtry jako tlačítka s umístěním (`placement`) a „+ Filtr“, období z reportů (typ `period`), úzká lišta a panel filtrů na telefonu, nové filtry doklady a Osoby (#213, D187–D201) |
 | `viewer-search-keywords.md` | Klíčová slova v hledání vieweru: klíče v definicích filtrů s překladem a anglickým aliasem (`keyword`, katalog `filterKeywords`), `je:` pro zaškrtávací filtry a stavy, slovo nastaví filtr a z pole zmizí, nabídka klíčů a hodnot, nápovědný řádek (#214, D202–D209) |
 | `viewer-search-focus.md` | Focus v hledání vieweru po otevření z navigace (ne po prokliku a návratu, ne na dotykovém zařízení, ne při vrstvě), jednorázový hint `pendingSearchFocus`, zkratka `/` (#215, D210–D215) |
+| `design-system-dark-sidebar.md` | Tmavý vzhled: světlejší sidebar, světlá hrana mezi sidebarem a obsahem (vlastní vzhled bez ní), výraznější stín jen u vysunutého sidebaru, tlumený text sidebaru v kontrole kontrastu (#221, D224–D227) |
 
 ## Mobilní (responzivní) UI
 

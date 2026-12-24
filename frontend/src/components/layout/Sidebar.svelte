@@ -255,6 +255,10 @@
        image, ne barva) — token existuje jen jako inline property
        z theme storu, jinak platí fallback na solid barvu. */
     background: var(--shpd-sidebar-bg-image, var(--shpd-color-bg-sidebar));
+    /* Hrana vůči obsahu (#221 D225) — viditelná jen v tmavém vzhledu,
+       jinak průhledná. Jde dovnitř (`border-box`), šířka se nemění.
+       Ne přes `inset` stín: aktivní položka by čáru přerušila. */
+    border-right: 1px solid var(--shpd-color-sidebar-edge);
     color: var(--shpd-color-text-sidebar);
     flex-shrink: 0;
     /* Šířka nemá `transition` — při tažení hrany by se za ukazatelem

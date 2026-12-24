@@ -223,6 +223,8 @@
     align-self: stretch;
     padding: 0;
     border: none;
+    /* Hrana vůči obsahu jako u sidebaru (#221 D225) — jen tmavý vzhled. */
+    border-right: 1px solid var(--shpd-color-sidebar-edge);
     border-radius: 0;
     /* Stejné proměnné jako sidebar — vlastní vzhled barví i proužek. */
     background: var(--shpd-sidebar-bg-image, var(--shpd-color-bg-sidebar));
