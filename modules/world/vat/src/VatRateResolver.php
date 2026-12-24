@@ -46,17 +46,9 @@ final class VatRateResolver
             );
         }
 
-        foreach ($cfg['vatPercents'] ?? [] as $entry) {
-            if (($entry['code'] ?? null) !== $vatCode) {
-                continue;
-            }
-            if ($entry['from'] !== '0000-00-00' && $date < $entry['from']) {
-                continue;
-            }
-            if ($entry['to'] !== '0000-00-00' && $date > $entry['to']) {
-                continue;
-            }
-            return (float) $entry['value'];
+        $pct = self::percentAt($cfg, $vatCode, $date);
+        if ($pct !== null) {
+            return $pct;
         }
 
         throw new \LogicException(
@@ -144,6 +136,141 @@ final class VatRateResolver
     {
         $cfg = $this->loadCountryConfig($countryCode);
         return $cfg['vatNotes'] ?? [];
+    }
+
+    // --- Daňové skupiny položek (#223) --------------------------------------
+
+    /**
+     * Základní daňové skupiny položek země (`itemVatGroups`, #223 D2, D11)
+     * v pořadí konfigurace, klíč = systémový kód skupiny. Země bez
+     * konfigurace DPH nemá žádnou — nevyhazuje se, číselník se ptá i pro
+     * zemi, kterou Shipard zatím nezná.
+     *
+     * @return array<string, array{name: string, codes: list<array{code: string, validFrom: ?string, validTo: ?string}>}>
+     */
+    public function getItemVatGroups(string $countryCode): array
+    {
+        $cfg = $this->findCountryConfig($countryCode);
+
+        $groups = [];
+        foreach ($cfg['itemVatGroups'] ?? [] as $systemCode => $def) {
+            if (!is_array($def)) {
+                continue;
+            }
+            $codes = [];
+            foreach ($def['codes'] ?? [] as $entry) {
+                $code = is_array($entry) ? self::nullIfEmpty($entry['code'] ?? null) : null;
+                if ($code === null) {
+                    continue;
+                }
+                $codes[] = [
+                    'code'      => $code,
+                    'validFrom' => self::nullIfEmpty($entry['validFrom'] ?? null),
+                    'validTo'   => self::nullIfEmpty($entry['validTo'] ?? null),
+                ];
+            }
+            $groups[(string) $systemCode] = [
+                'name'  => (string) ($def['name'] ?? $systemCode),
+                'codes' => $codes,
+            ];
+        }
+        return $groups;
+    }
+
+    /**
+     * Kód DPH základní skupiny k datu (`YYYY-MM-DD`, meze intervalu včetně).
+     * `null` = skupina k datu kód nemá (#223 D12 — nedosazuje se nic jiného),
+     * skupina neexistuje nebo země nemá konfiguraci DPH.
+     */
+    public function itemVatGroupCode(string $countryCode, string $systemCode, string $date): ?string
+    {
+        $group = $this->getItemVatGroups($countryCode)[$systemCode] ?? null;
+        if ($group === null) {
+            return null;
+        }
+        $date = substr($date, 0, 10);
+        foreach ($group['codes'] as $entry) {
+            if ($entry['validFrom'] !== null && $date < $entry['validFrom']) {
+                continue;
+            }
+            if ($entry['validTo'] !== null && $date > $entry['validTo']) {
+                continue;
+            }
+            return $entry['code'];
+        }
+        return null;
+    }
+
+    /**
+     * Kódy DPH, které smí nést daňová skupina položky (#223 U5): tuzemský
+     * výstup, ne skryté, ne tuzemské přenesení daňové povinnosti (to závisí
+     * na odběrateli a chce předmět plnění). „Mimo DPH“ v nabídce je a je
+     * poslední (kauce, vratný obal). Jediné místo pravidla — čte ho řádek
+     * vlastní skupiny i kontrola `itemVatGroups`. Země bez konfigurace DPH
+     * nemá žádný.
+     *
+     * @return array<string, array> keyed by VAT code slug
+     */
+    public function itemVatCodes(string $countryCode): array
+    {
+        $cfg = $this->findCountryConfig($countryCode);
+
+        $result = [];
+        $universal = [];
+        foreach ($cfg['vatCodes'] ?? [] as $key => $code) {
+            if (!is_array($code) || !empty($code['hidden'])) {
+                continue;
+            }
+            if (self::isOutOfScopeDefinition($code)) {
+                $universal[$key] = $code;
+            } elseif (self::itemCodeProblem($code) === null) {
+                $result[$key] = $code;
+            }
+        }
+        return $result + $universal;
+    }
+
+    /**
+     * Země, které mají konfiguraci DPH (`world.vat.<země>`), v pořadí
+     * číselníku zemí `world.base.countries`.
+     *
+     * @return list<string> kódy zemí malými písmeny
+     */
+    public function countries(): array
+    {
+        $countries = $this->config->cfgItem('world.base.countries');
+        if (!is_array($countries)) {
+            return [];
+        }
+        $out = [];
+        foreach (array_keys($countries) as $code) {
+            $code = strtolower((string) $code);
+            if ($this->findCountryConfig($code) !== null) {
+                $out[] = $code;
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * Proč kód nemůže nést daňová skupina položky; `null` = může. Kód
+     * „Mimo DPH“ nemá směr ani místo — o něm rozhoduje volající.
+     */
+    private static function itemCodeProblem(array $codeDef): ?string
+    {
+        if (($codeDef['direction'] ?? null) !== 'output') {
+            return 'is not an output code';
+        }
+        if (($codeDef['place'] ?? null) !== 'domestic') {
+            return 'is not a domestic code';
+        }
+        if (!empty($codeDef['hidden'])) {
+            return 'is hidden';
+        }
+        if (!empty($codeDef['reverseCharge'])) {
+            return 'is a reverse charge code';
+        }
+        return null;
     }
 
     // --- Tuzemské přenesení daňové povinnosti (#89 D6, D7) -------------------
@@ -322,10 +449,140 @@ final class VatRateResolver
             }
         }
 
+        array_push($errors, ...self::itemVatGroupErrors($cfg));
+
         return $errors;
     }
 
+    /**
+     * Kontrola `itemVatGroups` (#223): skupina má název a aspoň jeden kód;
+     * kód existuje a smí ho nést skupina položky ({@see itemCodeProblem()},
+     * „Mimo DPH“ základní skupina nenese); data platnosti mají tvar a pořadí;
+     * intervaly jedné skupiny se nepřekrývají; kód má sazbu na začátku
+     * intervalu (interval bez začátku k svému konci) a interval bez konce
+     * má i sazbu bez konce — jinak by skupina dala kód, ke kterému doklad
+     * sazbu nenajde.
+     *
+     * @return list<string>
+     */
+    private static function itemVatGroupErrors(array $cfg): array
+    {
+        $errors = [];
+        foreach ($cfg['itemVatGroups'] ?? [] as $key => $group) {
+            $where = "itemVatGroups['{$key}']";
+            if (!is_array($group) || trim((string) ($group['name'] ?? '')) === '') {
+                $errors[] = "{$where}: missing name";
+                continue;
+            }
+            $entries = $group['codes'] ?? null;
+            if (!is_array($entries) || $entries === []) {
+                $errors[] = "{$where}: missing codes";
+                continue;
+            }
+
+            /** @var array<int, array{0: string, 1: string}> $intervals index → [od, do] pro kontrolu překryvu */
+            $intervals = [];
+            foreach (array_values($entries) as $i => $entry) {
+                $at = "{$where}.codes[{$i}]";
+                $code = is_array($entry) ? self::nullIfEmpty($entry['code'] ?? null) : null;
+                if ($code === null) {
+                    $errors[] = "{$at}: missing code";
+                    continue;
+                }
+                $codeDef = $cfg['vatCodes'][$code] ?? null;
+                if (!is_array($codeDef)) {
+                    $errors[] = "{$at}: unknown code '{$code}'";
+                } else {
+                    $problem = self::itemCodeProblem($codeDef);
+                    if ($problem !== null) {
+                        $errors[] = "{$at}: code '{$code}' {$problem}";
+                    }
+                }
+
+                $datesValid = true;
+                foreach (['validFrom', 'validTo'] as $bound) {
+                    $value = $entry[$bound] ?? null;
+                    if ($value !== null && $value !== '' && !self::isIsoDate($value)) {
+                        $errors[] = "{$at}: invalid {$bound} '" . (is_scalar($value) ? $value : '?') . "'";
+                        $datesValid = false;
+                    }
+                }
+                if (!$datesValid) {
+                    continue;
+                }
+                $from = self::nullIfEmpty($entry['validFrom'] ?? null);
+                $to = self::nullIfEmpty($entry['validTo'] ?? null);
+                if ($from !== null && $to !== null && $from > $to) {
+                    $errors[] = "{$at}: validFrom is after validTo";
+                    continue;
+                }
+                $intervals[$i] = [$from ?? '0000-00-00', $to ?? '9999-12-31'];
+
+                if (!is_array($codeDef)) {
+                    continue;
+                }
+                $checkAt = $from ?? $to;
+                if ($checkAt !== null && self::percentAt($cfg, $code, $checkAt) === null) {
+                    $errors[] = "{$at}: code '{$code}' has no rate on {$checkAt}";
+                }
+                if ($to === null && !self::hasOpenEndedPercent($cfg, $code)) {
+                    $errors[] = "{$at}: interval has no end but code '{$code}' has no open-ended rate";
+                }
+            }
+
+            foreach ($intervals as $i => [$fromA, $toA]) {
+                foreach ($intervals as $j => [$fromB, $toB]) {
+                    if ($j > $i && $fromA <= $toB && $fromB <= $toA) {
+                        $errors[] = "{$where}: codes[{$i}] overlaps codes[{$j}]";
+                    }
+                }
+            }
+        }
+        return $errors;
+    }
+
+    /** Sazba kódu k datu z `vatPercents`; `null` = k datu žádná není. */
+    private static function percentAt(array $cfg, string $vatCode, string $date): ?float
+    {
+        foreach ($cfg['vatPercents'] ?? [] as $entry) {
+            if (($entry['code'] ?? null) !== $vatCode) {
+                continue;
+            }
+            if ($entry['from'] !== '0000-00-00' && $date < $entry['from']) {
+                continue;
+            }
+            if ($entry['to'] !== '0000-00-00' && $date > $entry['to']) {
+                continue;
+            }
+            return (float) $entry['value'];
+        }
+        return null;
+    }
+
+    /** Má kód sazbu bez konce platnosti? */
+    private static function hasOpenEndedPercent(array $cfg, string $vatCode): bool
+    {
+        foreach ($cfg['vatPercents'] ?? [] as $entry) {
+            if (($entry['code'] ?? null) === $vatCode && ($entry['to'] ?? null) === '0000-00-00') {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private function loadCountryConfig(string $countryCode): array
+    {
+        $data = $this->findCountryConfig($countryCode);
+        if ($data === null) {
+            throw new \LogicException(
+                "VAT configuration for country '{$countryCode}' not found",
+            );
+        }
+        return $data;
+    }
+
+    /** Konfigurace DPH země; `null` = země ji nemá. */
+    private function findCountryConfig(string $countryCode): ?array
     {
         if (isset($this->cache[$countryCode])) {
             return $this->cache[$countryCode];
@@ -333,9 +590,7 @@ final class VatRateResolver
 
         $data = $this->config->cfgItem("world.vat.{$countryCode}");
         if (!is_array($data)) {
-            throw new \LogicException(
-                "VAT configuration for country '{$countryCode}' not found",
-            );
+            return null;
         }
 
         return $this->cache[$countryCode] = $data;

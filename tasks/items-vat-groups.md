@@ -1,6 +1,6 @@
 # Daňová skupina a cena s DPH na položce — číselník, konfigurace, formulář (#223)
 
-**Stav:** naplánováno — připraveno k implementaci, D1–D12 a U1–U9 schválené
+**Stav:** částečně — commit 1 ze 4 hotový 2026-12-24 (základní skupiny v `world.vat`, `VatRateResolver`, validace konfigurace, testy); zbývá číselník, pole na položce, dokumentace a nápověda
 
 > Task pro Claude Code (4 commity). Design: issue #223 (D1–D12). První ze
 > tří tasků: tady vzniká číselník a nová pole na položce, **doklady je
@@ -79,6 +79,25 @@ Potřebuje to maloobchodní kasa (#222 D13).
   (`DataSourceConfig::getCountry()`) a dnešek zdroje dat. Doklad použije
   zemi registrace DPH a datum sazby (druhý task).
 
+## Upřesnění při implementaci (schválená 2026-12-24)
+
+- ✓ **U10 — Provisioner je provisioner modulu** (`provisioners`
+  v `module.jsonc`, #174 D28), ne volání v `DsUpgradeCommand`. Režim převodu
+  si přečte z `ModuleProvisionContext::$dsConfig` a nezaloží nic (U4).
+- ✓ **U11 — Interval bez začátku se ověřuje ke svému konci.** `cz-120` ani
+  `cz-121` nemají sazbu před rokem 2010, takže „sazba na začátku intervalu“
+  platí jen pro interval s `validFrom`; interval bez obou mezí hlídá jen
+  pravidlo sazby bez konce.
+- ✓ **U12 — Země bez konfigurace DPH není výjimka:** `getItemVatGroups()`
+  vrací prázdné pole, `itemVatGroupCode()` `null`, `itemVatCodes()` nic.
+- ✓ **U13 — Kód bez sazby k datu** (vlastní skupina, řádek s `cz-311` bez
+  `valid_to`): resolver kód vrátí, formulář položky a viewer skupin to
+  berou jako druhý důvod „nepočítá se“ vedle `noCode`. Řádek skupiny sazbu
+  v intervalu nehlídá.
+- ✓ **U14 — Číselník a pole na položce se skrývají různě:** číselník
+  jako agenda DPH (`VatAgendaNavGate` — neplátce, který nikdy neměl
+  registraci), pole podle U6 už při `economy.vatAgenda === false`.
+
 ## Rozsah
 
 **V rozsahu:** konfigurace základních skupin, dvě tabulky, číselník
@@ -149,9 +168,13 @@ podle `economy_items_kinds`.
 - `VatRateResolver`: `getItemVatGroups(country)` a
   `itemVatGroupCode(country, systemCode, date): ?string` (`null` = skupina
   k datu kód nemá).
+- `VatRateResolver::itemVatCodes(country)` — nabídka U5 na jednom místě
+  (čte ji i validace a řádek vlastní skupiny); `countries()` — země
+  s konfigurací DPH.
 - `validateCountryConfig()`: kód existuje, má směr výstup a místo
-  tuzemsko, není skrytý; platnosti jedné skupiny se nepřekrývají; kód má
-  sazbu na začátku intervalu a interval bez konce má i sazbu bez konce.
+  tuzemsko, není skrytý ani přenesení daňové povinnosti; platnosti jedné
+  skupiny se nepřekrývají; kód má sazbu na začátku intervalu (U11)
+  a interval bez konce má i sazbu bez konce.
 - Testy `VatRateResolverTest`: hranice platnosti (31. 12. 2014, 1. 1. 2015,
   31. 12. 2023, 1. 1. 2024), neznámá skupina, země bez konfigurace, každé
   pravidlo validace, `cz` projde.
@@ -173,7 +196,7 @@ podle `economy_items_kinds`.
   dokud má konfiguraci DPH jediná.
 - `VatGroupsViewer` — název, kód, dnes platný kód DPH se sazbou, štítek
   Základní; v detailu přiřazení a počet položek.
-- `VatGroupsProvisioner` a volání v `DsUpgradeCommand` (U4). Zakládá jen
+- `VatGroupsProvisioner` jako provisioner modulu (U4, U10). Zakládá jen
   skupinu, jejíž `system_code` ani kód v tabulce není v žádném stavu;
   existující řádek nemění. Názvy bere z konfigurace země zdroje dat, země
   bez konfigurace DPH nezaloží nic.

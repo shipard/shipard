@@ -40,6 +40,9 @@
     //   - reverseChargeSubjects — kódy předmětu plnění u tuzemského přenesení
     //                      daňové povinnosti (kontrolní hlášení A.1 / B.1)
     //                      s platností v čase; čte je jen VatRateResolver
+    //   - itemVatGroups  — základní daňové skupiny položek (#223 D2, D11):
+    //                      skupina → kód DPH s platností v čase; čte je jen
+    //                      VatRateResolver
     //
     // Příznaky na kódu pro odvození kódu DPH z přijatého dokladu
     // (tasks/exchange-received-reverse-charge.md, VatCodeDerivation):
@@ -1671,5 +1674,54 @@
         // Mimo DPH — sazba 0 bez omezení platnosti, aby řádek s tímto kódem
         // nikdy nehlásil vat_rate_missing.
         {"code": "cz-000", "from": "0000-00-00", "to": "0000-00-00", "value": 0.0}
-    ]
+    ],
+
+    // Základní daňové skupiny položek (#223 D2, D11, U2). Klíč = systémový kód
+    // skupiny — řádek číselníku `economy_items_vat_groups` ho nese
+    // v `system_code` a přiřazení kódů DPH bere odtud, ne z databáze.
+    // `codes` = kód DPH s platností `validFrom` / `validTo` (YYYY-MM-DD, meze
+    // včetně, chybějící = bez omezení); intervaly jedné skupiny se nesmí
+    // překrývat. Kód musí být tuzemský výstupní, viditelný a bez přenesení
+    // daňové povinnosti (VatRateResolver::itemVatCodes()).
+    //
+    // Datum bez intervalu = skupina k němu kód nemá (#223 D12): položka pak
+    // kód DPH nedostane a nedosadí se ani základní sazba.
+    "itemVatGroups": {
+        "standard": {
+            "name": "Standard rate",
+            "name:cs": "Základní sazba",
+            "name:en": "Standard rate",
+            "codes": [
+                {"code": "cz-120"}
+            ]
+        },
+        "reduced": {
+            "name": "Reduced rate",
+            "name:cs": "Snížená sazba",
+            "name:en": "Reduced rate",
+            "codes": [
+                {"code": "cz-121", "validTo": "2014-12-31"},
+                // 2015–2023 ZÁMĚRNĚ chybí (#223 U3): platily dvě snížené sazby
+                // (cz-310, cz-311) a skupina neví, která to byla. Opravný
+                // doklad vezme kód z původního dokladu.
+                {"code": "cz-121", "validFrom": "2024-01-01"}
+            ]
+        },
+        "exemptWithCredit": {
+            "name": "Exempt with right of deduction",
+            "name:cs": "Osvobozeno s nárokem na odpočet",
+            "name:en": "Exempt with right of deduction",
+            "codes": [
+                {"code": "cz-124"}
+            ]
+        },
+        "exempt": {
+            "name": "Exempt without right of deduction",
+            "name:cs": "Osvobozeno bez nároku",
+            "name:en": "Exempt without right of deduction",
+            "codes": [
+                {"code": "cz-123"}
+            ]
+        }
+    }
 }

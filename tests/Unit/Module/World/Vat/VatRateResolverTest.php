@@ -593,4 +593,332 @@ class VatRateResolverTest extends TestCase
         $this->assertCount(1, $errors);
         $this->assertStringContainsString("unknown supplyKind 'stuff'", $errors[0]);
     }
+
+    // --- Daňové skupiny položek (#223) --------------------------------------
+
+    /**
+     * Konfigurace s tuzemskými výstupními kódy a sazbami jako v `cz`
+     * (snížená sazba s mezerou 2015–2023) a zadanými skupinami.
+     *
+     * @param array<string, mixed> $groups
+     * @param array<string, array<string, mixed>> $extraCodes
+     */
+    private function itemGroupsConfig(array $groups, array $extraCodes = []): array
+    {
+        $output = ['category' => 'standard', 'direction' => 'output', 'place' => 'domestic'];
+        return [
+            'vatCategories' => ['standard' => ['name' => 'X'], 'outOfScope' => ['name' => 'Y']],
+            'vatCodes' => [
+                'cz-120' => $output,
+                'cz-121' => $output,
+                'cz-311' => $output,
+                'cz-000' => ['category' => 'outOfScope'],
+            ] + $extraCodes,
+            'vatPercents' => [
+                ['code' => 'cz-120', 'from' => '2013-01-01', 'to' => '0000-00-00', 'value' => 21.0],
+                ['code' => 'cz-121', 'from' => '2013-01-01', 'to' => '2014-12-31', 'value' => 15.0],
+                ['code' => 'cz-121', 'from' => '2024-01-01', 'to' => '0000-00-00', 'value' => 12.0],
+                ['code' => 'cz-311', 'from' => '2015-01-01', 'to' => '2023-12-31', 'value' => 10.0],
+                ['code' => 'cz-000', 'from' => '0000-00-00', 'to' => '0000-00-00', 'value' => 0.0],
+            ],
+            'vatNotes' => [],
+            'itemVatGroups' => $groups,
+        ];
+    }
+
+    /** @param array<string, mixed> $items cfgItem id → data */
+    private function resolverFromItems(array $items): VatRateResolver
+    {
+        file_put_contents(
+            $this->tmpDir . '/config/configuration/compiled.cs.json',
+            json_encode(['_meta' => ['language' => 'cs'], 'items' => $items]),
+        );
+        return new VatRateResolver(ConfigRuntime::load($this->tmpDir, 'cs'));
+    }
+
+    public function testItemVatGroupsOfProductionData(): void
+    {
+        $groups = $this->realResolver()->getItemVatGroups('cz');
+
+        // #223 U2: čtyři základní skupiny v pořadí konfigurace.
+        $this->assertSame(['standard', 'reduced', 'exemptWithCredit', 'exempt'], array_keys($groups));
+        $this->assertSame('Standard rate', $groups['standard']['name']);
+        $this->assertSame(
+            [['code' => 'cz-120', 'validFrom' => null, 'validTo' => null]],
+            $groups['standard']['codes'],
+        );
+        $this->assertSame(
+            [
+                ['code' => 'cz-121', 'validFrom' => null, 'validTo' => '2014-12-31'],
+                ['code' => 'cz-121', 'validFrom' => '2024-01-01', 'validTo' => null],
+            ],
+            $groups['reduced']['codes'],
+        );
+        $this->assertSame('cz-124', $groups['exemptWithCredit']['codes'][0]['code']);
+        $this->assertSame('cz-123', $groups['exempt']['codes'][0]['code']);
+    }
+
+    public function testItemVatGroupCodeRespectsValidityBounds(): void
+    {
+        $r = $this->realResolver();
+
+        // #223 U3: snížená sazba má v letech 2015–2023 mezeru, meze včetně.
+        $this->assertSame('cz-121', $r->itemVatGroupCode('cz', 'reduced', '2014-12-31'));
+        $this->assertNull($r->itemVatGroupCode('cz', 'reduced', '2015-01-01'));
+        $this->assertNull($r->itemVatGroupCode('cz', 'reduced', '2023-12-31'));
+        $this->assertSame('cz-121', $r->itemVatGroupCode('cz', 'reduced', '2024-01-01'));
+
+        $this->assertSame('cz-120', $r->itemVatGroupCode('cz', 'standard', '2019-06-15'));
+        $this->assertSame('cz-124', $r->itemVatGroupCode('cz', 'exemptWithCredit', '2026-12-24'));
+        $this->assertSame('cz-123', $r->itemVatGroupCode('cz', 'exempt', '2026-12-24'));
+    }
+
+    public function testItemVatGroupCodeReadsOnlyTheDatePart(): void
+    {
+        $r = $this->realResolver();
+        $this->assertSame('cz-121', $r->itemVatGroupCode('cz', 'reduced', '2014-12-31 23:59:59'));
+    }
+
+    public function testItemVatGroupCodeOfUnknownGroupIsNull(): void
+    {
+        $this->assertNull($this->realResolver()->itemVatGroupCode('cz', 'books', '2026-01-01'));
+    }
+
+    public function testItemVatGroupsOfCountryWithoutConfigurationAreEmpty(): void
+    {
+        $r = $this->realResolver();
+
+        // Země bez konfigurace DPH není chyba — číselník ani provisioner
+        // se nesmí kvůli ní zastavit.
+        $this->assertSame([], $r->getItemVatGroups('sk'));
+        $this->assertNull($r->itemVatGroupCode('sk', 'standard', '2026-01-01'));
+        $this->assertSame([], $r->itemVatCodes('sk'));
+    }
+
+    public function testItemVatGroupsWithoutSectionAreEmpty(): void
+    {
+        $cfg = $this->itemGroupsConfig([]);
+        unset($cfg['itemVatGroups']);
+        $r = $this->resolverFromArray($cfg);
+
+        $this->assertSame([], $r->getItemVatGroups('cz'));
+        $this->assertNull($r->itemVatGroupCode('cz', 'standard', '2026-01-01'));
+        $this->assertSame([], $r->validateCountryConfig('cz'));
+    }
+
+    public function testItemVatCodesOfferOfProductionData(): void
+    {
+        $r = $this->realResolver();
+        $offer = $r->itemVatCodes('cz');
+
+        // #223 U5: tuzemský výstup, viditelné, bez přenesení daňové povinnosti.
+        foreach (['cz-120', 'cz-121', 'cz-310', 'cz-311', 'cz-123', 'cz-124'] as $code) {
+            $this->assertArrayHasKey($code, $offer);
+        }
+        // „Mimo DPH“ v nabídce je a je poslední.
+        $this->assertSame('cz-000', array_key_last($offer));
+        // Přenesení (cz-150), vstup (cz-110) a skrytý kód (cz-203) ne.
+        foreach (['cz-150', 'cz-110', 'cz-203'] as $code) {
+            $this->assertArrayNotHasKey($code, $offer);
+        }
+        foreach ($offer as $key => $code) {
+            if (VatRateResolver::isOutOfScopeDefinition($code)) {
+                continue;
+            }
+            $this->assertSame('output', $code['direction'], (string) $key);
+            $this->assertSame('domestic', $code['place'], (string) $key);
+            $this->assertTrue(empty($code['hidden']), (string) $key);
+            $this->assertTrue(empty($code['reverseCharge']), (string) $key);
+        }
+    }
+
+    public function testCountriesListsOnlyCountriesWithVatConfiguration(): void
+    {
+        $r = $this->resolverFromItems([
+            'world.base.countries' => ['at' => ['name' => 'A'], 'cz' => ['name' => 'C'], 'sk' => ['name' => 'S']],
+            'world.vat.cz' => $this->itemGroupsConfig([]),
+            'world.vat.sk' => $this->itemGroupsConfig([]),
+        ]);
+
+        // Pořadí číselníku zemí; Rakousko konfiguraci DPH nemá.
+        $this->assertSame(['cz', 'sk'], $r->countries());
+    }
+
+    public function testCountriesWithoutCountryCodebookAreEmpty(): void
+    {
+        $this->assertSame([], $this->realResolver()->countries());
+    }
+
+    public function testValidateItemVatGroupsAcceptsValidGroups(): void
+    {
+        $r = $this->resolverFromArray($this->itemGroupsConfig([
+            'standard' => ['name' => 'S', 'codes' => [['code' => 'cz-120']]],
+            'reduced' => ['name' => 'R', 'codes' => [
+                ['code' => 'cz-121', 'validTo' => '2014-12-31'],
+                // Navazující interval jiného kódu se nepřekrývá.
+                ['code' => 'cz-311', 'validFrom' => '2015-01-01', 'validTo' => '2023-12-31'],
+                ['code' => 'cz-121', 'validFrom' => '2024-01-01'],
+            ]],
+        ]));
+
+        $this->assertSame([], $r->validateCountryConfig('cz'));
+    }
+
+    public function testValidateItemVatGroupsRequiresNameAndCodes(): void
+    {
+        $r = $this->resolverFromArray($this->itemGroupsConfig([
+            'noName' => ['name' => ' ', 'codes' => [['code' => 'cz-120']]],
+            'noCodes' => ['name' => 'N', 'codes' => []],
+            'noCode' => ['name' => 'N', 'codes' => [['validFrom' => '2024-01-01']]],
+        ]));
+
+        $this->assertSame(
+            [
+                "itemVatGroups['noName']: missing name",
+                "itemVatGroups['noCodes']: missing codes",
+                "itemVatGroups['noCode'].codes[0]: missing code",
+            ],
+            $r->validateCountryConfig('cz'),
+        );
+    }
+
+    public function testValidateItemVatGroupsDetectsUnknownCode(): void
+    {
+        $r = $this->resolverFromArray($this->itemGroupsConfig([
+            'standard' => ['name' => 'S', 'codes' => [['code' => 'cz-999']]],
+        ]));
+
+        $this->assertSame(
+            ["itemVatGroups['standard'].codes[0]: unknown code 'cz-999'"],
+            $r->validateCountryConfig('cz'),
+        );
+    }
+
+    public function testValidateItemVatGroupsRejectsCodesAnItemGroupCannotCarry(): void
+    {
+        $open = ['from' => '0000-00-00', 'to' => '0000-00-00', 'value' => 21.0];
+        $cfg = $this->itemGroupsConfig(
+            [
+                'g' => ['name' => 'G', 'codes' => [
+                    ['code' => 'cz-110', 'validTo' => '2000-12-31'],
+                    ['code' => 'cz-222', 'validFrom' => '2001-01-01', 'validTo' => '2001-12-31'],
+                    ['code' => 'cz-203', 'validFrom' => '2002-01-01', 'validTo' => '2002-12-31'],
+                    ['code' => 'cz-150', 'validFrom' => '2003-01-01', 'validTo' => '2003-12-31'],
+                    ['code' => 'cz-000', 'validFrom' => '2004-01-01', 'validTo' => '2004-12-31'],
+                ]],
+            ],
+            [
+                'cz-110' => ['category' => 'standard', 'direction' => 'input', 'place' => 'domestic'],
+                'cz-222' => ['category' => 'standard', 'direction' => 'output', 'place' => 'intracom'],
+                'cz-203' => ['category' => 'standard', 'direction' => 'output', 'place' => 'domestic', 'hidden' => 1],
+                'cz-150' => ['category' => 'standard', 'direction' => 'output', 'place' => 'domestic', 'reverseCharge' => 1],
+            ],
+        );
+        foreach (['cz-110', 'cz-222', 'cz-203', 'cz-150'] as $code) {
+            $cfg['vatPercents'][] = ['code' => $code] + $open;
+        }
+        $r = $this->resolverFromArray($cfg);
+
+        $this->assertSame(
+            [
+                "itemVatGroups['g'].codes[0]: code 'cz-110' is not an output code",
+                "itemVatGroups['g'].codes[1]: code 'cz-222' is not a domestic code",
+                "itemVatGroups['g'].codes[2]: code 'cz-203' is hidden",
+                "itemVatGroups['g'].codes[3]: code 'cz-150' is a reverse charge code",
+                // „Mimo DPH“ nemá směr — základní skupina ho nenese.
+                "itemVatGroups['g'].codes[4]: code 'cz-000' is not an output code",
+            ],
+            $r->validateCountryConfig('cz'),
+        );
+        // Tytéž kódy nejsou ani v nabídce — pravidlo je jedno.
+        $this->assertSame(['cz-120', 'cz-121', 'cz-311', 'cz-000'], array_keys($r->itemVatCodes('cz')));
+    }
+
+    public function testValidateItemVatGroupsChecksDateShapeAndOrder(): void
+    {
+        $r = $this->resolverFromArray($this->itemGroupsConfig([
+            'g' => ['name' => 'G', 'codes' => [
+                ['code' => 'cz-120', 'validFrom' => '2024-1-1'],
+                ['code' => 'cz-120', 'validFrom' => '2020-01-01', 'validTo' => '2019-01-01'],
+            ]],
+        ]));
+
+        $this->assertSame(
+            [
+                "itemVatGroups['g'].codes[0]: invalid validFrom '2024-1-1'",
+                "itemVatGroups['g'].codes[1]: validFrom is after validTo",
+            ],
+            $r->validateCountryConfig('cz'),
+        );
+    }
+
+    public function testValidateItemVatGroupsDetectsOverlap(): void
+    {
+        $r = $this->resolverFromArray($this->itemGroupsConfig([
+            // Společný den 31. 12. 2014 — meze jsou včetně.
+            'shared' => ['name' => 'S', 'codes' => [
+                ['code' => 'cz-121', 'validTo' => '2014-12-31'],
+                ['code' => 'cz-120', 'validFrom' => '2014-12-31'],
+            ]],
+            // Dva intervaly bez mezí.
+            'open' => ['name' => 'O', 'codes' => [
+                ['code' => 'cz-120'],
+                ['code' => 'cz-120'],
+            ]],
+        ]));
+
+        $this->assertSame(
+            [
+                "itemVatGroups['shared']: codes[0] overlaps codes[1]",
+                "itemVatGroups['open']: codes[0] overlaps codes[1]",
+            ],
+            $r->validateCountryConfig('cz'),
+        );
+    }
+
+    public function testValidateItemVatGroupsRequiresRateAtIntervalStart(): void
+    {
+        $r = $this->resolverFromArray($this->itemGroupsConfig([
+            'g' => ['name' => 'G', 'codes' => [
+                // cz-311 má sazbu jen 2015–2023.
+                ['code' => 'cz-311', 'validFrom' => '2014-01-01', 'validTo' => '2020-12-31'],
+            ]],
+        ]));
+
+        $this->assertSame(
+            ["itemVatGroups['g'].codes[0]: code 'cz-311' has no rate on 2014-01-01"],
+            $r->validateCountryConfig('cz'),
+        );
+    }
+
+    public function testValidateItemVatGroupsChecksIntervalWithoutStartAtItsEnd(): void
+    {
+        // Interval bez začátku nemá den, ke kterému sazbu ověřit — bere se
+        // jeho konec (cz-121 před rokem 2013 sazbu nemá a je to v pořádku).
+        $r = $this->resolverFromArray($this->itemGroupsConfig([
+            'ok' => ['name' => 'A', 'codes' => [['code' => 'cz-121', 'validTo' => '2014-12-31']]],
+            'bad' => ['name' => 'B', 'codes' => [['code' => 'cz-311', 'validTo' => '2014-12-31']]],
+        ]));
+
+        $this->assertSame(
+            ["itemVatGroups['bad'].codes[0]: code 'cz-311' has no rate on 2014-12-31"],
+            $r->validateCountryConfig('cz'),
+        );
+    }
+
+    public function testValidateItemVatGroupsRequiresOpenEndedRateForOpenEndedInterval(): void
+    {
+        $r = $this->resolverFromArray($this->itemGroupsConfig([
+            'from' => ['name' => 'F', 'codes' => [['code' => 'cz-311', 'validFrom' => '2015-01-01']]],
+            'open' => ['name' => 'O', 'codes' => [['code' => 'cz-311']]],
+        ]));
+
+        $this->assertSame(
+            [
+                "itemVatGroups['from'].codes[0]: interval has no end but code 'cz-311' has no open-ended rate",
+                "itemVatGroups['open'].codes[0]: interval has no end but code 'cz-311' has no open-ended rate",
+            ],
+            $r->validateCountryConfig('cz'),
+        );
+    }
 }
