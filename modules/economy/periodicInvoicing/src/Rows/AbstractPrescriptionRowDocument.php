@@ -12,8 +12,8 @@ use Shipard\Module\Economy\PeriodicInvoicing\Contributor\InvoiceContributorRegis
  * Společný základ dokumentu řádku předpisu periodické fakturace (#174 D31,
  * tvar řádku #175 U2): tvarová validace (čísla, platnost od ≤ do, tvar id
  * přispěvatele) a pořadí nového řádku jako u řádků dokladu
- * (DocRowsDocument) — MAX(order_pos) + 1 v rámci rodiče, explicitní pořadí
- * zůstává. Jestli řádek platí k DUZP, rozhoduje až InvoiceBuilder.
+ * ({@see Document::assignOrderPosition()}) — na konec rodiče, explicitní
+ * pořadí zůstává. Jestli řádek platí k DUZP, rozhoduje až InvoiceBuilder.
  *
  * Potomek dodá tabulku řádků, sloupec rodiče a hlášku řádku bez rodiče;
  * pravidla, která závisí na rodiči (platnost řádku uvnitř platnosti
@@ -93,26 +93,7 @@ abstract class AbstractPrescriptionRowDocument extends Document
                 $data[$col] = $trimmed === '' ? null : $trimmed;
             }
         }
-        if ($originalData !== null || (int) ($data['order_pos'] ?? 0) > 0) {
-            return;
-        }
-        $parentId = (int) ($data[$this->parentColumn()] ?? 0);
-        if ($parentId > 0) {
-            $data['order_pos'] = $this->nextOrderPos($parentId);
-        }
-    }
-
-    /** MAX(order_pos) + 1 v rámci rodiče (přepsatelné v testech). */
-    protected function nextOrderPos(int $parentId): int
-    {
-        if ($this->db === null) {
-            return 1;
-        }
-        $max = $this->db->fetchSingle(
-            'SELECT MAX([order_pos]) FROM [' . $this->rowsTable() . '] WHERE [' . $this->parentColumn() . '] = %i',
-            $parentId,
-        );
-        return (int) ($max ?: 0) + 1;
+        $this->assignOrderPosition($data, $originalData, $this->rowsTable(), $this->parentColumn());
     }
 
     protected static function isoDate(mixed $value): ?string

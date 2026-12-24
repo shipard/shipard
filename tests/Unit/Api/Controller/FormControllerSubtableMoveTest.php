@@ -10,6 +10,9 @@ use Shipard\Api\Request;
 use Shipard\Api\Response;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Database\TableDefinition;
+use Shipard\Core\Document\DocumentLockProvider;
+use Shipard\Core\Document\DocumentLockReason;
+use Shipard\Core\Document\DocumentRegistry;
 use Shipard\Core\Form\FormRegistry;
 use Shipard\Tests\Fixtures\Core\Config\ConfigRuntimeFactory;
 use Shipard\Tests\Fixtures\Core\Form\StubSubtableParentForm;
@@ -17,7 +20,7 @@ use Shipard\Tests\Fixtures\Core\Form\StubSubtableParentForm;
 /**
  * POST /_ui/form/{table}/subtable/{tabId}/{parentId}/move — přečíslování
  * skupiny 1..N + prohození sousedů v transakci, hrany, 404 cizí řádek,
- * 422 read-only rodič, 400 tab bez pořadí / špatné tělo.
+ * 422 read-only rodič a zamčený řádek, 400 tab bez pořadí / špatné tělo.
  */
 class FormControllerSubtableMoveTest extends TestCase
 {
@@ -210,6 +213,60 @@ class FormControllerSubtableMoveTest extends TestCase
 		$this->assertSame([11, 10], $res->getPayload()['data']['order']);
 	}
 
+	// ── Zámek řádku (documentLockProviders dětské tabulky) ───────────────────
+
+	public function testLockedRowIs422WithReasonsAndNoWrite(): void
+	{
+		$log = [];
+		// Rodič stavy nemá (skupina tlačítek) — o zámku rozhoduje provider řádku.
+		$db = $this->db(['id' => 10, 'parent' => 5, 'name' => 'locked'], [['id' => 10, 'pos' => 1], ['id' => 11, 'pos' => 2]], $log);
+
+		$res = $this->ctrl->subtableMove(
+			'parent_tbl', 'ordered', 5, $this->req(['id' => 10, 'direction' => 'down']),
+			$this->tables(), $db, $this->registry(), null, $this->admin(), $this->lockedChildRows(),
+		);
+
+		$this->assertSame(422, $this->httpStatus($res));
+		$error = $res->getPayload()['error'];
+		$this->assertSame('DOCUMENT_LOCKED', $error['code']);
+		$this->assertSame('Parent is confirmed.', $error['message']);
+		$this->assertSame('stub_parent_state', $error['details'][0]['source']);
+		$this->assertSame([], $log, 'zamčený řádek transakci ani neotevře');
+	}
+
+	public function testUnlockedRowWithProviderMoves(): void
+	{
+		$log = [];
+		$db = $this->db(['id' => 10, 'parent' => 5, 'name' => 'free'], [['id' => 10, 'pos' => 1], ['id' => 11, 'pos' => 2]], $log);
+
+		$res = $this->ctrl->subtableMove(
+			'parent_tbl', 'ordered', 5, $this->req(['id' => 10, 'direction' => 'down']),
+			$this->tables(), $db, $this->registry(), null, $this->admin(), $this->lockedChildRows(),
+		);
+
+		$this->assertSame(200, $this->httpStatus($res));
+		$this->assertSame([11, 10], $res->getPayload()['data']['order']);
+	}
+
+	public function testProviderOfAnotherTableIsNotAsked(): void
+	{
+		$log = [];
+		$db = $this->db(['id' => 10, 'parent' => 5, 'name' => 'locked'], [['id' => 10, 'pos' => 1], ['id' => 11, 'pos' => 2]], $log);
+		$other = new DocumentRegistry([], [['table' => 'other_tbl', 'class' => StubRowLockProvider::class]]);
+
+		$res = $this->ctrl->subtableMove(
+			'parent_tbl', 'ordered', 5, $this->req(['id' => 10, 'direction' => 'down']),
+			$this->tables(), $db, $this->registry(), null, $this->admin(), $other,
+		);
+
+		$this->assertSame(200, $this->httpStatus($res));
+	}
+
+	private function lockedChildRows(): DocumentRegistry
+	{
+		return new DocumentRegistry([], [['table' => 'child_tbl', 'class' => StubRowLockProvider::class]]);
+	}
+
 	public function testTabWithoutOrderColumnIs400(): void
 	{
 		$log = [];
@@ -237,5 +294,16 @@ class FormControllerSubtableMoveTest extends TestCase
 		$res = $this->ctrl->subtableMove('parent_tbl', 'ordered', 99, $this->req(['id' => 10, 'direction' => 'down']), $this->tables(), $db, $this->registry(), null, $this->admin());
 		$this->assertSame(404, $this->httpStatus($res));
 		$this->assertSame('RECORD_NOT_FOUND', $res->getPayload()['error']['code']);
+	}
+}
+
+/** Zámek řádku pro test přesunu: zamčený je řádek se jménem `locked`. */
+final class StubRowLockProvider implements DocumentLockProvider
+{
+	public function lockReasons(string $tableId, array $data, ?array $original): array
+	{
+		return ($data['name'] ?? null) === 'locked'
+			? [new DocumentLockReason('stub_parent_state', 'Parent is confirmed.')]
+			: [];
 	}
 }

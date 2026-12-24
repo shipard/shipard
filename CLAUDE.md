@@ -672,6 +672,15 @@ na jednom místě, ostatní na něj odkazují):
   sloupci, čísla dál ve sloupcích pod hlavičkou. Rozdělení sloupců jen
   čistými funkcemi `form/subtableStack.js`; `data-testid="subtable-row"`
   je ve dvou linkách na `<tbody>`.
+- **Pořadí, zámek a vnoření řádků** (#222, obecná vrstva): pořadí nového
+  řádku dává `Document::assignOrderPosition()` (na konec rodiče) — vlastní
+  `MAX + 1` se nepíše; řádek bez vlastních stavů, který se řídí rodičem,
+  zamyká potomek `Core\Document\AbstractParentStateLockProvider` (řádek ob
+  jednu úroveň přes `stateHolderIds()`); `/move` se ptá providerů **dětské**
+  tabulky (422 `DOCUMENT_LOCKED`). Formulář řádku smí mít vlastní
+  sub-tabulku — nový řádek pak po Přidat zůstane otevřený na uloženém
+  záznamu (`form/subtableDialog.js` `afterRowSaved()`) a zavření dialogu
+  načte řádky nadřazené sub-tabulky znovu.
 - Formát čísel, částek a dat v buňkách **jen** přes `SubtableCellFormatter` — nepřidávat
   další privátní `formatMoney()`; datum bere jazyk formuláře (`$this->language`, #133 D73). Boolean labely z cfgItem `core.system.formDefaults`.
 - Read-only rodič → `FormDialog readOnly` (jen Zobrazit); mazání přes `ui/ConfirmDialog`

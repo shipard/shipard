@@ -205,6 +205,56 @@ abstract class Document
     {
     }
 
+    /**
+     * Pořadí nového řádku v rámci rodiče (`docs/edit-forms.md` kap. 15.5):
+     * řádek bez pořadí dostane `MAX(pořadí) + 1` mezi řádky téhož rodiče,
+     * takže ručně přidávané řádky jdou na konec a mají souvislé pořadí.
+     * Explicitní kladné pořadí (import, výměnný formát, které si číslují
+     * samy) zůstává a úprava existujícího řádku se pořadí nedotýká — to
+     * mění jen endpoint přesunu (`FormController::subtableMove`).
+     *
+     * Volá ho `beforeSave()` dokumentu tabulky s pořadovým sloupcem; řádek
+     * bez rodiče a dokument bez databáze pořadí nedostane.
+     *
+     * @param array<string, mixed> $data
+     * @param array<string, mixed>|null $originalData
+     */
+    protected function assignOrderPosition(
+        array &$data,
+        ?array $originalData,
+        string $table,
+        string $parentColumn,
+        string $orderColumn = 'order_pos',
+    ): void {
+        if ($originalData !== null || (int) ($data[$orderColumn] ?? 0) > 0) {
+            return;
+        }
+        $parentId = (int) ($data[$parentColumn] ?? 0);
+        if ($parentId <= 0) {
+            return;
+        }
+        $next = $this->nextOrderPosition($table, $parentColumn, $parentId, $orderColumn);
+        if ($next !== null) {
+            $data[$orderColumn] = $next;
+        }
+    }
+
+    /**
+     * `MAX(pořadí) + 1` mezi řádky rodiče; `null` bez databáze
+     * (přepsatelné v testech).
+     */
+    protected function nextOrderPosition(string $table, string $parentColumn, int $parentId, string $orderColumn): ?int
+    {
+        if ($this->db === null) {
+            return null;
+        }
+        $max = $this->db->fetchSingle(
+            'SELECT MAX([' . $orderColumn . ']) FROM [' . $table . '] WHERE [' . $parentColumn . '] = %i',
+            $parentId,
+        );
+        return (int) ($max ?: 0) + 1;
+    }
+
     public function beforeDelete(array $data): void
     {
     }

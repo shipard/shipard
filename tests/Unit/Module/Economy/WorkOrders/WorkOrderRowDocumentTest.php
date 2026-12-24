@@ -21,9 +21,9 @@ class WorkOrderRowDocumentTest extends TestCase
             {
             }
 
-            protected function nextOrderPos(int $workOrderId): int
+            protected function nextOrderPosition(string $table, string $parentColumn, int $parentId, string $orderColumn): ?int
             {
-                $this->orderPosCalls[] = $workOrderId;
+                $this->orderPosCalls[] = $parentId;
                 return $this->next;
             }
         };

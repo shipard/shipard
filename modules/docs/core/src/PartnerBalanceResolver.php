@@ -133,6 +133,21 @@ final class PartnerBalanceResolver
         return $this->defaultTerminal($kind, $kind === self::KIND_TERMINAL ? $cashDesk : null);
     }
 
+    /**
+     * Výchozí terminál pokladny — ten, kterým se zaplatí doklad pokladny
+     * kartou, když hlavička žádný odpovídající nenese (krok 1). Kdo se
+     * potřebuje předem zeptat, jestli pokladna kartu přijmout umí
+     * (nastavení kasy), čte ho tady, aby měl stejný výběr jako doklad:
+     * terminál V pořádku s příznakem výchozí, podle pořadí. `partner` je
+     * protistrana terminálu — bez ní plátce dokladu odvodit nejde.
+     *
+     * @return array{id: int, kind: int, cash_desk: ?int, partner: ?int}|null
+     */
+    public function defaultCashDeskTerminal(int $cashDesk): ?array
+    {
+        return $cashDesk > 0 ? $this->defaultTerminal(self::KIND_TERMINAL, $cashDesk) : null;
+    }
+
     /** @return array{id: int, kind: int, cash_desk: ?int, partner: ?int}|null */
     private function loadTerminal(mixed $id): ?array
     {

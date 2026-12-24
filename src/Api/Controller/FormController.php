@@ -28,6 +28,8 @@ use Shipard\Core\Module\ModuleExtensionContext;
 use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Module\ModuleUiExtensions;
 use Shipard\Core\Document\DocStateConfig;
+use Shipard\Core\Document\DocumentLockReason;
+use Shipard\Core\Document\DocumentLockRegistry;
 use Shipard\Core\Document\DocumentRegistry;
 use Shipard\Core\Document\DocumentResult;
 use Shipard\Core\Document\TableGateway;
@@ -507,8 +509,10 @@ class FormController
      * přepočet hlavičky (součty ani rekapitulace na pořadí nezávisí).
      *
      * Tab bez `orderColumn` → 400 SUBTABLE_NOT_ORDERED; rodič v read-only
-     * doc state → 422 DOCUMENT_READONLY (stejně jako save); řádek mimo
-     * rodiče → 404. Read-only DS odmítá ReadOnlyPolicy (fail-closed).
+     * doc state → 422 DOCUMENT_READONLY (stejně jako save); zamčený řádek
+     * (`documentLockProviders` dětské tabulky) → 422 DOCUMENT_LOCKED
+     * s důvody v `details`; řádek mimo rodiče → 404. Read-only DS odmítá
+     * ReadOnlyPolicy (fail-closed).
      * Souběh: zámek řádků skupiny; souběžný insert bez zámku může dostat
      * duplicitní pořadí — další přesun ho srovná.
      *
@@ -524,6 +528,7 @@ class FormController
         FormRegistry $formRegistry,
         ?ConfigRuntime $config,
         ?AuthContext $auth = null,
+        ?DocumentRegistry $documentRegistry = null,
     ): Response {
         $ctx = $this->resolveSubtableContext(
             $table, $tabId, $parentId, $tables, $db, $formRegistry, $config, $auth ?? new AuthContext(false),
@@ -550,6 +555,11 @@ class FormController
         }
 
         $childTable = $ctx['childTable'];
+        $lockedErr = $this->guardRowUnlocked($childTable, $ctx['fk'], $rowId, (int) $parentId, $db, $config, $documentRegistry);
+        if ($lockedErr !== null) {
+            return $lockedErr;
+        }
+
         $db->begin();
         try {
             $group = $db->fetchAll(
@@ -880,6 +890,48 @@ class FormController
         );
     }
 
+    /**
+     * Zámek přesouvaného řádku (`documentLockProviders` dětské tabulky).
+     * Přesun je změna řádku mimo gateway, takže se na zámek ptá sám — jinak
+     * by šlo přeskládat řádky rodiče, který vlastní stavy nemá a řídí se
+     * záznamem o úroveň výš (tlačítka skupiny potvrzené kasy). Řádek mimo
+     * rodiče tu neřeší — 404 dá až přesun.
+     *
+     * @return Response|null 422 DOCUMENT_LOCKED s důvody, nebo null = volný
+     */
+    private function guardRowUnlocked(
+        string $childTable,
+        string $fk,
+        int $rowId,
+        int $parentId,
+        DataSourceConnection $db,
+        ?ConfigRuntime $config,
+        ?DocumentRegistry $documentRegistry,
+    ): ?Response {
+        if ($documentRegistry === null || !$documentRegistry->hasLockProviders($childTable)) {
+            return null;
+        }
+        $row = $db->fetchRow(
+            "SELECT * FROM `{$childTable}` WHERE `id` = %i AND `{$fk}` = %i",
+            $rowId,
+            $parentId,
+        );
+        if ($row === null) {
+            return null;
+        }
+        $reasons = DocumentLockRegistry::forDocuments($documentRegistry, $db->getDibiConnection(), $config)
+            ->reasons($childTable, $row, $row);
+        if ($reasons === []) {
+            return null;
+        }
+        return Response::error(
+            DocumentLockRegistry::DOMAIN_CODE,
+            DocumentLockRegistry::summarize($reasons),
+            422,
+            array_map(static fn (DocumentLockReason $r): array => $r->toArray(), $reasons),
+        );
+    }
+
     private function findSubtableTab(FormDefinition $formDef, string $tabId): ?FormTab
     {
         foreach ($formDef->tabs as $tab) {
@@ -1200,7 +1252,7 @@ class FormController
         if ($table !== '' && $documentRegistry !== null && $db !== null
             && !empty($data['id']) && $documentRegistry->hasLockProviders($table)
         ) {
-            $lock = \Shipard\Core\Document\DocumentLockRegistry::forDocuments(
+            $lock = DocumentLockRegistry::forDocuments(
                 $documentRegistry, $db->getDibiConnection(), $config,
             )->describe($table, $data);
         }

@@ -131,6 +131,9 @@
         title: formTitle,
         docStates: formDef.doc_states ?? null,
         headerInfo: savedHeaderInfo,
+        // Formulář má vlastní sub-tabulku — řádek, pod kterým se zakládají
+        // další řádky (skupina → tlačítka), viz FormSubTable.
+        hasSubtables: (formDef.tabs ?? []).some((tab) => tab.type === 'subtable'),
       });
     }
   });

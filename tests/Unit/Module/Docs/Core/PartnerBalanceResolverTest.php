@@ -127,6 +127,22 @@ class PartnerBalanceResolverTest extends TestCase
         $this->assertSame(9, $data['payment_terminal']);
     }
 
+    public function testDefaultCashDeskTerminalIsTheOneADocumentWouldUse(): void
+    {
+        $resolver = $this->resolver(['0:7' => 9]);
+
+        $this->assertSame(9, $resolver->defaultCashDeskTerminal(7)['id']);
+        $this->assertSame(33, $resolver->defaultCashDeskTerminal(7)['partner']);
+        $this->assertStringContainsString('[docState] = 40', end($this->sqlLog));
+        $this->assertStringContainsString('[cash_desk] = %i', end($this->sqlLog));
+
+        // Pokladna bez výchozího terminálu; výchozí terminál bez pokladny se nepočítá.
+        $this->assertNull($this->resolver(['0:' => 9])->defaultCashDeskTerminal(7));
+        $queries = count($this->sqlLog);
+        $this->assertNull($resolver->defaultCashDeskTerminal(0));
+        $this->assertCount($queries, $this->sqlLog);
+    }
+
     public function testCardOverridesManualPayer(): void
     {
         $data = ['doc_type' => 'cashreg', 'payment_method' => 2, 'partner' => self::PARTNER, 'cash_desk' => 7,

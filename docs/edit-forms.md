@@ -1575,13 +1575,25 @@ z prohlížeče) tyto props neposílají a vypadají jako dřív.
 | Záznam | Tlačítka | Po uložení |
 |--------|----------|------------|
 | nový sub-záznam | **Přidat** (primary, = `onSave`) + **Přidat a pokračovat** (secondary; na mobilu v kebabu) | Přidat: `onSaved` s `wasNew: true` → sub-tabulka dialog zavře (i u forem s doc states). Přidat a pokračovat: `FormEditor.handleSaveAndContinue()` → `saveRecord()` → `resetToNew()` (meta nového záznamu s `defaultData`, nový snapshot, titulek `title_new`, fokus prvního pole mimo lookup) → `onSaveAndContinue(record)` → sub-tabulka jen refetchne řádky a zavolá `onChanged`. Záměrně nejde přes `onSaved`, které by dialog zavřelo. |
+| nový sub-záznam, jehož formulář má vlastní sub-tabulku | **Přidat** + **Přidat a pokračovat** | Přidat: dialog **zůstane otevřený na uloženém záznamu** — pod skupinou se hned zakládají tlačítka, která potřebují její id (#222). Další Uložit ho zavře jako každý existující řádek. |
 | nový top-level záznam | **Uložit** jako dřív | beze změny |
 | existující bez doc states (řádky dokladu, měsíce) | **Uložit** | `onSaved` → sub-tabulka zavře (`!hasDocStates`) |
 | existující s doc states (Adresy, Kontakty, Účty) | **Uložit** + přechody stavů | dialog zůstává otevřený, zavření řeší `close_form` / křížek — beze změny |
 
-Pravidlo zavření v `FormSubTable.handleDialogSaved`: `!info.hasDocStates ||
-info.wasNew`. `wasNew` počítá `FormDialog` z vlastního `recordId == null`
-(zůstává null po celou dobu dialogu nového záznamu).
+Co s dialogem po uložení, rozhoduje čistá funkce `afterRowSaved(record,
+info)` (`form/subtableDialog.js`): `close` (formulář bez stavů, nebo nový
+řádek), `stayOnSaved` (nový řádek s varováním nebo s vlastní sub-tabulkou —
+sub-tabulka nastaví `editRecordId` na uložený záznam) a `keep` (existující
+řádek se stavy). `wasNew` počítá `FormDialog` z vlastního `recordId == null`
+(zůstává null po celou dobu dialogu nového záznamu), `hasSubtables` dostává
+od `FormEditor` v `onFormLoaded` (definice má tab typu `subtable`).
+
+**Sub-tabulka v dialogu řádku** (kasa → skupiny → tlačítka): formulář řádku
+smí mít vlastní tab `subtable`; `FormEditor` v dialogu ho kreslí stejně jako
+v hlavním formuláři a `readOnly` se dědí dolů. Zavření dialogu uloženého
+řádku načte řádky nadřazené sub-tabulky znovu (`handleDialogClose`) — změny
+ve vnořené sub-tabulce se do buněk řádku propíšou bez uložení řádku
+samotného. Rodič se při tom nepřenačítá.
 
 Ukládání v `FormEditor` je rozdělené na sdílené `saveRecord()` (POST / PUT,
 zobrazí validační i ostatní chyby, vrátí záznam nebo `null`) a obálky
@@ -1616,9 +1628,9 @@ zavírá křížek, Esc a klik mimo modal.
 
 ### 15.5 Pořadí řádků — `orderColumn`, endpoint `/move`, automatické `order_pos` (fáze 3)
 
-Sub-tabulka nad tabulkou s pořadovým sloupcem (dnes jen řádky dokladu,
-`docs_core_rows.order_pos`) ho deklaruje v `subtableTab(..., orderColumn:
-'order_pos')`. `FormTab` validuje neprázdný řetězec a zakazuje kombinaci se
+Sub-tabulka nad tabulkou s pořadovým sloupcem (řádky dokladu, řádky
+předpisu periodické fakturace, skupiny a tlačítka kasy) ho deklaruje
+v `subtableTab(..., orderColumn: 'order_pos')`. `FormTab` validuje neprázdný řetězec a zakazuje kombinaci se
 `sort`; existenci sloupce ověří controller (registr tabulek `FormTab` nemá).
 Osoby (Kontakty, Adresy, Účty) pořadí nemají → beze změny.
 
@@ -1630,25 +1642,35 @@ Osoby (Kontakty, Adresy, Účty) pořadí nemají → beze změny.
 2. Rodič v read-only doc state → 422 `DOCUMENT_READONLY` se stejnou hláškou
    jako `save` („Document is read-only in state N."), aby frontend nemapoval
    dvě varianty. Read-only DS odmítá `ReadOnlyPolicy` (fail-closed).
-3. Transakce: `SELECT id, order_col FROM child WHERE fk = ? ORDER BY
+3. Zámek přesouvaného řádku: má-li **dětská** tabulka
+   `documentLockProviders`, endpoint se jich zeptá nad uloženým řádkem
+   a zamčený řádek odmítne 422 `DOCUMENT_LOCKED` s důvody v `details`
+   (jako generické CRUD). Přesun jde mimo gateway, takže se ptá sám — bez
+   toho by šly přeskládat řádky rodiče, který vlastní stavy nemá a řídí se
+   záznamem o úroveň výš (tlačítka skupiny potvrzené kasy). Tabulka bez
+   providerů se nečte.
+4. Transakce: `SELECT id, order_col FROM child WHERE fk = ? ORDER BY
    order_col ASC, id ASC FOR UPDATE`, řádek mimo rodiče → 404 + rollback;
    přečíslování **celé skupiny 1..N** (řádky přidané sub-formulářem měly
    historicky všechny 0 — prohození dvou nul by nic nezměnilo), prohození
    se sousedem (na kraji no-op, přečíslování se přesto provede), `UPDATE`
    jen u řádků, kde se hodnota liší, commit.
-4. Odpověď `{ success: true, data: { order: [ids v novém pořadí] } }`.
+5. Odpověď `{ success: true, data: { order: [ids v novém pořadí] } }`.
 
 Zapisuje přímo přes DB, ne přes Document hooky — přesun úmyslně **nespouští**
 přepočet hlavičky (`DocRowsDocument::afterSave`), součty ani rekapitulace na
 pořadí nezávisí. Souběh: zámek řádků skupiny; souběžný insert bez zámku může
 dostat duplicitní pořadí, další přesun ho srovná.
 
-**Automatické `order_pos`:** `DocRowsDocument::beforeSave()` doplní novému
-řádku (`$originalData === null`) bez pořadí (`<= 0`) `MAX(order_pos) + 1`
-v rámci `doc_head`. Explicitní kladné `order_pos` (importy, výměnný formát)
-zůstává; update se nedotýká. Ruční pole „Pořadí" z `DocRowsForm` zaniklo
-(oba layouty). Generický mechanismus pro jiné tabulky se zatím nedělá — až
-bude druhá tabulka s pořadím, přesune se do `Document` podle `orderColumn`.
+**Automatické pořadí nového řádku** je jedno pravidlo v základní třídě —
+`Document::assignOrderPosition($data, $originalData, tabulka, sloupec
+rodiče, sloupec pořadí = 'order_pos')`: novému řádku (`$originalData ===
+null`) bez pořadí (`<= 0`) doplní `MAX(pořadí) + 1` mezi řádky téhož
+rodiče. Explicitní kladné pořadí (importy, výměnný formát) zůstává, úprava
+se pořadí nedotýká, řádek bez rodiče a dokument bez databáze nedostane nic.
+Dokument tabulky s pořadím ho volá ve svém `beforeSave()`
+(`DocRowsDocument`, `AbstractPrescriptionRowDocument`) — vlastní `MAX + 1`
+se nepíše. Ruční pole „Pořadí" z `DocRowsForm` zaniklo (oba layouty).
 
 Konzumenti pořadí (`DocsHeadsViewer::buildDetailRows`, `AccountingEngine`)
 čtou `ORDER BY order_pos` (viewer s `id` tiebreakerem) — přečíslování jen

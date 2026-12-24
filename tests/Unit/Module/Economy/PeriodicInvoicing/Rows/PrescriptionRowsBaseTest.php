@@ -101,7 +101,7 @@ final class FakePrescriptionRowDocument extends AbstractPrescriptionRowDocument
         }
     }
 
-    protected function nextOrderPos(int $parentId): int
+    protected function nextOrderPosition(string $table, string $parentColumn, int $parentId, string $orderColumn): ?int
     {
         $this->orderPosCalls[] = $parentId;
         return 7;

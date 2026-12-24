@@ -43,10 +43,11 @@
     recordId?: number | null;
     open: boolean;
     onClose: () => void;
-    /** `wasNew` = záznam byl při uložení nový (dialog otevřený bez recordId). */
+    /** `wasNew` = záznam byl při uložení nový (dialog otevřený bez recordId);
+     *  `hasSubtables` = formulář má vlastní sub-tabulku. */
     onSaved?: (
       record: Record<string, unknown>,
-      info?: { hasDocStates: boolean; wasNew: boolean; closeOnCreate: boolean },
+      info?: { hasDocStates: boolean; wasNew: boolean; closeOnCreate: boolean; hasSubtables: boolean },
     ) => void;
     defaultData?: Record<string, unknown>;
     /** Nenápadná informační notice nad formulářem (neutrální, ne error). */
@@ -88,6 +89,7 @@
   // callback z FormEditor po každém (re)loadu formuláře.
   let currentTitle = $state('');
   let currentDocStates = $state<Record<string, unknown> | null>(null);
+  let currentHasSubtables = $state(false);
   // Strukturovaná hlavička (title + info + icon + summary). Nastavuje se jen
   // při load/save, ne při recalculate — header odráží uložená data, ne živý formData.
   let savedHeaderInfo = $state<HeaderInfo | null>(null);
@@ -100,6 +102,7 @@
     if (open) {
       currentTitle = '';
       currentDocStates = null;
+      currentHasSubtables = false;
       savedHeaderInfo = null;
       isDirty = false;
       previewInfo = NO_PREVIEW;
@@ -209,6 +212,7 @@
       hasDocStates: currentDocStates != null,
       wasNew: recordId == null,
       closeOnCreate: editorInfo?.closeOnCreate === true,
+      hasSubtables: currentHasSubtables,
     });
     // Nezavíráme formulář zde — o zavření rozhoduje FormEditor sám
     // na základě closeForm flagu nebo akce uživatele
@@ -258,9 +262,11 @@
     title: string;
     docStates: Record<string, unknown> | null;
     headerInfo: HeaderInfo | null;
+    hasSubtables?: boolean;
   }) {
     currentTitle = info.title;
     currentDocStates = info.docStates;
+    currentHasSubtables = info.hasSubtables === true;
     savedHeaderInfo = info.headerInfo;
   }
 

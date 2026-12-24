@@ -26,7 +26,9 @@
    * všech buněk); serverové hledání zatím ne (tasks/TODO.md).
    *
    * Dialog řádku (fáze 2): nový záznam má Přidat (uloží a zavře) a Přidat
-   * a pokračovat (uloží, reset na další nový); existující záznam listuje
+   * a pokračovat (uloží, reset na další nový). Nový řádek, jehož formulář má
+   * vlastní sub-tabulku, zůstane po Přidat otevřený na uloženém záznamu —
+   * pod skupinou se hned zakládají tlačítka (#222). Existující záznam listuje
    * šipkami ‹ › přes `navigation` (i v read-only režimu). Dialog řádku
    * formuláře s náhledem přílohy ukazuje přílohy rodiče (`previewSource`,
    * #209 D175) — řádky se opisují z PDF dokladu.
@@ -64,6 +66,7 @@
   import { isNarrowViewer } from '../../utils/viewerSplit.js';
   import { SUBTABLE_STACK_BELOW } from '../../stores/layout.svelte.js';
   import { stackColumns, hasBottomLine } from './subtableStack.js';
+  import { afterRowSaved } from './subtableDialog.js';
   import { t } from '../../i18n/index.js';
   import { translateError } from '../../i18n/errors.js';
 
@@ -275,31 +278,27 @@
     deleteId = null;
   }
 
+  // Zavření dialogu uloženého řádku načte řádky znovu: formulář řádku může
+  // mít vlastní sub-tabulku (skupina → tlačítka) a co se v ní změnilo, se
+  // propisuje do buněk tohoto seznamu (počet tlačítek) — bez uložení řádku
+  // samotného, takže `onSaved` nepřijde. Rodič se nepřenačítá: jeho
+  // odvozené hodnoty mění jen uložení a smazání řádku.
   function handleDialogClose() {
+    const refetch = editRecordId != null && !dialogReadOnly;
     dialogOpen = false;
     editRecordId = null;
+    if (refetch) fetchRows();
   }
 
-  // onSaved se volá po každém uložení včetně přechodu stavu s close_form: 0
-  // (např. "Opravit" 40 → 80). Modal proto NEzavíráme bezpodmínečně — to by
-  // shazovalo formulář i při Opravit, což je špatně (viz hlavní modaly, kde
-  // onSaved jen refetchuje). Zavíráme u formulářů BEZ doc states — ty mají
-  // jedinou akci Uložit (žádné přechody), takže po Uložit nemá smysl zůstávat
-  // otevřený (jinak by šel zavřít jen křížkem) — a u NOVÉHO záznamu vždy
-  // (tlačítko Přidat = uložit a zavřít; Přidat a pokračovat jde jinou cestou,
-  // viz handleSaveAndContinue). Existující záznam s doc states (Kontakty,
-  // Adresy …) zůstane otevřený — zavření řeší close_form / onClose.
-  // Uložení s varováním (#118 D19: neplatné PSČ nebo IBAN partnera) dialog
-  // nezavře nikdy — žlutý banner je v něm a zavřením by zmizel neviděn;
-  // uživatel ho zavře sám.
+  // Co s dialogem po uložení, rozhoduje čistá funkce `afterRowSaved`
+  // (subtableDialog.js): zavřít, zůstat na právě uloženém řádku (nový řádek
+  // s varováním nebo s vlastní sub-tabulkou), nebo nechat být.
   async function handleDialogSaved(record, info) {
-    const hasWarnings = Array.isArray(record?.warnings) && record.warnings.length > 0;
-    if ((!info?.hasDocStates || info?.wasNew) && !hasWarnings) {
+    const next = afterRowSaved(record, info);
+    if (next === 'close') {
       dialogOpen = false;
       editRecordId = null;
-    } else if (info?.wasNew && hasWarnings && record?.id != null) {
-      // Dialog zůstává na právě uloženém řádku (ne na dalším novém), aby šlo
-      // hodnotu z varování rovnou opravit.
+    } else if (next === 'stayOnSaved') {
       editRecordId = record.id;
     }
     await fetchRows();

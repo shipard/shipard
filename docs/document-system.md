@@ -1104,6 +1104,17 @@ doklad s řádky `asset.*` spravuje Majetek, §5.4) a `economy.workOrders`
 zakázky ve stavu s `readOnly` — V pořádku, Ukončeno, Zrušeno, Smazáno —
 `docs/work-orders.md` §5.4).
 
+**Řádek bez vlastních stavů, který se řídí rodičem**, provider nepíše od
+nuly: dědí `Core\Document\AbstractParentStateLockProvider` a dodá tabulku
+a sloupec rodiče, cfgItem jeho sady stavů, předmět důvodu a texty. Řádek je
+zamčený, když rodič — uložený i nově zadaný — je ve stavu s `readOnly`;
+bez zkompilované sady stavů nezamyká nic. Řádek ob jednu úroveň (tlačítko
+→ skupina → kasa) přepíše `stateHolderIds()` a převede hodnoty svého
+sloupce na id záznamu, který stavy nese. Dědí z ní řádky předpisu
+periodické fakturace (`AbstractPrescriptionRowLockProvider` — zakázky,
+smlouvy, šablony druhů). Přesun řádku sub-tabulky se na providery dětské
+tabulky ptá sám (`docs/edit-forms.md` kap. 15.5).
+
 ### Rozhraní a registrace
 
 ```php
