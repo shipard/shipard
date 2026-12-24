@@ -1,6 +1,6 @@
 # Daňová skupina a cena s DPH na položce — číselník, konfigurace, formulář (#223)
 
-**Stav:** částečně — commity 1–3 ze 4 hotové 2026-12-24 (základní skupiny v `world.vat`; číselník Daňové skupiny; daňová skupina a cena s DPH na položce — sloupec, validace, `ItemPrice`, `ItemVatRate`, sekce Cena formuláře, seznam a detail, testy); zbývá dokumentace a nápověda
+**Stav:** hotovo — implementováno 2026-12-24 (4 commity: základní skupiny v `world.vat`; číselník Daňové skupiny; daňová skupina a cena s DPH na položce; dokumentace a nápověda). Ověřeno testy a skutečnými controllery na dvou zdrojích dat třídy `free`; proklik v prohlížeči zbývá člověku. Doklady skupinu nepoužívají — druhý task
 
 > Task pro Claude Code (4 commity). Design: issue #223 (D1–D12). První ze
 > tří tasků: tady vzniká číselník a nová pole na položce, **doklady je
@@ -287,19 +287,23 @@ podle `economy_items_kinds`.
 
 ## Hotovo když
 
-- [ ] cílené PHPUnit (`--filter 'VatGroup|ItemPrice|ItemDocument|ItemsForm|ItemsViewer|VatRateResolver'`)
+- [x] cílené PHPUnit (`--filter 'VatGroup|ItemPrice|ItemDocument|ItemsForm|ItemsViewer|VatRateResolver'`)
       a na konci celá sada
-- [ ] `ds-upgrade` na zdroji dat s třídou `free` založí čtyři základní
-      skupiny, druhý běh nic nemění
-- [ ] ruční proklik: vlastní skupina Knihy se dvěma řádky (`cz-311` do
-      31. 12. 2023, `cz-124` od 1. 1. 2024), překryv odmítnutý, základní
-      skupina jen ke čtení
-- [ ] ruční proklik: položka s cenou 35,00 s DPH a sníženou sazbou ukáže
-      dopočtenou cenu bez DPH; po uložení je cena bez DPH v databázi prázdná
-- [ ] zdroj dat neplátce nová pole ani číselník neukazuje
-- [ ] doklady se nezměnily — řádek s položkou ve skupině dostane kód DPH
-      jako dřív
-- [ ] dokumentace a nápověda aktualizované, **Stav** a index tasků
+- [x] `ds-upgrade` na zdroji dat s třídou `free` založí čtyři základní
+      skupiny, druhý běh nic nemění (`060z-b`, `8yft-3`)
+- [x] vlastní skupina Knihy se dvěma řádky (`cz-311` do 31. 12. 2023,
+      `cz-124` od 1. 1. 2024), překryv odmítnutý, základní skupina jen ke
+      čtení — ověřeno controllery formuláře a vieweru v procesu, ne
+      v prohlížeči
+- [x] položka s cenou 35,00 s DPH a sníženou sazbou ukáže dopočtenou cenu
+      bez DPH (31,25); po uložení je cena bez DPH v databázi prázdná —
+      ověřeno stejně
+- [x] zdroj dat neplátce nová pole ani číselník neukazuje (`060z-b`)
+- [x] doklady se nezměnily — kód `docs.*` ani `DocRowDefaults` se
+      nedotkl, řádek s položkou ve skupině dostane kód DPH jako dřív
+- [x] dokumentace a nápověda aktualizované, **Stav** a index tasků
+- [ ] ruční proklik v prohlížeči (člověk): formulář skupiny se
+      sub-tabulkou, sekce Cena položky s nápovědami a upozorněním
 
 ## Známé omezení do třetího tasku
 

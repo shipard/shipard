@@ -5,14 +5,18 @@ systému — zboží, služby, účetní položky a ostatní. Položky jsou
 klasifikovány **druhem** (uživatelsky definovatelný číselník) a
 **typem** (systémový enum: služba / zásoba / účetní / ostatní).
 
-Modul je úmyslně držen úzký pro Fázi 1: nezahrnuje skladovou evidenci,
-ceníkový mechanismus, sazby DPH ani vícenásobné měny — to vše dorazí
-později spolu s VAT modulem a `economy.docs`.
+Modul je úmyslně úzký: nezahrnuje skladovou evidenci, ceníky ani ceny
+v cizí měně. DPH řeší jen **daňovou skupinou** položky a dvěma cenami
+(#223) — viz kapitoly Daňové skupiny a Cena.
 
 ## Závislosti
 
 - `core.system`
 - `core.units` — položka odkazuje na měrnou jednotku
+- `world.base` — číselník zemí pro řádky daňové skupiny
+- `world.vat` — kódy DPH, sazby a základní daňové skupiny země
+- `economy.codebooks` — `VatAgendaNavGate` skrývá číselník daňových
+  skupin zdroji dat bez agendy DPH
 
 ## Tabulky
 
@@ -20,6 +24,9 @@ později spolu s VAT modulem a `economy.docs`.
 |---|---|
 | [economy_items_kinds](tables/economy_items_kinds.md) | Druhy položek (Konzultace IT, Materiál, …) |
 | [economy_items](tables/economy_items.md) | Hlavní katalog položek |
+| [economy_items_supplier_codes](tables/economy_items_supplier_codes.md) | Kódy, pod kterými položku uvádí dodavatel |
+| [economy_items_vat_groups](tables/economy_items_vat_groups.md) | Daňové skupiny položek |
+| [economy_items_vat_group_rows](tables/economy_items_vat_group_rows.md) | Přiřazení kódů DPH vlastní daňové skupině |
 
 ## Zdrojové soubory
 
@@ -31,9 +38,20 @@ později spolu s VAT modulem a `economy.docs`.
 | [ItemKindsProvisioner.php](src/ItemKindsProvisioner.php) | Idempotentní seed systémových druhů — podle typu položky (`ds-upgrade`) nebo podle kódu (plnič převodu), režim `ItemKindsRule` |
 | [ItemKindsSeed.php](src/ItemKindsSeed.php) | Jediné čtení seedu systémových druhů (kódy, typ → systémový kód) |
 | [ItemKinds.php](src/ItemKinds.php) | Výchozí druh typu položky `defaultFor()` a živé stavy druhu |
-| [ItemDocument.php](src/ItemDocument.php) | Validace položky + auto-gen kódu + denormalizace `item_type` |
-| [ItemsForm.php](src/ItemsForm.php) | Formulář pro položku, recalculate na změnu druhu |
-| [ItemsViewer.php](src/ItemsViewer.php) | Viewer položek s JOIN na druh a jednotku |
+| [ItemDocument.php](src/ItemDocument.php) | Validace položky (i daňové skupiny a ceny s DPH) + auto-gen kódu + denormalizace `item_type` |
+| [ItemsForm.php](src/ItemsForm.php) | Formulář pro položku, recalculate na změnu druhu, sekce Cena s dopočtem v nápovědě |
+| [ItemsViewer.php](src/ItemsViewer.php) | Viewer položek s JOIN na druh, jednotku a daňovou skupinu |
+| [ItemPrice.php](src/ItemPrice.php) | Čistý přepočet ceny bez DPH ↔ s DPH a shoda dvou zadaných cen |
+| [ItemVatRate.php](src/ItemVatRate.php) | Sazba pro přepočet cen položky k zemi a datu (`ItemVatRateResult`) |
+| [VatGroupDocument.php](src/VatGroupDocument.php) | Validace daňové skupiny — kód, pevná základní skupina, koš použité skupiny |
+| [VatGroupRowDocument.php](src/VatGroupRowDocument.php) | Řádek vlastní skupiny — nabídka kódů, platnost, překryv |
+| [VatGroupCodeGenerator.php](src/VatGroupCodeGenerator.php) | Kód skupiny z názvu, u základní skupiny systémový kód |
+| [VatGroupResolver.php](src/VatGroupResolver.php) | **Jediné určení kódu DPH skupiny** k zemi a datu (`VatGroupResolution`) |
+| [VatGroupsProvisioner.php](src/VatGroupsProvisioner.php) | Zakládá základní skupiny země zdroje dat (provisioner modulu) |
+| [VatGroupsForm.php](src/VatGroupsForm.php), [VatGroupRowsForm.php](src/VatGroupRowsForm.php) | Formulář skupiny se sub-tabulkou řádků a formulář řádku |
+| [VatGroupsViewer.php](src/VatGroupsViewer.php) | Viewer skupin s dnešním kódem a sazbou |
+| [VatGroupsLookup.php](src/VatGroupsLookup.php) | Hledání živých skupin |
+| [VatCodeTexts.php](src/VatCodeTexts.php) | Zápis kódu DPH se jménem a procenta pro obrazovku |
 
 ## Konfigurace
 
@@ -41,6 +59,8 @@ později spolu s VAT modulem a `economy.docs`.
 |---|---|---|
 | `economy.items.itemTypes` | [config/itemTypes.jsonc](config/itemTypes.jsonc) | Typ položky — služba / zásoba / účetní / ostatní |
 | `economy.items.sourceKinds` | [config/sourceKinds.jsonc](config/sourceKinds.jsonc) | Klíče pro sloupec `source_kind` v `economy_items` — `manual`, `aiExtraction`, `import.oldShipard`, `import.csv`, `import.supplierCatalog`, `setup.accountingItems` |
+| `economy.items.viewerDetailLabels` | [config/viewerDetailLabels.jsonc](config/viewerDetailLabels.jsonc) | Texty viewerů položek a daňových skupin |
+| `economy.items.formTexts` | [config/formTexts.jsonc](config/formTexts.jsonc) | Nápovědy a hlášky formulářů — dopočtená cena, dnešní sazba skupiny, základní skupina |
 
 ## Účetní položky (item_type = 2)
 
@@ -120,10 +140,74 @@ Systémové druhy, Výchozí druh typu položky.
   v `beforeSave` + recalculate při změně druhu ve formuláři)
 - `economy_items.unit` → `core_units.id` (povinné, default `pcs` u nové
   položky)
+- `economy_items.vat_group` → `economy_items_vat_groups.id` (nepovinné)
+- `economy_items_vat_group_rows.vat_group` → `economy_items_vat_groups.id`
 
-## Cena bez DPH (Fáze 1)
+## Daňové skupiny (#223)
 
-Položka má pouze sloupec `sales_price_no_vat`. Cena s DPH a sazba DPH
-přijdou s VAT modulem; do té doby se v UI zobrazuje cena natvrdo
-v Kč jako domácí měně DS. Měna položky není sloupec — bude řešena
-ceníkovým mechanismem v budoucnu.
+Položka nenese sazbu ani kód DPH, ale **daňovou skupinu** — odpověď na
+otázku „jak se tohle zboží daní“, která přežije změnu sazeb. Kód DPH se
+ze skupiny určuje až k zemi a datu.
+
+- **Základní skupiny** dodává Shipard: `standard`, `reduced`,
+  `exemptWithCredit`, `exempt`. V číselníku jsou jako řádky se
+  `system_code` (položka tak odkazuje vždy na tutéž tabulku), ale
+  **přiřazení kódů mají v konfiguraci země** — sekce `itemVatGroups`
+  v [`world.vat`](../../world/vat/README.md), ne v databázi. Změna
+  legislativy se tak dostane ke všem zdrojům dat vydáním, bez migrace.
+  Formulář jim kódy ukazuje jen ke čtení.
+- **Vlastní skupiny** zakládá uživatel a kódy jim přiřazuje řádky
+  [`economy_items_vat_group_rows`](tables/economy_items_vat_group_rows.md):
+  země, platnost od–do, kód DPH. Tím se dá zapsat i plánovaná změna
+  (knihy: `cz-311` do 31. 12. 2023, `cz-124` od 1. 1. 2024).
+
+**Kód ke skupině, zemi a datu určuje jen `VatGroupResolver::resolve()`**
+— základní skupině z konfigurace země, vlastní z řádků. Vrací
+`VatGroupResolution` s kódem, nebo důvodem `noCode` (skupina k datu kód
+nemá) / `unknownGroup`. **Skupina bez kódu k datu nic nedosazuje** (D12)
+— ani základní sazbu: snížená sazba má v letech 2015–2023 mezeru, protože
+tehdy platily dvě a skupina neví, která to byla. Stav skupiny resolver
+nečte (archivovaná skupina, kterou položka nese, kód dává dál) a výsledky
+drží v paměti instance; `preload()` načte víc skupin dvěma dotazy.
+
+Číselník je v Nastavení → Položky a skrývá se jako agenda DPH
+(`VatAgendaNavGate`). Základní skupiny země zdroje dat zakládá
+`VatGroupsProvisioner` při `ds-upgrade` — i pod `skipProvisioning`,
+v režimu převodu ne. Pravidla dokumentů a tvary tabulek:
+[economy_items_vat_groups](tables/economy_items_vat_groups.md),
+[economy_items_vat_group_rows](tables/economy_items_vat_group_rows.md).
+
+> **Doklady skupinu zatím nepoužívají.** Řádek dokladu dostává kód DPH
+> jako dřív (první kód nabídky, `DocRowDefaults`); použití skupiny na
+> dokladech a v periodické fakturaci je druhý task #223, výměnný formát,
+> datové sady a převod třetí.
+
+## Cena
+
+Položka má dvě prodejní ceny v domácí měně zdroje dat —
+`sales_price_no_vat` a `sales_price_with_vat` — a **stačí jedna** (D6).
+Druhá se neukládá ani nedopočítává do dat: formulář ji jen ukáže
+v nápovědě u prázdného pole. Kdo prodává za 35 Kč s daní, drží cenu
+s DPH a změna sazby mu ji nepřepíše.
+
+- **Přepočet** je čistá třída `ItemPrice`: `withVat()` zaokrouhluje na
+  2 desetinná místa, `noVat()` na 4 (přesnost sloupce), takže 35,00
+  s DPH při 12 % dá 31,2500 a zpět zase 35,00.
+- **Sazbu** dává `ItemVatRate::at(skupina, země, datum)`: skupina → kód
+  (`VatGroupResolver`) → sazba (`VatRateResolver::vatPctAt()`). Položka
+  **bez skupiny se počítá základní sazbou** (D4). Skupina bez kódu
+  k datu (`noCode`) a kód bez sazby k datu (`noRate`) nepočítají nic
+  a formulář řekne proč. Kód „Mimo DPH“ znamená sazbu 0.
+- **Formulář** počítá k zemi zdroje dat a k dnešku (U9). Jsou-li
+  vyplněné obě ceny a neodpovídají si (`ItemPrice::matches()` — stačí
+  shoda jedním směrem, i s cenou bez DPH drženou na haléře), ukáže
+  upozornění a uložení neblokuje.
+- **Neplátce** (`economy.vatAgenda` výslovně `false`) daňovou skupinu
+  ani cenu s DPH ve formuláři nevidí, dokud nemají hodnotu (U6).
+- **Seznam** ukazuje cenu s DPH, je-li vyplněná, jinak cenu bez DPH,
+  s označením, o kterou jde; u neplátce je jediná cena bez označení.
+  Dopočtená cena se v seznamu neukazuje. Detail má obě ceny a skupinu.
+
+Měna položky není sloupec a ceníky v modulu nejsou. Výměnný formát
+položek daňovou skupinu ani cenu s DPH zatím nezná: vývoz je vynechá
+a import je u existující položky nemaže (`ItemsApplyE2ETest`).

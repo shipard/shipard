@@ -37,8 +37,17 @@ položka patří do jednoho **druhu** (`item_kind`), přebírá z něj svůj
 
 | Sloupec | Typ | Popis |
 |---|---|---|
-| `sales_price_no_vat` | numeric(15, 4) | Prodejní cena bez DPH v domácí měně DS |
+| `vat_group` | int, nullable, ref → `economy_items_vat_groups` | Daňová skupina (#223 D4) — nepovinná; vyplněná musí existovat mimo koš, archivovanou položka nést smí. |
+| `sales_price_no_vat` | numeric(15, 4), nullable | Prodejní cena bez DPH v domácí měně DS |
+| `sales_price_with_vat` | numeric(15, 4), nullable | Prodejní cena s DPH v domácí měně DS (#223 D6) |
 | `unit` | int, NOT NULL, ref → `core_units` | Měrná jednotka. Default `pcs` (Kus) u nové položky. |
+
+Stačí jedna z obou cen; druhá se **neukládá** — formulář ji jen ukáže
+dopočtenou (`ItemPrice`, sazba z `ItemVatRate`). Žádná cena nesmí být
+záporná. Prázdná skupina a prázdná cena s DPH jsou `NULL`;
+`ItemDocument::beforeSave()` je na `NULL` převádí jen tehdy, když klíč
+v datech je — import, který pole nezná, je tak nemaže. Podrobně
+[README modulu](../README.md) → Cena.
 
 ### Původ záznamu (lineage)
 
@@ -94,6 +103,7 @@ V UI je pole `item_type` vždy readOnly.
 | `idx_source` | index | `source_kind`, `source_ref` |
 | `idx_item_kind` | index | `item_kind` |
 | `idx_item_type` | index | `item_type` |
+| `idx_vat_group` | index | `vat_group` |
 | `idx_unit` | index | `unit` |
 | `idx_sku` | index | `sku` |
 | `idx_ean` | index | `ean` |
@@ -106,3 +116,4 @@ V UI je pole `item_type` vždy readOnly.
 |---|---|---|
 | [economy_items_kinds](economy_items_kinds.md) | `items.item_kind → kinds.id` | Druh položky |
 | [core_units](../../../core/units/tables/core_units.md) | `items.unit → units.id` | Měrná jednotka |
+| [economy_items_vat_groups](economy_items_vat_groups.md) | `items.vat_group → vat_groups.id` | Daňová skupina |

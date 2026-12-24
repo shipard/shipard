@@ -1,7 +1,7 @@
 ---
 title: Co Shipard dnes neumí
 summary: Poctivý seznam chybějících funkcí a míst, kde ještě nemusí souhlasit čísla.
-keywords: [neumí, nejde, chybí, omezení, alfa, přehled firmy, stav firmy, přepočet měn, kurz, kurzovní lístek, kurz ČNB, hromadné odeslání faktur, automatické odesílání, odeslat upomínku, vlastní text e-mailu, doručenka, vzhled faktury, dobropis, opravný daňový doklad, druh dokladu, účtování podle druhu dokladu, filtr podle druhu, ISDOC, přiznání k DPH, kontrolní hlášení, záloha, zálohová faktura přijatá, výzva k platbě, nefunguje, odpisy, majetek, odepisování, samovyměření, reverse charge, přenesení daňové povinnosti, dovoz zboží, celní doklad, identifikovaná osoba, neplátce DPH, pravidlo odesílatele, navrhne pravidlo, sklad, zásoby, příjemka, výdejka, zakázky, vyhodnocení zakázek, střediska, výsledovka po střediscích, účetní závěrka, uzávěrka roku, platební příkaz, napojení na banku, opakovaná fakturace, převod majetku, PDF na telefonu, náhled PDF, PDF se nezobrazí, jen první stránka, místa, strom míst, přetáhnout místo myší, umístění majetku, rezervace místností, obsazenost míst, volná místa, filtr volných míst, časová osa obsazenosti]
+keywords: [neumí, nejde, chybí, omezení, alfa, přehled firmy, stav firmy, přepočet měn, kurz, kurzovní lístek, kurz ČNB, hromadné odeslání faktur, automatické odesílání, odeslat upomínku, vlastní text e-mailu, doručenka, vzhled faktury, dobropis, opravný daňový doklad, daňová skupina, cena s DPH u položky, druh dokladu, účtování podle druhu dokladu, filtr podle druhu, ISDOC, přiznání k DPH, kontrolní hlášení, záloha, zálohová faktura přijatá, výzva k platbě, nefunguje, odpisy, majetek, odepisování, samovyměření, reverse charge, přenesení daňové povinnosti, dovoz zboží, celní doklad, identifikovaná osoba, neplátce DPH, pravidlo odesílatele, navrhne pravidlo, sklad, zásoby, příjemka, výdejka, zakázky, vyhodnocení zakázek, střediska, výsledovka po střediscích, účetní závěrka, uzávěrka roku, platební příkaz, napojení na banku, opakovaná fakturace, převod majetku, PDF na telefonu, náhled PDF, PDF se nezobrazí, jen první stránka, místa, strom míst, přetáhnout místo myší, umístění majetku, rezervace místností, obsazenost míst, volná místa, filtr volných míst, časová osa obsazenosti]
 related: [slovnicek.md, uctarna/datum-sazby-dph.md]
 ---
 
@@ -176,6 +176,12 @@ Shipard zatím neumí — daň z přijaté zálohy tak přiznáš až fakturou. 
 zálohy Shipard sám nedoplní — zadáš ho ručně. **Fakturu z pošty s odpočtem
 zálohy ve staré sazbě** návrh nezvládne, takový doklad založ ručně; u faktury
 z pošty přes změnu sazby si **DPPD** zkontroluj a případně doplň sám.
+
+**Daňová skupina položky se na doklad zatím nepřenáší.** Položka nese
+daňovou skupinu a může mít cenu s DPH, ale řádek dokladu z ní dál bere jen
+cenu bez DPH a kód DPH na něm vybíráš sám — stejně tak předpis periodické
+fakturace. Importy a datové sady daňovou skupinu ani cenu s DPH nepřenášejí.
+Viz [Založení položky](polozky/zalozeni-polozky.md).
 
 **Výzvu k platbě od dodavatele Shipard z pošty sám nezaloží.** AI ji
 v poště pozná a dá ji na Dashboard do sekce **K vyřízení**, doklad z ní ale
@@ -428,8 +434,8 @@ nezaloží. Řadu pro účetní doklady majetku převod nenastaví: po skončen�
 převodu si Shipard založí vlastní řadu **Majetek**, i když jsi z původního
 systému převedl jinou — zkontroluj ji v nastavení majetku.
 
-**Sazba DPH, ceníky, sklad, kódy dodavatelů ani EAN se u položek
-nepřevádějí.** Položka vzniká s kódem, názvem, druhem, jednotkou
+**Sazba DPH (daňová skupina), ceníky, sklad, kódy dodavatelů ani EAN se
+u položek nepřevádějí.** Položka vzniká s kódem, názvem, druhem, jednotkou
 a u účetní položky s účtem. Mají-li v původním systému dvě položky stejný kód, převod
 druhé náhradní kód nevymyslí — položku mapy převeď na první, nebo ji
 nepřeváděj.

@@ -57,6 +57,25 @@ Jediný znak „mimo rekapitulaci“ je kategorie kódu `outOfScope`
 sloupec, „řádek nepatří do rekapitulace“ jde vždy přes
 `VatLineScope::inRecap()`.
 
+### 1.2 Kód DPH z položky — daňová skupina (#223)
+
+Položka nenese sazbu ani kód DPH, ale **daňovou skupinu**
+(`economy_items.vat_group`). Kód ke skupině, zemi a datu určuje jediné
+místo — `VatGroupResolver::resolve()` v `economy.items`: základní skupině
+(`standard`, `reduced`, `exemptWithCredit`, `exempt`) z konfigurace země
+`itemVatGroups` ve `world.vat`, vlastní skupině z jejích řádků s platností.
+Skupina, která k datu kód nemá, **nedosazuje nic** — ani základní sazbu
+(D12); u snížené sazby jsou to roky 2015–2023.
+
+> **Doklady skupinu zatím nepoužívají.** Řádek dokladu dostává kód DPH jako
+> dřív — první kód nabídky (`DocRowDefaults`, § 1.1). Skupinu dnes čte jen
+> formulář položky pro přepočet mezi cenou bez DPH a s DPH (`ItemVatRate`
+> k zemi zdroje dat a k dnešku). Na doklad se skupina dostane ve druhém
+> tasku #223: kód k **zemi registrace DPH** dokladu a k **datu sazby
+> řádku** (§ 5.2).
+
+Podrobně `modules/economy/items/README.md` → Daňové skupiny, Cena.
+
 ## 2. Režim cen — `vat_mode`
 
 Vlastnost dokladu (`docs.core.vatModes`), určuje, co znamená cena na řádku:
@@ -465,4 +484,5 @@ u dokladů v cenách s DPH řádkové DPH raději netisknout.
 `docs/docs-mvp.md` §7–8 (historie návrhu; kde se liší, platí tento dokument),
 `docs/exchange-format.md` (`vat`, `vatRecap`, `totals`), `docs/accounting.md`
 (343 z rekapitulace), `modules/economy/vat/docs/README.md` (výstupy z recapu),
+`modules/economy/items/README.md` (daňová skupina položky, § 1.2),
 issue #75, zákon č. 235/2004 Sb. § 37.

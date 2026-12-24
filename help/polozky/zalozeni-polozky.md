@@ -1,8 +1,8 @@
 ---
 title: Založení položky
-summary: Jak přidat položku do katalogu, co je povinné, co Shipard doplní sám a co na položce vědomě není.
-keywords: [položky, položka, nová položka, založit položku, přidat položku, katalog položek, druh položky, typ položky, jednotka, prodejní cena, cena položky, kód položky, kód druhu položky, kód druhu, SKU, EAN, ceník, sazba DPH u položky, účet u položky, účetní položka]
-related: [posta/kontrola-vytezeni.md, co-shipard-umi.md, slovnicek.md]
+summary: Jak přidat položku do katalogu, co je povinné, co Shipard doplní sám, jak fungují dvě ceny a daňová skupina a co na položce vědomě není.
+keywords: [položky, položka, nová položka, založit položku, přidat položku, katalog položek, druh položky, typ položky, jednotka, prodejní cena, cena položky, cena s DPH, cena bez DPH, dopočtená cena, daňová skupina, daňové skupiny, snížená sazba, základní sazba, změna sazby DPH, kód položky, kód druhu položky, kód druhu, SKU, EAN, ceník, sazba DPH u položky, účet u položky, účetní položka]
+related: [uctarna/kod-dph-radku.md, uctarna/datum-sazby-dph.md, posta/kontrola-vytezeni.md, co-dnes-nejde.md, co-shipard-umi.md, slovnicek.md]
 ---
 
 # Založení položky
@@ -33,11 +33,19 @@ a ty chceš vědět, co se tím vlastně založí.
 
 4. **Zkontroluj Jednotku.** Povinná, u nové položky předplněná na **Kus**.
 
-5. **Cenu vyplň, jen když ji máš.** **Prodejní cena bez DPH** povinná
-   není — u položek, které jen přijímáš na fakturách od dodavatelů, nemá
-   co dělat.
+5. **Cenu vyplň, jen když ji máš.** V sekci *Cena* jsou **Prodejní cena
+   bez DPH** a **Prodejní cena s DPH** — stačí jedna z nich a povinná
+   není žádná. U položek, které jen přijímáš na fakturách od dodavatelů,
+   cena nemá co dělat.
 
-6. **Ulož.** Tlačítka jsou **Uložit jako koncept** a **V pořádku**.
+6. **Vyber Daňovou skupinu, pokud položka nejde v základní sazbě.**
+   Skupina říká, jak se položka daní: **Základní sazba**, **Snížená
+   sazba**, **Osvobozeno s nárokem na odpočet**, **Osvobozeno bez
+   nároku**, nebo tvoje vlastní. Pod polem vidíš, který kód DPH a sazbu
+   skupina dává dnes. Povinná není — položka bez skupiny se počítá
+   základní sazbou.
+
+7. **Ulož.** Tlačítka jsou **Uložit jako koncept** a **V pořádku**.
    Na dokladech se položka nabízí v obou stavech, takže tě Koncept
    nezdrží.
 
@@ -63,12 +71,34 @@ druhu ho Shipard navrhne z názvu (*Konzultace IT* → `konzultace-it`)
 a obsazenému přidá číslo. Vlastní kód musí být mezi druhy jedinečný
 a bez mezer. Čtyři připravené druhy mají kód pevný a změnit ho nejde.
 
-**Sazba DPH na položce není.** Zadává se na řádku dokladu, ne tady. Táž
-položka tak může jít na doklad v různých sazbách.
+**Druhou cenu Shipard jen ukáže, neuloží.** Vyplníš-li jedinou cenu, pod
+prázdným polem se objeví dopočtená — třeba *Dopočteno: 31,25 při sazbě
+12 % — jen se ukazuje, neukládá se*. Zadej tu cenu, kterou opravdu držíš:
+kdo prodává za 35 Kč s daní, vyplní cenu s DPH a změna sazby mu ji
+nepřepíše. V seznamu položek je cena s DPH, pokud ji položka má, jinak
+cena bez DPH — s označením *s DPH* nebo *bez DPH*.
 
-**Cena je jen jedna, jen bez DPH a jen v korunách.** Cena s daní, cena
-v cizí měně ani ceníky v Shipardu nejsou — cenu na konkrétním dokladu
-přepíšeš přímo na řádku.
+**Vyplníš-li obě ceny a neodpovídají si, Shipard upozorní a uloží obě.**
+Hlídat si je pak musíš sám — po změně sazby se žádná nepřepočítá.
+
+**Na položce je daňová skupina, ne sazba.** Sazby se mění, způsob zdanění
+zboží většinou ne. Skupina proto drží kód DPH pro každé období zvlášť
+a položky ve *Snížené sazbě* po změně sazby neupravuješ.
+
+**Skupina někdy dnes kód nemá.** Pak se ceny nepřepočítávají a pod polem
+je to napsané. Stává se to u vlastní skupiny s mezerou v platnosti.
+
+**Na doklad se daňová skupina zatím nepřenáší.** Kód DPH na řádku dokladu
+vybíráš jako dosud a z položky se na řádek předvyplní jen **cena bez
+DPH**; cena s DPH zatím ne. Skupina a cena s DPH dnes slouží katalogu
+a přepočtu cen na položce.
+
+**Neplátce DPH tato pole nevidí.** Když firma DPH nevede, položka má
+jedinou cenu a daňová skupina ani cena s DPH se nezobrazí — leda že už
+vyplněné jsou.
+
+**Cena je jen v domácí měně.** Cena v cizí měně ani ceníky v Shipardu
+nejsou — cenu na konkrétním dokladu přepíšeš přímo na řádku.
 
 **Sekce Účetnictví se objeví jen u typu Účetní položka.** Jen u tohoto
 typu má položka pole **Účet**; u ostatních typů se sekce vůbec
@@ -99,8 +129,34 @@ založí se tím položka se stejnými poli jako tady a rovnou se na doklad
 připojí. Podrobnosti jsou v
 [Kontrole vytěženého dokladu](../posta/kontrola-vytezeni.md).
 
+## Vlastní daňová skupina
+
+Čtyři základní skupiny dodává Shipard a kódy DPH jim přiřazuje sám podle
+zákona — v číselníku mají štítek **Základní** a jejich kódy změnit nejde.
+Když ti nestačí, založ si vlastní:
+
+1. Otevři **Nastavení → Položky → Daňové skupiny** a dej **Přidat**.
+2. Vyplň **Název** (třeba *Knihy*); **Kód** Shipard navrhne z názvu.
+   Skupinu ulož.
+3. Na tabu **Kódy DPH** přidej řádky: **Kód DPH** a **Platnost od** /
+   **Platnost do**. Obě data platí včetně, prázdné znamená bez omezení.
+
+Tak zapíšeš i **změnu, která teprve přijde**. Knihy šly do konce roku
+2023 ve druhé snížené sazbě a od roku 2024 jsou osvobozené: první řádek
+má kód `cz-311` a *Platnost do* 31. 12. 2023, druhý kód `cz-124`
+a *Platnost od* 1. 1. 2024. Položkám ve skupině se sazba změní sama.
+
+Řádky jedné skupiny se nesmí v čase překrývat. Skupinu, kterou má některá
+položka, nesmažeš — **Ukončit platnost** ji jen přestane nabízet a položky
+si ji nechají. Číselník vidíš, jen když firma vede DPH.
+
 ## Souvisí
 
+- [Řádek mimo DPH a řádek bez kódu DPH](../uctarna/kod-dph-radku.md) —
+  kódy DPH na řádku dokladu
+- [Datum sazby DPH](../uctarna/datum-sazby-dph.md) — ke kterému datu se
+  na dokladu bere sazba
+- [Co dnes nejde](../co-dnes-nejde.md) — co s položkami a DPH zatím neumí
 - [Kontrola vytěženého dokladu](../posta/kontrola-vytezeni.md) — kde se
   položky zakládají z vytěžené faktury
 - [Co Shipard umí](../co-shipard-umi.md) — přehled ostatních agend

@@ -18,6 +18,9 @@ Poskytuje:
   (`reverseChargeSubjects`: `4` stavební práce, `4a`, `5`, `14` mobilní
   telefony …) s platností v čase — kód pro oddíly A.1 a B.1 kontrolního
   hlášení
+- **Základní daňové skupiny položek** (`itemVatGroups`: základní a snížená
+  sazba, osvobozeno s nárokem a bez nároku) — který kód DPH skupina nese
+  v kterém období
 
 ## Stav
 
@@ -51,6 +54,14 @@ VatRateResolver::isOutOfScopeDefinition($codes['cz-000']);            // totéž
 $resolver->isReverseChargeCode('cz', 'cz-115');                       // → true
 $resolver->getReverseChargeSubjectsValidAt('cz', '2026-11-01');       // → [{code, name, legal, validFrom, validTo}, …]
 $resolver->isReverseChargeSubjectValid('cz', '4a', '2017-06-30');     // → false (platí od 1. 7. 2017)
+
+// Základní daňové skupiny položek (#223)
+$resolver->getItemVatGroups('cz');                                    // → ['standard' => ['name' => …, 'codes' => [...]], 'reduced' => …]
+$resolver->itemVatGroupCode('cz', 'reduced', '2026-12-24');           // → 'cz-121'
+$resolver->itemVatGroupCode('cz', 'reduced', '2020-06-01');           // → null (mezera 2015–2023)
+$resolver->itemVatCodes('cz');                                        // kódy, které smí nést daňová skupina
+$resolver->vatPctAt('cz', 'cz-311', '2026-12-24');                    // → null — sazba bez výjimky
+$resolver->countries();                                               // → ['cz'] — země s konfigurací DPH
 ```
 
 ## Struktura cfgItem
@@ -67,7 +78,52 @@ Viz `config/vat-cz.jsonc` jako referenční vzor. Detailní popis atributů:
   **jen** `VatRateResolver` — předmět nese řádek dokladu a rekapitulace
   (`reverse_charge_code`), ne kód DPH.
 
+- `itemVatGroups` — základní daňové skupiny položek (klíč: systémový kód
+  skupiny, value: `name` vícejaz. a `codes`), viz níže
+
 Plný popis atributů `vatCodes` viz `docs/docs-mvp.md` sekce 4.
+
+### Základní daňové skupiny položek (#223)
+
+Položka v `economy.items` nese **daňovou skupinu**, ne kód DPH. Čtyři
+základní skupiny dodává Shipard a jejich přiřazení kódů žije **tady
+v konfiguraci země**, ne v databázi — změna legislativy se dostane ke všem
+zdrojům dat vydáním:
+
+```jsonc
+"itemVatGroups": {
+    "standard": { "name": "Standard rate", "codes": [{"code": "cz-120"}] },
+    "reduced":  { "name": "Reduced rate", "codes": [
+        {"code": "cz-121", "validTo": "2014-12-31"},
+        {"code": "cz-121", "validFrom": "2024-01-01"}
+    ]}
+}
+```
+
+- `codes` = kód DPH s platností `validFrom` / `validTo` (`YYYY-MM-DD`, meze
+  včetně, chybějící = bez omezení).
+- **Datum mimo intervaly = skupina k němu kód nemá** (D12):
+  `itemVatGroupCode()` vrátí `null` a nic se nedosazuje. Mezera snížené
+  sazby 2015–2023 je záměrná — platily dvě snížené sazby a skupina neví,
+  která to byla.
+- **Kódy, které smí skupina nést**, říká jen `itemVatCodes()`: tuzemský
+  výstup, ne skrytý, ne tuzemské přenesení daňové povinnosti (závisí na
+  odběrateli a chce předmět plnění). „Mimo DPH“ v nabídce je a je poslední
+  — smí ho nést vlastní skupina, základní ne.
+- **Země bez konfigurace DPH není výjimka**: `getItemVatGroups()` vrací
+  prázdné pole, `itemVatGroupCode()` `null`, `itemVatCodes()` nic.
+- `vatPctAt()` je sazba kódu k datu **bez výjimky** (`null` = bez sazby) —
+  pro místa, která sazbu jen ukazují nebo podle ní přepočítávají cenu
+  položky; výpočet dokladu dál volá `resolveVatPct()`.
+
+`validateCountryConfig()` u skupin hlídá: název a aspoň jeden kód; kód
+existuje a skupina ho nést smí; data platnosti mají tvar a pořadí; intervaly
+jedné skupiny se nepřekrývají; kód má sazbu na začátku intervalu (interval
+bez začátku ke svému konci) a interval bez konce má i sazbu bez konce —
+jinak by skupina dala kód, ke kterému doklad sazbu nenajde.
+
+Číselník skupin, vlastní skupiny a určení kódu (`VatGroupResolver`):
+`modules/economy/items/README.md` → Daňové skupiny.
 
 ### Kód „Mimo DPH“ a kategorie kódů (#164)
 
