@@ -20,7 +20,7 @@
     // Položky a jejich daňové skupiny (tlačítko nese položku), pokladny
     // a platební terminály (kasa patří pokladně), prodejky (kam se prodej
     // účtuje). Všechno je v install.base — doplněk nepřinese jádro (#216).
-    "dependencies": ["core.system", "economy.codebooks", "economy.items", "docs.cashRegister"],
+    "dependencies": ["core.system", "core.exchange", "economy.codebooks", "economy.items", "docs.cashRegister"],
 
     "tables": [
         "economy_pos_registers",
@@ -54,6 +54,16 @@
             "icon": "cash-register",
             "table": "economy_pos_registers",
             "class": "Shipard\\Module\\Economy\\Pos\\RegistersViewer"
+        }
+    ],
+
+    // Převzetí tlačítek z jiné kasy (#222 U10) — jen kasa v Konceptu a V opravě.
+    "recordActions": [
+        {
+            "id": "copyButtons",
+            "table": "economy_pos_registers",
+            "class": "Shipard\\Module\\Economy\\Pos\\Actions\\CopyButtonsAction",
+            "order": 100
         }
     ],
 

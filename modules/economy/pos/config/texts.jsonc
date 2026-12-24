@@ -27,6 +27,50 @@
         "refuse.noVatGroup":   { "name": "The item has no VAT group — set it on the item first.", "name:cs": "Položka nemá daňovou skupinu — nejdřív ji na položce vyplň.", "name:en": "The item has no VAT group — set it on the item first." },
         "refuse.noVatCode":    { "name": "The VAT group of the item has no VAT code today.", "name:cs": "Daňová skupina položky dnes nemá žádný kód DPH.", "name:en": "The VAT group of the item has no VAT code today." },
         "refuse.noVatRate":    { "name": "The VAT code of the item has no rate today.", "name:cs": "Kód DPH položky dnes nemá sazbu.", "name:en": "The VAT code of the item has no rate today." },
-        "refuse.noPrice":      { "name": "The item has no price — such a button must ask for the price.", "name:cs": "Položka nemá cenu — takové tlačítko se musí ptát na cenu.", "name:en": "The item has no price — such a button must ask for the price." }
+        "refuse.noPrice":      { "name": "The item has no price — such a button must ask for the price.", "name:cs": "Položka nemá cenu — takové tlačítko se musí ptát na cenu.", "name:en": "The item has no price — such a button must ask for the price." },
+
+        // Akce Převzít tlačítka (CopyButtonsAction, #222 U10).
+        "copy.label": { "name": "Copy buttons", "name:cs": "Převzít tlačítka", "name:en": "Copy buttons" },
+        "copy.title": {
+            "name": "Copy buttons from another register",
+            "name:cs": "Převzít tlačítka z jiné kasy",
+            "name:en": "Copy buttons from another register"
+        },
+        "copy.intro": {
+            "name": "Groups with their buttons are added after the existing ones. Nothing is overwritten or deleted.",
+            "name:cs": "Skupiny s tlačítky se přidají za stávající. Nic se nepřepisuje ani nemaže.",
+            "name:en": "Groups with their buttons are added after the existing ones. Nothing is overwritten or deleted."
+        },
+        "copy.source": { "name": "Copy from register", "name:cs": "Převzít z kasy", "name:en": "Copy from register" },
+        "copy.option": {
+            "name": "{name} — groups: {groups}, buttons: {buttons}",
+            "name:cs": "{name} — skupin: {groups}, tlačítek: {buttons}",
+            "name:en": "{name} — groups: {groups}, buttons: {buttons}"
+        },
+        "copy.duplicates": {
+            "name": "The register already has groups ({count}). Copied groups are added after them — copying the same register again doubles them.",
+            "name:cs": "Kasa už skupiny má ({count}). Převzaté přibudou za ně — opakované převzetí téže kasy je zdvojí.",
+            "name:en": "The register already has groups ({count}). Copied groups are added after them — copying the same register again doubles them."
+        },
+        "copy.sourceGone": {
+            "name": "This register has no groups to copy.",
+            "name:cs": "Tahle kasa nemá žádné skupiny k převzetí.",
+            "name:en": "This register has no groups to copy."
+        },
+        "copy.failed": {
+            "name": "Nothing was copied — group {group}: {reason}",
+            "name:cs": "Nic se nepřevzalo — skupina {group}: {reason}",
+            "name:en": "Nothing was copied — group {group}: {reason}"
+        },
+        "copy.done": {
+            "name": "Copied groups: {groups}, buttons: {buttons}.",
+            "name:cs": "Převzato skupin: {groups}, tlačítek: {buttons}.",
+            "name:en": "Copied groups: {groups}, buttons: {buttons}."
+        },
+        "copy.doneSkipped": {
+            "name": "Copied groups: {groups}, buttons: {buttons}. Buttons not copied: {skipped} — {reasons}.",
+            "name:cs": "Převzato skupin: {groups}, tlačítek: {buttons}. Nepřevzatých tlačítek: {skipped} — {reasons}.",
+            "name:en": "Copied groups: {groups}, buttons: {buttons}. Buttons not copied: {skipped} — {reasons}."
+        }
     }
 }

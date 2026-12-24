@@ -1,6 +1,6 @@
 # Maloobchodní kasa — doplněk, číselník kas, skupiny a tlačítka (#222)
 
-**Stav:** částečně — modul a tabulky, obecná vrstva sub-tabulek (pořadí, zámek podle rodiče, vnořený dialog) a formuláře s pravidly kasy (viewer Kasy, dokumenty, prodejnost tlačítka, zámky podle stavu kasy) hotové 2026-12-24; zbývá převzetí tlačítek a dokumentace
+**Stav:** částečně — modul a tabulky, obecná vrstva sub-tabulek (pořadí, zámek podle rodiče, vnořený dialog), formuláře s pravidly kasy (viewer Kasy, dokumenty, prodejnost tlačítka, zámky podle stavu kasy) a převzetí tlačítek z jiné kasy (akce záznamu `copyButtons`) hotové 2026-12-24; zbývá dokumentace
 
 > Task pro Claude Code (4 commity). Design: issue #222 (D1–D14). První ze
 > čtyř tasků kasy; další staví prodejní obrazovku, úhradu a účtenku 80 mm.

@@ -57,7 +57,7 @@ class PosModuleTest extends TestCase
         $this->assertSame('economy.pos', $module->id);
         $this->assertSame(ModuleKind::Addon, $module->kind);
         $this->assertSame(AddonOffer::None, $module->offer, 'do dokončení fáze 1 se doplněk nenabízí (U1)');
-        $this->assertSame(['core.system', 'economy.codebooks', 'economy.items', 'docs.cashRegister'], $module->dependencies);
+        $this->assertSame(['core.system', 'core.exchange', 'economy.codebooks', 'economy.items', 'docs.cashRegister'], $module->dependencies);
 
         $ids = [];
         foreach ($module->tables as $table) {

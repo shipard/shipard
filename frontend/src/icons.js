@@ -428,6 +428,7 @@ export const iconMap = {
   'filing': iconFiling,
   'wallet': iconWallet,
   'cash-register': iconCashRegister,
+  'copy': iconCopy,
   'credit-card': iconCreditCard,
   'truck': iconTruck,
   'bank': iconBank,
