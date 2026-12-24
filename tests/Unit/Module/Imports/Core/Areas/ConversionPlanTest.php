@@ -1477,10 +1477,12 @@ class ConversionPlanTest extends TestCase
             'persons' => ['requires' => ['chart'], 'areas' => [
                 'persons → base_persons_persons',
             ]],
-            // Položky po účetním rozvrhu (D105): jednotky a druhy před položkami, které na ně odkazují.
+            // Položky po účetním rozvrhu (D105): jednotky, druhy a daňové skupiny (#223 U34)
+            // před položkami, které na ně odkazují.
             'items' => ['requires' => ['chart'], 'areas' => [
                 'units → core_units',
                 'itemKinds → economy_items_kinds',
+                'vatGroups → economy_items_vat_groups',
                 'items → economy_items',
             ]],
             // Místa jen po úvodním nastavení (D121): druhy před místy, která na ně odkazují.
@@ -1567,8 +1569,17 @@ class ConversionPlanTest extends TestCase
         $kinds = $plan->area('itemKinds');
         $this->assertSame(['itemKinds', [], true, ['accounts']], [$kinds?->standard, $kinds?->ensure, $kinds?->fromSource, $kinds?->references]);
         $this->assertTrue($kinds?->sourceMode);
-        $this->assertSame(['units', 'itemKinds', 'accounts'], $plan->area('items')?->references);
+        $this->assertSame(['units', 'itemKinds', 'vatGroups', 'accounts'], $plan->area('items')?->references);
         $this->assertSame('Druhy položek', $kinds?->name);
+        // Daňové skupiny (#223 U34): zdroj je neplní, základní skupiny doplní plnič,
+        // náhled názvem a kódem.
+        $vatGroups = $plan->area('vatGroups');
+        $this->assertSame(['vatGroups', [], false, []], [$vatGroups?->standard, $vatGroups?->ensure, $vatGroups?->fromSource, $vatGroups?->references]);
+        $this->assertSame([false, ['economy.items'], 'Daňové skupiny'], [$vatGroups?->optional, $vatGroups?->requiresModules, $vatGroups?->name]);
+        $this->assertSame(
+            ['economy.items.vatGroups', ['name', 'code']],
+            [$vatGroups?->preview?->viewer, array_map(static fn ($column): ?string => $column->column, $vatGroups?->preview?->columns ?? [])],
+        );
         // Krok Místa (D121, D123): Druhy míst bez zdroje, Místa jako strom nad nadřazeným místem.
         $placeKinds = $plan->area('placeKinds');
         $this->assertSame(['placeKinds', [], false, []], [$placeKinds?->standard, $placeKinds?->ensure, $placeKinds?->fromSource, $placeKinds?->references]);
@@ -1614,7 +1625,7 @@ class ConversionPlanTest extends TestCase
             }
         }
         foreach ($plan->areas() as $area) {
-            if (!in_array($area->id, ['accounts', 'balances', 'units', 'itemKinds', 'placeKinds', 'numberSeries'], true)) {
+            if (!in_array($area->id, ['accounts', 'balances', 'units', 'itemKinds', 'vatGroups', 'placeKinds', 'numberSeries'], true)) {
                 $this->assertSame([null, [], true, []], [$area->standard, $area->ensure, $area->fromSource, $area->modeParameters], $area->id);
             }
         }
@@ -1624,7 +1635,7 @@ class ConversionPlanTest extends TestCase
                 'parameters' => 'parameters', 'fiscalYears' => 'table', 'ownPerson' => 'ownPerson',
                 'chartParameters' => 'parameters', 'accounts' => 'accounts', 'balances' => 'table',
                 'bankAccounts' => 'table', 'cashDesks' => 'table', 'costCenters' => 'table', 'persons' => 'persons',
-                'units' => 'table', 'itemKinds' => 'table', 'items' => 'items',
+                'units' => 'table', 'itemKinds' => 'table', 'vatGroups' => 'table', 'items' => 'items',
                 'placeKinds' => 'table', 'places' => 'table', 'docKinds' => 'table',
                 'numberSeries' => 'table', 'vatRegistrations' => 'table',
                 'documents' => 'records',

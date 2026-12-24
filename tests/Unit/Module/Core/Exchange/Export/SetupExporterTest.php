@@ -58,10 +58,75 @@ class SetupExporterTest extends TestCase
             ),
         );
         $this->assertSame(
-            ['settings'],
+            ['settings', 'vat_groups_rows'],
             array_keys(array_filter(SetupExporter::TABLES, static fn(array $spec): bool => isset($spec['key']))),
-            'výslovný klíč upsertu má už jen pseudo-tabulka nastavení',
+            'výslovný klíč upsertu má jen pseudo-tabulka nastavení a řádky daňové skupiny (tabulka bez přirozeného klíče)',
         );
+    }
+
+    public function testCustomVatGroupsAndTheirRowsAreCarried(): void
+    {
+        // #223 U32, U33: jen vlastní skupiny (bez systémového kódu) a jen
+        // jejich řádky; řádek se páruje skupinou, zemí a platností od,
+        // která smí být prázdná.
+        $this->assertSame(
+            ['table' => 'economy_items_vat_groups', 'where' => ['system_code' => null]],
+            SetupExporter::TABLES['vat_groups'],
+        );
+        $rows = SetupExporter::TABLES['vat_groups_rows'];
+        $this->assertSame('economy_items_vat_group_rows', $rows['table']);
+        $this->assertSame(['vat_group', 'country', 'valid_from'], $rows['key']);
+        $this->assertSame(['valid_from'], SetupExporter::nullableKeyColumns($rows));
+        $this->assertSame(['vat_group' => 'vat_groups'], $rows['within']);
+        $this->assertSame([], SetupExporter::nullableKeyColumns(SetupExporter::TABLES['vat_groups']));
+        // Seed čte soubory abecedně — skupiny před řádky.
+        $this->assertLessThan(0, strcmp('vat_groups.jsonc', 'vat_groups_rows.jsonc'));
+
+        $tables = [
+            'economy_items_vat_groups'     => $this->tableDef('economy/items/tables/economy_items_vat_groups.jsonc'),
+            'economy_items_vat_group_rows' => $this->tableDef('economy/items/tables/economy_items_vat_group_rows.jsonc'),
+        ];
+        $db = $this->createMock(Connection::class);
+        $db->method('fetchAll')->willReturnCallback(function (string $sql): array {
+            if (str_contains($sql, 'FROM [economy_items_vat_group_rows]')) {
+                $this->assertStringContainsString(
+                    'WHERE [vat_group] IN (SELECT [id] FROM [economy_items_vat_groups]'
+                    . ' WHERE [docState] <> 90 AND [system_code] IS NULL)'
+                    . ' ORDER BY [vat_group], [country], [valid_from], [id]',
+                    $sql,
+                );
+                return [
+                    new Row(['id' => 31, 'vat_group' => 7, 'country' => 'cz', 'valid_from' => null, 'valid_to' => '2025-12-31', 'vat_code' => 'cz-121']),
+                    new Row(['id' => 32, 'vat_group' => 7, 'country' => 'cz', 'valid_from' => '2026-01-01', 'valid_to' => null, 'vat_code' => 'cz-120']),
+                ];
+            }
+            if (str_contains($sql, 'FROM [economy_items_vat_groups]')) {
+                $this->assertStringContainsString('WHERE [docState] <> 90 AND [system_code] IS NULL ORDER BY [code], [id]', $sql);
+                return [new Row([
+                    'id' => 7, 'name' => 'Knihy', 'code' => 'knihy', 'system_code' => null, 'sort_order' => 1000,
+                    'source_kind' => null, 'source_ref' => null, 'docState' => 40, 'docStateMain' => 3,
+                ])];
+            }
+            $this->fail("unexpected query: {$sql}");
+        });
+        $db->method('fetch')->willReturnCallback(static fn(string $sql, int $id): ?Row
+            => str_contains($sql, '[economy_items_vat_groups]') && $id === 7 ? new Row(['code' => 'knihy']) : null);
+
+        $exporter = new SetupExporter($db, $tables);
+        $records = $exporter->exportAll();
+
+        $this->assertSame(['vat_groups', 'vat_groups_rows'], array_map(static fn($r) => $r->slug, $records));
+        $group = $records[0]->data['rows'][0];
+        $this->assertSame(['Knihy', 'knihy', null, 40], [$group['name'], $group['code'], $group['system_code'], $group['docState']]);
+        $this->assertSame(
+            [
+                ['vat_group' => 'knihy', 'country' => 'cz', 'valid_from' => null, 'valid_to' => '2025-12-31', 'vat_code' => 'cz-121'],
+                ['vat_group' => 'knihy', 'country' => 'cz', 'valid_from' => '2026-01-01', 'valid_to' => null, 'vat_code' => 'cz-120'],
+            ],
+            $records[1]->data['rows'],
+            'řádek bez platnosti od se přenáší — prázdná hodnota je platný klíč',
+        );
+        $this->assertSame([], $exporter->getWarnings());
     }
 
     public function testAccountsCarryOnlyNonSystemRows(): void

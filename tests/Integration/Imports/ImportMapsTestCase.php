@@ -69,6 +69,9 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
     protected const AREA_UNITS = 'units';
     protected const AREA_ITEM_KINDS = 'itemKinds';
     protected const AREA_ITEMS = 'items';
+    /** Oblast Daňové skupiny (#223 U34) — zdroj ji neplní, základní skupiny doplní plnič. */
+    protected const AREA_VAT_GROUPS = 'vatGroups';
+    protected const VAT_GROUPS = 'economy_items_vat_groups';
     protected const UNITS = 'core_units';
     protected const ITEM_KINDS = 'economy_items_kinds';
     protected const ITEMS = 'economy_items';
@@ -136,7 +139,7 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
         // dokladů nemá — mají je `WithCashDesks` a `WithDocKinds`).
         foreach ([
             self::AREA_PARAMETERS, self::AREA_OWN_PERSON, self::AREA_VAT_REGISTRATIONS, self::AREA_CHART_PARAMETERS, self::AREA_BALANCES,
-            self::AREA_PERSONS, self::AREA_UNITS, self::AREA_ITEM_KINDS, self::AREA_ITEMS, self::AREA_PLACE_KINDS, self::AREA_PLACES,
+            self::AREA_PERSONS, self::AREA_UNITS, self::AREA_ITEM_KINDS, self::AREA_VAT_GROUPS, self::AREA_ITEMS, self::AREA_PLACE_KINDS, self::AREA_PLACES,
             self::AREA_DOC_KINDS, self::AREA_NUMBER_SERIES, self::AREA_CASH_DESKS,
         ] as $area) {
             $areas->setMode($area, AreaMode::Manual, null);
@@ -275,7 +278,8 @@ abstract class ImportMapsTestCase extends RawLayerTestCase
                 }
             }
             // Místa fixtury (`<prefix>B`, `<prefix>F1`…) a druhy míst testu (`<prefix>b`…).
-            foreach ([self::PLACES => 'code', self::PLACE_KINDS => 'system_code'] as $table => $column) {
+            // Základní daňová skupina testu (`<prefix>G`) — až po položkách, které ji nesou.
+            foreach ([self::PLACES => 'code', self::PLACE_KINDS => 'system_code', self::VAT_GROUPS => 'system_code'] as $table => $column) {
                 if (isset($this->tables[$table])) {
                     $this->db->deleteWhere($table, '%n LIKE %s', $column, $this->prefix . '%');
                 }

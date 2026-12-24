@@ -23,9 +23,11 @@ use Shipard\Module\Economy\Items\AccountingItemsOffer;
  * účet i obsahové štítky odpovídají tomu, co by z nabídky založil
  * {@see AccountingItemMaterializer}: název = lokalizovaný název nabídky
  * v jazyce zdroje dat, účet = aktivní analytický účet s číslem `account`
- * nabídky, štítky = `contentTags` nabídky v pořadí. Cokoli jiného
- * (přejmenování, jiný účet, jiné štítky, kód mimo nabídku) položku
- * nevyloučí — exportuje se jako každá jiná.
+ * nabídky, štítky = `contentTags` nabídky v pořadí, bez daňové skupiny
+ * a bez prodejních cen (#223 — seed je položce nedává, takže by je sada
+ * ztratila). Cokoli jiného (přejmenování, jiný účet, jiné štítky, kód mimo
+ * nabídku, zařazení do daňové skupiny, cena) položku nevyloučí — exportuje
+ * se jako každá jiná.
  *
  * `"all"` = každá položka nabídky, jejíž účet v osnově zdroje dat existuje
  * (ostatní seed přeskočí jako `account_not_found`), je ve zdroji dat beze
@@ -40,6 +42,8 @@ class ProvisionedItemsDetector
 
     /** Aktivní analytické účty — stejná kritéria jako `AccountingItemMaterializer::accountIdForNumber()`. */
     private const ACCOUNT_ACTIVE_STATES = [10, 40, 80];
+    /** Sloupce, které položce z nabídky seed nedává — vyplněný znamená změnu proti nabídce. */
+    private const EMPTY_FROM_OFFER = ['vat_group', 'sales_price_no_vat', 'sales_price_with_vat'];
 
     /**
      * @param array<string, TableDefinition> $tables definice tabulek zdroje
@@ -81,6 +85,11 @@ class ProvisionedItemsDetector
             if (self::storedTags($row['content_tags'] ?? null) !== self::offerTags($entry)) {
                 continue;
             }
+            foreach (self::EMPTY_FROM_OFFER as $column) {
+                if (($row[$column] ?? null) !== null) {
+                    continue 2;
+                }
+            }
             $unchanged[$code] = (int) $row['id'];
         }
 
@@ -111,8 +120,13 @@ class ProvisionedItemsDetector
 
     private function hasAccountingColumn(): bool
     {
+        return $this->hasColumn('accounting_account');
+    }
+
+    private function hasColumn(string $id): bool
+    {
         foreach ($this->tables[self::ITEMS_TABLE]?->columns ?? [] as $column) {
-            if ($column->id === 'accounting_account') {
+            if ($column->id === $id) {
                 return true;
             }
         }
@@ -126,8 +140,15 @@ class ProvisionedItemsDetector
      */
     private function offerSourcedItems(): array
     {
+        // Jen sloupce, které tabulka zdroje dat má (zdroj dat před `ds-upgrade`).
+        $extra = '';
+        foreach (self::EMPTY_FROM_OFFER as $column) {
+            if ($this->hasColumn($column)) {
+                $extra .= ", [i.{$column}]";
+            }
+        }
         return $this->db->fetchAll(
-            'SELECT [i.id], [i.code], [i.name], [i.content_tags], [a.number] AS [account_number]'
+            'SELECT [i.id], [i.code], [i.name], [i.content_tags], [a.number] AS [account_number]' . $extra
             . ' FROM [' . self::ITEMS_TABLE . '] AS [i]'
             . ' LEFT JOIN [economy_accounting_accounts] AS [a] ON [a.id] = [i.accounting_account]'
             . ' WHERE [i.source_kind] = %s AND [i.docState] <> 90'

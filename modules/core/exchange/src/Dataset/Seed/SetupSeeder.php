@@ -25,7 +25,9 @@ use Shipard\Module\Core\Exchange\Export\SetupExporter;
  * a jen se aktualizuje. FK přichází přirozeným klíčem (`SetupReferences`):
  * účet z rozvrhu číslem → id jako dosud (chybějící = null), ostatní
  * přenosné reference (druh názvem, účet kódem, řada dokladů kódem —
- * #166 D17) přísně: nenalezená nebo nejednoznačná = chyba řádku.
+ * #166 D17) přísně: nenalezená nebo nejednoznačná = chyba řádku. Sloupec
+ * klíče s `nullableKey` se páruje i prázdný (řádek daňové skupiny bez
+ * platnosti od, #223 U33).
  */
 final class SetupSeeder implements SectionSeeder
 {
@@ -87,7 +89,10 @@ final class SetupSeeder implements SectionSeeder
                     continue;
                 }
                 try {
-                    $this->upsertRow($ctx, $gateway, $references, $spec['table'], $keyColumns, $columns, $row);
+                    $this->upsertRow(
+                        $ctx, $gateway, $references, $spec['table'], $keyColumns,
+                        SetupExporter::nullableKeyColumns($spec), $columns, $row,
+                    );
                 } catch (\Throwable $e) {
                     $label = implode('/', array_map(static fn(string $k) => (string) ($row[$k] ?? '?'), $keyColumns));
                     $report->warning("setup {$rel} [{$label}]: {$e->getMessage()}");
@@ -189,6 +194,8 @@ final class SetupSeeder implements SectionSeeder
 
     /**
      * @param list<string> $keyColumns klíč upsertu (`SetupExporter::upsertKey`)
+     * @param list<string> $nullableKey sloupce klíče, u kterých je prázdná
+     *        hodnota platnou hodnotou klíče (`SetupExporter::nullableKeyColumns`)
      * @param array<string, \Shipard\Core\Database\ColumnDefinition> $columns
      * @param array<string, mixed> $row
      */
@@ -198,6 +205,7 @@ final class SetupSeeder implements SectionSeeder
         SetupReferences $references,
         string $table,
         array $keyColumns,
+        array $nullableKey,
         array $columns,
         array $row,
     ): void {
@@ -229,6 +237,11 @@ final class SetupSeeder implements SectionSeeder
         $where = [];
         $args = [];
         foreach ($keyColumns as $k) {
+            if (in_array($k, $nullableKey, true) && ($data[$k] ?? null) === null) {
+                // Prázdná hodnota je u tohoto sloupce platná hodnota klíče.
+                $where[] = "[{$k}] IS NULL";
+                continue;
+            }
             if (!array_key_exists($k, $data)) {
                 throw new DatasetException("chybí klíčový sloupec '{$k}'");
             }

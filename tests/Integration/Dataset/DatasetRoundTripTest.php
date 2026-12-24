@@ -23,6 +23,7 @@ use Shipard\Module\Core\Exchange\Dataset\Seed\ItemSeeder;
 use Shipard\Module\Core\Exchange\Dataset\Seed\PersonSeeder;
 use Shipard\Module\Core\Exchange\Dataset\Seed\SetupSeeder;
 use Shipard\Module\Core\Exchange\Dataset\SeedContext;
+use Shipard\Module\Core\Exchange\Dataset\SeedReport;
 use Shipard\Module\Core\Exchange\Bank\BankStatementApplier;
 use Shipard\Module\Core\Exchange\Document\DocumentApplier;
 use Shipard\Module\Core\Exchange\Export\DocumentExporter;
@@ -111,6 +112,10 @@ class DatasetRoundTripTest extends IntegrationTestCase
     private const ASSET_FILE = 'assets/0001-itdsma0001.jsonc';
     private const ASSET_DOC_NUMBER = 'IT-DS-0002';
     private const POSTING_DOC_NUMBER = 'IT-DS-6001';
+    /** Daňové skupiny (#223 U32, U33): vlastní skupina se dvěma řádky, položka v ní a položka v základní skupině. */
+    private const VAT_GROUP_CODE = 'it-ds-knihy';
+    private const VAT_ITEM_CUSTOM = 'IT-DS-VG1';
+    private const VAT_ITEM_BASE = 'IT-DS-VG2';
 
     private string $setDir;
     private ConfigRuntime $config;
@@ -1144,6 +1149,147 @@ class DatasetRoundTripTest extends IntegrationTestCase
             + ($this->hasBank ? ['bank' => 1] : []) + ['registry' => 1, 'mail' => 1]));
     }
 
+    // ── daňové skupiny ──────────────────────────────────────────────────────
+
+    /**
+     * #223 U32, U33: sada nese vlastní daňovou skupinu a její řádky (první
+     * bez platnosti od), položky skupinu kódem — vlastní i základní —
+     * a obě ceny. Druhý seed nic nezdvojí a dump vrátí totéž; základní
+     * skupiny sada nenese.
+     */
+    public function testCustomVatGroupsAndItemsInThemSurviveTheRoundTrip(): void
+    {
+        if (!isset($this->tables['economy_items_vat_groups'], $this->tables['economy_items_vat_group_rows'])) {
+            $this->markTestSkipped('Zdroj dat nemá tabulky daňových skupin — spusť ds-upgrade.');
+        }
+        $dibi = $this->ctx->db;
+        $reduced = $dibi->fetch("SELECT id FROM economy_items_vat_groups WHERE system_code = 'reduced' AND docState <> 90");
+        if ($reduced === null) {
+            $this->markTestSkipped('Zdroj dat nemá základní daňovou skupinu `reduced` — spusť ds-upgrade.');
+        }
+
+        $groupRow = ['name' => self::P . ' Knihy', 'code' => self::VAT_GROUP_CODE, 'docState' => 40];
+        $rows = [
+            ['vat_group' => self::VAT_GROUP_CODE, 'country' => 'cz', 'valid_from' => null, 'valid_to' => '2023-12-31', 'vat_code' => 'cz-311'],
+            ['vat_group' => self::VAT_GROUP_CODE, 'country' => 'cz', 'valid_from' => '2024-01-01', 'valid_to' => null, 'vat_code' => 'cz-121'],
+        ];
+        $item = static fn(string $code, string $name, string $group, float $noVat, float $withVat): array => [
+            'format' => 'shpd.items.item', 'formatVersion' => '1.0', 'code' => $code, 'name' => $name,
+            'kind' => ['code' => 'service', 'itemType' => 0], 'unit' => 'hr',
+            'salesPriceNoVat' => $noVat, 'salesPriceWithVat' => $withVat, 'vatGroup' => $group,
+            'status' => ['docState' => 40],
+            'applyOptions' => ['mergeStrategy' => 'createOnly', 'matchStrategy' => 'identifiersOnly', 'targetDocState' => 40],
+        ];
+        $dir = $this->dsPath . '/set-vat-groups';
+        $w = DatasetWriter::create($dir);
+        $w->writeJsonc('setup/vat_groups.jsonc', ['format' => 'shpd.dataset.setup.v1', 'table' => 'vat_groups', 'rows' => [$groupRow]]);
+        $w->writeJsonc('setup/vat_groups_rows.jsonc', ['format' => 'shpd.dataset.setup.v1', 'table' => 'vat_groups_rows', 'rows' => $rows]);
+        $w->writeJsonc('items/0001-it-ds-vg1.jsonc', $item(self::VAT_ITEM_CUSTOM, self::P . ' Kniha', self::VAT_GROUP_CODE, 100.0, 112.0));
+        $w->writeJsonc('items/0002-it-ds-vg2.jsonc', $item(self::VAT_ITEM_BASE, self::P . ' Školení', 'reduced', 200.0, 224.0));
+        $w->writeManifest(new DatasetManifest('it-ds-vat', 'Integration round-trip — VAT groups', null, 'fixed', '2026-12-01T10:00:00Z', ['setup' => 2, 'items' => 2]));
+
+        $ctx = new SeedContext(
+            reader: DatasetReader::open($dir),
+            db: $dibi,
+            dsConnection: $this->db,
+            config: $this->config,
+            dsConfig: $this->dsConfig,
+            registry: $this->ctx->registry,
+            tables: $this->tables,
+            dsDir: $this->dsPath,
+            attachments: $this->ctx->attachments,
+            dispatcher: $this->ctx->dispatcher,
+            merge: true,
+        );
+        $preflight = (new DatasetPreflight())->check($ctx->reader);
+        $this->assertSame([], $preflight['errors'], implode("\n", $preflight['errors']));
+
+        $seed = function () use ($ctx, $dibi): SeedReport {
+            $personApplier = PersonApplier::create($dibi, $this->config, $this->dsConfig, $ctx->registry, $this->tables);
+            return (new DatasetSeeder())->seed($ctx, [
+                new SetupSeeder(),
+                new ItemSeeder(ItemApplier::create($dibi, $this->config, $this->dsConfig, $ctx->registry, $this->tables, $personApplier)),
+            ]);
+        };
+        /** Stav v databázi: skupina, její řádky a zařazení i ceny položek. */
+        $state = function () use ($dibi): array {
+            $groups = $dibi->fetchAll('SELECT id, name, system_code, docState FROM economy_items_vat_groups WHERE code = %s', self::VAT_GROUP_CODE);
+            $groupIds = array_map(static fn($g): int => (int) $g['id'], $groups);
+            $groupRows = $groupIds === [] ? [] : $dibi->fetchAll(
+                'SELECT country, valid_from, valid_to, vat_code FROM economy_items_vat_group_rows WHERE vat_group IN %in ORDER BY valid_from IS NOT NULL, valid_from, id',
+                $groupIds,
+            );
+            $date = static fn(mixed $v): ?string => $v instanceof \DateTimeInterface ? $v->format('Y-m-d') : ($v === null ? null : substr((string) $v, 0, 10));
+            return [
+                'groups' => array_map(static fn($g): array => [$g['name'], $g['system_code'], (int) $g['docState']], $groups),
+                'groupId' => $groupIds[0] ?? null,
+                'rows' => array_map(static fn($r): array => [$r['country'], $date($r['valid_from']), $date($r['valid_to']), $r['vat_code']], $groupRows),
+                'items' => array_map(
+                    static fn($i): array => [$i['code'], (int) $i['vat_group'], (float) $i['sales_price_no_vat'], (float) $i['sales_price_with_vat']],
+                    $dibi->fetchAll(
+                        'SELECT code, vat_group, sales_price_no_vat, sales_price_with_vat FROM economy_items WHERE code IN %in ORDER BY code',
+                        [self::VAT_ITEM_CUSTOM, self::VAT_ITEM_BASE],
+                    ),
+                ),
+            ];
+        };
+
+        $report = $seed();
+        $this->assertSame([], $report->errors(), implode("\n", $report->errors()));
+        $this->assertSame([2, 2], [$report->counts()['setup']['ok'], $report->counts()['items']['ok']]);
+        $seeded = $state();
+        $this->assertSame([[self::P . ' Knihy', null, 40]], $seeded['groups'], 'vlastní skupina bez systémového kódu');
+        $this->assertSame(
+            [['cz', null, '2023-12-31', 'cz-311'], ['cz', '2024-01-01', null, 'cz-121']],
+            $seeded['rows'],
+            'řádek bez platnosti od se uložil — prázdná hodnota je platná hodnota klíče',
+        );
+        $this->assertSame(
+            [
+                [self::VAT_ITEM_CUSTOM, (int) $seeded['groupId'], 100.0, 112.0],
+                [self::VAT_ITEM_BASE, (int) $reduced['id'], 200.0, 224.0],
+            ],
+            $seeded['items'],
+            'položka ve vlastní i v základní skupině, obě ceny',
+        );
+
+        // Druhý seed nic nezdvojí — skupina podle kódu, řádek podle skupiny, země a platnosti od.
+        $again = $seed();
+        $this->assertSame([], $again->errors(), implode("\n", $again->errors()));
+        $this->assertSame($seeded, $state());
+
+        // Dump: jen vlastní skupiny a jejich řádky, položky skupinu kódem.
+        $exporter = new SetupExporter($dibi, $this->tables);
+        $setupOut = [];
+        foreach ($exporter->exportAll() as $record) {
+            $setupOut[$record->slug] = $record->data;
+        }
+        $this->assertNotContains('reduced', array_column($setupOut['vat_groups']['rows'], 'code'), 'základní skupiny sada nenese');
+        $this->assertSame([], array_filter(array_column($setupOut['vat_groups']['rows'], 'system_code')));
+        $groupOut = array_values(array_filter($setupOut['vat_groups']['rows'], static fn(array $r): bool => $r['code'] === self::VAT_GROUP_CODE));
+        $this->assertCount(1, $groupOut);
+        $this->assertSame($groupRow, array_intersect_key($groupOut[0], $groupRow));
+        $this->assertSame(
+            $rows,
+            array_values(array_filter($setupOut['vat_groups_rows']['rows'], static fn(array $r): bool => $r['vat_group'] === self::VAT_GROUP_CODE)),
+            'řádky: skupina kódem, první bez platnosti od',
+        );
+        $this->assertSame([], array_values(array_filter($exporter->getWarnings(), static fn(string $w): bool => str_contains($w, 'vat_group'))));
+
+        $itemExporter = new ItemExporter($dibi);
+        $itemIds = array_map('intval', $dibi->fetchPairs('SELECT code, id FROM economy_items WHERE code IN %in', [self::VAT_ITEM_CUSTOM, self::VAT_ITEM_BASE]));
+        $itemsOut = [];
+        foreach ($itemExporter->exportByIds(array_values($itemIds)) as $record) {
+            $itemsOut[$record->data['code']] = [$record->data['vatGroup'] ?? null, $record->data['salesPriceNoVat'] ?? null, $record->data['salesPriceWithVat'] ?? null];
+        }
+        ksort($itemsOut);
+        $this->assertSame(
+            [self::VAT_ITEM_CUSTOM => [self::VAT_GROUP_CODE, 100.0, 112.0], self::VAT_ITEM_BASE => ['reduced', 200.0, 224.0]],
+            $itemsOut,
+        );
+        $this->assertSame([], $itemExporter->getWarnings());
+    }
+
     // ── úklid ───────────────────────────────────────────────────────────────
 
     private function cleanup(): void
@@ -1222,6 +1368,14 @@ class DatasetRoundTripTest extends IntegrationTestCase
                 $dibi->query('DELETE FROM docs_core_number_series WHERE id = %i', $s['id']);
             }
             $dibi->query('DELETE FROM economy_codebooks_cash_desks WHERE id = %i', $deskId);
+        }
+        // Daňové skupiny (#223): položky → řádky skupiny → skupina.
+        if (isset($this->tables['economy_items_vat_groups'], $this->tables['economy_items_vat_group_rows'])) {
+            $dibi->query('DELETE FROM economy_items WHERE code IN %in', [self::VAT_ITEM_CUSTOM, self::VAT_ITEM_BASE]);
+            foreach ($dibi->fetchAll('SELECT id FROM economy_items_vat_groups WHERE code = %s', self::VAT_GROUP_CODE) as $r) {
+                $dibi->query('DELETE FROM economy_items_vat_group_rows WHERE vat_group = %i', $r['id']);
+                $dibi->query('DELETE FROM economy_items_vat_groups WHERE id = %i', $r['id']);
+            }
         }
         foreach ($dibi->fetchAll('SELECT id FROM economy_items WHERE code = %s', self::ITEM_CODE) as $r) {
             $dibi->query('DELETE FROM economy_items_supplier_codes WHERE item = %i', $r['id']);

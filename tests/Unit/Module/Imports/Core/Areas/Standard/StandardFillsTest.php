@@ -19,6 +19,7 @@ use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
 use Shipard\Module\Imports\Core\Areas\Standard\StandardMissing;
 use Shipard\Module\Imports\Core\Areas\Standard\SystemAccountsFill;
 use Shipard\Module\Imports\Core\Areas\Standard\UnitsFill;
+use Shipard\Module\Imports\Core\Areas\Standard\VatGroupsFill;
 
 /**
  * Plniče výchozích dat převodu (#185 D84, D85, D87): `missing()` jen čte
@@ -313,6 +314,7 @@ final class StandardFillsTest extends TestCase
                     StandardFills::ITEM_KINDS => ItemKindsFill::class,
                     StandardFills::NUMBER_SERIES => NumberSeriesFill::class,
                     StandardFills::PLACE_KINDS => PlaceKindsFill::class,
+                    StandardFills::VAT_GROUPS => VatGroupsFill::class,
                 ], true),
             );
         }

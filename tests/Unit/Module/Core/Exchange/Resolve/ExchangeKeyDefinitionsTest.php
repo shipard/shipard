@@ -56,10 +56,15 @@ class ExchangeKeyDefinitionsTest extends TestCase
         'economy_assets_accounting_groups'  => 'code',
         'economy_assets_type_groups'        => 'name',
         'economy_assets_types'              => 'name',
+        // #223 U32: vlastní daňová skupina položek kódem.
+        'economy_items_vat_groups'          => 'code',
     ];
 
-    /** Tabulky sekce setup bez přirozeného klíče — jen pseudo-tabulka nastavení. */
-    private const SETUP_WITHOUT_KEY = ['core_system_settings'];
+    /**
+     * Tabulky sekce setup bez přirozeného klíče — pseudo-tabulka nastavení
+     * a řádky daňové skupiny (párují se skupinou, zemí a platností od, U33).
+     */
+    private const SETUP_WITHOUT_KEY = ['core_system_settings', 'economy_items_vat_group_rows'];
 
     /** @var array<string, TableDefinition>|null */
     private static ?array $tables = null;
@@ -130,5 +135,8 @@ class ExchangeKeyDefinitionsTest extends TestCase
         $this->assertSame('code', $tables['base_places_places']->exchangeKey);
         $this->assertNull($tables['base_places_kinds']->exchangeKey);
         $this->assertSame(['system_code'], $tables['base_places_kinds']->exchangeLookupColumns);
+        // #223 U34: daňová skupina kódem, základní i systémovým kódem (`@system_code:reduced`).
+        $this->assertSame('code', $tables['economy_items_vat_groups']->exchangeKey);
+        $this->assertSame(['system_code'], $tables['economy_items_vat_groups']->exchangeLookupColumns);
     }
 }

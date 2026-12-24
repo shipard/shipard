@@ -429,12 +429,36 @@
                     "requiresModules": ["economy.items"]
                 },
                 {
-                    // Položka odkazuje na jednotku, druh a u účetní položky
-                    // na účet (D106) — id v cíli zná až převodník.
+                    // Daňové skupiny položek (#223 U34) zdroj převodu
+                    // neplní — starý systém má jen sazbu na položce.
+                    // Základní skupiny Shipardu (`ds-upgrade` je v režimu
+                    // převodu nezakládá) doplní plnič `vatGroups`; oblast
+                    // je tu, aby na ně Položky směly odkazovat
+                    // (`@system_code:reduced`). Vlastní skupiny se
+                    // zakládají ručně.
+                    "id": "vatGroups",
+                    "name": "VAT groups", "name:cs": "Daňové skupiny", "name:en": "VAT groups",
+                    "table": "economy_items_vat_groups",
+                    "fromSource": false,
+                    "standard": "vatGroups",
+                    "preview": {
+                        "kind": "table",
+                        "viewer": "economy.items.vatGroups",
+                        "columns": [
+                            { "column": "name" },
+                            { "column": "code" }
+                        ]
+                    },
+                    "requiresModules": ["economy.items"]
+                },
+                {
+                    // Položka odkazuje na jednotku, druh, daňovou skupinu
+                    // a u účetní položky na účet (D106, #223 U34) — id
+                    // v cíli zná až převodník.
                     "id": "items",
                     "name": "Items", "name:cs": "Položky", "name:en": "Items",
                     "table": "economy_items",
-                    "references": ["units", "itemKinds", "accounts"],
+                    "references": ["units", "itemKinds", "vatGroups", "accounts"],
                     "preview": { "kind": "items", "viewer": "economy.items" },
                     "requiresModules": ["economy.items"]
                 }

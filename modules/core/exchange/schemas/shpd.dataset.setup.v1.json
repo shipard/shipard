@@ -28,7 +28,9 @@
                 "work_order_series",
                 "asset_accounting_groups",
                 "asset_type_groups",
-                "asset_types"
+                "asset_types",
+                "vat_groups",
+                "vat_groups_rows"
             ]
         },
         "rows": {

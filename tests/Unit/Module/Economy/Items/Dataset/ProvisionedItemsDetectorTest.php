@@ -51,6 +51,7 @@ class ProvisionedItemsDetectorTest extends TestCase
         bool $withAccountingColumn = true,
         string $language = 'cs',
         bool $queriesExpected = true,
+        bool $withSalesColumns = false,
     ): ProvisionedItemsDetector {
         $offer = $this->createMock(AccountingItemsOffer::class);
         $offer->method('variant')->willReturn($variant);
@@ -62,8 +63,13 @@ class ProvisionedItemsDetectorTest extends TestCase
         if (!$queriesExpected) {
             $db->expects($this->never())->method('fetchAll');
         } else {
-            $db->method('fetchAll')->willReturnCallback(function (string $sql, mixed ...$args) use ($rows, $chart): array {
+            $db->method('fetchAll')->willReturnCallback(function (string $sql, mixed ...$args) use ($rows, $chart, $withSalesColumns): array {
                 if (str_contains($sql, 'FROM [economy_items]')) {
+                    // Daňovou skupinu a ceny čte jen ze zdroje dat, který ty sloupce má.
+                    $this->assertSame(
+                        $withSalesColumns,
+                        str_contains($sql, ', [i.vat_group], [i.sales_price_no_vat], [i.sales_price_with_vat] FROM'),
+                    );
                     $this->assertSame(['setup.accountingItems'], $args, 'only items generated from the offer');
                     $this->assertStringContainsString('[i.docState] <> 90', $sql);
                     $this->assertStringContainsString('LEFT JOIN [economy_accounting_accounts]', $sql);
@@ -82,11 +88,11 @@ class ProvisionedItemsDetectorTest extends TestCase
             $db,
             $offer,
             $language,
-            ['economy_items' => self::itemsTableDef($withAccountingColumn)],
+            ['economy_items' => self::itemsTableDef($withAccountingColumn, $withSalesColumns)],
         );
     }
 
-    private static function itemsTableDef(bool $withAccountingColumn): TableDefinition
+    private static function itemsTableDef(bool $withAccountingColumn, bool $withSalesColumns = false): TableDefinition
     {
         $columns = [
             ['id' => 'id', 'name' => 'ID', 'type' => 'int', 'autoIncrement' => true, 'primaryKey' => true],
@@ -94,6 +100,11 @@ class ProvisionedItemsDetectorTest extends TestCase
         ];
         if ($withAccountingColumn) {
             $columns[] = ['id' => 'accounting_account', 'name' => 'Account', 'type' => 'int', 'nullable' => true];
+        }
+        if ($withSalesColumns) {
+            $columns[] = ['id' => 'vat_group', 'name' => 'VAT group', 'type' => 'int', 'nullable' => true];
+            $columns[] = ['id' => 'sales_price_no_vat', 'name' => 'Price', 'type' => 'numeric', 'precision' => 12, 'scale' => 2, 'nullable' => true];
+            $columns[] = ['id' => 'sales_price_with_vat', 'name' => 'Price with VAT', 'type' => 'numeric', 'precision' => 12, 'scale' => 2, 'nullable' => true];
         }
         return TableDefinition::fromArray(['tableId' => 320, 'name' => 'Items', 'columns' => $columns]);
     }
@@ -142,6 +153,24 @@ class ProvisionedItemsDetectorTest extends TestCase
 
         $this->assertSame(['548100Z'], $r->accountingItems);
         $this->assertSame([3], $r->itemIds);
+    }
+
+    public function testItemWithVatGroupOrPriceIsLeftToTheExporter(): void
+    {
+        // #223: seed z nabídky položce skupinu ani cenu nedává — položku, která
+        // je má, musí nést `items/`, jinak by je sada ztratila.
+        $empty = ['vat_group' => null, 'sales_price_no_vat' => null, 'sales_price_with_vat' => null];
+        $rows = array_map(static fn(array $row): array => $row + $empty, $this->dsRows());
+        $all = $this->detector('default', $rows, withSalesColumns: true)->detect();
+        $this->assertTrue($all->isAll(), 'prázdné sloupce = beze změny');
+
+        $rows[0]['vat_group'] = 2;
+        $rows[1]['sales_price_with_vat'] = '121.00';
+        $r = $this->detector('default', $rows, withSalesColumns: true)->detect();
+        $this->assertSame([['548100Z'], [3]], [$r->accountingItems, $r->itemIds]);
+
+        $rows[2]['sales_price_no_vat'] = '0.00';
+        $this->assertEmptyResult($this->detector('default', $rows, withSalesColumns: true)->detect(), 'nulová cena je vyplněná cena');
     }
 
     public function testAccountMissingFromChartDoesNotBlockAll(): void

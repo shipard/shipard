@@ -13,6 +13,9 @@
 
     // Přirozený klíč záznamu — kód skupiny, viz economy_items_vat_groups.md.
     "exchangeKey": "code",
+    // Základní skupinu jde najít i systémovým kódem (`@system_code:reduced`,
+    // #223 U34) — tak na ni odkazuje převod, ať se skupina jmenuje jakkoli.
+    "exchangeLookupColumns": ["system_code"],
 
     "columnGroups": [
         {

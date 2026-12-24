@@ -171,6 +171,30 @@ class VatGroupsProvisionerTest extends TestCase
         $this->assertSame([], $store->rows);
     }
 
+    public function testPlanNamesTheMissingGroupsAndCreateIgnoresTheMode(): void
+    {
+        // #223 U34: plnič převodu volá plán a založení přímo — tatáž pravidla
+        // (obsazený kód, skupina v koši), jen bez ohledu na režim zdroje dat.
+        $store = new \stdClass();
+        $context = $this->context($store, [
+            ['id' => 1, 'code' => 'reduced', 'system_code' => null, 'docState' => 40],
+        ], mode: ProvisioningMode::Conversion, extraGroups: ['zero' => ['name' => 'Nulová', 'codes' => [['code' => 'cz-124']]]]);
+        $config = $this->vatGroupsConfig([], ['zero' => ['name' => 'Nulová', 'codes' => [['code' => 'cz-124']]]]);
+        $provisioner = new VatGroupsProvisioner();
+
+        $this->assertSame(['standard', 'zero'], $provisioner->plan($context->db, $config, 'cz'));
+        $this->assertCount(1, $store->rows, 'plán jen čte');
+        $this->assertSame([], $provisioner->plan($context->db, $config, 'sk'), 'země bez konfigurace DPH');
+
+        $this->assertSame(['created' => 2, 'existing' => 1], $provisioner->create($context->db, $config, 'cz'));
+        $this->assertSame(
+            [['standard', 10], ['zero', 30]],
+            array_map(static fn(array $r): array => [$r['system_code'], $r['sort_order']], array_slice($store->rows, 1)),
+        );
+        $this->assertSame([], $provisioner->plan($context->db, $config, 'cz'));
+        $this->assertSame(['created' => 0, 'existing' => 3], $provisioner->create($context->db, $config, 'cz'), 'druhý běh nic');
+    }
+
     public function testLegacyImportStillGetsTheBaseGroups(): void
     {
         $store = new \stdClass();

@@ -247,7 +247,7 @@ class AreaLocksTest extends ImportMapsTestCase
         $this->prepare();
         $areas = AreaStore::TABLE;
         $this->assertSame(
-            [self::AREA_PARAMETERS => 'done', self::FY => 'undecided', self::AREA_OWN_PERSON => 'done', self::AREA_CHART_PARAMETERS => 'done', self::ACC => 'undecided', self::AREA_BALANCES => 'done', self::BA => 'undecided', self::AREA_CASH_DESKS => 'done', self::CC => 'undecided', self::AREA_PERSONS => 'done', self::AREA_UNITS => 'done', self::AREA_ITEM_KINDS => 'done', self::AREA_ITEMS => 'done', self::AREA_PLACE_KINDS => 'done', self::AREA_PLACES => 'done', self::AREA_DOC_KINDS => 'done', self::AREA_NUMBER_SERIES => 'done', self::AREA_VAT_REGISTRATIONS => 'done', self::AREA_DOCUMENTS => 'undecided'],
+            [self::AREA_PARAMETERS => 'done', self::FY => 'undecided', self::AREA_OWN_PERSON => 'done', self::AREA_CHART_PARAMETERS => 'done', self::ACC => 'undecided', self::AREA_BALANCES => 'done', self::BA => 'undecided', self::AREA_CASH_DESKS => 'done', self::CC => 'undecided', self::AREA_PERSONS => 'done', self::AREA_UNITS => 'done', self::AREA_ITEM_KINDS => 'done', self::AREA_VAT_GROUPS => 'done', self::AREA_ITEMS => 'done', self::AREA_PLACE_KINDS => 'done', self::AREA_PLACES => 'done', self::AREA_DOC_KINDS => 'done', self::AREA_NUMBER_SERIES => 'done', self::AREA_VAT_REGISTRATIONS => 'done', self::AREA_DOCUMENTS => 'undecided'],
             $this->areaStates(),
         );
         $this->assertSame(['setup' => 'undecided', 'chart' => 'locked', 'codebooks' => 'locked', 'persons' => 'locked', 'items' => 'locked', 'places' => 'locked', 'docsPrep' => 'locked', 'documents' => 'locked'], $this->stepStates());
@@ -345,7 +345,7 @@ class AreaLocksTest extends ImportMapsTestCase
         $this->assertSame('Odemknout', $unlock->label);
         $this->assertTrue($this->offered(UnlockAreaAction::class, $areas, self::ACC));
         $this->assertSame(
-            'Oblast Účty nejde odemknout, dokud jsou hotové oblasti navazujících kroků — nejdřív odemkni: Bankovní účty, Pokladny, Střediska, Osoby, Jednotky, Druhy položek, Položky, Druhy dokladů, Číselné řady, Registrace DPH.',
+            'Oblast Účty nejde odemknout, dokud jsou hotové oblasti navazujících kroků — nejdřív odemkni: Bankovní účty, Pokladny, Střediska, Osoby, Jednotky, Druhy položek, Daňové skupiny, Položky, Druhy dokladů, Číselné řady, Registrace DPH.',
             $this->refusal(UnlockAreaAction::class, $areas, self::ACC),
         );
         $this->assertStringContainsString('Parametry osnovy, Účty, Saldokonta, Bankovní účty, Pokladny, Střediska', $this->refusal(UnlockAreaAction::class, $areas, self::FY));
@@ -361,15 +361,15 @@ class AreaLocksTest extends ImportMapsTestCase
         $this->assertSame('Oblast Registrace DPH je odemčená.', $this->perform(UnlockAreaAction::class, $areas, self::AREA_VAT_REGISTRATIONS)->message);
         $this->assertSame('Oblast Střediska je odemčená.', $this->perform(UnlockAreaAction::class, $areas, self::CC)->message);
         $this->assertSame([0, null], [(int) $this->area(self::CC)['locked'], $this->area(self::CC)['locked_by']]);
-        $this->assertStringContainsString('Bankovní účty, Pokladny, Osoby, Jednotky, Druhy položek, Položky.', $this->refusal(UnlockAreaAction::class, $areas, self::ACC));
+        $this->assertStringContainsString('Bankovní účty, Pokladny, Osoby, Jednotky, Druhy položek, Daňové skupiny, Položky.', $this->refusal(UnlockAreaAction::class, $areas, self::ACC));
         $this->perform(UnlockAreaAction::class, $areas, self::BA);
-        $this->assertStringContainsString('odemkni: Pokladny, Osoby, Jednotky, Druhy položek, Položky.', $this->refusal(UnlockAreaAction::class, $areas, self::ACC));
+        $this->assertStringContainsString('odemkni: Pokladny, Osoby, Jednotky, Druhy položek, Daňové skupiny, Položky.', $this->refusal(UnlockAreaAction::class, $areas, self::ACC));
         $this->perform(UnlockAreaAction::class, $areas, self::AREA_CASH_DESKS);
         // Osoby a Položky jsou souběžné kroky nad účetním rozvrhem — drží ho stejně jako číselníky (D94, D105).
-        $this->assertStringContainsString('odemkni: Osoby, Jednotky, Druhy položek, Položky.', $this->refusal(UnlockAreaAction::class, $areas, self::ACC));
+        $this->assertStringContainsString('odemkni: Osoby, Jednotky, Druhy položek, Daňové skupiny, Položky.', $this->refusal(UnlockAreaAction::class, $areas, self::ACC));
         $this->perform(UnlockAreaAction::class, $areas, self::AREA_PERSONS);
-        $this->assertStringContainsString('odemkni: Jednotky, Druhy položek, Položky.', $this->refusal(UnlockAreaAction::class, $areas, self::ACC));
-        foreach ([self::AREA_ITEMS, self::AREA_ITEM_KINDS, self::AREA_UNITS] as $area) {
+        $this->assertStringContainsString('odemkni: Jednotky, Druhy položek, Daňové skupiny, Položky.', $this->refusal(UnlockAreaAction::class, $areas, self::ACC));
+        foreach ([self::AREA_ITEMS, self::AREA_VAT_GROUPS, self::AREA_ITEM_KINDS, self::AREA_UNITS] as $area) {
             $this->perform(UnlockAreaAction::class, $areas, $area);
         }
         $this->perform(UnlockAreaAction::class, $areas, self::ACC);
@@ -414,7 +414,7 @@ class AreaLocksTest extends ImportMapsTestCase
         $this->assertTrue($this->offered(ResetAreaAction::class, $areas, self::ACC));
         $reset = $this->action(ResetAreaAction::class)->describe($areas, $this->record($areas, self::ACC), $this->context($areas));
         $this->assertSame(
-            ['Reset oblasti', 'Oblast Účty a hotové oblasti navazujících kroků (Bankovní účty, Pokladny, Střediska, Osoby, Jednotky, Druhy položek, Položky, Druhy dokladů, Číselné řady, Registrace DPH) se vrátí na nerozhodnuto a odemknou. Rozhodnutí map ani data se nemění. Pokračovat?'],
+            ['Reset oblasti', 'Oblast Účty a hotové oblasti navazujících kroků (Bankovní účty, Pokladny, Střediska, Osoby, Jednotky, Druhy položek, Daňové skupiny, Položky, Druhy dokladů, Číselné řady, Registrace DPH) se vrátí na nerozhodnuto a odemknou. Rozhodnutí map ani data se nemění. Pokračovat?'],
             [$reset->label, $reset->toArray()['confirm']],
         );
         // Oblast posledního kroku se vrací sama.
@@ -432,8 +432,8 @@ class AreaLocksTest extends ImportMapsTestCase
         $this->assertSame(1, (int) $this->area(self::ACC)['locked']);
 
         $result = $this->perform(ResetAreaAction::class, $areas, self::ACC);
-        $this->assertSame([RecordActionResult::SUCCESS, 'Znovu nerozhodnuto: Účty, Bankovní účty, Pokladny, Střediska, Osoby, Jednotky, Druhy položek, Položky, Druhy dokladů, Číselné řady, Registrace DPH.'], [$result->level, $result->message]);
-        foreach ([self::ACC, self::BA, self::CC, self::AREA_PERSONS, self::AREA_UNITS, self::AREA_ITEM_KINDS, self::AREA_ITEMS, self::AREA_DOC_KINDS, self::AREA_NUMBER_SERIES, self::AREA_VAT_REGISTRATIONS] as $area) {
+        $this->assertSame([RecordActionResult::SUCCESS, 'Znovu nerozhodnuto: Účty, Bankovní účty, Pokladny, Střediska, Osoby, Jednotky, Druhy položek, Daňové skupiny, Položky, Druhy dokladů, Číselné řady, Registrace DPH.'], [$result->level, $result->message]);
+        foreach ([self::ACC, self::BA, self::CC, self::AREA_PERSONS, self::AREA_UNITS, self::AREA_ITEM_KINDS, self::AREA_VAT_GROUPS, self::AREA_ITEMS, self::AREA_DOC_KINDS, self::AREA_NUMBER_SERIES, self::AREA_VAT_REGISTRATIONS] as $area) {
             $row = $this->area($area);
             $this->assertSame(['undecided', 0, null, self::USER], [$row['mode'], (int) $row['locked'], $row['locked_by'], (int) $row['mode_by']], $area);
         }
@@ -460,7 +460,7 @@ class AreaLocksTest extends ImportMapsTestCase
         $areas = AreaStore::TABLE;
         $this->finishChart();
         // Odemyká se odzadu — hotové oblasti kroků Osoby, Položky a Příprava dokladů (základ testu) by Účty držely.
-        $this->openAreas(self::AREA_CASH_DESKS, self::AREA_PERSONS, self::AREA_UNITS, self::AREA_ITEM_KINDS, self::AREA_ITEMS, self::AREA_DOC_KINDS, self::AREA_NUMBER_SERIES, self::AREA_VAT_REGISTRATIONS);
+        $this->openAreas(self::AREA_CASH_DESKS, self::AREA_PERSONS, self::AREA_UNITS, self::AREA_ITEM_KINDS, self::AREA_VAT_GROUPS, self::AREA_ITEMS, self::AREA_DOC_KINDS, self::AREA_NUMBER_SERIES, self::AREA_VAT_REGISTRATIONS);
         $this->perform(UnlockAreaAction::class, $areas, self::ACC);
         $converted = $this->convertedAccounts();
         $this->assertGreaterThan(0, $converted);
@@ -567,7 +567,7 @@ class AreaLocksTest extends ImportMapsTestCase
 
         // Po odemčení jdou položky zase rozhodovat — akcí, hromadně i formulářem.
         // Odemyká se odzadu — hotové oblasti kroků Osoby, Položky a Příprava dokladů (základ testu) nejdřív.
-        $this->openAreas(self::AREA_CASH_DESKS, self::AREA_PERSONS, self::AREA_UNITS, self::AREA_ITEM_KINDS, self::AREA_ITEMS, self::AREA_DOC_KINDS, self::AREA_NUMBER_SERIES, self::AREA_VAT_REGISTRATIONS);
+        $this->openAreas(self::AREA_CASH_DESKS, self::AREA_PERSONS, self::AREA_UNITS, self::AREA_ITEM_KINDS, self::AREA_VAT_GROUPS, self::AREA_ITEMS, self::AREA_DOC_KINDS, self::AREA_NUMBER_SERIES, self::AREA_VAT_REGISTRATIONS);
         $this->perform(UnlockAreaAction::class, AreaStore::TABLE, self::ACC);
         $this->assertTrue($this->offered(ApproveEntryAction::class, $entries, $approved));
         $this->assertTrue($this->offered(ApproveCreateAction::class, MapStore::MAPS, $mapId));

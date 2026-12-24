@@ -17,7 +17,8 @@ use Shipard\Module\Core\Exchange\Dataset\ValueNormalizer as V;
  * nesystémové účty osnovy, vlastní bankovní účty, střediska (dimenze
  * dokladů, #110), registrace DPH, šanony spisovny, mailboxy, druhy
  * a číselné řady zakázek (#131 fáze 2b, D29), účetní skupiny, skupiny typů
- * a typy majetku (#131 fáze 2c, D39).
+ * a typy majetku (#131 fáze 2c, D39), vlastní daňové skupiny položek
+ * a jejich řádky (#223 U32, U33).
  *
  * Jeden soubor per tabulka (`shpd.dataset.setup.v1`), řádky s přirozeným
  * klíčem, bez interních id a auditních sloupců. Hodnoty se typují podle
@@ -59,10 +60,21 @@ final class SetupExporter
      * tabulka, která `exchangeKey` nemá (nastavení) — čte se přes
      * {@see self::upsertKey()}.
      *
-     * `where` = pevný filtr řádků (sloupec → int), jen pro tabulky, z nichž
-     * sada nese podmnožinu.
+     * `where` = pevný filtr řádků (sloupec → int, nebo `null` = sloupec je
+     * prázdný), jen pro tabulky, z nichž sada nese podmnožinu.
      *
-     * @var array<string, array{table: string, key?: list<string>, where?: array<string, int>}>
+     * `within` = podřízená tabulka (sloupec s odkazem → klíč sekce): sada
+     * nese jen řádky těch nadřazených záznamů, které nese sekce nadřazené
+     * tabulky — její filtr se nepíše podruhé ({@see self::rowConditions()}).
+     *
+     * `nullableKey` = sloupce klíče upsertu, u kterých je prázdná hodnota
+     * platnou hodnotou klíče (řádek skupiny bez platnosti od, U33). Jinak
+     * je řádek bez hodnoty klíče bez identity a nepřenáší se.
+     *
+     * @var array<string, array{
+     *     table: string, key?: list<string>, where?: array<string, int|null>,
+     *     within?: array<string, string>, nullableKey?: list<string>
+     * }>
      */
     public const TABLES = [
         'settings'          => ['table' => 'core_system_settings', 'key' => ['key']],
@@ -100,6 +112,19 @@ final class SetupExporter
         'asset_accounting_groups' => ['table' => 'economy_assets_accounting_groups'],
         'asset_type_groups'       => ['table' => 'economy_assets_type_groups'],
         'asset_types'             => ['table' => 'economy_assets_types'],
+        // Vlastní daňové skupiny položek a jejich řádky (#223 U32, U33):
+        // položky v sadě odkazují skupinu kódem. Základní skupiny
+        // (`system_code`) zakládá `ds-upgrade` a sada je nenese — ani
+        // jejich přejmenování. Řádek se páruje skupinou, zemí a platností
+        // od; prázdná platnost od je platná hodnota klíče. Seed jde
+        // abecedně, `vat_groups.jsonc` před `vat_groups_rows.jsonc`.
+        'vat_groups'      => ['table' => 'economy_items_vat_groups', 'where' => ['system_code' => null]],
+        'vat_groups_rows' => [
+            'table'       => 'economy_items_vat_group_rows',
+            'key'         => ['vat_group', 'country', 'valid_from'],
+            'nullableKey' => ['valid_from'],
+            'within'      => ['vat_group' => 'vat_groups'],
+        ],
     ];
 
     private const SKIP_COLUMNS = ['id', 'docStateMain', 'created', 'modified', 'created_by'];
@@ -143,7 +168,7 @@ final class SetupExporter
                 'table'  => $key,
                 'rows'   => $key === self::SETTINGS_TABLE
                     ? $this->exportSettings()
-                    : $this->exportTable($spec['table'], $def, self::upsertKey($spec, $def), $spec['where'] ?? []),
+                    : $this->exportTable($key, $def, self::upsertKey($spec, $def)),
             ]);
         }
         return $out;
@@ -168,6 +193,18 @@ final class SetupExporter
         return [$def->exchangeKey];
     }
 
+    /**
+     * Sloupce klíče upsertu, u kterých je prázdná hodnota platná hodnota
+     * klíče (`nullableKey` položky `TABLES`).
+     *
+     * @param array{nullableKey?: list<string>} $spec položka `TABLES`
+     * @return list<string>
+     */
+    public static function nullableKeyColumns(array $spec): array
+    {
+        return $spec['nullableKey'] ?? [];
+    }
+
     /** @return list<string> */
     public function getWarnings(): array
     {
@@ -175,18 +212,53 @@ final class SetupExporter
     }
 
     /**
+     * Podmínky řádků, které sada ze sekce nese: záznam mimo koš, pevný filtr
+     * `where` a u podřízené tabulky (`within`) nadřazený záznam, který nese
+     * jeho sekce — podmínky nadřazené sekce se berou odsud, takže filtr
+     * „jen vlastní skupiny“ je napsaný jednou. Nadřazená tabulka, která na
+     * zdroji dat není, nedá podřízené žádný řádek.
+     *
+     * @return list<string> podmínky SQL spojované `AND`
+     */
+    private function rowConditions(string $section): array
+    {
+        $spec = self::TABLES[$section];
+        $def = $this->tables[$spec['table']] ?? null;
+        if ($def === null) {
+            return ['1 = 0'];
+        }
+        $conditions = [];
+        foreach ($def->columns as $col) {
+            if ($col->id === 'docState') {
+                $conditions[] = '[docState] <> 90';
+            }
+        }
+        foreach ($spec['where'] ?? [] as $colId => $value) {
+            $conditions[] = $value === null ? "[{$colId}] IS NULL" : "[{$colId}] = " . (int) $value;
+        }
+        foreach ($spec['within'] ?? [] as $colId => $parentSection) {
+            $parentTable = self::TABLES[$parentSection]['table'];
+            $parent = $this->rowConditions($parentSection);
+            $conditions[] = "[{$colId}] IN (SELECT [id] FROM [{$parentTable}]"
+                . ($parent !== [] ? ' WHERE ' . implode(' AND ', $parent) : '') . ')';
+        }
+        return $conditions;
+    }
+
+    /**
+     * @param string $section klíč sekce v `TABLES`
      * @param list<string> $keyColumns
-     * @param array<string, int> $filter pevné podmínky z TABLES (`where`)
      * @return list<array<string, mixed>>
      */
-    private function exportTable(string $tableName, TableDefinition $def, array $keyColumns, array $filter = []): array
+    private function exportTable(string $section, TableDefinition $def, array $keyColumns): array
     {
+        $tableName = self::TABLES[$section]['table'];
+        $nullableKey = self::nullableKeyColumns(self::TABLES[$section]);
         /** @var array<string, ColumnDefinition> $columns */
         $columns = [];
         foreach ($def->columns as $col) {
             $columns[$col->id] = $col;
         }
-        $hasDocState = isset($columns['docState']);
 
         // FK sloupce: interní id na jiném DS neplatí. Přenosné reference nesou
         // přirozený klíč cílového řádku (seed ho resolvuje zpět, SetupReferences),
@@ -202,10 +274,7 @@ final class SetupExporter
         }
 
         $order = implode(', ', array_map(static fn(string $c): string => "[{$c}]", [...$keyColumns, 'id']));
-        $conditions = $hasDocState ? ['[docState] <> 90'] : [];
-        foreach ($filter as $colId => $value) {
-            $conditions[] = "[{$colId}] = " . (int) $value;
-        }
+        $conditions = $this->rowConditions($section);
         $where = $conditions !== [] ? ' WHERE ' . implode(' AND ', $conditions) : '';
         $rows = $this->db->fetchAll("SELECT * FROM [{$tableName}]{$where} ORDER BY {$order}");
 
@@ -225,6 +294,9 @@ final class SetupExporter
             // identitu — nepřenáší se.
             $missingKey = null;
             foreach ($keyColumns as $keyColumn) {
+                if (in_array($keyColumn, $nullableKey, true)) {
+                    continue;
+                }
                 if (($record[$keyColumn] ?? null) === null || $record[$keyColumn] === '') {
                     $missingKey = $keyColumn;
                     break;

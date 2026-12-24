@@ -30,6 +30,7 @@ use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Areas\Standard\ItemKindsFill;
 use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
 use Shipard\Module\Imports\Core\Areas\Standard\UnitsFill;
+use Shipard\Module\Imports\Core\Areas\Standard\VatGroupsFill;
 use Shipard\Module\Imports\Core\Areas\StepState;
 use Shipard\Module\Imports\Core\Areas\UnresolvedReference;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
@@ -38,6 +39,8 @@ use Shipard\Module\Imports\Core\Maps\MapStore;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Test\ImportConnector\TestSystemConnector;
 use Shipard\Module\Test\ImportConnector\WithUnits;
+use Shipard\Module\Test\ImportConnector\WithVatGroups;
+use Shipard\Tests\Fixtures\Core\Config\ConfigRuntimeFactory;
 
 /**
  * Krok **Položky** (#185 D105, D106, tasks/import-items.md U3–U4): Jednotky
@@ -69,6 +72,8 @@ class ItemsAreaTest extends ImportMapsTestCase
     private array $seedFiles = [];
     /** Konektor s mapou jednotek ({@see WithUnits}) místo konektoru testu. */
     private bool $unitsMap = false;
+    /** Konektor, jehož položky nesou daňovou skupinu ({@see WithVatGroups}). */
+    private bool $vatGroups = false;
 
     protected function setUp(): void
     {
@@ -92,9 +97,18 @@ class ItemsAreaTest extends ImportMapsTestCase
 
     protected function connectors(): ImportConnectors
     {
-        return $this->unitsMap
-            ? new ImportConnectors([TestSystemConnector::KIND => new WithUnits()])
-            : parent::connectors();
+        return match (true) {
+            $this->unitsMap => new ImportConnectors([TestSystemConnector::KIND => new WithUnits()]),
+            $this->vatGroups => new ImportConnectors([TestSystemConnector::KIND => new WithVatGroups()]),
+            default => parent::connectors(),
+        };
+    }
+
+    /** Od teď položky zdroje nesou daňovou skupinu — odkazem na systémový kód základní skupiny. */
+    private function useVatGroups(): void
+    {
+        $this->vatGroups = true;
+        $this->config = $this->connectorConfig(WithVatGroups::class);
     }
 
     /** Od teď má zdroj mapu jednotek — konektor i konfigurace, ze které si ho bere formulář položky. */
@@ -106,7 +120,11 @@ class ItemsAreaTest extends ImportMapsTestCase
 
     // ── fixture ─────────────────────────────────────────────────────────────
 
-    /** Plniče nad daty testu: jedna jednotka a dva systémové druhy. */
+    /**
+     * Plniče nad daty testu: jedna jednotka, dva systémové druhy a jedna
+     * základní daňová skupina `<prefix>G` (konfigurace DPH země s ní místo
+     * skupin Shipardu — ty sdílený zdroj dat má z `ds-upgrade`).
+     */
     private function fills(): StandardFills
     {
         return $this->standardFills ??= StandardFills::default()
@@ -116,7 +134,18 @@ class ItemsAreaTest extends ImportMapsTestCase
             ->with(StandardFills::ITEM_KINDS, new ItemKindsFill($this->seedFile([
                 ['system_code' => $this->prefix . 'S', 'name' => 'Služba testu', 'item_type' => 0],
                 ['system_code' => $this->prefix . 'A', 'name' => 'Účetní položka testu', 'item_type' => 2],
-            ])));
+            ])))
+            ->with(StandardFills::VAT_GROUPS, new VatGroupsFill($this->vatGroupsConfig()));
+    }
+
+    private function vatGroupsConfig(): ConfigRuntime
+    {
+        $items = (new \ReflectionProperty(ConfigRuntime::class, 'items'))->getValue($this->config);
+        $country = 'world.vat.' . $this->dsConfig->getCountry();
+        $items[$country]['itemVatGroups'] = [
+            $this->prefix . 'G' => ['name' => 'Skupina testu', 'codes' => [['code' => 'cz-120']]],
+        ];
+        return ConfigRuntimeFactory::fromItems($items);
     }
 
     /** @param list<array<string, mixed>> $entries */
@@ -394,6 +423,90 @@ class ItemsAreaTest extends ImportMapsTestCase
         $this->assertSame(AreaState::LockedToConvert, $this->state(self::UNITS_AREA));
         $this->assertSame(1, $this->convert(self::UNITS_AREA)->standardRows);
         $this->assertSame(AreaState::Done, $this->state(self::UNITS_AREA));
+    }
+
+    // ── Daňové skupiny ─────────────────────────────────────────────────────
+
+    /** Řádek daňové skupiny podle systémového kódu, `null` = v cíli není. */
+    private function vatGroup(string $systemCode): ?array
+    {
+        return $this->db->fetchRow('SELECT * FROM %n WHERE [system_code] = %s', self::VAT_GROUPS, $systemCode);
+    }
+
+    /**
+     * #223 U34: zdroj převodu daňové skupiny neplní — základní doplní plnič
+     * oblasti a položka na ně odkazuje systémovým kódem.
+     */
+    public function testItemsTakeTheirVatGroupFromTheBaseGroupsOfShipard(): void
+    {
+        if (!isset($this->tables[self::VAT_GROUPS])) {
+            $this->markTestSkipped('Zdroj dat nemá tabulku daňových skupin — spusť ds-upgrade.');
+        }
+        $reduced = $this->vatGroup('reduced');
+        if ($reduced === null) {
+            $this->markTestSkipped('Zdroj dat nemá základní daňovou skupinu `reduced` — spusť ds-upgrade.');
+        }
+        $this->useVatGroups();
+        $this->prepare();
+        $this->openAreas(self::AREA_VAT_GROUPS);
+        $this->convertUnits();
+        $this->convertKinds();
+        $this->decideItems();
+
+        // Daňové skupiny zdroj neplní — „ze zdroje“ oblast neumí.
+        try {
+            $this->areaModes(null, $this->fills())->change(self::AREA_VAT_GROUPS, AreaMode::Source, self::USER);
+            $this->fail('Oblast Daňové skupiny nemá jít plnit ze zdroje.');
+        } catch (AreaRuleException $e) {
+            $this->assertSame(AreaRuleException::NOT_FROM_SOURCE, $e->rule);
+        }
+
+        // Skupina `reduced` v cíli je, skupina testu ne — položka, která ji nese, čeká.
+        $this->assertSame(['I1' => ['vat_group' => UnresolvedReference::NOT_FOUND]], $this->unresolved());
+
+        // Výchozí Shipardu: Převést doplní základní skupinu, která chybí.
+        $this->mode(self::AREA_VAT_GROUPS, AreaMode::Standard);
+        $this->assertSame(AreaState::ToConvert, $this->state(self::AREA_VAT_GROUPS));
+        $plan = $this->convert(self::AREA_VAT_GROUPS, dryRun: true);
+        $this->assertSame([1, []], [$plan->standardRows, self::findings($plan)]);
+        $this->assertNull($this->vatGroup($this->prefix . 'G'), 'suchý běh nic nezapsal');
+
+        $result = $this->convert(self::AREA_VAT_GROUPS);
+        $this->assertTrue($result->written && $result->isClean(), implode(' | ', self::findings($result)));
+        $this->assertSame(1, $result->standardRows);
+        $group = $this->vatGroup($this->prefix . 'G');
+        $this->assertSame(
+            ['Skupina testu', $this->prefix . 'G', 40, null],
+            [$group['name'] ?? null, $group['code'] ?? null, (int) ($group['docState'] ?? 0), $group['source_kind'] ?? null],
+        );
+        $this->assertSame(AreaState::Ready, $this->state(self::AREA_VAT_GROUPS));
+
+        // Druhý běh nic nezapíše.
+        $again = $this->convert(self::AREA_VAT_GROUPS);
+        $this->assertSame([0, 0, true], [$again->operations(), $again->standardRows, $again->isClean()]);
+
+        // Položky: odkaz `@system_code:…` vyřešený na id skupiny; položka bez skupiny ji nemá.
+        $this->assertSame([], $this->unresolved());
+        $result = $this->convert();
+        $this->assertTrue($result->written && $result->isClean(), implode(' | ', self::findings($result)));
+        $this->assertSame(['create' => 4], self::counts($result));
+        $this->assertSame(
+            ['I1' => (int) $group['id'], 'I2' => (int) $reduced['id'], 'I3' => null, 'I4' => null],
+            array_map(
+                static fn (array $row): ?int => $row['vat_group'] === null ? null : (int) $row['vat_group'],
+                $this->items(),
+            ),
+        );
+        $again = $this->convert();
+        $this->assertSame([0, true, ['unchanged' => 4]], [$again->operations(), $again->isClean(), self::counts($again)]);
+
+        // Krok je hotový, až jsou hotové všechny čtyři oblasti.
+        $locks = new AreaLocks($this->db, $this->plan());
+        foreach ([self::UNITS_AREA, self::KINDS, self::AREA_VAT_GROUPS, self::AREA] as $area) {
+            $this->assertNotSame(StepState::Done, $this->stepState());
+            $locks->lock($this->converter()->status($this->source()), $area, self::USER);
+        }
+        $this->assertSame(StepState::Done, $this->stepState());
     }
 
     // ── Vlastní jednotky zdroje (mapa jednotek) ────────────────────────────

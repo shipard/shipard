@@ -6,6 +6,7 @@ namespace Shipard\Module\Imports\Core\Areas\Standard;
 
 use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Config\DataSourceConfig;
+use Shipard\Core\Config\ProvisioningLanguage;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Settings\SettingsStore;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
@@ -29,22 +30,36 @@ final readonly class StandardContext
     /**
      * @param list<string>|null $activeModules aktivní moduly zdroje dat; `null` = nelze určit
      * @param string|null $dataSourceDir adresář zdroje dat; `null` = kontext bez konfigurace (testy)
-     * @param string $dataSourceLanguage výchozí jazyk zdroje dat — v něm
+     * @param string $dataSourceLanguage jazyk výchozích dat zdroje dat — v něm
      *        `ds-upgrade` volá provisionery, jejichž řádky nesou název
-     *        z konfigurace (druhy míst)
+     *        z konfigurace (druhy míst, daňové skupiny)
+     * @param string|null $country země zdroje dat — plnič, jehož výchozí data
+     *        dává konfigurace země (daňové skupiny); `null` = kontext bez země (testy)
      */
     public function __construct(
         public DataSourceConnection $db,
         public ?array $activeModules = null,
         public ?string $dataSourceDir = null,
         public string $dataSourceLanguage = self::CONFIG_LANGUAGE,
+        public ?string $country = null,
     ) {
     }
 
+    /**
+     * Jazyk výchozích dat dává totéž pravidlo jako `ds-upgrade`
+     * ({@see ProvisioningLanguage}, #223 U35) — plnič tak založí řádek se
+     * stejným názvem jako `ds-upgrade` mimo režim převodu.
+     */
     public static function forDataSource(DataSourceConnection $db, DataSourceConfig $dsConfig): self
     {
         $dir = $dsConfig->getDataSourceDir();
-        return new self($db, ConversionPlan::activeModules($dir), $dir, $dsConfig->getDefaultLanguage());
+        return new self(
+            $db,
+            ConversionPlan::activeModules($dir),
+            $dir,
+            ProvisioningLanguage::forDataSource($dsConfig, $dir),
+            $dsConfig->getCountry(),
+        );
     }
 
     /**
