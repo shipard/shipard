@@ -335,9 +335,18 @@
     return data;
   }
 
+  // Klíč načtení jako odvozené hodnoty: efekt se pustí znovu jen při změně
+  // hodnoty. Čtení propů napřímo by ho pustilo i při nové identitě objektu,
+  // ze kterého rodič prop počítá (`table={element.table}` v dialogu řádku —
+  // rodičovský formulář se po změně řádku přenačte a dostane novou definici):
+  // otevřený dialog řádku by se načetl znovu, vrátil se na první tab
+  // a vnořený dialog jeho vlastní sub-tabulky by zanikl (#222).
+  const loadTable = $derived(table);
+  const loadRecordId = $derived(recordId);
+
   $effect(() => {
-    const tbl = table;
-    const id = recordId;
+    const tbl = loadTable;
+    const id = loadRecordId;
     // Re-load jen na změnu (table, recordId). `untrack` zabraňuje tomu,
     // aby reaktivní reads uvnitř `loadForm` (typicky prop `defaultData`,
     // čtený synchronně před prvním `await`) přidaly do efektu skryté

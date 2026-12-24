@@ -42,10 +42,70 @@
     ],
 
     "settingsItems": [
-        { "table": "economy_pos_registers", "section": "pos", "order": 10 }
+        { "viewer": "economy.pos.registers", "section": "pos", "order": 10 }
+    ],
+
+    "viewers": [
+        {
+            "id": "economy.pos.registers",
+            "name": "Registers",
+            "name:cs": "Kasy",
+            "name:en": "Registers",
+            "icon": "cash-register",
+            "table": "economy_pos_registers",
+            "class": "Shipard\\Module\\Economy\\Pos\\RegistersViewer"
+        }
+    ],
+
+    "documentClasses": [
+        { "table": "economy_pos_registers", "class": "Shipard\\Module\\Economy\\Pos\\RegisterDocument" },
+        { "table": "economy_pos_groups", "class": "Shipard\\Module\\Economy\\Pos\\GroupDocument" },
+        { "table": "economy_pos_buttons", "class": "Shipard\\Module\\Economy\\Pos\\ButtonDocument" }
+    ],
+
+    // Skupiny a tlačítka vlastní stavy nemají — řídí se stavem kasy (#222
+    // U8): změna jde jen v Konceptu a V opravě. Zámek drží uložení, smazání
+    // i přesun řádku.
+    "documentLockProviders": [
+        { "table": "economy_pos_groups", "class": "Shipard\\Module\\Economy\\Pos\\GroupLockProvider" },
+        { "table": "economy_pos_buttons", "class": "Shipard\\Module\\Economy\\Pos\\ButtonLockProvider" }
+    ],
+
+    "forms": [
+        {
+            "table": "economy_pos_registers",
+            "class": "Shipard\\Module\\Economy\\Pos\\RegistersForm"
+        },
+        {
+            // Skupina — dialog sub-tabulky ve formuláři kasy, s vlastní
+            // sub-tabulkou tlačítek.
+            "table": "economy_pos_groups",
+            "id": "economy.pos.groups",
+            "class": "Shipard\\Module\\Economy\\Pos\\GroupsForm"
+        },
+        {
+            // Tlačítko — dialog sub-tabulky ve formuláři skupiny.
+            "table": "economy_pos_buttons",
+            "id": "economy.pos.buttons",
+            "class": "Shipard\\Module\\Economy\\Pos\\ButtonsForm"
+        }
     ],
 
     "config": [
+        {
+            "id": "economy.pos.viewerDetailLabels",
+            "file": "config/viewerDetailLabels.jsonc"
+        },
+        {
+            "id": "economy.pos.formTexts",
+            "file": "config/formTexts.jsonc"
+        },
+        {
+            // Důvody, proč tlačítko nejde prodat — seznam tlačítek, uložení
+            // tlačítka, později prodejní obrazovka.
+            "id": "economy.pos.texts",
+            "file": "config/texts.jsonc"
+        },
         {
             // Tisk účtenky po prodeji (sloupec `receipt_print`, #222 D2).
             "id": "economy.pos.receiptPrintModes",

@@ -1,0 +1,32 @@
+{
+    // economy.pos.texts
+    //
+    // Texty doplňku mimo viewer a formulář. Čte `Texts::t()` ze sekce
+    // `texts`. Holé `name` je anglická varianta a shoduje se s fallbackem
+    // v PHP znak po znaku (hlídá PosTextsTest). Parametry `{param}` se
+    // nahrazují prostě, bez skloňování.
+    "texts": {
+        // --- Proč tlačítko nejde prodat (ButtonAvailability, #222 U9) ---
+        // Krátký štítek v seznamu tlačítek.
+        "reason.itemMissing":  { "name": "item does not exist",   "name:cs": "položka neexistuje",        "name:en": "item does not exist" },
+        "reason.itemTrashed":  { "name": "item deleted",          "name:cs": "položka je smazaná",        "name:en": "item deleted" },
+        "reason.itemArchived": { "name": "item archived",         "name:cs": "položka je v archivu",      "name:en": "item archived" },
+        "reason.notYetValid":  { "name": "item not valid yet",    "name:cs": "položka ještě neplatí",     "name:en": "item not valid yet" },
+        "reason.expired":      { "name": "item validity ended",   "name:cs": "položce skončila platnost", "name:en": "item validity ended" },
+        "reason.noVatGroup":   { "name": "no VAT group",          "name:cs": "bez daňové skupiny",        "name:en": "no VAT group" },
+        "reason.noVatCode":    { "name": "VAT group has no code today", "name:cs": "skupina dnes nemá kód DPH", "name:en": "VAT group has no code today" },
+        "reason.noVatRate":    { "name": "VAT code has no rate today",  "name:cs": "kód DPH dnes nemá sazbu",   "name:en": "VAT code has no rate today" },
+        "reason.noPrice":      { "name": "no price",              "name:cs": "bez ceny",                  "name:en": "no price" },
+
+        // Celá věta — chyba při uložení tlačítka.
+        "refuse.itemMissing":  { "name": "The item does not exist.", "name:cs": "Položka neexistuje.", "name:en": "The item does not exist." },
+        "refuse.itemTrashed":  { "name": "The item is deleted — it cannot be put on a button.", "name:cs": "Položka je smazaná — na tlačítko ji dát nejde.", "name:en": "The item is deleted — it cannot be put on a button." },
+        "refuse.itemArchived": { "name": "The item is archived — it cannot be put on a button.", "name:cs": "Položka je v archivu — na tlačítko ji dát nejde.", "name:en": "The item is archived — it cannot be put on a button." },
+        "refuse.notYetValid":  { "name": "The item is not valid yet — it cannot be put on a button.", "name:cs": "Položka ještě neplatí — na tlačítko ji dát nejde.", "name:en": "The item is not valid yet — it cannot be put on a button." },
+        "refuse.expired":      { "name": "The validity of the item has ended — it cannot be put on a button.", "name:cs": "Položce skončila platnost — na tlačítko ji dát nejde.", "name:en": "The validity of the item has ended — it cannot be put on a button." },
+        "refuse.noVatGroup":   { "name": "The item has no VAT group — set it on the item first.", "name:cs": "Položka nemá daňovou skupinu — nejdřív ji na položce vyplň.", "name:en": "The item has no VAT group — set it on the item first." },
+        "refuse.noVatCode":    { "name": "The VAT group of the item has no VAT code today.", "name:cs": "Daňová skupina položky dnes nemá žádný kód DPH.", "name:en": "The VAT group of the item has no VAT code today." },
+        "refuse.noVatRate":    { "name": "The VAT code of the item has no rate today.", "name:cs": "Kód DPH položky dnes nemá sazbu.", "name:en": "The VAT code of the item has no rate today." },
+        "refuse.noPrice":      { "name": "The item has no price — such a button must ask for the price.", "name:cs": "Položka nemá cenu — takové tlačítko se musí ptát na cenu.", "name:en": "The item has no price — such a button must ask for the price." }
+    }
+}

@@ -1,0 +1,31 @@
+{
+    // economy.pos.viewerDetailLabels
+    //
+    // Texty RegistersViewer (Nastavení → Maloobchodní kasa). Sdílený tab
+    // „Přehled“ je v core.system.viewerDetailLabels; popisky položek jdou
+    // z definic tabulek doplňku, důvody neprodejného tlačítka z katalogu
+    // economy.pos.texts. Holé `name` je anglická varianta a shoduje se
+    // s fallbackem v PHP znak po znaku.
+
+    "tabs": {
+        "buttons": { "name": "Buttons", "name:cs": "Tlačítka", "name:en": "Buttons" }
+    },
+
+    // Texty seznamu a detailu — čte `TableViewer::detailText()`.
+    "texts": {
+        // Řádek seznamu: počet tlačítek, povolené úhrady slovy.
+        "rowButtons": { "name": "Buttons: {count}", "name:cs": "Tlačítek: {count}", "name:en": "Buttons: {count}" },
+        "payCash": { "name": "cash", "name:cs": "hotově", "name:en": "cash" },
+        "payCard": { "name": "card", "name:cs": "kartou", "name:en": "card" },
+        // Skupiny vlastností Přehledu.
+        "groupRegister": { "name": "Register", "name:cs": "Kasa", "name:en": "Register" },
+        "groupSale": { "name": "Sale", "name:cs": "Prodej", "name:en": "Sale" },
+        "payments": { "name": "Payments", "name:cs": "Úhrady", "name:en": "Payments" },
+        // Záložka Tlačítka.
+        "noButtons": { "name": "The register has no buttons yet.", "name:cs": "Kasa zatím nemá žádná tlačítka.", "name:en": "The register has no buttons yet." },
+        "columnGroup": { "name": "Group", "name:cs": "Skupina", "name:en": "Group" },
+        "columnButton": { "name": "Button", "name:cs": "Tlačítko", "name:en": "Button" },
+        "columnPrice": { "name": "Price", "name:cs": "Cena", "name:en": "Price" },
+        "columnState": { "name": "Cannot be sold", "name:cs": "Nejde prodat", "name:en": "Cannot be sold" }
+    }
+}

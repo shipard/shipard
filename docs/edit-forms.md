@@ -1897,6 +1897,27 @@ Obecné pravidlo: pokud `$effect` volá async helper, který před prvním `awai
 
 Současně — `Viewer.handleFormSaved` zase nesmí resetovat `formTable` / `formDefaultData` při každém save, formulář může zůstat otevřený. Reset patří do `handleFormClose`.
 
+**Prop se stejnou hodnotou, ale z nového objektu** (#222). Efekt, který čte
+prop napřímo, závisí na signálu, ze kterého ho rodič počítá — ne na jeho
+hodnotě. Dialog řádku dostává `table={element.table}`, kde `element` je část
+definice rodičovského formuláře; ten se po změně řádku přenačte
+(`handleSubtableChanged`) a dostane novou definici. Hodnota `table` je
+stejná, efekt se přesto pustil znovu a otevřený dialog řádku se celý načetl:
+vrátil se na první tab a vnořený dialog jeho vlastní sub-tabulky (kasa →
+skupina → tlačítko) zanikl. Klíč načtení proto jde přes `$derived`, které
+dál pouští jen změnu hodnoty:
+
+```js
+const loadTable = $derived(table);
+const loadRecordId = $derived(recordId);
+
+$effect(() => {
+  const tbl = loadTable;
+  const id = loadRecordId;
+  untrack(() => { currentId = id; loadForm(tbl, id); });
+});
+```
+
 ### Validace `enumInt` v `InputValidator`
 
 cfgItem je mapa klíčů `{"0": {...}, "1": {...}}`. Správná validace:

@@ -1,0 +1,66 @@
+{
+    // economy.pos.formTexts
+    //
+    // Texty prvků formulářů kasy, skupiny a tlačítka (#150 D87) — čte
+    // `TableForm::formText()` ze sekce `texts`. Holé `name` je anglická
+    // varianta a shoduje se s fallbackem v PHP znak po znaku. Názvy tabů,
+    // sekcí a oddělovačů formulářů sem zatím nepatří (#154).
+    "texts": {
+        // RegistersForm.
+        "register.cashDeskHint": {
+            "name": "Sales of the register go to this cash desk. It must be in the home currency; one cash desk may serve several registers.",
+            "name:cs": "Do této pokladny jdou prodeje kasy. Musí být v domácí měně; jedna pokladna smí mít víc kas.",
+            "name:en": "Sales of the register go to this cash desk. It must be in the home currency; one cash desk may serve several registers."
+        },
+        "register.payCardHint": {
+            "name": "Card payment needs the default payment terminal of the cash desk — confirmed and with a balance partner.",
+            "name:cs": "Úhrada kartou chce výchozí platební terminál pokladny — ve stavu V pořádku a s osobou pro saldokonto.",
+            "name:en": "Card payment needs the default payment terminal of the cash desk — confirmed and with a balance partner."
+        },
+        "register.paymentButtonsHint": {
+            "name": "Without the buttons, payment opens by tapping the amount.",
+            "name:cs": "Bez tlačítek se k úhradě jde klepnutím na částku.",
+            "name:en": "Without the buttons, payment opens by tapping the amount."
+        },
+        // Sub-tabulka skupin: sloupec s počtem tlačítek.
+        "groups.buttonCount": { "name": "Buttons", "name:cs": "Tlačítek", "name:en": "Buttons" },
+
+        // GroupsForm.
+        "group.newHint": {
+            "name": "After adding the group stays open — its buttons are added on the Buttons tab.",
+            "name:cs": "Skupina po přidání zůstane otevřená — tlačítka se zakládají na záložce Tlačítka.",
+            "name:en": "After adding the group stays open — its buttons are added on the Buttons tab."
+        },
+        // Sub-tabulka tlačítek: cena (plátce s DPH) a štítek neprodejného tlačítka.
+        "buttons.price": { "name": "Price", "name:cs": "Cena", "name:en": "Price" },
+        "buttons.priceWithVat": { "name": "Price incl. VAT", "name:cs": "Cena s DPH", "name:en": "Price incl. VAT" },
+        "buttons.state": { "name": "Cannot be sold", "name:cs": "Nejde prodat", "name:en": "Cannot be sold" },
+
+        // ButtonsForm.
+        "button.labelHint": {
+            "name": "Left empty, the button shows the item name.",
+            "name:cs": "Prázdný text = tlačítko ukáže název položky.",
+            "name:en": "Left empty, the button shows the item name."
+        },
+        "button.askHint": {
+            "name": "What the button asks for when pressed. An item without a price needs the price question.",
+            "name:cs": "Na co se tlačítko po stisku zeptá. Položka bez ceny potřebuje dotaz na cenu.",
+            "name:en": "What the button asks for when pressed. An item without a price needs the price question."
+        },
+        "button.noPrice": {
+            "name": "The item has no price — the button asks for it.",
+            "name:cs": "Položka nemá cenu — tlačítko se na ni zeptá.",
+            "name:en": "The item has no price — the button asks for it."
+        },
+        "button.priceWithVat": {
+            "name": "Price today: {price} incl. VAT.",
+            "name:cs": "Dnešní cena: {price} s DPH.",
+            "name:en": "Price today: {price} incl. VAT."
+        },
+        "button.price": {
+            "name": "Price today: {price}.",
+            "name:cs": "Dnešní cena: {price}.",
+            "name:en": "Price today: {price}."
+        }
+    }
+}
