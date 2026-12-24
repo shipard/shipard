@@ -53,6 +53,9 @@ export default {
   'app.loadFailed.title': 'The application could not be loaded',
   'app.loadFailed.text': 'Check your connection and reload the page.',
   'app.loadFailed.reload': 'Reload',
+  // The Point of sale mini app (#222) — the sale screen of the Retail point of sale add-on.
+  'posApp.preparing.title': 'The sale screen is being prepared',
+  'posApp.preparing.text': 'Registers, groups and buttons can be set up in Settings. Selling here will work once the screen is finished.',
   // The Clock mini app (#184 U7) — the test mini app of the developer add-on.
   'clockApp.environment': 'Environment',
   'clockApp.dataSource': 'Data source',

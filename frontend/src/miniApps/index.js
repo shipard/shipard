@@ -12,6 +12,7 @@
 // (docs/mini-apps.md → Jak přidat miniaplikaci).
 export const miniAppComponents = {
   clock: () => import('./clock/Clock.svelte'),
+  pos: () => import('./pos/Pos.svelte'),
 };
 
 /**

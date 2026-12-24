@@ -91,6 +91,18 @@ class PosModuleTest extends TestCase
         );
     }
 
+    public function testSaleScreenComponentIsInTheFrontendRegistry(): void
+    {
+        $key = self::module()['miniApps'][0]['component'];
+        $registry = (string) file_get_contents(self::ROOT . '/frontend/src/miniApps/index.js');
+
+        $this->assertMatchesRegularExpression(
+            '/^\s*' . preg_quote($key, '/') . ':\s*\(\)\s*=>\s*import\(\'\.\/' . preg_quote($key, '/') . '\/[A-Za-z]+\.svelte\'\)/m',
+            $registry,
+            "komponenta '{$key}' musí mít řádek v registru frontendu",
+        );
+    }
+
     public function testSalesTableIsWrittenOnlyByItsService(): void
     {
         $table = self::table('economy_pos_sales');

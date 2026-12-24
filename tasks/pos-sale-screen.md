@@ -1,6 +1,6 @@
 # Maloobchodní kasa — prodejní obrazovka a rozpracovaný prodej (#222)
 
-**Stav:** částečně — commit 1 (prodej na serveru: tabulka, operace `registers` / `open` / `save` / `cancel`, úklid) hotový 2026-12-24; zbývají commity 2–6 (obrazovka, prodej, čtečka a hledání s operací `search`, kasa na zařízení, dokumentace)
+**Stav:** částečně — commity 1 (prodej na serveru: tabulka, operace `registers` / `open` / `save` / `cancel`, úklid) a 2 (logika obrazovky bez DOM v `frontend/src/miniApps/pos/`, zástupná komponenta) hotové 2026-12-24; zbývají commity 3–6 (obrazovka, čtečka a hledání s operací `search`, kasa na zařízení, dokumentace)
 
 > Task pro Claude Code (6 commitů). Design: issue #222 (D1–D14). Druhý ze
 > čtyř tasků kasy, navazuje na `pos-registers.md` (hotový). Další task

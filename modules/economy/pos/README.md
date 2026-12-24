@@ -206,8 +206,16 @@ službách bez HTTP.
 - **Úklid:** `shpd-ds pos-sales-prune [--days=7]` (cron `daily`, jen ve
   stavu `active`) maže rozpracované prodeje beze změny 7 dní.
 
-Komponenta obrazovky, čtečka kódů, hledání položek a kasa na zařízení
-přijdou dalšími commity téhož tasku.
+**Logika obrazovky bez DOM** je ve frontendu v `frontend/src/miniApps/pos/`
+(testy `frontend/tests/Unit/pos/`): `money.js` (částky v haléřích a množství
+v tisícinách — místní celek je předběžný, platí server), `saleRows.js`
+(slučování řádků, − / +, úprava), `saleSync.js` (stav prodeje, fronta
+ukládání a převzetí stavu ze serveru), `registerChoice.js` (pořadí výběru
+kasy a paměť prohlížeče) a `wedgeScanner.js` (čtečka v režimu klávesnice).
+Komponenta `Pos.svelte` je zatím zástupná.
+
+Obrazovka sama, hledání položek s odběrem čtečky a kasa na zařízení přijdou
+dalšími commity téhož tasku.
 
 ## Co fáze 1 neřeší
 

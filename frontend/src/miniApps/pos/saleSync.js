@@ -1,0 +1,278 @@
+// Ukládání rozpracovaného prodeje (#222 D6, D7, U14, U15, U17) — stav prodeje
+// na obrazovce a jeho přechody jako čisté funkce, plus tenká smyčka, která
+// je pouští proti serveru. Žádný DOM; síť a časovače dostává smyčka zvenku.
+//
+// Pravidla:
+//  - ukládá se vždy celý prodej s revizí, ze které okno vychází;
+//  - běží nejvýš jedno uložení, co se mezitím změní, jde dalším;
+//  - výpadek prodej nezastaví: stav je „neuloženo“, smyčka to zkouší znovu
+//    a obsluha pokračuje;
+//  - novější revizi na serveru okno nepřepíše — převezme stav ze serveru
+//    a řekne to (`notice`);
+//  - řádky, které server odmítl, zůstávají na obrazovce a čekají na opravu;
+//    opakovaně se neposílají;
+//  - zdroj dat jen ke čtení se neukládá opakovaně.
+//
+// Stav prodeje:
+//   uuid, register  — prodej a kasa, které patří
+//   revision        — poslední revize potvrzená serverem; 0 = server ho nezná
+//   rows            — řádky na obrazovce (saleRows.js)
+//   savedRows       — řádky, jak je naposledy potvrdil server
+//   sending         — řádky právě odesílané, jinak `null`
+//   failures        — počet neúspěšných pokusů v řadě
+//   problem         — `null` | 'offline' | 'readOnly' | 'rejected'
+//   details         — chyby polí od serveru u `rejected`
+//   notice          — `null` | 'conflict' | 'missing' | 'done': co říct obsluze
+import { fromServerRows, reconcileRows, sameRows, toSaveRows } from './saleRows.js';
+
+export const PROBLEM_OFFLINE = 'offline';
+export const PROBLEM_READ_ONLY = 'readOnly';
+export const PROBLEM_REJECTED = 'rejected';
+
+export const NOTICE_CONFLICT = 'conflict';
+export const NOTICE_MISSING = 'missing';
+export const NOTICE_DONE = 'done';
+
+/** Prodleva před dalším pokusem po výpadku, podle počtu neúspěchů v řadě. */
+export const RETRY_DELAYS_MS = [2000, 5000, 10000, 30000];
+
+/** Nový prázdný prodej — na serveru vznikne až prvním uložením (U13). */
+export function newSale(uuid, register) {
+  return {
+    uuid,
+    register,
+    revision: 0,
+    rows: [],
+    savedRows: [],
+    sending: null,
+    failures: 0,
+    problem: null,
+    details: [],
+    notice: null,
+  };
+}
+
+/** Prodej ve stavu, jak ho potvrdil server. */
+function confirmedSale(state, sale, notice = null) {
+  const rows = fromServerRows(sale.rows);
+  return {
+    ...newSale(state.uuid, state.register),
+    revision: Number(sale.revision),
+    rows,
+    savedRows: rows,
+    notice,
+  };
+}
+
+/** Obsluha změnila řádky. Odmítnuté řádky tím dostávají novou šanci. */
+export function withRows(state, rows) {
+  if (rows === state.rows) return state;
+  const rejected = state.problem === PROBLEM_REJECTED;
+  return { ...state, rows, problem: rejected ? null : state.problem, details: rejected ? [] : state.details };
+}
+
+/** Obsluha vzala hlášku na vědomí. */
+export function dismissNotice(state) {
+  return state.notice === null ? state : { ...state, notice: null };
+}
+
+/** Liší se obrazovka od toho, co potvrdil server? */
+export function isDirty(state) {
+  return !sameRows(state.rows, state.savedRows);
+}
+
+/** Je teď co odeslat? */
+export function shouldSave(state) {
+  if (state.sending !== null || !isDirty(state)) return false;
+  return state.problem !== PROBLEM_REJECTED && state.problem !== PROBLEM_READ_ONLY;
+}
+
+/**
+ * Stav ukládání pro obrazovku:
+ * `saved` | `saving` | `unsaved` (výpadek, zkouší se znovu) | `readOnly` | `rejected`.
+ */
+export function saveStatus(state) {
+  if (state.problem === PROBLEM_READ_ONLY) return 'readOnly';
+  if (state.problem === PROBLEM_REJECTED) return 'rejected';
+  if (state.problem === PROBLEM_OFFLINE) return 'unsaved';
+  return state.sending !== null || isDirty(state) ? 'saving' : 'saved';
+}
+
+/** Kdy zkusit uložit znovu. */
+export function retryDelay(failures) {
+  const index = Math.min(Math.max(failures, 1), RETRY_DELAYS_MS.length) - 1;
+  return RETRY_DELAYS_MS[index];
+}
+
+/**
+ * Začátek uložení: zapamatuje si odesílané řádky a vrátí tělo operace `save`.
+ *
+ * @returns {{state: object, request: {sale: string, register: number, revision: number, rows: Array<object>}}}
+ */
+export function beginSave(state) {
+  return {
+    state: { ...state, sending: state.rows },
+    request: { sale: state.uuid, register: state.register, revision: state.revision, rows: toSaveRows(state.rows) },
+  };
+}
+
+/**
+ * Proč uložení neprošlo: zdroj dat jen ke čtení, odmítnutý vstup, nebo
+ * výpadek (síť, chyba serveru, vypršelé přihlášení — `null` z klienta).
+ *
+ * @param {{success: boolean, error?: {code?: string}}|null} envelope
+ */
+export function failureKind(envelope) {
+  const code = envelope?.error?.code ?? '';
+  if (code === 'DS_READ_ONLY') return PROBLEM_READ_ONLY;
+  if (code === 'MINI_APP_INVALID') return PROBLEM_REJECTED;
+  return PROBLEM_OFFLINE;
+}
+
+/**
+ * Konec uložení: odpověď operace `save` → nový stav.
+ *
+ * @param {object} state      stav v okamžiku odpovědi (řádky se mezitím mohly změnit)
+ * @param {{success: boolean, data?: object, error?: object}|null} envelope
+ * @param {() => string} newUuid  UUID pro nový prodej, když tenhle na serveru skončil
+ */
+export function finishSave(state, envelope, newUuid) {
+  const sent = state.sending ?? state.rows;
+  const idle = { ...state, sending: null };
+
+  if (!envelope || envelope.success !== true) {
+    const problem = failureKind(envelope);
+    return {
+      ...idle,
+      problem,
+      failures: problem === PROBLEM_OFFLINE ? state.failures + 1 : 0,
+      details: problem === PROBLEM_REJECTED ? (envelope?.error?.details ?? []) : [],
+    };
+  }
+
+  const data = envelope.data ?? {};
+  switch (data.status) {
+    case 'saved': {
+      const server = fromServerRows(data.sale?.rows);
+      return {
+        ...idle,
+        revision: Number(data.sale?.revision ?? state.revision),
+        rows: reconcileRows(state.rows, sent, server),
+        savedRows: server,
+        failures: 0,
+        problem: null,
+        details: [],
+      };
+    }
+    case 'conflict':
+      // Prodej změnilo jiné okno: jeho stav platí, místní změny ne (U15).
+      return confirmedSale(state, data.sale ?? { rows: [], revision: state.revision }, NOTICE_CONFLICT);
+    case 'missing':
+      return { ...newSale(newUuid(), state.register), notice: NOTICE_MISSING };
+    case 'done':
+      return { ...newSale(newUuid(), state.register), notice: NOTICE_DONE };
+    default:
+      // Odpověď, které okno nerozumí, není potvrzení — zkusí to znovu.
+      return { ...idle, problem: PROBLEM_OFFLINE, failures: state.failures + 1 };
+  }
+}
+
+/**
+ * Prodej z operace `open` — při otevření kasy i při pravidelné obnově.
+ * Rozepsané změny a běžící uložení mají přednost: ty srovná `save`.
+ *
+ * @param {object} state
+ * @param {{uuid: string, state: string, revision?: number, rows?: Array<object>}|null} sale
+ * @param {() => string} newUuid
+ */
+export function adoptOpened(state, sale, newUuid) {
+  if (state.sending !== null || isDirty(state)) return state;
+  if (sale === null || sale === undefined) {
+    // Server prodej nezná: buď ještě nevznikl, nebo ho zrušilo jiné okno či úklid.
+    return state.revision === 0 ? state : { ...newSale(newUuid(), state.register), notice: NOTICE_MISSING };
+  }
+  if (sale.state !== 'open') {
+    return { ...newSale(newUuid(), state.register), notice: state.revision === 0 ? null : NOTICE_DONE };
+  }
+  if (Number(sale.revision) === state.revision) return state;
+  // První otevření (obnovená stránka) hlášku nechce, změna za běhu ano.
+  return confirmedSale(state, sale, state.revision === 0 ? null : NOTICE_CONFLICT);
+}
+
+/** Je na serveru co rušit? Prodej, který server nezná, stačí zahodit v okně. */
+export function needsServerCancel(state) {
+  return state.revision > 0;
+}
+
+/**
+ * Smyčka ukládání: drží nejvýš jedno uložení, po výpadku to zkouší znovu.
+ *
+ * @param {object} options
+ * @param {(operation: string, body: object) => Promise<object|null>} options.write  `api.write` miniaplikace
+ * @param {() => object} options.getState
+ * @param {(state: object) => void} options.setState
+ * @param {() => string} options.newUuid
+ * @param {(fn: () => void, ms: number) => unknown} [options.setTimer]
+ * @param {(handle: unknown) => void} [options.clearTimer]
+ */
+export function createSaveLoop({ write, getState, setState, newUuid, setTimer = setTimeout, clearTimer = clearTimeout }) {
+  let running = null;
+  let timer = null;
+  let stopped = false;
+
+  function clear() {
+    if (timer !== null) {
+      clearTimer(timer);
+      timer = null;
+    }
+  }
+
+  /** Uloží, je-li co a nic neběží. Volá se po každé změně řádků. */
+  function poke() {
+    if (stopped || running !== null) return;
+    clear();
+    const state = getState();
+    if (!shouldSave(state)) return;
+
+    const { state: saving, request } = beginSave(state);
+    setState(saving);
+    // Odeslání odchází hned — obrazovka nesmí mezi změnou a uložením zavřít okno bez pokusu.
+    let sent;
+    try {
+      sent = Promise.resolve(write('save', request));
+    } catch (error) {
+      sent = Promise.reject(error);
+    }
+    running = sent
+      .catch(() => ({ success: false, error: { code: 'NETWORK_ERROR' } }))
+      .then((envelope) => {
+        running = null;
+        if (stopped) return;
+        const current = getState();
+        // Prodej mezitím nahradil jiný (zrušení, přepnutí kasy): odpověď už nikomu nepatří.
+        if (current.uuid !== request.sale || current.sending === null) return;
+        const next = finishSave(current, envelope, newUuid);
+        setState(next);
+        if (next.problem === PROBLEM_OFFLINE) {
+          timer = setTimer(() => {
+            timer = null;
+            poke();
+          }, retryDelay(next.failures));
+        } else {
+          poke();
+        }
+      });
+  }
+
+  return {
+    poke,
+    /** Čeká na běžící uložení (před zrušením prodeje a přepnutím kasy). */
+    settled: () => running ?? Promise.resolve(),
+    /** Čeká se na další pokus po výpadku? */
+    waiting: () => timer !== null,
+    stop() {
+      stopped = true;
+      clear();
+    },
+  };
+}

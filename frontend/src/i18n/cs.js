@@ -62,6 +62,9 @@ export default {
   'app.loadFailed.title': 'Aplikaci se nepodařilo načíst',
   'app.loadFailed.text': 'Zkontrolujte připojení a načtěte stránku znovu.',
   'app.loadFailed.reload': 'Načíst znovu',
+  // Miniaplikace Kasa (#222) — prodejní obrazovka doplňku Maloobchodní kasa.
+  'posApp.preparing.title': 'Prodejní obrazovka se připravuje',
+  'posApp.preparing.text': 'Kasy, skupiny a tlačítka jde nastavit v Nastavení. Prodávat tady půjde, až bude obrazovka hotová.',
   // Miniaplikace Hodiny (#184 U7) — testovací miniaplikace vývojářského doplňku.
   'clockApp.environment': 'Prostředí',
   'clockApp.dataSource': 'Zdroj dat',
