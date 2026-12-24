@@ -462,6 +462,64 @@ class PaymentTest extends IntegrationTestCase
         }
     }
 
+    public function testTodaySalesListDoneSalesOfTheRegisterWithTheStateOfTheReceipt(): void
+    {
+        $today = new \DateTimeImmutable('today');
+        $noon = $today->setTime(12, 0);
+        $list = fn (?\DateTimeImmutable $now = null): array => $this->ok('sales', 'GET', ['register' => (string) $this->register], $now ?? $noon);
+
+        // Tři zaplacené prodeje v daný čas dne; čtvrtý jen rozpracovaný.
+        $paid = [];
+        foreach (['a' => ['cash', '08:00:00'], 'b' => ['card', '09:30:00'], 'c' => ['cash', '11:15:00']] as $suffix => [$method, $time]) {
+            $uuid = self::UUID . $suffix;
+            $amount = $this->sale($uuid, 1)[$method]['amount'];
+            $at = new \DateTimeImmutable($today->format('Y-m-d') . ' ' . $time);
+            $result = $this->ok('pay', 'POST', ['sale' => $uuid, 'register' => $this->register, 'revision' => 1, 'method' => $method, 'amount' => $amount], $at);
+            $this->assertSame('paid', $result['status']);
+            $paid[$suffix] = $result['sale']['paid'];
+        }
+        $this->sale(self::UUID . 'd', 2);
+
+        // Dokončený prodej jiné kasy do seznamu nepatří.
+        $other = $this->db->insertRow(self::REGISTERS, [
+            'name' => self::PREFIX . ' terasa', 'cash_desk' => $this->cashDesk, 'pay_cash' => 1, 'pay_card' => 0, 'docState' => 40, 'docStateMain' => 3,
+        ]);
+        $this->db->execute('UPDATE %n SET [register] = %i WHERE [sale_uuid] = %s', SaleStore::TABLE, $other, self::UUID . 'c');
+
+        $data = $list();
+        $this->assertSame($today->format('Y-m-d'), $data['date']);
+        $this->assertFalse($data['more']);
+        $this->assertSame([self::UUID . 'b', self::UUID . 'a'], array_column($data['sales'], 'uuid'), 'nejnovější první, jen tahle kasa a jen dokončené');
+        $this->assertSame(['ok', 'ok'], array_column($data['sales'], 'receipt'));
+        $this->assertSame(
+            [
+                'uuid' => self::UUID . 'b', 'completedAt' => $today->format('Y-m-d') . ' 09:30:00', 'docId' => $paid['b']['docId'],
+                'docNumber' => $paid['b']['docNumber'], 'amount' => $paid['b']['amount'], 'method' => 'card', 'receipt' => 'ok',
+            ],
+            $data['sales'][0],
+        );
+        $this->assertSame([self::UUID . 'c'], array_column($this->ok('sales', 'GET', ['register' => (string) $other], $noon)['sales'], 'uuid'));
+
+        // Storno a koš prodejky: prodej v seznamu zůstává se stavem dokladu (U42).
+        $this->db->execute('UPDATE [docs_core_heads] SET [docState] = 30 WHERE [id] = %i', $paid['a']['docId']);
+        $this->db->execute('UPDATE [docs_core_heads] SET [docState] = 90 WHERE [id] = %i', $paid['b']['docId']);
+        $states = array_column($list()['sales'], 'receipt', 'uuid');
+        $this->assertSame([self::UUID . 'b' => 'deleted', self::UUID . 'a' => 'cancelled'], $states);
+
+        // Hranice dne: půlnoc dneška patří dnešku, poslední vteřina včerejška ne.
+        $this->db->execute('UPDATE %n SET [completed_at] = %s WHERE [sale_uuid] = %s', SaleStore::TABLE, $today->format('Y-m-d') . ' 00:00:00', self::UUID . 'a');
+        $this->db->execute('UPDATE %n SET [completed_at] = %s WHERE [sale_uuid] = %s', SaleStore::TABLE, $today->modify('-1 second')->format('Y-m-d H:i:s'), self::UUID . 'b');
+        $this->assertSame([self::UUID . 'a'], array_column($list()['sales'], 'uuid'));
+        $this->assertSame([self::UUID . 'a'], array_column($list($today->setTime(23, 59, 59))['sales'], 'uuid'));
+        $this->assertSame([self::UUID . 'b'], array_column($list($today->modify('-1 day')->setTime(23, 0))['sales'], 'uuid'), 'včera večer vidí včerejší');
+        $this->assertSame([], $list($today->modify('+1 day'))['sales'], 'zítra začíná prázdný den');
+
+        // Čtení — neznámá kasa je 422.
+        $refused = $this->call('sales', 'GET', ['register' => '999999999'], $noon);
+        $this->assertSame(MiniAppOutcome::INVALID, $refused->status);
+        $this->assertSame('register_unavailable', $refused->details[0]['code']);
+    }
+
     public function testPaymentIsAWriteAndChecksItsInput(): void
     {
         $uuid = self::UUID . 'a';
@@ -574,7 +632,7 @@ class PaymentTest extends IntegrationTestCase
     }
 
     /** @param array<string, mixed> $input */
-    private function call(string $operation, string $method, array $input): MiniAppOutcome
+    private function call(string $operation, string $method, array $input, ?\DateTimeImmutable $now = null): MiniAppOutcome
     {
         $registry = MiniAppRegistry::fromConfig($this->config);
         $declaration = $registry->get('pos');
@@ -584,7 +642,7 @@ class PaymentTest extends IntegrationTestCase
         $ctx = new MiniAppContext(
             'pos',
             $this->db,
-            new \DateTimeImmutable(),
+            $now ?? new \DateTimeImmutable(),
             $this->config,
             $this->dsConfig,
             'cs',
@@ -602,9 +660,9 @@ class PaymentTest extends IntegrationTestCase
      * @param array<string, mixed> $input
      * @return array<string, mixed>
      */
-    private function ok(string $operation, string $method, array $input): array
+    private function ok(string $operation, string $method, array $input, ?\DateTimeImmutable $now = null): array
     {
-        $outcome = $this->call($operation, $method, $input);
+        $outcome = $this->call($operation, $method, $input, $now);
         $this->assertSame(MiniAppOutcome::OK, $outcome->status, $operation . ': ' . json_encode($outcome->details, JSON_UNESCAPED_UNICODE));
         return $outcome->data;
     }

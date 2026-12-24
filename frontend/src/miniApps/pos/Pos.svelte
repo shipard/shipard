@@ -32,11 +32,12 @@
   import { DATA_SOURCE_ID } from '../../api/config.js';
   import { pageCanPrintPos, submitPrintJob } from '../../api/printJobs.js';
   import { t } from '../../i18n/index.js';
-  import { iconPrint, iconSearch } from '../../icons.js';
+  import { iconList, iconPrint, iconSearch } from '../../icons.js';
   import { isNativeAvailable, nativeInfo } from '../../native/bridge.js';
   import { randomUuid } from '../../native/bytes.js';
   import { printJobErrorKey, printJobSuccessKey } from '../../native/printJobs.js';
   import { onScan } from '../../native/scanRouter.js';
+  import { openRecord } from '../route.js';
   import { authStore } from '../../stores/auth.svelte.js';
   import { nativeStore } from '../../stores/native.svelte.js';
   import { noticeStore } from '../../stores/notice.svelte.js';
@@ -50,6 +51,7 @@
   import PosRows from './PosRows.svelte';
   import PosSearchDialog from './PosSearchDialog.svelte';
   import PosTiles from './PosTiles.svelte';
+  import PosTodaySales from './PosTodaySales.svelte';
   import PosTotal from './PosTotal.svelte';
   import { itemAsButton, scanGate, scanOutcome, searchText } from './itemSearch.js';
   import {
@@ -107,6 +109,7 @@
     withRows,
   } from './saleSync.js';
   import { hasTwoColumns } from './screenLayout.js';
+  import { RECEIPTS_VIEWER } from './todaySales.js';
   import { createWedgeDetector, isTextEntry } from './wedgeScanner.js';
 
   let { app, api } = $props();
@@ -156,6 +159,8 @@
   let ownPaidUuid = null;
   let printing = $state(false);
   let printFailure = $state(null);
+  // Dialog Dnešní prodeje (U42).
+  let todayOpen = $state(false);
 
   // Obnova tlačítek a prodeje: běží nejvýš jedna, čas poslední hlídá návrat do okna.
   let refreshing = false;
@@ -527,7 +532,7 @@
       searchEnabled,
       blocked: readOnly || sessionExpired,
       // Během úhrady čtečka nic nepřidá (U34).
-      dialogOpen: ask !== null || editKey !== null || confirmCancel || pay !== null,
+      dialogOpen: ask !== null || editKey !== null || confirmCancel || pay !== null || todayOpen,
     });
   }
 
@@ -734,6 +739,15 @@
           {#if canSwitch}
             <Button label={t('posApp.register.switch')} variant="ghost" size="sm" onclick={switchRegister} testid="pos-switch-register" />
           {/if}
+          <Button
+            label={t('posApp.today.open')}
+            icon={iconList}
+            variant="ghost"
+            size="sm"
+            disabled={sessionExpired || pay !== null}
+            onclick={() => (todayOpen = true)}
+            testid="pos-today-open-list"
+          />
           {#if searchEnabled}
             <Button
               label={t('posApp.search.open')}
@@ -841,6 +855,19 @@
       exact={searchExact}
       onPick={pickFound}
       onClose={() => (searchOpen = false)}
+    />
+  {/if}
+
+  {#if todayOpen}
+    <PosTodaySales
+      load={() => api.read('sales', { register: screen.register.id })}
+      currency={screen.currency}
+      canPrint={posPrint}
+      {printing}
+      onPrint={printReceipt}
+      onOpen={(docId) => openRecord(RECEIPTS_VIEWER, docId)}
+      onExpired={() => authStore.clearAuth()}
+      onClose={() => (todayOpen = false)}
     />
   {/if}
 

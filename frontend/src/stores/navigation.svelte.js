@@ -49,6 +49,8 @@ let searchFocusRequest = $state(0);
 // Deep-link stash z main.js (před mountem, přežije login obrazovku) —
 // nereaktivní: čte se jednou po loadu app navigace.
 let pendingReportDeepLink = null;
+// Adresa záznamu z main.js (utils/recordLink.js) — stejný stash.
+let pendingRecordLink = null;
 // App navigační strom — načítá ho loadAppNavTree() (volá AppShell při
 // vstupu do app módu; strom potřebují oba shelly i paleta). Účel: derivace
 // `activeSection` (žádný zápis při navigaci → nemůže zestárnout, funguje
@@ -245,6 +247,41 @@ function requestSearchFocus() {
   if (wantsSearchFocus(currentActiveItem(), true)) searchFocusRequest += 1;
 }
 
+/** main.js: stash adresy záznamu před mountem (utils/recordLink.js). */
+function setPendingRecordLink(link) {
+  pendingRecordLink = link;
+}
+
+/**
+ * Otevření adresy záznamu — po načtení app navigace, PŘED
+ * ensureDefaultActiveItem. Viewer z navigace dostane svůj popisek a ikonu,
+ * jiný se otevře jako ad-hoc cíl (stejně jako proklik z dashboardu);
+ * záznam si viewer vyzvedne přes `consumePendingRecordId()`. Jednorázové.
+ *
+ * @returns {boolean} true když se viewer otevřel
+ */
+function activateRecordLink(navTree) {
+  const link = pendingRecordLink;
+  pendingRecordLink = null;
+  if (!link || mode !== 'app' || appActiveItem !== null) {
+    return false;
+  }
+  navigateToViewer(link.viewerId, link.recordId);
+  const leaf = findLeafById(navTree, 'viewer:' + link.viewerId);
+  if (leaf) {
+    appActiveItem = {
+      ...appActiveItem,
+      id: leaf.id,
+      label: leaf.label,
+      icon: leaf.icon ?? null,
+      table: leaf.table ?? null,
+      filter: leaf.filter ?? null,
+      fixedViewGroup: leaf.fixedViewGroup ?? null,
+    };
+  }
+  return true;
+}
+
 /** main.js: stash deep-linku reportu před mountem (URL se nečistí). */
 function setPendingReportDeepLink(link) {
   pendingReportDeepLink = link;
@@ -375,6 +412,7 @@ async function loadAppNavTree() {
     }
     appNavTree = response.data;
     activateReportDeepLink(appNavTree);
+    activateRecordLink(appNavTree);
     ensureDefaultActiveItem(appNavTree);
   } catch {
     appNavError = { code: 'failed', message: null };
@@ -512,6 +550,7 @@ export const navigationStore = {
   consumePendingSearchFocus,
   requestSearchFocus,
   setPendingReportDeepLink,
+  setPendingRecordLink,
   consumePendingReportParams,
   activateReportDeepLink,
   ensureDefaultActiveItem,

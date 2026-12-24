@@ -3,6 +3,7 @@
 // Patří do hlavního chunku: čte ji start aplikace, přihlášení i navigace.
 import { DS_PREFIX } from '../api/config.js';
 import { appPath, documentLinks, miniAppIdFromPath, miniAppPath, signInReturnPath } from '../utils/miniAppRoute.js';
+import { recordPath } from '../utils/recordLink.js';
 
 /**
  * Id miniaplikace, na jejíž adrese dokument právě je, nebo `null` = hlavní
@@ -35,6 +36,24 @@ export function signInReturnUrl(target) {
  */
 export function openMiniApp(miniAppId) {
   window.open(miniAppUrl(miniAppId), '_blank', 'noopener');
+}
+
+/** Adresa záznamu v hlavní aplikaci (`utils/recordLink.js`), nebo `null`. */
+export function recordUrl(viewerId, recordId) {
+  return recordPath(DS_PREFIX, viewerId, recordId);
+}
+
+/**
+ * Otevře záznam v hlavní aplikaci v novém okně (#222 U42). Adresa aplikace,
+ * ne API — relaci si okno vezme z `localStorage`.
+ *
+ * @returns {boolean} `false` = neplatný viewer nebo záznam, nic se neotevřelo
+ */
+export function openRecord(viewerId, recordId) {
+  const url = recordUrl(viewerId, recordId);
+  if (url === null) return false;
+  window.open(url, '_blank', 'noopener');
+  return true;
 }
 
 /** Otevře hlavní aplikaci v novém okně (odkaz z miniaplikace, U6). */

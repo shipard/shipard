@@ -576,7 +576,21 @@ Shell je Svelte komponenta registrovaná v mapě
 - **App nav strom** načítá `navigationStore.loadAppNavTree()` (trigger:
   AppShell `$effect` při vstupu do app módu) — strom potřebují všechny
   shelly i paleta, fetch nesmí záviset na namontovaném shellu. Ordering
-  side-effectů (strom → deep-link reportu → default položka) drží store.
+  side-effectů (strom → deep-link reportu → adresa záznamu → default
+  položka) drží store.
+- **Adresa záznamu** (`utils/recordLink.js`, #222 U42):
+  `/app/?viewer=<id vieweru>&record=<id>` otevře po načtení navigace viewer
+  s vybraným záznamem. Slouží odkazům z jiného okna — miniaplikace ji
+  otevírá přes `openRecord(viewerId, recordId)` z `miniApps/route.js` (kasa
+  → prodejka). `main.js` oba parametry přečte ze snímku query před mountem
+  (`parseRecordLink()` — platné id vieweru v tečkové notaci a kladné id
+  záznamu, jinak nic) a **adresu hned vyčistí**: výběr v seznamu se dál
+  mění a obnovení stránky by vracelo k záznamu, na kterém uživatel už není.
+  Stash v `navigationStore` přežije přihlašovací obrazovku;
+  `activateRecordLink()` pak volá `navigateToViewer()` a viewer z navigace
+  dostane svůj popisek a ikonu. Oprávnění neřeší — viewer, na který
+  uživatel nemá právo, se zachová jako při jakémkoli jiném prokliku. Návrat
+  z přihlášení u poskytovatele (OIDC) adresu záznamu nenese.
 
 Výchozí (sidebar) layout je bez horní lišty — logo a uživatelské info
 jsou integrovány v sidebaru:
@@ -1136,6 +1150,7 @@ Všechno žije v `frontend/src/miniApps/pos/`, texty pod klíči `posApp.*`.
   | `saleRows.js` | řádky prodeje: slučování stejné položky, − / +, úprava, co se ptá tlačítko, sladění s řádky ze serveru |
   | `saleSync.js` | stav prodeje a přechody (`beginSave` → `finishSave`), smyčka ukládání `createSaveLoop()` — síť a časovače dostává zvenku; částky k úhradě ze serveru (`payables`) a zaplacený prodej s výsledkem (`doneSale()`, `isDone()`) |
   | `payment.js` | úhrada: způsoby kasy s částkami ze serveru, Přijato a Vrátit, rychlé bankovky, přechody `beginPay` → `finishPay` / `resolveCheck` a běh `createPayRun()` (níže) |
+  | `todaySales.js` | čtení odpovědi operace `sales`, štítek stavu prodejky, co jde vytisknout a otevřít |
   | `afterPay.js` | co se po zaplacení stane samo (tisk účtenky, zásuvka) a značky v paměti prohlížeče, aby se to stalo jednou za prodej (níže) |
   | `registerChoice.js` | pořadí výběru kasy, `deviceId` z mostu s limitem 2 s, paměť prohlížeče pod klíčem se zdrojem dat |
   | `itemSearch.js` | co s načteným kódem, hledání se zdržením psaní a zahozením staršího výsledku |
@@ -1172,6 +1187,13 @@ Všechno žije v `frontend/src/miniApps/pos/`, texty pod klíči `posApp.*`.
   stránky — tam bez Přijato a Vrátit. Okno, které se o zaplacení dozvědělo
   jinak než odpovědí `pay` (`save` vrátil `done`), si výsledek načte přes
   `open`.
+- **Dnešní prodeje** (`PosTodaySales`, `todaySales.js`, U42): dialog
+  z lišty kasy čte operaci `sales` — čas, číslo prodejky, částka, úhrada
+  a štítek stavu prodejky (Storno, Smazáno, Rozpracováno, Bez prodejky;
+  V pořádku štítek nemá). **Vytisknout účtenku** jen u prodejky V pořádku
+  a jen s tiskárnou, **Otevřít v Shipardu** u každé existující prodejky —
+  otevře adresu záznamu vieweru `docs.cashRegister.heads` v novém okně
+  (`openRecord()`). Dialog jen čte; stornuje se v Shipardu.
 - **Tisk účtenky a zásuvka** (`afterPay.js`, U40, U41) jdou sdíleným
   `submitPrintJob()` — tisk `docs.cashRegister.receiptPos` nad prodejkou,
   zásuvka úlohou `drawer` — a jen tam, kde stránka tisknout smí
@@ -1224,6 +1246,10 @@ Všechno žije v `frontend/src/miniApps/pos/`, texty pod klíči `posApp.*`.
   `pos-pay-refused`, `pos-result` (`pos-result-amount`,
   `pos-result-received`, `pos-result-change`, `pos-result-number`,
   `pos-result-print`, `pos-result-next`, `pos-result-loading`),
+  `pos-today-open-list`, `pos-today-dialog` (`pos-today-list`,
+  `pos-today-sale` s `data-receipt` a `data-doc`, `pos-today-print`,
+  `pos-today-open`, `pos-today-empty`, `pos-today-more`,
+  `pos-today-failed`, `pos-today-retry`, `pos-today-close`),
   `pos-ask-dialog`, `pos-row-dialog`, `pos-search-open`,
   `pos-search-dialog`, `pos-search-input`, `pos-search-results`,
   `pos-search-item`, `pos-search-empty`, `pos-search-more`.

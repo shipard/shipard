@@ -117,7 +117,8 @@ final readonly class StoredSale
         ];
     }
 
-    private static function dateTime(mixed $value): ?string
+    /** Čas z databáze jako `Y-m-d H:i:s` — generická vrstva ho vrací i jako objekt nebo s `T`. */
+    public static function dateTime(mixed $value): ?string
     {
         if ($value instanceof \DateTimeInterface) {
             return $value->format('Y-m-d H:i:s');

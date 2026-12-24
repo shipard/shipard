@@ -18,6 +18,7 @@ use Shipard\Module\Economy\Pos\Sale\RegisterScreen;
 use Shipard\Module\Economy\Pos\Sale\SalePayment;
 use Shipard\Module\Economy\Pos\Sale\SaleService;
 use Shipard\Module\Economy\Pos\Sale\SaleStore;
+use Shipard\Module\Economy\Pos\Sale\TodaySales;
 
 /**
  * Operace miniaplikace `pos` — prodejní obrazovky kasy (#222 D1, D6).
@@ -34,6 +35,7 @@ use Shipard\Module\Economy\Pos\Sale\SaleStore;
  * | `cancel` | POST | zrušení rozpracovaného prodeje |
  * | `pay` | POST | úhrada: prodejka V pořádku a dokončení prodeje v jedné transakci |
  * | `search` | GET | hledání položek textem; `exact=1` = přesná shoda EAN, kódu nebo SKU (čtečka) |
+ * | `sales` | GET | dnešní dokončené prodeje kasy se stavem prodejky |
  */
 class PosApi implements MiniAppApi
 {
@@ -51,6 +53,7 @@ class PosApi implements MiniAppApi
             'cancel'    => 'POST',
             'pay'       => 'POST',
             'search'    => 'GET',
+            'sales'     => 'GET',
         ];
     }
 
@@ -73,6 +76,7 @@ class PosApi implements MiniAppApi
                 $input['q'] ?? null,
                 self::flag($input, 'exact'),
             ),
+            'sales'     => $this->todaySales($ctx)->of(self::id($input, 'register'), $ctx->now),
         };
     }
 
@@ -183,6 +187,11 @@ class PosApi implements MiniAppApi
     protected function search(MiniAppContext $ctx): ItemSearch
     {
         return new ItemSearch($ctx->db, new Registers($ctx->db), $this->availability($ctx), Texts::of($ctx->config));
+    }
+
+    protected function todaySales(MiniAppContext $ctx): TodaySales
+    {
+        return new TodaySales($ctx->db, new Registers($ctx->db), Texts::of($ctx->config));
     }
 
     /** Prodejnost položek k dnešku zdroje dat — dnešek dává kontext, ne hodiny procesu. */

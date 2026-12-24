@@ -14,10 +14,12 @@ use Shipard\Module\Economy\Pos\Sale\Payables;
 use Shipard\Module\Economy\Pos\Sale\RegisterScreen;
 use Shipard\Module\Economy\Pos\Sale\SalePayment;
 use Shipard\Module\Economy\Pos\Sale\SaleService;
+use Shipard\Module\Economy\Pos\Sale\TodaySales;
 use Shipard\Module\Economy\Pos\Texts;
 use Shipard\Tests\Unit\Module\Economy\Pos\Device\FakeDeviceSettings;
 use Shipard\Tests\Unit\Module\Economy\Pos\Sale\FakeRegisters;
 use Shipard\Tests\Unit\Module\Economy\Pos\Sale\FakeSaleDocuments;
+use Shipard\Tests\Unit\Module\Economy\Pos\Sale\FakeTodaySales;
 use Shipard\Tests\Unit\Module\Economy\Pos\Sale\FoundItemSearch;
 use Shipard\Tests\Unit\Module\Economy\Pos\Sale\InMemorySaleStore;
 
@@ -61,7 +63,13 @@ class PosApiTest extends TestCase
                 /** @var list<FoundItemSearch> */
                 public array $searches = [],
                 public ?FakeSaleDocuments $documents = null,
+                public ?FakeTodaySales $today = null,
             ) {}
+
+            protected function todaySales(MiniAppContext $ctx): TodaySales
+            {
+                return $this->today ??= new FakeTodaySales($this->registers, $this->texts);
+            }
 
             protected function screen(MiniAppContext $ctx): RegisterScreen
             {
@@ -225,6 +233,22 @@ class PosApiTest extends TestCase
         $this->assertSame('exact', $this->refused('search', ['register' => '1', 'q' => 'ka', 'exact' => 'yes'])->details[0]['field']);
         $this->assertSame('register', $this->refused('search', ['q' => 'ka'])->details[0]['field']);
         $this->assertSame('q', $this->refused('search', ['register' => '1'])->details[0]['field']);
+    }
+
+    public function testSalesListsTodayOfTheContextForTheRegister(): void
+    {
+        $api = $this->api();
+
+        $data = $api->run('sales', ['register' => '2'], $this->context(now: '2026-12-24 23:30:00'));
+
+        $this->assertSame(['date' => '2026-12-24', 'sales' => [], 'more' => false], $data);
+        $this->assertSame(
+            ['register' => 2, 'from' => '2026-12-24 00:00:00', 'to' => '2026-12-25 00:00:00'],
+            array_diff_key($api->today->asked[0], ['limit' => true]),
+        );
+        $this->assertSame('GET', $api->operations()['sales'], 'jen čte — jde i ve zdroji dat jen ke čtení');
+        $this->assertSame('register', $this->refused('sales', [])->details[0]['field']);
+        $this->assertSame('register_unavailable', $this->refused('sales', ['register' => '99'])->details[0]['code']);
     }
 
     public function testPayTakesTheTimeOfTheContextAndReturnsTheReceipt(): void

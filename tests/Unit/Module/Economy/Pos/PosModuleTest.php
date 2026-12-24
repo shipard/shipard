@@ -93,7 +93,7 @@ class PosModuleTest extends TestCase
 
         // Co zapisuje, je POST — zdroj dat jen ke čtení to odmítne před třídou.
         $this->assertSame(
-            ['registers' => 'GET', 'open' => 'GET', 'save' => 'POST', 'cancel' => 'POST', 'pay' => 'POST', 'search' => 'GET'],
+            ['registers' => 'GET', 'open' => 'GET', 'save' => 'POST', 'cancel' => 'POST', 'pay' => 'POST', 'search' => 'GET', 'sales' => 'GET'],
             (new PosApi())->operations(),
         );
     }

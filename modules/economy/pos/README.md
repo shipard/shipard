@@ -231,6 +231,7 @@ službách bez HTTP.
 | `cancel` | POST | zrušení rozpracovaného prodeje (záznam zmizí) |
 | `pay` | POST | úhrada: prodejka V pořádku a dokončení prodeje v jedné transakci |
 | `search` | GET | hledání položek: `q` = text, `exact=1` = přesná shoda EAN, kódu nebo SKU (čtečka) |
+| `sales` | GET | dnešní dokončené prodeje kasy se stavem prodejky (`register`) |
 
 - **Kasa prodává V pořádku i V opravě** (`RegisterDocument::SELLING_STATES`,
   čte `Sale\Registers`); jiná se neotevře ani neuloží.
@@ -322,6 +323,24 @@ V pořádku** a prodej dokončí (`tasks/pos-payment.md`, #222 D7, U33–U38).
 - Úhrada potřebuje registr dokumentů, definice tabulek a dispečera událostí
   z `MiniAppContext`; bez nich končí výjimkou, ne prodejkou bez zaúčtování.
 
+## Dnešní prodeje (`Sale\TodaySales`)
+
+Operace `sales` vrací dokončené prodeje **jedné kasy** za dnešek zdroje dat
+(U42), nejnovější první: `{date, sales: [{uuid, completedAt, docId,
+docNumber, amount, method, receipt}], more}`.
+
+- **Jeden dotaz** nad dokončenými prodeji (index `idx_register_done`) se
+  stavem dokladu přes `LEFT JOIN`. Hranice dne `[dnes 00:00, zítra 00:00)`
+  jdou parametrem z času kontextu — v SQL není funkce času.
+- **Stav prodejky** `receipt` je odvozený ze stavu dokladu: `ok` (V pořádku),
+  `cancelled` (Storno), `deleted` (koš), `edited` (Koncept, V opravě),
+  `missing` (doklad už není — `docId` je pak `null`). Stornovaný a smazaný
+  prodej v seznamu **zůstává**; částku drží prodej, ne doklad.
+- Nejvýš 500 prodejů (`more` říká, že jich bylo víc). Součty dne tu nejsou —
+  budou v uzávěrce.
+- Dokončené prodeje se nemažou (U43): `pos-sales-prune` uklízí jen
+  rozpracované.
+
 ## Prodejní obrazovka (frontend)
 
 Komponenta miniaplikace `pos` — vstup `frontend/src/miniApps/pos/Pos.svelte`,
@@ -352,7 +371,12 @@ prodej přes `open` — podrobně `docs/frontend.md` → Miniaplikace Kasa.
 (`submitPrintJob()`, tisk `docs.cashRegister.receiptPos`): u kasy s tiskem
 Vždy vyjde účtenka sama, jinak tlačítkem Vytisknout účtenku; zásuvku otevírá
 kasa s volbou Otevřít zásuvku při hotovosti po úhradě hotově. V prohlížeči
-bez aplikace tlačítko tisku není a nic se netiskne. Množství a cena se zadávají sdílenou
+bez aplikace tlačítko tisku není a nic se netiskne.
+**Dnešní prodeje** (`PosTodaySales`) otevírá tlačítko v liště kasy: seznam
+z operace `sales`, Vytisknout účtenku u prodejky V pořádku a Otevřít
+v Shipardu — adresa záznamu hlavní aplikace
+`/app/?viewer=docs.cashRegister.heads&record=<id>` v novém okně
+(`docs/frontend.md` → Adresa záznamu). Množství a cena se zadávají sdílenou
 číselnou klávesnicí `components/ui/NumberPad.svelte` (logika
 `utils/numberPad.js`), hardwarová klávesnice funguje také. Rozložení řídí
 změřená plocha (`screenLayout.js`): dva sloupce od šířky `48rem`, když je
@@ -411,8 +435,9 @@ s prázdným prodejem a jen když ji neurčilo zařízení.
 
 ## Co zatím není
 
-- Přehled dnešních prodejů.
 - Tisk účtenky z prohlížeče a účtenka na displeji (čtvrtý task).
+- Vratka, storno z kasy a součty dne (uzávěrka) — prodejka se stornuje
+  v Shipardu.
 - Vynucení kasy zařízení na serveru — `deviceId` je nápověda (výše).
 - Návod pro uživatele v `help/`.
 - Datové sady a převod nastavení kasy ze starého Shipardu — kasa nemá
@@ -423,13 +448,14 @@ s prázdným prodejem a jen když ji neurčilo zařízení.
 - `tests/Unit/Module/Economy/Pos/` — modul a tabulky, dokumenty, zámky,
   prodejnost, viewer, formuláře, texty, akce převzetí, operace miniaplikace
   a úklid; `Sale/` — řádky prodeje, uložení a souběh, otevření kasy, zápis,
-  hledání položek, částky k úhradě, pokyn prodejky a úhrada (`SalePaymentTest`
-  — opakování, souběh, odmítnutí, selhání uprostřed); `Device/` — čtení kasy a pokladny zařízení, kontrola
+  hledání položek, částky k úhradě, pokyn prodejky, úhrada (`SalePaymentTest`
+  — opakování, souběh, odmítnutí, selhání uprostřed) a dnešní prodeje; `Device/` — čtení kasy a pokladny zařízení, kontrola
   při uložení zařízení, záložka Kasa.
 - `tests/Integration/Pos/` — smazání skupiny s tlačítky, pořadí a přesun,
   zámek potvrzené kasy, převzetí tlačítek, prodej přes runner miniaplikací
   (`SalesTest`), úhrada se skutečným applierem a handlery dokladů
-  (`PaymentTest` — vlastní pokladna s řadou, druhé spojení pro souběh; test
+  (`PaymentTest` — vlastní pokladna s řadou, druhé spojení pro souběh,
+  dnešní prodeje s hranicí dne, stornem a košem; test
   obsazeného zámku čeká 10 s), kasa na zařízení přes formulář zařízení a operaci
   `registers` (`DeviceRegisterTest`). Zapisují, proto jen nad zdrojem dat
   třídy `free` se zapnutým doplňkem; jinak se přeskočí.

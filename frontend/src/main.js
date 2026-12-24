@@ -17,11 +17,12 @@ import { navigationStore } from './stores/navigation.svelte.js'
 import { parseOidcRedirect, parseOpAuth, parseSignInReturn } from './api/oidc.js'
 import { parseAuthAction } from './api/authActions.js'
 import { parseReportDeepLink } from './api/reports.js'
+import { parseRecordLink } from './utils/recordLink.js'
 import { exchangeOidc } from './api/auth.js'
 import { nativeStore } from './stores/native.svelte.js'
 import { NATIVE_MOCK_FLAG, isNativeAvailable } from './native/bridge.js'
 import { API_BASE_URL } from './api/config.js'
-import { miniAppUrl, syncDocumentLinks } from './miniApps/route.js'
+import { currentMiniAppId, miniAppUrl, syncDocumentLinks } from './miniApps/route.js'
 
 // Odkazy dokumentu (manifest, ikona) nese index.html relativně k /app/ —
 // dokument ale žije i na adrese miniaplikace /app/<id>/ (#184 U8).
@@ -146,6 +147,16 @@ async function boot() {
   const reportLink = parseReportDeepLink(search)
   if (!startupAction && !oidcRedirect && !opAuthTxn && reportLink) {
     navigationStore.setPendingReportDeepLink(reportLink)
+  }
+
+  // Adresa záznamu (?viewer=…&record=…, utils/recordLink.js): stash do
+  // storu a adresa se čistí — výběr v seznamu se pak mění a obnovení
+  // stránky by vracelo k záznamu, na kterém uživatel už není. V miniaplikaci
+  // se nečte (parametry patří hlavní aplikaci).
+  const recordLink = parseRecordLink(search)
+  if (!startupAction && !oidcRedirect && !opAuthTxn && !reportLink && recordLink && currentMiniAppId() === null) {
+    history.replaceState(null, '', window.location.pathname)
+    navigationStore.setPendingRecordLink(recordLink)
   }
 
   // Per-user preference (vzhled, jazyk) — jen když už jsme přihlášení
