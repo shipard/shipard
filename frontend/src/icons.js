@@ -164,10 +164,14 @@ import {
   faAlignLeft,
   faAlignCenter,
   faAlignRight,
+  faMinus,
+  faDeleteLeft,
 } from '@fortawesome/free-solid-svg-icons';
 
 // ── Akce (toolbary, tlačítka) ──────────────────────────────────
 export const iconAdd = faPlus;
+export const iconDecrease = faMinus; // − u množství (protějšek iconAdd jako +)
+export const iconBackspace = faDeleteLeft; // smazání posledního znaku na číselné klávesnici
 export const iconEdit = faPen;
 export const iconDelete = faTrash;
 export const iconSave = faFloppyDisk;

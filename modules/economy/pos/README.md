@@ -212,10 +212,24 @@ v tisícinách — místní celek je předběžný, platí server), `saleRows.js
 (slučování řádků, − / +, úprava), `saleSync.js` (stav prodeje, fronta
 ukládání a převzetí stavu ze serveru), `registerChoice.js` (pořadí výběru
 kasy a paměť prohlížeče) a `wedgeScanner.js` (čtečka v režimu klávesnice).
-Komponenta `Pos.svelte` je zatím zástupná.
+**Obrazovka** je `Pos.svelte` s dílčími komponentami tamtéž: výběr kasy
+(`PosRegisterChoice`), dlaždice tlačítek po skupinách (`PosTiles`), řádky
+prodeje s − / + (`PosRows`), celkem se Zrušit prodej a zatím neaktivním
+Zaplatit (`PosTotal`), dotaz tlačítka na množství nebo cenu (`PosAskDialog`)
+a úprava řádku (`PosRowDialog`). Množství a cena se zadávají sdílenou
+číselnou klávesnicí `components/ui/NumberPad.svelte` (logika
+`utils/numberPad.js`), hardwarová klávesnice funguje také. Rozložení řídí
+změřená plocha (`screenLayout.js`): dva sloupce od šířky `48rem`, když je
+plocha širší než vyšší, jinak řádky nahoře a tlačítka dole. Tlačítka
+a prodej se obnovují při návratu do okna a jednou za 5 minut; rozepsané
+řádky ani otevřený dialog obnova nepřepíše. Barvy dlaždic jsou tokeny
+`--shpd-color-tile-<klíč>-bg` / `-text` ve `styles/variables.css` pro oba
+vzhledy — klíče číselníku `buttonColors`, tokeny, dvojice v
+`scripts/check-contrast.py`, `tileColors.js` a třídy dlaždic drží pohromadě
+`PosModuleTest`.
 
-Obrazovka sama, hledání položek s odběrem čtečky a kasa na zařízení přijdou
-dalšími commity téhož tasku.
+Hledání položek s odběrem čtečky a kasa na zařízení přijdou dalšími commity
+téhož tasku.
 
 ## Co fáze 1 neřeší
 

@@ -103,6 +103,52 @@ class PosModuleTest extends TestCase
         );
     }
 
+    /**
+     * Paleta barev tlačítka (#222 D3): každý klíč číselníku má ve stylech
+     * tokeny podkladu a textu pro světlý i tmavý vzhled, hlídanou dvojici
+     * kontrastu a třídu dlaždice — a nic z toho nemá klíč navíc.
+     */
+    public function testEveryButtonColorHasTileTokensInBothThemes(): void
+    {
+        $keys = array_keys(JsoncParser::parseFile(self::MODULE . '/config/buttonColors.jsonc'));
+        $this->assertNotSame([], $keys);
+
+        $css = (string) file_get_contents(self::ROOT . '/frontend/src/styles/variables.css');
+        $dark = strpos($css, '[data-theme="dark"]');
+        $this->assertNotFalse($dark);
+        $themes = ['světlý' => substr($css, 0, $dark), 'tmavý' => substr($css, $dark)];
+        foreach ($themes as $theme => $block) {
+            preg_match_all('/--shpd-color-tile-([a-z]+)-(bg|text)\s*:/', $block, $m, PREG_SET_ORDER);
+            $found = [];
+            foreach ($m as [, $key, $part]) {
+                $found[$key][] = $part;
+            }
+            $this->assertSame($keys, array_keys($found), "klíče tokenů dlaždic, vzhled {$theme}");
+            foreach ($found as $key => $parts) {
+                $this->assertSame(['bg', 'text'], $parts, "tokeny dlaždice '{$key}', vzhled {$theme}");
+            }
+        }
+
+        $contrast = (string) file_get_contents(self::ROOT . '/scripts/check-contrast.py');
+        $this->assertSame(1, preg_match('/^TILES = \(([^)]*)\)/m', $contrast, $tiles));
+        preg_match_all('/"([a-z]+)"/', $tiles[1], $guarded);
+        $this->assertSame($keys, $guarded[1], 'dvojice dlaždic v kontrole kontrastu');
+
+        $palette = (string) file_get_contents(self::ROOT . '/frontend/src/miniApps/pos/tileColors.js');
+        $this->assertSame(1, preg_match('/TILE_COLORS = \[([^\]]*)\]/', $palette, $list));
+        preg_match_all("/'([a-z]+)'/", $list[1], $known);
+        $this->assertSame($keys, $known[1], 'klíče, které obrazovka umí vykreslit');
+
+        $tiles = (string) file_get_contents(self::ROOT . '/frontend/src/miniApps/pos/PosTiles.svelte');
+        foreach ($keys as $key) {
+            $this->assertStringContainsString(
+                ".shpd-pos-tile--{$key} { background-color: var(--shpd-color-tile-{$key}-bg); color: var(--shpd-color-tile-{$key}-text); }",
+                $tiles,
+            );
+        }
+        $this->assertSame(count($keys), preg_match_all('/^\s*\.shpd-pos-tile--[a-z]+ \{/m', $tiles));
+    }
+
     public function testSalesTableIsWrittenOnlyByItsService(): void
     {
         $table = self::table('economy_pos_sales');

@@ -12,7 +12,9 @@ import {
   isDirty,
   needsServerCancel,
   newSale,
+  rejectedRowIndexes,
   retryDelay,
+  retrySave,
   saveStatus,
   shouldSave,
   withRows,
@@ -180,6 +182,33 @@ test('zdroj dat jen ke čtení se neukládá opakovaně', () => {
   const more = withRows(readOnly, addEntry(readOnly.rows, entryFromButton(TEA), 'b').rows);
   assert.equal(shouldSave(more), false, 'ani po další změně');
   assert.equal(more.rows.length, 2);
+});
+
+test('zkusit znovu po zdroji dat jen ke čtení: uložení se pustí, jiný stav se nemění', () => {
+  const readOnly = finishSave(beginSave(withCoffee()).state, { success: false, error: { code: 'DS_READ_ONLY' } }, newUuid);
+  const retried = retrySave(readOnly);
+
+  assert.equal(shouldSave(retried), true);
+  assert.equal(retried.rows, readOnly.rows);
+
+  const offline = finishSave(beginSave(withCoffee()).state, NETWORK, newUuid);
+  assert.equal(retrySave(offline), offline);
+});
+
+test('odmítnuté řádky podle cest chyb', () => {
+  const details = [
+    { field: 'rows.1.item', code: 'item_itemArchived', message: 'x' },
+    { field: 'rows.1.price', code: 'price_not_allowed', message: 'x' },
+    { field: 'rows.12', code: 'x', message: 'x' },
+    { field: '_form', code: 'too_many_rows', message: 'x' },
+    { field: 'register', code: 'register_unavailable', message: 'x' },
+  ];
+  const rejected = finishSave(beginSave(withCoffee()).state, { success: false, error: { code: 'MINI_APP_INVALID', details } }, newUuid);
+
+  assert.deepEqual([...rejectedRowIndexes(rejected)], [1, 12]);
+  assert.deepEqual([...rejectedRowIndexes(withCoffee())], []);
+  // Oprava odmítnutí ruší.
+  assert.deepEqual([...rejectedRowIndexes(withRows(rejected, []))], []);
 });
 
 test('změna, která nic nemění, stav nechává', () => {

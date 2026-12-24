@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Kontrast hlídaných dvojic tokenů v obou vzhledech (#153 D88–D95, #156 D109–D112, #221 D227–D229).
+"""Kontrast hlídaných dvojic tokenů v obou vzhledech (#153 D88–D95, #156 D109–D112, #221 D227–D229, #222 D3).
 
 Tónové tokeny jsou laděné na pozadí stránky. Jinde — na sidebaru, na
 tónovaném podkladu, na vybraném řádku a v tmavém vzhledu — kontrast
@@ -72,6 +72,9 @@ THEMES = ("světlý", "tmavý")
 PAGE = ("bg", "bg-hover", "bg-secondary")
 TONES = ("danger", "warning", "success")
 STATES = ("concept", "edit", "confirmed", "archive", "trash", "cancelled", "done", "error")
+# Paleta dlaždic (#222 D3) — klíče barev tlačítka kasy; shodu s číselníkem
+# doplňku hlídá `PosModuleTest`.
+TILES = ("gray", "blue", "teal", "green", "yellow", "orange", "red", "purple")
 
 
 @dataclass(frozen=True)
@@ -142,6 +145,9 @@ def _pairs() -> list[Pair]:
     # Hláška Notice.
     for tone in ("info", "warning", "error", "success"):
         add([f"alert-{tone}-text"], [f"alert-{tone}-bg"], TEXT, "Notice")
+    # Dlaždice: text a cena tlačítka na jeho podkladu (#222 D3).
+    for tile in TILES:
+        add([f"tile-{tile}-text"], [f"tile-{tile}-bg"], TEXT, "#222 D3 dlaždice")
     return pairs
 
 

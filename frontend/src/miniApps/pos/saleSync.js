@@ -76,6 +76,28 @@ export function dismissNotice(state) {
   return state.notice === null ? state : { ...state, notice: null };
 }
 
+/** Obsluha chce uložení zkusit znovu, i když zdroj dat byl jen ke čtení. */
+export function retrySave(state) {
+  return state.problem === PROBLEM_READ_ONLY ? { ...state, problem: null } : state;
+}
+
+/**
+ * Indexy řádků, které server při posledním uložení odmítl — z cest chyb
+ * `rows.<index>.<pole>`. Platí, dokud obsluha řádky nezmění (`withRows`
+ * odmítnutí ruší), takže indexy sedí na řádky na obrazovce.
+ *
+ * @returns {Set<number>}
+ */
+export function rejectedRowIndexes(state) {
+  const indexes = new Set();
+  if (state.problem !== PROBLEM_REJECTED) return indexes;
+  for (const detail of state.details) {
+    const match = /^rows\.(\d+)(\.|$)/.exec(String(detail?.field ?? ''));
+    if (match) indexes.add(Number(match[1]));
+  }
+  return indexes;
+}
+
 /** Liší se obrazovka od toho, co potvrdil server? */
 export function isDirty(state) {
   return !sameRows(state.rows, state.savedRows);

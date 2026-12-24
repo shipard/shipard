@@ -1,29 +1,605 @@
 <script>
-  // Miniaplikace Kasa (#222 D1) — prodejní obrazovka maloobchodní kasy.
+  // Miniaplikace Kasa (#222 D1, D4, D6, D7) — prodejní obrazovka maloobchodní
+  // kasy: výběr kasy, tlačítka po skupinách, řádky rozpracovaného prodeje
+  // a celkem. Obrazovka reaguje hned a prodej se průběžně ukládá na server
+  // (U14); logika bez DOM je v sousedních modulech (saleRows.js, saleSync.js,
+  // registerChoice.js, money.js) a tahle komponenta ji jen spojuje se
+  // serverem, paměťí prohlížeče a dialogy.
   //
-  // Zatím jen zástupná komponenta: logika obrazovky bez DOM už v adresáři je
-  // (money.js, saleRows.js, saleSync.js, registerChoice.js, wedgeScanner.js),
-  // obrazovku samu přinese další commit tasku `tasks/pos-sale-screen.md`.
-  // Do té doby adresa `/app/pos/` říká, na čem je, místo hlášky o neznámé
-  // miniaplikaci.
+  // Co komponenta drží:
+  //   offer   nabídka kas z operace `registers`
+  //   screen  otevřená kasa z operace `open` (nastavení kasy, skupiny, měna)
+  //   sale    stav prodeje (saleSync.js) — jediné místo, kde se mění, jsou
+  //           `change()`, smyčka ukládání a převzetí stavu ze serveru
+  //
+  // Obnova (tlačítka i prodej) běží při návratu do okna a jednou za 5 minut;
+  // rozepsané řádky ani otevřený dialog nepřepíše (`adoptOpened`).
+  import { onDestroy } from 'svelte';
+  import Button from '../../components/ui/Button.svelte';
+  import ConfirmDialog from '../../components/ui/ConfirmDialog.svelte';
   import Notice from '../../components/ui/Notice.svelte';
+  import { DATA_SOURCE_ID } from '../../api/config.js';
   import { t } from '../../i18n/index.js';
+  import { randomUuid } from '../../native/bytes.js';
+  import { authStore } from '../../stores/auth.svelte.js';
+  import { noticeStore } from '../../stores/notice.svelte.js';
+  import { statusItemsStore } from '../../stores/statusItems.svelte.js';
+  import PosAskDialog from './PosAskDialog.svelte';
+  import PosRegisterChoice from './PosRegisterChoice.svelte';
+  import PosRowDialog from './PosRowDialog.svelte';
+  import PosRows from './PosRows.svelte';
+  import PosTiles from './PosTiles.svelte';
+  import PosTotal from './PosTotal.svelte';
+  import {
+    canSwitchRegister,
+    chooseRegister,
+    readRememberedRegister,
+    readRememberedSale,
+    saleUuidFor,
+    writeRememberedRegister,
+    writeRememberedSale,
+  } from './registerChoice.js';
+  import {
+    MAX_ROWS,
+    addEntry,
+    buttonAsks,
+    editRow,
+    entryFromButton,
+    mayChangePrice,
+    removeRow,
+    stepRow,
+    totalMinor,
+  } from './saleRows.js';
+  import {
+    adoptOpened,
+    createSaveLoop,
+    dismissNotice,
+    isDirty,
+    needsServerCancel,
+    newSale,
+    rejectedRowIndexes,
+    retrySave,
+    saveStatus,
+    withRows,
+  } from './saleSync.js';
+  import { hasTwoColumns } from './screenLayout.js';
 
-  // Hostitel předává `app` a `api`; zástupná komponenta je zatím nepotřebuje.
   let { app, api } = $props();
+
+  /** Obnova při návratu do okna nejdřív po této době od poslední. */
+  const FOCUS_REFRESH_MIN_MS = 10_000;
+  const REFRESH_INTERVAL_MS = 5 * 60_000;
+  /** Položka stavového řádku, kterou jádro hlásí zdroj dat jen ke čtení. */
+  const READ_ONLY_STATUS_ID = 'core.readOnly';
+
+  // 'loading' | 'failed' | 'none' | 'choose' | 'sale'
+  let phase = $state('loading');
+  let offer = $state.raw({ registers: [], fixed: null });
+  let locked = $state(false);
+  let screen = $state.raw(null);
+  let sale = $state.raw(null);
+  let groupId = $state(null);
+
+  // Přihlášení vypršelo a na obrazovce jsou neuložené řádky — rozhodne obsluha.
+  let sessionExpired = $state(false);
+
+  // Řádek, který má být vidět (naposledy přidaný nebo změněný).
+  let focusKey = $state(null);
+  let focusSeq = $state(0);
+
+  // Dialogy.
+  let ask = $state.raw(null); // {button, kind}
+  let editKey = $state(null);
+  let confirmCancel = $state(false);
+  let cancelling = $state(false);
+
+  // Obnova tlačítek a prodeje: běží nejvýš jedna, čas poslední hlídá návrat do okna.
+  let refreshing = false;
+  let lastRefresh = 0;
+
+  // --- server -------------------------------------------------------------
+
+  /** Vypršelé přihlášení: bez neuložených řádků rovnou na přihlášení. */
+  function expired() {
+    if (sale !== null && isDirty(sale)) {
+      sessionExpired = true;
+    } else {
+      authStore.clearAuth();
+    }
+  }
+
+  async function read(operation, params) {
+    const response = await api.read(operation, params);
+    if (response === null) expired();
+    return response;
+  }
+
+  async function write(operation, body) {
+    const response = await api.write(operation, body);
+    if (response === null) expired();
+    return response;
+  }
+
+  const loop = createSaveLoop({
+    write,
+    getState: () => sale,
+    setState: (next) => {
+      sale = next;
+    },
+    newUuid: randomUuid,
+  });
+  onDestroy(() => loop.stop());
+
+  // --- výběr a otevření kasy (U24) ----------------------------------------
+
+  /**
+   * Načte nabídku kas a otevře tu, která vychází z pořadí výběru.
+   *
+   * @param {{skip?: number|null, forceChoice?: boolean}} [options]
+   *   skip = kasa, kterou server právě odmítl otevřít; forceChoice = obsluha
+   *   chce vybrat jinou kasu
+   */
+  async function start({ skip = null, forceChoice = false } = {}) {
+    phase = 'loading';
+    const response = await read('registers');
+    if (response === null) return;
+    if (!response.success) {
+      phase = 'failed';
+      return;
+    }
+    offer = response.data;
+    const choice = chooseRegister(offer, forceChoice ? null : readRememberedRegister(DATA_SOURCE_ID));
+    if (choice.kind !== 'open') {
+      locked = false;
+      phase = choice.kind;
+      return;
+    }
+    if (choice.id === skip) {
+      // Nabídka kasu nese, ale otevřít nejde — nezkoušet to dokola.
+      phase = 'failed';
+      return;
+    }
+    locked = choice.locked;
+    await openRegister(choice.id);
+  }
+
+  async function openRegister(id) {
+    phase = 'loading';
+    const uuid = saleUuidFor(readRememberedSale(DATA_SOURCE_ID), id, randomUuid);
+    const response = await read('open', { register: id, sale: uuid });
+    if (response === null) return;
+    if (!response.success) {
+      if (response.error?.code === 'MINI_APP_INVALID') {
+        // Kasa přestala být k prodeji (archiv, koš): zapomenout a vybrat znovu.
+        writeRememberedRegister(DATA_SOURCE_ID, null);
+        await start({ skip: id });
+        return;
+      }
+      phase = 'failed';
+      return;
+    }
+    screen = response.data;
+    sale = adoptOpened(newSale(uuid, id), response.data.sale, randomUuid);
+    groupId = screen.groups[0]?.id ?? null;
+    sessionExpired = false;
+    writeRememberedRegister(DATA_SOURCE_ID, id);
+    lastRefresh = Date.now();
+    phase = 'sale';
+  }
+
+  start();
+
+  // Prodej patří prohlížeči, který ho založil (U17): pamatuje si jeho UUID.
+  let saleRef = $derived(sale === null ? null : `${sale.register}:${sale.uuid}`);
+  $effect(() => {
+    if (saleRef === null) return;
+    writeRememberedSale(DATA_SOURCE_ID, { register: sale.register, uuid: sale.uuid });
+  });
+
+  // --- obnova tlačítek a prodeje -------------------------------------------
+
+  async function refresh() {
+    if (phase !== 'sale' || refreshing || sessionExpired) return;
+    refreshing = true;
+    const { uuid, register } = sale;
+    const response = await api.read('open', { register, sale: uuid });
+    refreshing = false;
+    lastRefresh = Date.now();
+    if (response === null) {
+      expired();
+      return;
+    }
+    // Obsluha mezitím přešla jinam (jiná kasa, výběr).
+    if (phase !== 'sale' || sale.register !== register) return;
+    if (!response.success) {
+      // Kasa přestala být k prodeji a prodej je prázdný: zpět na výběr.
+      // S řádky na obrazovce to řekne uložení a prodej zůstává (D7).
+      if (response.error?.code === 'MINI_APP_INVALID' && sale.rows.length === 0 && !isDirty(sale)) {
+        writeRememberedRegister(DATA_SOURCE_ID, null);
+        start({ skip: register });
+      }
+      return;
+    }
+    screen = response.data;
+    if (!screen.groups.some((group) => group.id === groupId)) {
+      groupId = screen.groups[0]?.id ?? null;
+    }
+    if (sale.uuid === uuid) {
+      const next = adoptOpened(sale, response.data.sale, randomUuid);
+      if (next !== sale) sale = next;
+    }
+  }
+
+  $effect(() => {
+    const onFocus = () => {
+      if (Date.now() - lastRefresh >= FOCUS_REFRESH_MIN_MS) refresh();
+    };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') onFocus();
+    };
+    // Spojení je zpět: neuložený prodej nečeká na další pokus.
+    const onOnline = () => loop.poke();
+    // Zavření stránky by neuložené řádky zahodilo — prohlížeč se zeptá.
+    const onBeforeUnload = (event) => {
+      if (sale !== null && saveStatus(sale) === 'unsaved') event.preventDefault();
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('beforeunload', onBeforeUnload);
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') refresh();
+    }, REFRESH_INTERVAL_MS);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('beforeunload', onBeforeUnload);
+      clearInterval(interval);
+    };
+  });
+
+  // --- řádky --------------------------------------------------------------
+
+  /** Obsluha změnila řádky: obrazovka hned, uložení na pozadí. */
+  function change(rows, key = null) {
+    if (sale === null || rows === sale.rows) return;
+    sale = withRows(dismissNotice(sale), rows);
+    if (key !== null) {
+      focusKey = key;
+      focusSeq += 1;
+    }
+    loop.poke();
+  }
+
+  function add(entry) {
+    const result = addEntry(sale.rows, entry, randomUuid());
+    if (result.key === null) {
+      noticeStore.show(t('posApp.rows.full', { max: MAX_ROWS }), { level: 'warning' });
+      return;
+    }
+    change(result.rows, result.key);
+  }
+
+  function pickButton(button) {
+    const kind = buttonAsks(button);
+    if (kind === null) {
+      add(entryFromButton(button));
+    } else {
+      ask = { button, kind };
+    }
+  }
+
+  function confirmAsk(value) {
+    const { button, kind } = ask;
+    ask = null;
+    add(entryFromButton(button, kind === 'quantity' ? { quantity: value } : { price: value }));
+  }
+
+  function confirmEdit(values) {
+    const key = editKey;
+    editKey = null;
+    change(editRow(sale.rows, key, values), key);
+  }
+
+  function removeEdited() {
+    const key = editKey;
+    editKey = null;
+    change(removeRow(sale.rows, key));
+  }
+
+  // --- zrušení prodeje a přepnutí kasy --------------------------------------
+
+  /** Počká, až smyčka nic neposílá, a vrátí stav prodeje. */
+  async function settledSale() {
+    do {
+      await loop.settled();
+    } while (sale.sending !== null);
+    return sale;
+  }
+
+  /** Zrušit prodej (U21): na serveru se maže, jen když ho server zná. */
+  async function cancelSale() {
+    cancelling = true;
+    const current = await settledSale();
+    if (needsServerCancel(current)) {
+      const response = await write('cancel', { sale: current.uuid, register: current.register });
+      if (response?.success !== true) {
+        cancelling = false;
+        confirmCancel = false;
+        noticeStore.show(t('posApp.cancel.failed'), { level: 'warning' });
+        return;
+      }
+    }
+    sale = newSale(randomUuid(), current.register);
+    focusKey = null;
+    cancelling = false;
+    confirmCancel = false;
+  }
+
+  /** Jiná kasa — jen s prázdným prodejem (U24). */
+  async function switchRegister() {
+    if (!canSwitch) return;
+    const current = await settledSale();
+    if (current.rows.length > 0) return;
+    if (needsServerCancel(current)) {
+      // Prázdný prodej na serveru nenechávat; když to nevyjde, smaže ho úklid.
+      await write('cancel', { sale: current.uuid, register: current.register });
+    }
+    sale = newSale(randomUuid(), current.register);
+    await start({ forceChoice: true });
+  }
+
+  function retryReadOnly() {
+    sale = retrySave(sale);
+    loop.poke();
+  }
+
+  // --- odvozené hodnoty -----------------------------------------------------
+
+  let rows = $derived(sale?.rows ?? []);
+  let total = $derived(totalMinor(rows));
+  let status = $derived(sale === null ? 'saved' : saveStatus(sale));
+  let rejected = $derived(sale === null ? new Set() : rejectedRowIndexes(sale));
+  let rejectedMessages = $derived(
+    status === 'rejected' ? [...new Set(sale.details.map((detail) => String(detail?.message ?? '')).filter((message) => message !== ''))] : [],
+  );
+  let editingRow = $derived(editKey === null ? null : (rows.find((row) => row.key === editKey) ?? null));
+  let canSwitch = $derived(phase === 'sale' && sale !== null && canSwitchRegister(offer, locked, rows));
+  let readOnly = $derived(status === 'readOnly' || statusItemsStore.items.some((item) => item.id === READ_ONLY_STATUS_ID));
+  let groups = $derived(screen?.groups ?? []);
+  let hasNotices = $derived(sessionExpired || readOnly || status === 'rejected' || (sale !== null && sale.notice !== null));
+
+  // Rozložení podle změřené plochy obrazovky kasy (U27).
+  let width = $state(0);
+  let height = $state(0);
+  let twoColumns = $derived(
+    hasTwoColumns(width, height, parseFloat(getComputedStyle(document.documentElement).fontSize)),
+  );
 </script>
 
-<div class="shpd-pos" data-testid="pos-app" data-app={app?.id ?? ''} data-api={api ? 'ready' : 'none'}>
-  <Notice tone="info" title={t('posApp.preparing.title')}>
-    {t('posApp.preparing.text')}
-  </Notice>
-</div>
+{#if phase === 'sale'}
+  <div
+    class="shpd-pos"
+    class:shpd-pos--columns={twoColumns}
+    bind:clientWidth={width}
+    bind:clientHeight={height}
+    data-testid="pos-app"
+    data-app={app?.id ?? ''}
+    data-register={screen.register.id}
+    data-layout={twoColumns ? 'columns' : 'stacked'}
+  >
+    <section class="shpd-pos__sale" aria-label={t('posApp.sale.label')}>
+      <header class="shpd-pos__register">
+        <span class="shpd-pos__register-name" data-testid="pos-register-name">{screen.register.name}</span>
+        {#if canSwitch}
+          <Button label={t('posApp.register.switch')} variant="ghost" size="sm" onclick={switchRegister} testid="pos-switch-register" />
+        {/if}
+      </header>
+
+      <div class="shpd-pos__scroll">
+        {#if hasNotices}
+        <div class="shpd-pos__notices">
+          {#if sessionExpired}
+            <Notice tone="danger" title={t('posApp.session.title')} data-testid="pos-session-expired">
+              <p class="shpd-pos__notice-text">{t('posApp.session.text')}</p>
+              <Button label={t('posApp.session.signIn')} variant="secondary" size="sm" onclick={() => authStore.clearAuth()} />
+            </Notice>
+          {/if}
+          {#if readOnly}
+            <Notice tone="warning" title={t('posApp.readOnly.title')} data-testid="pos-read-only">
+              <p class="shpd-pos__notice-text">{t('posApp.readOnly.text')}</p>
+              {#if status === 'readOnly'}
+                <Button label={t('posApp.readOnly.retry')} variant="secondary" size="sm" onclick={retryReadOnly} testid="pos-read-only-retry" />
+              {/if}
+            </Notice>
+          {/if}
+          {#if status === 'rejected'}
+            <Notice tone="danger" title={t('posApp.rejected.title')} items={rejectedMessages} data-testid="pos-rejected">
+              <p class="shpd-pos__notice-text">{t('posApp.rejected.text')}</p>
+            </Notice>
+          {/if}
+          {#if sale.notice !== null}
+            <Notice tone="warning" title={t(`posApp.notice.${sale.notice}.title`)} data-testid="pos-sale-notice" data-notice={sale.notice}>
+              <p class="shpd-pos__notice-text">{t(`posApp.notice.${sale.notice}.text`)}</p>
+              <Button label={t('posApp.notice.dismiss')} variant="secondary" size="sm" onclick={() => (sale = dismissNotice(sale))} testid="pos-notice-dismiss" />
+            </Notice>
+          {/if}
+        </div>
+        {/if}
+
+        <PosRows {rows} {rejected} {focusKey} {focusSeq} onStep={(key, step) => change(stepRow(sale.rows, key, step), key)} onEdit={(key) => (editKey = key)} />
+      </div>
+    </section>
+
+    <div class="shpd-pos__total">
+      <PosTotal {total} currency={screen.currency} {status} empty={rows.length === 0} onCancel={() => (confirmCancel = true)} />
+    </div>
+
+    <div class="shpd-pos__tiles">
+      {#if groups.length === 0}
+        <div class="shpd-pos__message">
+          <Notice tone="info" title={t('posApp.noButtons.title')} data-testid="pos-no-buttons">
+            {t('posApp.noButtons.text')}
+          </Notice>
+        </div>
+      {:else}
+        <PosTiles {groups} bind:groupId disabled={readOnly || sessionExpired} onPick={pickButton} />
+      {/if}
+    </div>
+  </div>
+
+  {#if ask !== null}
+    <PosAskDialog button={ask.button} kind={ask.kind} currency={screen.currency} onConfirm={confirmAsk} onClose={() => (ask = null)} />
+  {/if}
+
+  {#if editingRow !== null}
+    {#key editKey}
+      <PosRowDialog
+        row={editingRow}
+        allowPrice={mayChangePrice(editingRow, screen.register.allowPriceChange)}
+        currency={screen.currency}
+        onConfirm={confirmEdit}
+        onRemove={removeEdited}
+        onClose={() => (editKey = null)}
+      />
+    {/key}
+  {/if}
+
+  <ConfirmDialog
+    open={confirmCancel}
+    title={t('posApp.cancel.title')}
+    message={t('posApp.cancel.message')}
+    confirmLabel={t('posApp.cancel.confirm')}
+    cancelLabel={t('posApp.cancel.keep')}
+    variant="danger"
+    busy={cancelling}
+    onConfirm={cancelSale}
+    onCancel={() => (confirmCancel = false)}
+    testid="pos-cancel-dialog"
+  />
+{:else if phase === 'choose'}
+  <PosRegisterChoice registers={offer.registers} onPick={openRegister} />
+{:else if phase === 'none'}
+  <div class="shpd-pos__message" data-testid="pos-no-register">
+    <Notice tone="info" title={t('posApp.noRegister.title')}>
+      {t('posApp.noRegister.text')}
+    </Notice>
+  </div>
+{:else if phase === 'failed'}
+  <div class="shpd-pos__message" data-testid="pos-failed">
+    <Notice tone="danger" title={t('posApp.failed.title')}>
+      {t('posApp.failed.text')}
+    </Notice>
+    <div>
+      <Button label={t('posApp.failed.retry')} onclick={() => start()} testid="pos-retry" />
+    </div>
+  </div>
+{:else}
+  <p class="shpd-pos__loading" role="status" data-testid="pos-loading">{t('common.loading')}</p>
+{/if}
 
 <style>
+  /* Obrazovka na celou plochu hostitele. Výchozí rozložení je na výšku
+     (telefon, tablet na výšku): řádky nahoře, celkem uprostřed, tlačítka
+     dole — celkem a hlavní akce jsou vidět vždy, posouvají se jen řádky
+     a mřížka tlačítek. */
   .shpd-pos {
+    display: grid;
+    grid-template:
+      'sale' minmax(0, 2fr)
+      'total' auto
+      'tiles' minmax(0, 3fr)
+      / minmax(0, 1fr);
+    height: 100%;
+    overflow: hidden;
+  }
+
+  /* Na šířku: vlevo řádky a celkem, vpravo tlačítka (U27). */
+  .shpd-pos--columns {
+    grid-template:
+      'sale tiles' minmax(0, 1fr)
+      'total tiles' auto
+      / minmax(20rem, 2fr) minmax(0, 3fr);
+  }
+
+  .shpd-pos__sale {
+    display: flex;
+    grid-area: sale;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    background-color: var(--shpd-color-bg);
+  }
+
+  .shpd-pos__total {
+    grid-area: total;
+    min-width: 0;
+  }
+
+  .shpd-pos__tiles {
+    grid-area: tiles;
+    min-width: 0;
+    min-height: 0;
+    border-top: 1px solid var(--shpd-color-border);
+  }
+
+  .shpd-pos--columns .shpd-pos__tiles {
+    border-top: 0;
+    border-left: 1px solid var(--shpd-color-border);
+  }
+
+  .shpd-pos__register {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--shpd-space-sm);
+    min-height: var(--shpd-control-height);
+    padding: var(--shpd-space-xs) var(--shpd-space-md);
+    border-bottom: 1px solid var(--shpd-color-border);
+  }
+
+  .shpd-pos__register-name {
+    overflow: hidden;
+    font-size: var(--shpd-font-size-heading);
+    font-weight: var(--shpd-font-weight-strong);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .shpd-pos__scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .shpd-pos__notices {
+    display: flex;
+    flex-direction: column;
+    gap: var(--shpd-space-sm);
+    padding: var(--shpd-space-sm) var(--shpd-space-md);
+  }
+
+  .shpd-pos__notice-text {
+    margin: 0 0 var(--shpd-space-sm);
+  }
+
+  .shpd-pos__message {
+    display: flex;
+    flex-direction: column;
+    gap: var(--shpd-space-md);
     box-sizing: border-box;
-    width: min(100%, 40rem);
+    width: min(100%, 35rem);
     margin: 0 auto;
     padding: var(--shpd-space-xl) var(--shpd-space-md);
+  }
+
+  .shpd-pos__loading {
+    margin: 0;
+    padding: var(--shpd-space-xl) var(--shpd-space-md);
+    color: var(--shpd-color-text-secondary);
+    font-size: var(--shpd-font-size-body);
+    text-align: center;
   }
 </style>

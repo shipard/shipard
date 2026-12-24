@@ -130,6 +130,29 @@
   --shpd-color-alert-success-bg:     var(--shpd-color-state-done-bg);
   --shpd-color-alert-success-text:   var(--shpd-color-state-done-text);
 
+  /* Dlaždice — barvy velkého tlačítka s textem, které uživatel vybírá
+   * z pojmenované palety (tlačítka maloobchodní kasy, #222 D3). Klíč barvy
+   * je v datech, odstín pro světlý a tmavý vzhled tady: podklad `-bg`
+   * a text `-text`, každá dvojice aspoň 4,5 : 1 (`check-contrast.py`).
+   * Šedá je výchozí. Jiný podklad pod tímhle textem ani jiný text na
+   * tomhle podkladu se nehlídá. */
+  --shpd-color-tile-gray-bg:      #e5e7eb;
+  --shpd-color-tile-gray-text:    #374151;
+  --shpd-color-tile-blue-bg:      #dbeafe;
+  --shpd-color-tile-blue-text:    #1e40af;
+  --shpd-color-tile-teal-bg:      #ccfbf1;
+  --shpd-color-tile-teal-text:    #115e59;
+  --shpd-color-tile-green-bg:     #dcfce7;
+  --shpd-color-tile-green-text:   #166534;
+  --shpd-color-tile-yellow-bg:    #fef3c7;
+  --shpd-color-tile-yellow-text:  #854d0e;
+  --shpd-color-tile-orange-bg:    #ffedd5;
+  --shpd-color-tile-orange-text:  #9a3412;
+  --shpd-color-tile-red-bg:       #fecaca;
+  --shpd-color-tile-red-text:     #991b1b;
+  --shpd-color-tile-purple-bg:    #ede9fe;
+  --shpd-color-tile-purple-text:  #5b21b6;
+
   /* Plochy.
    *   bg            = obsah (hlavička s tlačítky, seznam, detail panel)
    *   bg-secondary  = "podloží" pod a kolem prohlížeče
@@ -514,4 +537,22 @@
 
   --shpd-color-alert-error-bg:       #3d1414;
   --shpd-color-alert-error-text:     #fca5a5;
+
+  /* Dlaždice — tmavé varianty: tmavý sytý podklad, světlý text. */
+  --shpd-color-tile-gray-bg:      #374151;
+  --shpd-color-tile-gray-text:    #d1d5db;
+  --shpd-color-tile-blue-bg:      #1e3a5f;
+  --shpd-color-tile-blue-text:    #93c5fd;
+  --shpd-color-tile-teal-bg:      #134e4a;
+  --shpd-color-tile-teal-text:    #5eead4;
+  --shpd-color-tile-green-bg:     #14321f;
+  --shpd-color-tile-green-text:   #86efac;
+  --shpd-color-tile-yellow-bg:    #3d3214;
+  --shpd-color-tile-yellow-text:  #fde047;
+  --shpd-color-tile-orange-bg:    #4a2511;
+  --shpd-color-tile-orange-text:  #fdba74;
+  --shpd-color-tile-red-bg:       #3d1414;
+  --shpd-color-tile-red-text:     #fca5a5;
+  --shpd-color-tile-purple-bg:    #2d1f4d;
+  --shpd-color-tile-purple-text:  #c4b5fd;
 }
