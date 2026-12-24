@@ -41,7 +41,13 @@ class SaleServiceTest extends TestCase
             10 => self::item(),
             11 => self::item(['code' => 'CAJ', 'name' => 'Čaj', 'sales_price_with_vat' => '30.0000']),
         ];
-        return new SaleService($this->store, $this->registers, $this->availability($items), Texts::of($this->posConfig()));
+        return new SaleService(
+            $this->store,
+            $this->registers,
+            $this->availability($items),
+            Texts::of($this->posConfig()),
+            $this->payables(),
+        );
     }
 
     private static function now(string $time = '2026-12-24 10:00:00'): \DateTimeImmutable
@@ -68,6 +74,10 @@ class SaleServiceTest extends TestCase
         $this->assertSame(1, $result['sale']['revision']);
         $this->assertSame(90.0, $result['sale']['total']);
         $this->assertSame('Espresso', $result['sale']['rows'][0]['text']);
+        $this->assertSame([
+            'cash' => ['enabled' => true, 'amount' => 90.0],
+            'card' => ['enabled' => false, 'amount' => 90.0, 'reason' => null],
+        ], $result['sale']['payables'], 'částky k úhradě potvrzuje server (U30); kasa kartu nepřijímá');
         $this->assertSame(7, $this->store->sales[self::UUID]['user']);
         $this->assertSame(1, $this->store->sales[self::UUID]['register']);
     }

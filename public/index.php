@@ -390,7 +390,7 @@ function dispatch(
 		'vat' => dispatchVat($route, $request, $db, $configRuntime, $resolved, $auth, $documentRegistry, $tables, $documentEventDispatcher),
 		'assets' => dispatchAssets($route, $request, $db, $configRuntime, $resolved, $documentRegistry, $tables, $documentEventDispatcher),
 		'docs'    => dispatchDocs($route, $request, $db, $configRuntime, $resolved, $documentRegistry, $tables, $documentEventDispatcher),
-		'miniApps' => dispatchMiniApps($route, $request, $auth, $db, $configRuntime, $resolved->config, resolveLanguage($request, $resolved->config)),
+		'miniApps' => dispatchMiniApps($route, $request, $auth, $db, $configRuntime, $resolved->config, resolveLanguage($request, $resolved->config), $documentRegistry, $tables, $documentEventDispatcher),
 		'pages' => dispatchPages($route, $auth, $db, $viewerRegistry, $configRuntime, $resolved->config, $serverConfig, resolveLanguage($request, $resolved->config), $tables),
 		'recordAction' => dispatchRecordAction($route, $request, $auth, $tables, $db, $viewerRegistry, $configRuntime, $resolved->config, $serverConfig, resolveLanguage($request, $resolved->config), $documentRegistry, $documentEventDispatcher, $resolved->isPathAddressed()),
 		'bank'    => dispatchBank($route, $request, $auth, $tables, $db, $resolved, $configRuntime, $documentRegistry ?? new \Shipard\Core\Document\DocumentRegistry(), $documentEventDispatcher, $journalEventDispatcher, $openItemLookup, $journalContributors),
@@ -1366,9 +1366,13 @@ function dispatchMiniApps(
 	?\Shipard\Core\Config\ConfigRuntime $configRuntime,
 	\Shipard\Core\Config\DataSourceConfig $dsConfig,
 	string $language,
+	?\Shipard\Core\Document\DocumentRegistry $documentRegistry = null,
+	array $tables = [],
+	?\Shipard\Core\Document\DocumentEventDispatcher $documentEventDispatcher = null,
 ): Response {
 	// Okamžik volání v zóně zdroje dat — ta je v API uplatněná od určení
-	// zdroje dat (docs/time-zone.md).
+	// zdroje dat (docs/time-zone.md). Registr dokumentů, tabulky a dispečer
+	// jsou pro operace, které zakládají doklad.
 	$contextFactory = static fn (string $appId): \Shipard\Core\MiniApp\MiniAppContext => new \Shipard\Core\MiniApp\MiniAppContext(
 		$appId,
 		$db,
@@ -1379,6 +1383,9 @@ function dispatchMiniApps(
 		$auth->userId,
 		$auth->isAdmin,
 		$request->getRawBodyLength(),
+		$documentRegistry,
+		$tables,
+		$documentEventDispatcher,
 	);
 
 	$registry = \Shipard\Core\MiniApp\MiniAppRegistry::fromConfig($configRuntime);

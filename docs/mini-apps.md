@@ -132,6 +132,13 @@ final class ClockApi implements MiniAppApi
   `isAdmin`), **okamžik volání `now`** v zóně zdroje dat (čas jde
   parametrem, `docs/time-zone.md`) a délku těla požadavku `bodyLength`.
   `texts(<cfgItem>)` dává katalog textů modulu (`FeedTexts`).
+- **Operace, která zakládá doklad**, k tomu v kontextu najde registr
+  dokumentů `documents`, definice tabulek `tables` a dispečera událostí
+  `dispatcher` — totéž, co nese kontext akce záznamu. Jsou nepovinné
+  (`null` / prázdné pole mimo API, v testech). Doklad vzniká pokynem
+  výměnného formátu přes `DocumentApplier`, ne skládáním hlavičky a řádků;
+  bez dispečera by se nezaúčtoval, proto má operace jeho chybění ohlásit
+  výjimkou, ne doklad zapsat bez něj.
 - Třída se vytváří bez argumentů konstruktoru.
 
 **Pořadí kontrol** (`MiniAppsController`): 401 bez přihlášení → 404

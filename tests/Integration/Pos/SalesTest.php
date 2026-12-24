@@ -105,6 +105,8 @@ class SalesTest extends IntegrationTestCase
         $this->assertSame(self::PREFIX . ' bar', $opened['register']['name']);
         $this->assertSame(date('Y-m-d'), $opened['today']);
         $this->assertNull($opened['sale']);
+        $this->assertNotSame([], $opened['quickCash'], 'domácí měna zdroje dat má rychlé bankovky');
+        $this->assertContains($opened['register']['receiptPrint'], ['always', 'onRequest']);
         $this->assertSame(['Nápoje'], array_column($opened['groups'], 'name'));
         // Tlačítko s položkou v archivu se neposílá (U9); jednotku dává položka.
         $this->assertSame(
@@ -133,6 +135,10 @@ class SalesTest extends IntegrationTestCase
         ]);
         $this->assertSame('saved', $first['status']);
         $this->assertSame(1, $first['sale']['revision']);
+        // Částku k úhradě dává server podle pravidel dokladu (U30): 2 × 45 hotově i kartou.
+        $this->assertTrue($first['sale']['payables']['cash']['enabled']);
+        $this->assertSame(90.0, $first['sale']['payables']['cash']['amount']);
+        $this->assertSame(90.0, $first['sale']['payables']['card']['amount']);
         $this->assertSame(90.0, $first['sale']['total']);
         $this->assertSame('Espresso', $first['sale']['rows'][0]['text']);
 

@@ -151,6 +151,19 @@
             "name": "The register \"{register}\" belongs to the cash desk \"{cashDesk}\", but the device has a different cash desk. Pick a register of the device's cash desk, or change or clear the cash desk of the device.",
             "name:cs": "Kasa „{register}“ patří pokladně „{cashDesk}“, zařízení má ale jinou pokladnu. Vyberte kasu pokladny zařízení, nebo pokladnu zařízení změňte či vymažte.",
             "name:en": "The register \"{register}\" belongs to the cash desk \"{cashDesk}\", but the device has a different cash desk. Pick a register of the device's cash desk, or change or clear the cash desk of the device."
+        },
+
+        // --- Úhrada (Sale\Payables, #222 U32) ---
+        // Proč na kase nejde platit kartou, i když ji přijímá.
+        "pay.cardNoTerminal": {
+            "name": "The cash desk of this register has no default payment terminal.",
+            "name:cs": "Pokladna této kasy nemá výchozí platební terminál.",
+            "name:en": "The cash desk of this register has no default payment terminal."
+        },
+        "pay.cardNoPartner": {
+            "name": "The payment terminal of the cash desk has no person for the balance.",
+            "name:cs": "Platební terminál pokladny nemá osobu pro saldokonto.",
+            "name:en": "The payment terminal of the cash desk has no person for the balance."
         }
     }
 }

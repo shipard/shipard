@@ -14,7 +14,8 @@ use Shipard\Module\Economy\Pos\Texts;
  * Ukládá se **vždy celý prodej** s revizí, ze které okno vychází. Výsledek
  * není chyba, ale stav, podle kterého se obrazovka zařídí:
  *
- *  - `saved` — uloženo, v `sale` je potvrzený stav s novou revizí;
+ *  - `saved` — uloženo, v `sale` je potvrzený stav s novou revizí
+ *    a částkami k úhradě podle způsobu (`payables`, U30);
  *  - `conflict` — na serveru je jiná revize s jinými řádky; nic se
  *    nepřepsalo a v `sale` je stav ze serveru (U15);
  *  - `missing` — prodej, který okno zná, na serveru není (zrušilo ho jiné
@@ -40,6 +41,7 @@ final class SaleService
         private readonly Registers $registers,
         private readonly ButtonAvailability $availability,
         private readonly Texts $texts,
+        private readonly Payables $payables,
     ) {}
 
     /**
@@ -57,7 +59,7 @@ final class SaleService
             }
             $confirmed = $this->confirm($register, $rows, []);
             if ($this->store->insert($uuid, $registerId, $userId, $confirmed->rows, $confirmed->total, $now)) {
-                return self::saved(new StoredSale($uuid, $registerId, SaleState::OPEN, $confirmed->rows, 1, $confirmed->total));
+                return $this->saved($register, new StoredSale($uuid, $registerId, SaleState::OPEN, $confirmed->rows, 1, $confirmed->total));
             }
             // Souběžné první uložení dvou oken: prohrálo tohle, rozhodne stav na serveru.
             $stored = $this->store->find($uuid);
@@ -77,7 +79,7 @@ final class SaleService
 
         $confirmed = $this->confirm($register, $rows, $stored->rows);
         if ($this->store->update($uuid, $baseRevision, $confirmed->rows, $confirmed->total, $now)) {
-            return self::saved(new StoredSale($uuid, $registerId, SaleState::OPEN, $confirmed->rows, $baseRevision + 1, $confirmed->total));
+            return $this->saved($register, new StoredSale($uuid, $registerId, SaleState::OPEN, $confirmed->rows, $baseRevision + 1, $confirmed->total));
         }
 
         // Mezi čtením a zápisem uložilo jiné okno.
@@ -127,7 +129,7 @@ final class SaleService
         $confirmed = $this->rows($register)->confirm($rows, $stored->rows);
         $status = $confirmed->isValid() && SaleRows::same($confirmed->rows, $stored->rows) ? self::SAVED : self::CONFLICT;
 
-        return ['status' => $status, 'sale' => $stored->toArray()];
+        return ['status' => $status, 'sale' => $this->sale($register, $stored)];
     }
 
     /**
@@ -184,9 +186,23 @@ final class SaleService
         }
     }
 
-    /** @return array{status: string, sale: array<string, mixed>} */
-    private static function saved(StoredSale $sale): array
+    /**
+     * @param array<string, mixed> $register
+     * @return array{status: string, sale: array<string, mixed>}
+     */
+    private function saved(array $register, StoredSale $sale): array
     {
-        return ['status' => self::SAVED, 'sale' => $sale->toArray()];
+        return ['status' => self::SAVED, 'sale' => $this->sale($register, $sale)];
+    }
+
+    /**
+     * Stav prodeje pro obrazovku — s částkami k úhradě (U30).
+     *
+     * @param array<string, mixed> $register
+     * @return array<string, mixed>
+     */
+    private function sale(array $register, StoredSale $sale): array
+    {
+        return $sale->toArray() + ['payables' => $this->payables->of($register, $sale->total)];
     }
 }

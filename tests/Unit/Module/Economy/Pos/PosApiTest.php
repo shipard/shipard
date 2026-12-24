@@ -10,6 +10,7 @@ use Shipard\Core\MiniApp\MiniAppContext;
 use Shipard\Core\MiniApp\MiniAppInputException;
 use Shipard\Module\Economy\Pos\PosApi;
 use Shipard\Module\Economy\Pos\Sale\ItemSearch;
+use Shipard\Module\Economy\Pos\Sale\Payables;
 use Shipard\Module\Economy\Pos\Sale\RegisterScreen;
 use Shipard\Module\Economy\Pos\Sale\SaleService;
 use Shipard\Module\Economy\Pos\Texts;
@@ -48,12 +49,13 @@ class PosApiTest extends TestCase
         $availability = $this->availability([10 => self::item()]);
         $texts = Texts::of($this->posConfig());
 
-        return new class($store, $registers, $availability, $texts) extends PosApi {
+        return new class($store, $registers, $availability, $texts, $this->payables()) extends PosApi {
             public function __construct(
                 private readonly InMemorySaleStore $store,
                 private readonly FakeRegisters $registers,
                 private readonly FakeButtonAvailability $fakeAvailability,
                 private readonly Texts $texts,
+                private readonly Payables $fakePayables,
                 /** @var list<FoundItemSearch> */
                 public array $searches = [],
             ) {}
@@ -65,13 +67,14 @@ class PosApiTest extends TestCase
                     $this->store,
                     $this->fakeAvailability,
                     $this->texts,
+                    $this->fakePayables,
                     new FakeDeviceSettings([PosApiTest::DEVICE => ['pos_register' => 2]]),
                 );
             }
 
             protected function sales(MiniAppContext $ctx): SaleService
             {
-                return new SaleService($this->store, $this->registers, $this->fakeAvailability, $this->texts);
+                return new SaleService($this->store, $this->registers, $this->fakeAvailability, $this->texts, $this->fakePayables);
             }
 
             protected function search(MiniAppContext $ctx): ItemSearch
@@ -89,12 +92,13 @@ class PosApiTest extends TestCase
         };
     }
 
-    private function context(int $bodyLength = 0, ?int $userId = 7, string $now = '2026-12-24 23:30:00'): MiniAppContext
+    private function context(int $bodyLength = 0, ?int $userId = 7, string $now = '2026-12-24 23:30:00', bool $configured = true): MiniAppContext
     {
         return new MiniAppContext(
             'pos',
             $this->createStub(DataSourceConnection::class),
             new \DateTimeImmutable($now, new \DateTimeZone('Europe/Prague')),
+            config: $configured ? $this->posConfig() : null,
             userId: $userId,
             bodyLength: $bodyLength,
         );
@@ -142,6 +146,7 @@ class PosApiTest extends TestCase
         $this->assertSame('2026-12-24', $data['today'], 'dnešek zdroje dat, ne hodiny procesu');
         $this->assertSame('CZK', $data['currency']);
         $this->assertSame(3, $data['sale']['revision']);
+        $this->assertSame([100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0], $data['quickCash'], 'bankovky měny kasy z konfigurace');
 
         $this->assertNull($this->api()->run('open', ['register' => 1], $this->context())['sale']);
         $this->assertNull($this->api()->run('open', ['register' => 1, 'sale' => ''], $this->context())['sale']);
@@ -157,6 +162,7 @@ class PosApiTest extends TestCase
 
         $this->assertSame('saved', $saved['status']);
         $this->assertSame(90.0, $saved['sale']['total']);
+        $this->assertSame(90.0, $saved['sale']['payables']['cash']['amount']);
         $this->assertSame(7, $this->store->sales[self::UUID]['user']);
         $this->assertSame('2026-12-24 23:30:00', $this->store->sales[self::UUID]['updated']);
 
@@ -223,6 +229,6 @@ class PosApiTest extends TestCase
         // Skutečná třída bez přepsaných služeb: bez kompilované konfigurace
         // neumí říct, co jde prodat — runner z toho udělá 500, ne tichý prodej.
         $this->expectException(\LogicException::class);
-        (new PosApi())->run('open', ['register' => '1'], $this->context());
+        (new PosApi())->run('open', ['register' => '1'], $this->context(configured: false));
     }
 }

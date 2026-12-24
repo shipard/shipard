@@ -26,6 +26,7 @@ final class RegisterScreen
         private readonly SaleStore $store,
         private readonly ButtonAvailability $availability,
         private readonly Texts $texts,
+        private readonly Payables $payables,
         private readonly ?DeviceSettings $devices = null,
     ) {}
 
@@ -90,9 +91,10 @@ final class RegisterScreen
 
     /**
      * @param ?string $saleUuid prodej, který si prohlížeč pamatuje
+     * @param list<int|float> $quickCash rychlé bankovky měny kasy (U31), prázdné = měna je nemá
      * @return array<string, mixed>
      */
-    public function open(int $registerId, ?string $saleUuid, string $currency, string $today): array
+    public function open(int $registerId, ?string $saleUuid, string $currency, string $today, array $quickCash = []): array
     {
         $register = $this->registers->sellable($registerId)
             ?? throw MiniAppInputException::field('register', 'register_unavailable', $this->texts->t(
@@ -106,15 +108,19 @@ final class RegisterScreen
                 'name'               => (string) $register['name'],
                 'payCash'            => !empty($register['pay_cash']),
                 'payCard'            => !empty($register['pay_card']),
+                // Kasa kartu přijímá, ale platit jí teď nejde — důvod slovy (U32).
+                'cardRefusal'        => !empty($register['pay_card']) ? $this->payables->cardRefusal($register) : null,
                 'showPaymentButtons' => !empty($register['show_payment_buttons']),
                 'allowItemSearch'    => !empty($register['allow_item_search']),
                 'allowPriceChange'   => !empty($register['allow_price_change']),
+                'receiptPrint'       => (string) ($register['receipt_print'] ?? 'onRequest'),
             ],
             'vatPayer' => $this->availability->isVatPayer(),
             'currency' => $currency,
             'today'    => $today,
+            'quickCash' => array_values(array_map('floatval', $quickCash)),
             'groups'   => $this->groups($registerId),
-            'sale'     => $this->sale($registerId, $saleUuid),
+            'sale'     => $this->sale($register, $saleUuid),
         ];
     }
 
@@ -156,19 +162,20 @@ final class RegisterScreen
     /**
      * Rozpracovaný prodej prohlížeče. Prodej jiné kasy a prodej, který server
      * nezná, je `null`; dokončený se vrací bez řádků, aby ho prohlížeč
-     * přestal nabízet.
+     * přestal nabízet. Rozpracovaný nese částky k úhradě (`payables`, U30).
      *
+     * @param array<string, mixed> $register
      * @return array<string, mixed>|null
      */
-    private function sale(int $registerId, ?string $saleUuid): ?array
+    private function sale(array $register, ?string $saleUuid): ?array
     {
         $stored = $saleUuid !== null ? $this->store->find($saleUuid) : null;
-        if ($stored === null || $stored->register !== $registerId) {
+        if ($stored === null || $stored->register !== (int) $register['id']) {
             return null;
         }
         if (!$stored->isOpen()) {
             return ['uuid' => $stored->uuid, 'state' => $stored->state];
         }
-        return $stored->toArray();
+        return $stored->toArray() + ['payables' => $this->payables->of($register, $stored->total)];
     }
 }

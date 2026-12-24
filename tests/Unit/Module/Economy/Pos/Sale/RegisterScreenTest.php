@@ -59,14 +59,18 @@ class RegisterScreenTest extends TestCase
         ]);
     }
 
-    /** @param array<string, array<string, mixed>> $devices `deviceId` → řádek zařízení */
-    private function screen(array $devices = []): RegisterScreen
+    /**
+     * @param array<string, array<string, mixed>> $devices `deviceId` → řádek zařízení
+     * @param array{id?: int, partner?: ?int}|null $terminal výchozí terminál pokladny
+     */
+    private function screen(array $devices = [], ?array $terminal = ['id' => 3, 'partner' => 8]): RegisterScreen
     {
         return new RegisterScreen(
             $this->registers,
             $this->store,
             $this->availability,
             Texts::of($this->posConfig()),
+            $this->payables($terminal),
             new FakeDeviceSettings($devices),
         );
     }
@@ -149,9 +153,11 @@ class RegisterScreenTest extends TestCase
         $data = $this->screen()->open(1, null, 'CZK', self::TODAY);
 
         $this->assertSame([
-            'id' => 1, 'name' => 'Bar', 'payCash' => true, 'payCard' => true, 'showPaymentButtons' => true,
-            'allowItemSearch' => false, 'allowPriceChange' => true,
+            'id' => 1, 'name' => 'Bar', 'payCash' => true, 'payCard' => true, 'cardRefusal' => null,
+            'showPaymentButtons' => true, 'allowItemSearch' => false, 'allowPriceChange' => true,
+            'receiptPrint' => 'onRequest',
         ], $data['register']);
+        $this->assertSame([], $data['quickCash'], 'bez bankovek od volajícího tlačítka nejsou');
         $this->assertTrue($data['vatPayer']);
         $this->assertSame('CZK', $data['currency']);
         $this->assertSame(self::TODAY, $data['today']);
@@ -187,7 +193,49 @@ class RegisterScreenTest extends TestCase
 
         $sale = $this->screen()->open(1, self::UUID, 'CZK', self::TODAY)['sale'];
 
-        $this->assertSame(['uuid' => self::UUID, 'state' => 'open', 'revision' => 4, 'rows' => [$row], 'total' => 90.0], $sale);
+        $this->assertSame([
+            'uuid' => self::UUID, 'state' => 'open', 'revision' => 4, 'rows' => [$row], 'total' => 90.0,
+            'payables' => [
+                'cash' => ['enabled' => true, 'amount' => 90.0],
+                'card' => ['enabled' => true, 'amount' => 90.0, 'reason' => null],
+            ],
+        ], $sale);
+    }
+
+    public function testSaleInProgressCarriesWhatIsToBePaidByEachMethod(): void
+    {
+        $row = ['key' => 'a', 'item' => 10, 'button' => 1, 'text' => 'Káva', 'unit' => 'ks', 'quantity' => 1.0, 'unitPrice' => 45.5, 'amount' => 45.5, 'priceSource' => 'operator'];
+        $this->store->put(self::UUID, 1, [$row], 1);
+
+        $payables = $this->screen()->open(1, self::UUID, 'CZK', self::TODAY)['sale']['payables'];
+
+        // Hotovost v korunách na celé koruny, karta na haléře (U30).
+        $this->assertSame(46.0, $payables['cash']['amount']);
+        $this->assertSame(45.5, $payables['card']['amount']);
+    }
+
+    public function testCardThatCannotBeUsedSaysWhy(): void
+    {
+        $this->store->put(self::UUID, 1, [], 1);
+
+        $data = $this->screen(terminal: null)->open(1, self::UUID, 'CZK', self::TODAY);
+
+        $this->assertSame('Pokladna této kasy nemá výchozí platební terminál.', $data['register']['cardRefusal']);
+        $this->assertFalse($data['sale']['payables']['card']['enabled']);
+        $this->assertSame($data['register']['cardRefusal'], $data['sale']['payables']['card']['reason']);
+
+        // Kasa, která kartu nepřijímá, důvod nemá — karta se prostě nenabízí.
+        $this->assertNull($this->screen(terminal: null)->open(3, null, 'CZK', self::TODAY)['register']['cardRefusal']);
+    }
+
+    public function testOpenSendsQuickNotesAndReceiptPrintMode(): void
+    {
+        $this->registers->registers[1]['receipt_print'] = 'always';
+
+        $data = $this->screen()->open(1, null, 'CZK', self::TODAY, [100, 200, 500]);
+
+        $this->assertSame([100.0, 200.0, 500.0], $data['quickCash']);
+        $this->assertSame('always', $data['register']['receiptPrint']);
     }
 
     public function testSaleOfAnotherRegisterAndUnknownSaleAreNotReturned(): void

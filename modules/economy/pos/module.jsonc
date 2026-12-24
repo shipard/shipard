@@ -181,6 +181,11 @@
             // Stav prodeje (sloupec `economy_pos_sales.state`, #222 U13).
             "id": "economy.pos.saleStates",
             "file": "config/saleStates.jsonc"
+        },
+        {
+            // Rychlé bankovky na obrazovce úhrady podle měny (#222 U31).
+            "id": "economy.pos.quickCash",
+            "file": "config/quickCash.jsonc"
         }
     ]
 }

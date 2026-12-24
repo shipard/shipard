@@ -11,6 +11,8 @@ use Shipard\Core\Utils\JsoncParser;
 use Shipard\Module\Economy\Items\ItemVatRate;
 use Shipard\Module\Economy\Items\VatGroupResolver;
 use Shipard\Module\Economy\Pos\ButtonAvailability;
+use Shipard\Module\Economy\Pos\Sale\Payables;
+use Shipard\Module\Economy\Pos\Texts;
 use Shipard\Module\World\Vat\VatRateResolver;
 use Shipard\Tests\Unit\Module\Economy\Items\VatGroupsConfig;
 
@@ -54,6 +56,7 @@ trait PosTestSupport
             'economy.pos.buttonColors'       => self::posJsonc($module . 'buttonColors.jsonc'),
             'economy.pos.buttonAsks'         => self::posJsonc($module . 'buttonAsks.jsonc'),
             'economy.pos.saleStates'         => self::posJsonc($module . 'saleStates.jsonc'),
+            'economy.pos.quickCash'          => self::posJsonc($module . 'quickCash.jsonc'),
             'economy.pos.viewerDetailLabels' => self::posJsonc($module . 'viewerDetailLabels.jsonc'),
             'economy.pos.formTexts'          => self::posJsonc($module . 'formTexts.jsonc'),
             'economy.pos.texts'              => self::posJsonc($module . 'texts.jsonc'),
@@ -85,6 +88,26 @@ trait PosTestSupport
         $availability = new FakeButtonAvailability(null, $groups, new ItemVatRate($groups, $rates), $vatPayer, 'cz', $today);
         $availability->stored = $items;
         return $availability;
+    }
+
+    /**
+     * Částky k úhradě nad pravidly zaokrouhlení ze skutečné konfigurace
+     * (způsoby úhrady dokladů, hotovost podle měny a země).
+     *
+     * @param array{id?: int, partner?: ?int}|null $terminal výchozí terminál pokladny, null = žádný
+     */
+    protected function payables(
+        ?array $terminal = ['id' => 3, 'partner' => 8],
+        string $currency = 'CZK',
+        ?string $country = 'cz',
+        bool $rounding = true,
+    ): Payables {
+        $config = $this->posConfig($rounding ? [
+            'docs.core.paymentMethods' => self::posJsonc('modules/docs/core/config/paymentMethods.jsonc'),
+            'world.base.cashRounding'  => self::posJsonc('modules/world/base/config/cashRounding.jsonc'),
+        ] : []);
+
+        return new Payables($config, $currency, $country, Texts::of($config), static fn (int $cashDesk): ?array => $terminal);
     }
 
     /**

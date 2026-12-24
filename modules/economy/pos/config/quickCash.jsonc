@@ -1,0 +1,11 @@
+{
+    // =========================================================================
+    // economy.pos.quickCash — rychlé bankovky na obrazovce úhrady (#222 U31).
+    //
+    // Klíč = měna (ISO 4217 malými písmeny), hodnota = bankovky vzestupně.
+    // Obrazovka z nich nabídne jen ty, které na částku k úhradě stačí.
+    // Měna bez záznamu tlačítka nemá — přijatá částka se zadá klávesnicí.
+    // =========================================================================
+    "czk": [100, 200, 500, 1000, 2000, 5000],
+    "eur": [5, 10, 20, 50, 100, 200]
+}

@@ -179,7 +179,7 @@ jiná kasa mimo koš s aspoň jednou skupinou.
 
 | Katalog | Co nese | Čte |
 |---|---|---|
-| `economy.pos.texts` | důvody neprodejnosti (`reason.*` štítek, `refuse.*` věta chyby) a texty akce převzetí (`copy.*`) | `Texts::of()` |
+| `economy.pos.texts` | důvody neprodejnosti (`reason.*` štítek, `refuse.*` věta chyby), texty akce převzetí (`copy.*`), chyby prodeje (`sale.*`) a úhrady (`pay.*`) | `Texts::of()` |
 | `economy.pos.viewerDetailLabels` | seznam a detail kasy | `RegistersViewer` |
 | `economy.pos.formTexts` | nápovědy a popisky formulářů | `TableForm::formText()` |
 
@@ -225,8 +225,8 @@ službách bez HTTP.
 | Operace | Metoda | Co dělá |
 |---|---|---|
 | `registers` | GET | kasy k výběru podle zařízení (`deviceId` z mostu, nepovinné) — jen ty, na kterých jde prodávat |
-| `open` | GET | kasa, skupiny s **prodejnými** tlačítky a rozpracovaný prodej podle UUID |
-| `save` | POST | celý prodej s revizí → potvrzený stav, nebo stav ze serveru |
+| `open` | GET | kasa, skupiny s **prodejnými** tlačítky, rychlé bankovky měny a rozpracovaný prodej podle UUID |
+| `save` | POST | celý prodej s revizí → potvrzený stav s částkami k úhradě, nebo stav ze serveru |
 | `cancel` | POST | zrušení rozpracovaného prodeje (záznam zmizí) |
 | `search` | GET | hledání položek: `q` = text, `exact=1` = přesná shoda EAN, kódu nebo SKU (čtečka) |
 
@@ -249,6 +249,17 @@ službách bez HTTP.
   úklid) a `done` (dokončený prodej uložit ani zrušit nejde). Opakované
   odeslání týchž řádků je `saved` bez zápisu. Chyba vstupu (neplatný řádek,
   nedovolená cena, cizí kasa `sale_register_mismatch`) je 422.
+- **Částku k úhradě dává server (`Sale\Payables`, U30, U32).** Rozpracovaný
+  prodej v odpovědi `open` i `save` nese `payables` — pro hotovost a kartu,
+  jestli způsob jde použít, a částku. Zaokrouhlení je pravidlo dokladu
+  (`TotalRoundingAuto::modeFor()` + `RoundingModes::apply()`: hotovost
+  v korunách na celé koruny, karta na haléře), prodejní obrazovka ho
+  nepočítá. Karta jde použít, jen když ji kasa přijímá a pokladna má výchozí
+  platební terminál V pořádku s osobou pro saldokonto — kasa V opravě tu
+  kontrolu při uložení nemá, proto se dělá při každém otevření a důvod jde
+  slovy (`register.cardRefusal`, `payables.card.reason`). Rychlé bankovky
+  (`quickCash` v odpovědi `open`) jsou z cfgItem `economy.pos.quickCash`
+  podle měny; měna bez záznamu je nemá.
 - **Hledání (`Sale\ItemSearch`, U25, U26)** je jedno pro psaní obsluhy i pro
   čtečku. Text hledá přes `SearchCondition` v názvu, kódu, SKU a EAN mezi
   živými položkami (přesná shoda kódu první); `exact=1` porovnává EAN, kód

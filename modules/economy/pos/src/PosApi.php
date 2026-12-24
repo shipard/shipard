@@ -10,6 +10,7 @@ use Shipard\Core\MiniApp\MiniAppInputException;
 use Shipard\Core\Settings\SettingsStore;
 use Shipard\Module\Economy\Pos\Device\DeviceSettings;
 use Shipard\Module\Economy\Pos\Sale\ItemSearch;
+use Shipard\Module\Economy\Pos\Sale\Payables;
 use Shipard\Module\Economy\Pos\Sale\Registers;
 use Shipard\Module\Economy\Pos\Sale\RegisterScreen;
 use Shipard\Module\Economy\Pos\Sale\SaleService;
@@ -25,8 +26,8 @@ use Shipard\Module\Economy\Pos\Sale\SaleStore;
  * | Operace | Metoda | Co dělá |
  * |---|---|---|
  * | `registers` | GET | kasy k výběru podle zařízení (`deviceId` z mostu, nepovinné) |
- * | `open` | GET | kasa, skupiny s prodejnými tlačítky a rozpracovaný prodej podle UUID |
- * | `save` | POST | celý prodej s revizí → potvrzený stav, nebo stav ze serveru |
+ * | `open` | GET | kasa, skupiny s prodejnými tlačítky, rychlé bankovky a rozpracovaný prodej podle UUID |
+ * | `save` | POST | celý prodej s revizí → potvrzený stav s částkami k úhradě, nebo stav ze serveru |
  * | `cancel` | POST | zrušení rozpracovaného prodeje |
  * | `search` | GET | hledání položek textem; `exact=1` = přesná shoda EAN, kódu nebo SKU (čtečka) |
  */
@@ -57,6 +58,7 @@ class PosApi implements MiniAppApi
                 self::uuid($input, 'sale', required: false),
                 $this->currency($ctx),
                 $ctx->now->format('Y-m-d'),
+                $this->quickCash($ctx),
             ),
             'save'      => $this->save($input, $ctx),
             'cancel'    => $this->cancel($input, $ctx),
@@ -109,13 +111,20 @@ class PosApi implements MiniAppApi
             new SaleStore($ctx->db),
             $this->availability($ctx),
             Texts::of($ctx->config),
+            $this->payables($ctx),
             new DeviceSettings($ctx->db),
         );
     }
 
     protected function sales(MiniAppContext $ctx): SaleService
     {
-        return new SaleService(new SaleStore($ctx->db), new Registers($ctx->db), $this->availability($ctx), Texts::of($ctx->config));
+        return new SaleService(
+            new SaleStore($ctx->db),
+            new Registers($ctx->db),
+            $this->availability($ctx),
+            Texts::of($ctx->config),
+            $this->payables($ctx),
+        );
     }
 
     protected function search(MiniAppContext $ctx): ItemSearch
@@ -130,6 +139,25 @@ class PosApi implements MiniAppApi
             throw new \LogicException('The point of sale needs the compiled configuration of the data source.');
         }
         return ButtonAvailability::create($ctx->db, $ctx->config, $ctx->dsConfig, new SettingsStore($ctx->db), $ctx->now->format('Y-m-d'));
+    }
+
+    /** Částky k úhradě podle pravidel dokladu a dostupnost karty (U30, U32). */
+    protected function payables(MiniAppContext $ctx): Payables
+    {
+        return Payables::create($ctx->db, $ctx->config, $ctx->dsConfig, $this->currency($ctx), Texts::of($ctx->config));
+    }
+
+    /**
+     * Rychlé bankovky měny kasy (U31) — měna bez záznamu v konfiguraci je nemá.
+     *
+     * @return list<int|float>
+     */
+    protected function quickCash(MiniAppContext $ctx): array
+    {
+        $notes = $ctx->config?->cfgItem('economy.pos.quickCash');
+        $notes = is_array($notes) ? ($notes[strtolower($this->currency($ctx))] ?? null) : null;
+
+        return is_array($notes) ? array_values(array_filter($notes, 'is_numeric')) : [];
     }
 
     /** Domácí měna zdroje dat — v ní jsou ceny položek i pokladna kasy (U3). */
