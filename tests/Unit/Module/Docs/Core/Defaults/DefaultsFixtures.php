@@ -41,6 +41,9 @@ trait DefaultsFixtures
      * @param array<string, mixed>|null $series řádek číselné řady (režim a výchozí druh dokladu)
      * @param array<int, array<string, mixed>> $docs id dokladu → řádek `docs_core_heads`
      * @param array<int, array<string, mixed>> $kinds id druhu dokladu → řádek `docs_core_kinds`
+     * @param array<int, array{system_code: ?string, rows?: list<array<string, mixed>>}> $vatGroups
+     *     id daňové skupiny → systémový kód (základní skupina) nebo řádky vlastní skupiny
+     *     (`country`, `valid_from`, `valid_to`, `vat_code`)
      */
     protected function db(
         array $settings = [],
@@ -52,6 +55,7 @@ trait DefaultsFixtures
         ?array $series = null,
         array $docs = [],
         array $kinds = [],
+        array $vatGroups = [],
     ): DataSourceConnection {
         $this->queries = [];
         $db = $this->createMock(DataSourceConnection::class);
@@ -80,6 +84,25 @@ trait DefaultsFixtures
                         : null,
                     default                                                   => null,
                 };
+            },
+        );
+        $db->method('fetchAll')->willReturnCallback(
+            static function (string $sql, mixed ...$params) use ($vatGroups): array {
+                $ids = array_map('intval', (array) ($params[0] ?? []));
+                $rows = [];
+                foreach ($ids as $id) {
+                    if (!isset($vatGroups[$id])) {
+                        continue;
+                    }
+                    if (str_contains($sql, '`economy_items_vat_group_rows`')) {
+                        foreach ($vatGroups[$id]['rows'] ?? [] as $row) {
+                            $rows[] = ['vat_group' => $id] + $row + ['valid_from' => null, 'valid_to' => null];
+                        }
+                    } elseif (str_contains($sql, '`economy_items_vat_groups`')) {
+                        $rows[] = ['id' => $id, 'system_code' => $vatGroups[$id]['system_code']];
+                    }
+                }
+                return $rows;
             },
         );
         return $db;

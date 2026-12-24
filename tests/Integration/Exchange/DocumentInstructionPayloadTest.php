@@ -26,7 +26,10 @@ use Shipard\Tests\Integration\IntegrationTestCase;
  * a registrace DPH referencí; kde to dává smysl, týž payload i v návrhu.
  * Čtvrtá skupina (#166 D40–D50, tasks/doc-defaults-shared.md U10): výchozí
  * hodnoty pokynu — minimální payload, hodnota z payloadu vyhrává, výslovné
- * `null`, importní mód, `_resolve.defaults`, jeden nález na pole.
+ * `null`, importní mód, `_resolve.defaults`, jeden nález na pole. Pátá
+ * skupina (#223 D7, D8, D12, tasks/items-vat-groups-docs.md): kód DPH
+ * z daňové skupiny položky a cena podle režimu dokladu — prodejka s cenami
+ * s DPH, faktura ze základu, skupina bez kódu k datu.
  *
  * Payload vzniká z dokladu pořízeného cestou formuláře (koncept → export)
  * a úpravou toho, co případ zkoumá; po apply se čte uložený doklad
@@ -828,6 +831,101 @@ class DocumentInstructionPayloadTest extends IntegrationTestCase
                 array_keys(self::defaults($result)),
             ),
         );
+    }
+
+    // ── Daňová skupina položky a cena podle režimu (#223 D7, D8, D12) ───────
+
+    /**
+     * Prodejka s cenami s DPH a položkou ve snížené sazbě: řádek dostane kód
+     * skupiny (ne první kód nabídky) a cenu s DPH z karty — celkem je přesně
+     * cena s DPH × množství.
+     */
+    public function testReceiptWithGrossPricesTakesGroupCodeAndPriceWithVat(): void
+    {
+        $f = $this->fixtures;
+        $reduced = $f->vatCode('output', 'domestic', 'reduced');
+        $item = $f->groupItem('SNIZENA-S-DPH', $f->vatGroupId('reduced'), null, 35.00);
+        $desk = $f->cashDeskId();
+        $f->seriesId('cashreg', $desk);
+        $deskCode = (string) $this->db->fetchSingle('SELECT [code] FROM [economy_codebooks_cash_desks] WHERE [id] = %i', $desk);
+
+        $result = $this->applier->apply($this->options([
+            'format' => 'shpd.docs.document', 'formatVersion' => '1.0', 'docType' => 'cashRegisterDocument',
+            'docText'  => F::PREFIX . ' prodejka s cenami s DPH',
+            'cashDesk' => '@' . $deskCode,
+            'dates'    => ['issueDate' => F::DATE],
+            'vat'      => ['mode' => 'fromTotal'],
+            'rows'     => [['item' => '@' . $f->itemCode($item), 'quantity' => 3]],
+        ], 40));
+        $saved = $this->saved($result);
+        $defaults = self::defaults($result);
+
+        $this->assertSame($reduced, $defaults['rows.0.vat.code'] ?? null);
+        $this->assertSame(35.0, (float) ($defaults['rows.0.unitPrice'] ?? 0));
+        $this->assertSame(40, (int) $saved->head['docState']);
+        $this->assertSame(2, (int) $saved->head['vat_mode']);
+        $this->assertSame([$reduced], array_column($saved->rows, 'vat_code'));
+        $this->assertSame(35.0, (float) $saved->rows[0]['unit_price']);
+        $this->assertSame(105.0, round((float) $saved->head['total_amount'], 2), 'cena s DPH × množství, žádný haléř navíc');
+        $this->assertSame(
+            105.0,
+            round((float) $saved->head['total_base'] + (float) $saved->head['total_vat'], 2),
+        );
+    }
+
+    /** Faktura ze základu: táž položka dá cenu bez DPH dopočtenou sazbou kódu skupiny (U23). */
+    public function testInvoiceFromBaseComputesPriceWithoutVatByTheGroupRate(): void
+    {
+        $f = $this->fixtures;
+        $reduced = $f->vatCode('output', 'domestic', 'reduced');
+        $pct = (float) $f->rateAt($reduced, F::DATE);
+        $item = $f->groupItem('SNIZENA-S-DPH', $f->vatGroupId('reduced'), null, 35.00);
+        $payload = $this->minimalIssuedPayload();
+        $payload['docText'] = F::PREFIX . ' faktura s položkou ve snížené sazbě';
+        $payload['dates'] = ['issueDate' => F::DATE];
+        $payload['rows'] = [['item' => '@' . $f->itemCode($item)]];
+
+        $result = $this->applier->apply($this->options($payload, 40));
+        $saved = $this->saved($result);
+
+        $expected = round(35.00 / (1 + $pct / 100), 4);
+        $this->assertSame([$reduced], array_column($saved->rows, 'vat_code'));
+        $this->assertSame($expected, round((float) $saved->rows[0]['unit_price'], 4));
+        $this->assertSame($expected, round((float) (self::defaults($result)['rows.0.unitPrice'] ?? 0), 4));
+        $this->assertSame(35.0, round((float) $saved->head['total_amount'], 2));
+    }
+
+    /**
+     * D12: skupina, která k datu kód nemá, nedosadí nic — koncept projde
+     * s řádkem výslovně bez kódu (odpověď to říká v `_resolve.defaults`),
+     * potvrzení skončí `vat_code_missing`.
+     */
+    public function testItemGroupWithoutCodeSavesDraftAndStopsConfirmation(): void
+    {
+        $f = $this->fixtures;
+        $item = $f->groupItem('BEZ-KODU', $f->vatGroupWithoutCode(), 400.00, null);
+        $payload = $this->minimalIssuedPayload();
+        $payload['docText'] = F::PREFIX . ' položka se skupinou bez kódu';
+        $payload['dates'] = ['issueDate' => F::DATE];
+        $payload['rows'] = [['item' => '@' . $f->itemCode($item)]];
+
+        $draft = $this->applier->apply($this->options($payload, 10));
+        $saved = $this->saved($draft);
+        $defaults = self::defaults($draft);
+
+        $this->assertSame(10, (int) $saved->head['docState']);
+        $this->assertSame([null], array_column($saved->rows, 'vat_code'), 'žádný výchozí kód místo skupiny');
+        $this->assertArrayHasKey('rows.0.vat.code', $defaults);
+        $this->assertNull($defaults['rows.0.vat.code']);
+        $this->assertSame(400.0, (float) $saved->rows[0]['unit_price'], 'cena režimu vyplněná přímo se bere i bez kódu');
+        $this->assertSame([['warning', 'rows.0.vat.code']], self::findings($draft, 'vat_code_missing'));
+
+        $before = $this->documentCount();
+        $confirmed = $this->applier->apply($this->options($payload, 40));
+        $this->assertFalse($confirmed->success);
+        $this->assertSame(['validation_failed', 422], [$confirmed->errorCode, $confirmed->statusCode]);
+        $this->assertSame([['error', 'rows.0.vat.code']], self::findings($confirmed, 'vat_code_missing'));
+        $this->assertSame($before, $this->documentCount(), 'nic se neuložilo');
     }
 
     // ── Druh dokladu (#197 D7) ──────────────────────────────────────────────

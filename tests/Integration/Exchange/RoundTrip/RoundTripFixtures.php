@@ -325,6 +325,66 @@ final class RoundTripFixtures
         return $this->items[$code] = $id;
     }
 
+    /**
+     * Položka s daňovou skupinou a prodejními cenami (#223): služba, ze které
+     * řádek prodeje v tuzemsku bere kód DPH skupiny a cenu podle režimu
+     * dokladu. `$key` rozlišuje položky fixtur; nevyplněná cena je `null`.
+     */
+    public function groupItem(string $key, int $vatGroup, ?float $priceNoVat, ?float $priceWithVat): int
+    {
+        $code = self::PREFIX . '-SK-' . $key;
+        if (isset($this->items[$code])) {
+            return $this->items[$code];
+        }
+        $id = $this->db->insertRow('economy_items', [
+            'code'                 => $code,
+            'name'                 => self::PREFIX . ' položka se skupinou ' . $key,
+            'item_kind'            => 3,
+            'item_type'            => 0,
+            'unit'                 => $this->unitId(),
+            'vat_group'            => $vatGroup,
+            'sales_price_no_vat'   => $priceNoVat,
+            'sales_price_with_vat' => $priceWithVat,
+            'docState'             => 40,
+            'docStateMain'         => 3,
+        ]);
+        $this->labels['economy_items'][$id] = '@item.group.' . $key;
+        return $this->items[$code] = $id;
+    }
+
+    /** Základní daňová skupina zdroje dat podle systémového kódu (`standard`, `reduced`, …). */
+    public function vatGroupId(string $systemCode): int
+    {
+        if (!$this->tableExists('economy_items_vat_groups')) {
+            throw new FixtureUnavailable('zdroj dat nemá číselník daňových skupin (chybí ds-upgrade)');
+        }
+        $id = $this->db->fetchSingle(
+            'SELECT [id] FROM [economy_items_vat_groups] WHERE [system_code] = %s AND [docState] = 40 LIMIT 1',
+            $systemCode,
+        );
+        if ($id === null) {
+            throw new FixtureUnavailable("zdroj dat nemá základní daňovou skupinu `{$systemCode}`");
+        }
+        return (int) $id;
+    }
+
+    /** Vlastní daňová skupina bez řádků — k žádné zemi a datu kód nemá (#223 D12). */
+    public function vatGroupWithoutCode(): int
+    {
+        $this->vatGroupId('standard');
+        $code = self::PREFIX . '-SK-BEZ-KODU';
+        $id = $this->db->fetchSingle('SELECT [id] FROM [economy_items_vat_groups] WHERE [code] = %s', $code);
+        if ($id !== null) {
+            return (int) $id;
+        }
+        return $this->db->insertRow('economy_items_vat_groups', [
+            'code'         => $code,
+            'name'         => self::PREFIX . ' skupina bez kódu',
+            'docState'     => 40,
+            'docStateMain' => 3,
+        ]);
+    }
+
     /** Kód položky (přirozený klíč) pro referenci `"@kód"`. */
     public function itemCode(int $itemId): string
     {
@@ -577,6 +637,9 @@ final class RoundTripFixtures
         }
         if ($this->tableExists('economy_codebooks_cost_centers')) {
             $this->db->execute('DELETE FROM [economy_codebooks_cost_centers] WHERE [code] LIKE %s', $like);
+        }
+        if ($this->tableExists('economy_items_vat_groups')) {
+            $this->db->execute('DELETE FROM [economy_items_vat_groups] WHERE [code] LIKE %s', $like);
         }
 
         $this->restoreSeriesKinds();

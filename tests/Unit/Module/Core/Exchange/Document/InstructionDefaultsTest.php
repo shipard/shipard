@@ -22,14 +22,19 @@ class InstructionDefaultsTest extends TestCase
     use DefaultsFixtures;
     use ReferenceFixture;
 
-    /** Položky: 18 služba s cenou a jednotkou se systémovým kódem, 19 zásoba s jednotkou bez kódu. */
+    /**
+     * Položky: 18 služba s cenou a jednotkou se systémovým kódem, 19 zásoba
+     * s jednotkou bez kódu, 20 zboží ve snížené sazbě (daňová skupina 2)
+     * jen s cenou s DPH (#223).
+     */
     private const ITEMS = [
         18 => ['name' => 'Správa IT', 'sales_price_no_vat' => '5000.00', 'unit' => 8, 'item_type' => 0],
         19 => ['name' => 'Kabel', 'sales_price_no_vat' => '249.00', 'unit' => 9, 'item_type' => 1],
+        20 => ['name' => 'Kniha', 'sales_price_no_vat' => null, 'sales_price_with_vat' => '35.00', 'vat_group' => 2, 'unit' => null, 'item_type' => 1],
     ];
 
     private const RECORDS = [
-        'economy_items'                       => ['code=SLUZBA' => 18, 'code=KABEL' => 19],
+        'economy_items'                       => ['code=SLUZBA' => 18, 'code=KABEL' => 19, 'code=KNIHA' => 20],
         'economy_codebooks_vat_registrations' => ['code=cz' => 5],
         'economy_codebooks_bank_accounts'     => ['code=BU1' => 3],
         'economy_codebooks_cash_desks'        => ['code=EUR1' => 4],
@@ -50,6 +55,7 @@ class InstructionDefaultsTest extends TestCase
             'registration' => ['id' => 5, 'country' => 'cz'],
             'items'        => self::ITEMS,
             'units'        => [8 => 'mnth', 9 => null],
+            'vatGroups'    => [2 => ['system_code' => 'reduced']],
         ]);
         $config = $this->realConfig();
         return new InstructionDefaults(
@@ -332,6 +338,48 @@ class InstructionDefaultsTest extends TestCase
             ['rows.0.operation', 'rows.0.quantity', 'rows.0.vat.code'],
             array_column($result['defaults'], 'path'),
         );
+    }
+
+    /** #223 D8, U23: kód z daňové skupiny položky a cena dopočtená jeho sazbou. */
+    public function testRowGetsVatCodeOfItemGroupAndPriceByItsRate(): void
+    {
+        $fromBase = $this->rows([['item' => '@KNIHA']]);
+        $defaults = self::byPath($fromBase['defaults']);
+        $this->assertSame('cz-121', $defaults['rows.0.vat.code'], 'snížená sazba, ne první kód nabídky');
+        $this->assertSame(31.25, $defaults['rows.0.unitPrice'], '35,00 s DPH při 12 %');
+        $this->assertSame(['code' => 'cz-121'], $fromBase['canonical']['rows'][0]['vat']);
+
+        $fromTotal = $this->rows([['item' => '@KNIHA']], head: ['vat_mode' => 2] + self::HEAD);
+        $this->assertSame(35.0, self::byPath($fromTotal['defaults'])['rows.0.unitPrice']);
+
+        // Kód z payloadu vyhrává a cenu počítá jeho sazba.
+        $posted = $this->rows([['item' => '@KNIHA', 'vat' => ['code' => 'cz-120']]]);
+        $this->assertArrayNotHasKey('rows.0.vat.code', self::byPath($posted['defaults']));
+        $this->assertSame(28.9256, self::byPath($posted['defaults'])['rows.0.unitPrice']);
+    }
+
+    /**
+     * #223 D12: skupina bez kódu k datu → `vat.code` je v pracovní kopii
+     * výslovně `null` („záměrně prázdné“) a odpověď ho ukáže mezi výchozími
+     * hodnotami; první kód nabídky se nedosadí.
+     */
+    public function testGroupWithoutCodeWritesExplicitNullIntoPayload(): void
+    {
+        $result = $this->rows([['item' => '@KNIHA']], head: ['issue_date' => '2020-06-10'] + self::HEAD);
+
+        $paths = array_column($result['defaults'], 'path');
+        $this->assertContains('rows.0.vat.code', $paths);
+        $this->assertNull(self::byPath($result['defaults'])['rows.0.vat.code']);
+        $this->assertSame(['code' => null], $result['canonical']['rows'][0]['vat']);
+        $this->assertNotContains('rows.0.unitPrice', $paths, 'bez kódu se cena nedopočítá');
+    }
+
+    /** Importní mód obsah řádku nedoplňuje — ani kód ze skupiny, ani cenu. */
+    public function testImportModeDoesNotUseTheItemGroup(): void
+    {
+        $result = $this->rows([['item' => '@KNIHA']], import: true);
+
+        $this->assertSame(['rows.0.operation'], array_column($result['defaults'], 'path'));
     }
 
     /** Výslovné `null` na řádku zůstává prázdné. */

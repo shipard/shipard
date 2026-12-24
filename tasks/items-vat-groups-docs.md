@@ -1,6 +1,6 @@
 # Daňová skupina a cena s DPH na dokladech a v periodické fakturaci (#223)
 
-**Stav:** částečně — commit 1 hotový 2026-12-24 (jazyk výchozích dat modulů, U28); zbývají commity 2–5 (výchozí hodnoty řádku, formulář řádku, periodická fakturace, dokumentace)
+**Stav:** částečně — commity 1 a 2 hotové 2026-12-24 (jazyk výchozích dat modulů, U28; kód ze skupiny a cena podle režimu v `DocRowDefaults`, pokyn); zbývají commity 3–5 (formulář řádku, periodická fakturace, dokumentace)
 
 > Task pro Claude Code (5 commitů). Design: issue #223 (D1–D12). Druhý ze
 > tří tasků, navazuje na `items-vat-groups.md` (hotový). Oba se nasazují
@@ -118,6 +118,16 @@ předpisů; OSS.
   v `vat.code` projde zpět do payloadu jako „záměrně prázdné“ a potvrzení
   skončí `vat_code_missing`.
 - Importní mód beze změny (obsah řádku se nedoplňuje).
+- ✓ Hotovo: `DocRowDefaults::vatCodeFor()` vrací `Defaults\RowVatCode`
+  (zdroj `RowVatCodeSource`: `Group` / `GroupWithoutCode` / `Default`),
+  `unitPriceFor()` cenu, `isDomesticSale()` je jediné místo otázky „prodej
+  v tuzemsku“. Upřesnění z implementace: doklad Bez DPH (U26) se rozhoduje
+  dřív než směr a místo (U25); řádek bez kódu, s neznámým kódem nebo kódem
+  bez sazby k datu cenu nedopočítává — dostane cenu svého režimu, jen je-li
+  na položce vyplněná přímo; „Mimo DPH“ se počítá sazbou 0; skupina, kterou
+  číselník nezná, je „bez kódu“; kód skupiny se proti nabídce hlavičky
+  neověřuje. Formulář řádku čte `item()['unit_price']` (cena bez DPH) do
+  commitu 3.
 
 ### Commit 3 — formulář řádku dokladu
 

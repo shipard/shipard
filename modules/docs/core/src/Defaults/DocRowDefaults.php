@@ -6,9 +6,13 @@ namespace Shipard\Module\Docs\Core\Defaults;
 
 use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Database\DataSourceConnection;
+use Shipard\Core\Settings\SettingsStore;
 use Shipard\Module\Docs\Core\DocHeadVatContext;
 use Shipard\Module\Docs\Core\DocRowOperationRules;
 use Shipard\Module\Docs\Core\VatRateDates;
+use Shipard\Module\Economy\Items\ItemPrice;
+use Shipard\Module\Economy\Items\VatGroupResolver;
+use Shipard\Module\World\Vat\VatRateResolver;
 
 /**
  * Výchozí hodnoty řádku nového dokladu (#166 D40, D42, D43) — jedno místo
@@ -30,15 +34,34 @@ use Shipard\Module\Docs\Core\VatRateDates;
  *    a u typu dokladu bez záznamu v mapě první pohyb nabídky. Řádek
  *    s pohybem, který nese stranu (`rowSide`, účetní doklad), dál nic
  *    nedostane — částku zadává uživatel přímo.
- *  - **Obsah** (`$content`): text, cena a jednotka z položky, množství 1,
- *    kód DPH = první kód nabídky k datu sazby řádku (nikdy „Mimo DPH“), jen
- *    u hlavičky s DPH. Importní mód obsah nedoplňuje (D49) — historický řádek
- *    by jinak tiše dostal cenu z dnešní karty položky a základní sazbu.
+ *  - **Obsah** (`$content`): text a jednotka z položky, množství 1, kód DPH
+ *    ({@see vatCodeFor()}) a cena ({@see unitPriceFor()}). Importní mód
+ *    obsah nedoplňuje (D49) — historický řádek by jinak tiše dostal cenu
+ *    z dnešní karty položky a dnešní kód.
+ *
+ * **Kód DPH a cena z položky** (#223 D7, D8, D10, D12, U23–U26) mají pravidlo
+ * jen tady — čte ho `apply()`, formulář řádku dokladu i řádek předpisu
+ * periodické fakturace:
+ *
+ *  - kód: u **prodeje v tuzemsku** ({@see isDomesticSale()}) dává kód daňová
+ *    skupina položky k zemi registrace DPH a datu sazby řádku; skupina bez
+ *    kódu k datu nechává řádek výslovně bez kódu. Jinak první kód nabídky
+ *    hlavičky (nikdy „Mimo DPH“);
+ *  - cena: **nejdřív kód, potom cena** — doklad bere cenu položky podle
+ *    svého režimu a chybějící dopočítá sazbou skutečného kódu řádku.
  */
 final class DocRowDefaults
 {
-    /** @var array<int, array{description: string, unit_price: ?float, unit: ?int, item_type: ?int}|null> */
+    /**
+     * @var array<int, array{description: string, unit_price: ?float, unit: ?int, item_type: ?int,
+     *     price_no_vat: ?float, price_with_vat: ?float, vat_group: ?int}|null>
+     */
     private array $itemCache = [];
+
+    private ?VatRateResolver $rates = null;
+    private ?VatGroupResolver $vatGroups = null;
+    /** Neplátce (`economy.vatAgenda` výslovně vypnutá) — čte se jednou na instanci. */
+    private ?bool $nonPayer = null;
 
     public function __construct(
         private readonly ?DataSourceConnection $db,
@@ -73,9 +96,27 @@ final class DocRowDefaults
             return $filled;
         }
 
+        // Kód před cenou (#223 U23): chybějící cena se dopočítává sazbou kódu,
+        // který řádek skutečně nese — doplněného tady, nebo poslaného.
+        // Skupina bez kódu k datu zapíše `null` a hlásí ho mezi doplněnými:
+        // řádek je záměrně bez kódu a odpověď pokynu to má ukázat (D12).
+        $vatCodeFilled = false;
+        if (!array_key_exists('vat_code', $row) && self::headHasVat($headContext)) {
+            $vatCode = $this->vatCodeFor($row, $headContext);
+            if ($vatCode->code !== null || $vatCode->source === RowVatCodeSource::GroupWithoutCode) {
+                $row['vat_code'] = $vatCode->code;
+                $vatCodeFilled = true;
+            }
+        }
+
+        // Výčet doplněných sloupců drží pořadí sloupců řádku, ne pořadí výpočtu.
         foreach (['description', 'unit_price', 'unit'] as $column) {
-            if (!array_key_exists($column, $row) && $item !== null && $item[$column] !== null) {
-                $row[$column] = $item[$column];
+            if (array_key_exists($column, $row) || $item === null) {
+                continue;
+            }
+            $value = $column === 'unit_price' ? $this->unitPriceFor($row, $headContext) : $item[$column];
+            if ($value !== null) {
+                $row[$column] = $value;
                 $filled[] = $column;
             }
         }
@@ -83,12 +124,8 @@ final class DocRowDefaults
             $row['quantity'] = 1;
             $filled[] = 'quantity';
         }
-        if (!array_key_exists('vat_code', $row) && self::headHasVat($headContext)) {
-            $code = $this->vatCode($row, $headContext);
-            if ($code !== null) {
-                $row['vat_code'] = $code;
-                $filled[] = 'vat_code';
-            }
+        if ($vatCodeFilled) {
+            $filled[] = 'vat_code';
         }
 
         return $filled;
@@ -127,14 +164,20 @@ final class DocRowDefaults
     }
 
     /**
-     * Hodnoty, které řádek přebírá z karty položky: název jako text řádku,
-     * prodejní cena bez DPH (je-li vyplněná) a jednotka; `item_type` pro
-     * výchozí pohyb. Null = položka neexistuje.
+     * Hodnoty, které řádek přebírá z karty položky: název jako text řádku
+     * a jednotka; `item_type` pro výchozí pohyb; obě prodejní ceny
+     * (`price_no_vat`, `price_with_vat` — jen vyplněné) a daňová skupina
+     * (`vat_group`), ze kterých cenu a kód řádku určují
+     * {@see unitPriceFor()} a {@see vatCodeFor()}. Null = položka neexistuje.
      *
      * Formulář jimi při výběru položky řádek **přepisuje** vždy, pokyn jimi
      * jen doplňuje, co payload neuvádí (D42).
      *
-     * @return array{description: string, unit_price: ?float, unit: ?int, item_type: ?int}|null
+     * `unit_price` je cena bez DPH bez ohledu na doklad — čte ji už jen
+     * formulář řádku, dokud nepřejde na `unitPriceFor()`.
+     *
+     * @return array{description: string, unit_price: ?float, unit: ?int, item_type: ?int,
+     *     price_no_vat: ?float, price_with_vat: ?float, vat_group: ?int}|null
      */
     public function item(mixed $itemId): ?array
     {
@@ -146,16 +189,131 @@ final class DocRowDefaults
             return $this->itemCache[$id];
         }
         $row = $this->db->fetchRow(
-            'SELECT `name`, `sales_price_no_vat`, `unit`, `item_type` FROM `economy_items` WHERE `id` = %i',
+            'SELECT `name`, `sales_price_no_vat`, `sales_price_with_vat`, `vat_group`, `unit`, `item_type`'
+            . ' FROM `economy_items` WHERE `id` = %i',
             $id,
         );
-        return $this->itemCache[$id] = $row === null ? null : [
-            'description' => (string) ($row['name'] ?? ''),
-            // Cena 0 na kartě = nevyplněná (řádek by jinak dostal cenu 0 místo prázdné).
-            'unit_price'  => (float) ($row['sales_price_no_vat'] ?? 0) !== 0.0 ? (float) $row['sales_price_no_vat'] : null,
-            'unit'        => !empty($row['unit']) ? (int) $row['unit'] : null,
-            'item_type'   => isset($row['item_type']) && $row['item_type'] !== '' ? (int) $row['item_type'] : null,
+        if ($row === null) {
+            return $this->itemCache[$id] = null;
+        }
+        // Cena 0 na kartě = nevyplněná (řádek by jinak dostal cenu 0 místo prázdné).
+        $price = static fn (mixed $value): ?float => (float) ($value ?? 0) !== 0.0 ? (float) $value : null;
+        $noVat = $price($row['sales_price_no_vat'] ?? null);
+
+        return $this->itemCache[$id] = [
+            'description'    => (string) ($row['name'] ?? ''),
+            'unit_price'     => $noVat,
+            'unit'           => !empty($row['unit']) ? (int) $row['unit'] : null,
+            'item_type'      => isset($row['item_type']) && $row['item_type'] !== '' ? (int) $row['item_type'] : null,
+            'price_no_vat'   => $noVat,
+            'price_with_vat' => $price($row['sales_price_with_vat'] ?? null),
+            'vat_group'      => !empty($row['vat_group']) ? (int) $row['vat_group'] : null,
         ];
+    }
+
+    /**
+     * Kód DPH, který řádku dává jeho položka v kontextu hlavičky (#223 D8,
+     * D10, D12) — čte ho {@see apply()} i formulář řádku.
+     *
+     * **Prodej v tuzemsku** ({@see isDomesticSale()}) a položka s daňovou
+     * skupinou: kód skupiny k zemi registrace DPH a datu sazby řádku
+     * (`VatRateDates::lineDate()`). Skupina, která k datu kód nemá — i
+     * skupina, kterou číselník nezná —, nedosazuje nic: výsledek je výslovně
+     * „bez kódu“. Jinak (položka bez skupiny, řádek bez položky, přijatý
+     * doklad, plnění do EU a třetích zemí, řádek bez data sazby) první kód
+     * nabídky hlavičky jako dřív. Hlavička bez DPH kód nedává žádný.
+     *
+     * Kód skupiny se proti nabídce hlavičky neověřuje — kód bez sazby
+     * k datu řádek dostane a hlásí ho validace (`vat_rate_missing`).
+     *
+     * @param array<string, mixed> $row sloupce řádku (`item`, při zdroji 2 `vat_rate_date`)
+     * @param array<string, mixed>|null $headContext {@see DocHeadVatContext}
+     */
+    public function vatCodeFor(array $row, ?array $headContext): RowVatCode
+    {
+        if (!self::headHasVat($headContext)) {
+            return RowVatCode::default(null);
+        }
+        $vatGroup = $this->item($row['item'] ?? null)['vat_group'] ?? null;
+        $date = VatRateDates::lineDate($headContext, $row, $this->config);
+        $resolver = $this->vatGroups();
+
+        if ($vatGroup !== null && $date !== null && $resolver !== null && self::isDomesticSale($headContext)) {
+            $resolution = $resolver->resolve($vatGroup, (string) $headContext['country'], $date);
+            return $resolution->hasCode()
+                ? RowVatCode::fromGroup((string) $resolution->code, $vatGroup, $date)
+                : RowVatCode::groupWithoutCode($vatGroup, $date);
+        }
+        return RowVatCode::default($this->firstOfferedVatCode($row, $headContext));
+    }
+
+    /**
+     * Cena za jednotku, kterou řádek přebírá z položky (#223 D7, U23–U26) —
+     * podle režimu DPH hlavičky, směru a místa plnění a **skutečného kódu
+     * řádku** (`vat_code` v `$row`, k datu sazby řádku). Null = položka
+     * cenu pro tento řádek nemá (i řádek bez položky).
+     *
+     *  - **Doklad Bez DPH** (U26): cena bez DPH; není-li vyplněná, vezme
+     *    neplátce (`economy.vatAgenda === false`) cenu s DPH — jinou nemá —,
+     *    u plátce zůstane prázdná. Nic se nepočítá.
+     *  - **Mimo prodej v tuzemsku** (U25): cena bez DPH, je-li vyplněná. Nic
+     *    se nepočítá.
+     *  - **Prodej v tuzemsku:** režim ze základu a kód, u kterého odběratel
+     *    daň neplatí (`noPayTax`, U24 — celá cena řádku je základ), berou cenu
+     *    bez DPH; režim z ceny celkem cenu s DPH. Chybějící se dopočítá
+     *    z druhé sazbou kódu řádku ({@see ItemPrice}); „Mimo DPH“ je sazba 0.
+     *    Řádek bez kódu a kód bez sazby k datu nic nepočítají — řádek pak
+     *    dostane cenu svého režimu, jen je-li na položce vyplněná přímo.
+     *
+     * @param array<string, mixed> $row sloupce řádku (`item`, `vat_code`, při zdroji 2 `vat_rate_date`)
+     * @param array<string, mixed>|null $headContext {@see DocHeadVatContext}; null = jako doklad Bez DPH
+     */
+    public function unitPriceFor(array $row, ?array $headContext): ?float
+    {
+        $item = $this->item($row['item'] ?? null);
+        if ($item === null) {
+            return null;
+        }
+        $noVat = $item['price_no_vat'];
+        $withVat = $item['price_with_vat'];
+
+        if (!self::headHasVat($headContext)) {
+            return $noVat ?? ($this->isNonPayer() ? $withVat : null);
+        }
+        if (!self::isDomesticSale($headContext)) {
+            return $noVat;
+        }
+
+        $country = (string) $headContext['country'];
+        $code = trim((string) ($row['vat_code'] ?? ''));
+        $definition = $code !== '' ? $this->vatCodeDefinition($country, $code) : null;
+        // Režim 1 = ze základu; ostatní hodnoty počítá doklad shora (DocRowCalculator).
+        $wantsWithVat = (int) ($headContext['vat_mode'] ?? 0) !== 1 && empty($definition['noPayTax']);
+
+        [$direct, $other] = $wantsWithVat ? [$withVat, $noVat] : [$noVat, $withVat];
+        if ($direct !== null || $other === null) {
+            return $direct;
+        }
+        $pct = $this->vatPct($country, $code, $definition, VatRateDates::lineDate($headContext, $row, $this->config));
+        if ($pct === null) {
+            return null;
+        }
+        return $wantsWithVat ? ItemPrice::withVat($other, $pct) : ItemPrice::noVat($other, $pct);
+    }
+
+    /**
+     * Prodej v tuzemsku (#223 D10): doklad směru výstup s místem plnění
+     * tuzemsko a známou zemí registrace DPH. Jen tam platí daňová skupina
+     * položky a dopočet ceny.
+     *
+     * @param array<string, mixed>|null $headContext
+     */
+    public static function isDomesticSale(?array $headContext): bool
+    {
+        return $headContext !== null
+            && ($headContext['direction'] ?? null) === 'output'
+            && ($headContext['place'] ?? null) === 'domestic'
+            && !empty($headContext['country']);
     }
 
     /**
@@ -297,7 +455,7 @@ final class DocRowDefaults
      * @param array<string, mixed> $row
      * @param array<string, mixed>|null $headContext
      */
-    private function vatCode(array $row, ?array $headContext): ?string
+    private function firstOfferedVatCode(array $row, ?array $headContext): ?string
     {
         $options = DocHeadVatContext::vatCodeOptions(
             $headContext,
@@ -306,6 +464,60 @@ final class DocRowDefaults
             includeOutOfScope: false,
         );
         return $options !== [] ? (string) $options[0]['value'] : null;
+    }
+
+    /**
+     * Sazba kódu řádku k datu pro dopočet ceny: „Mimo DPH“ je 0 (cena s DPH
+     * se rovná ceně bez DPH), řádek bez kódu, neznámý kód a kód bez sazby
+     * k datu `null` — nic se nepočítá (#223 U23).
+     *
+     * @param array<string, mixed>|null $definition definice kódu
+     */
+    private function vatPct(string $country, string $code, ?array $definition, ?string $date): ?float
+    {
+        if ($definition === null) {
+            return null;
+        }
+        if (VatRateResolver::isOutOfScopeDefinition($definition)) {
+            return 0.0;
+        }
+        $rates = $this->rates();
+        return $rates !== null ? VatRateDates::pct($rates, $country, $code, $date) : null;
+    }
+
+    /** @return array<string, mixed>|null definice kódu DPH země; null = neznámý kód, země bez konfigurace */
+    private function vatCodeDefinition(string $country, string $code): ?array
+    {
+        try {
+            return $this->rates()?->getVatCode($country, $code);
+        } catch (\LogicException) {
+            return null;
+        }
+    }
+
+    private function rates(): ?VatRateResolver
+    {
+        if ($this->rates === null && $this->config !== null) {
+            $this->rates = new VatRateResolver($this->config);
+        }
+        return $this->rates;
+    }
+
+    /** Resolver daňových skupin; bez databáze nebo konfigurace `null` — skupina se pak nepoužije. */
+    private function vatGroups(): ?VatGroupResolver
+    {
+        $rates = $this->rates();
+        if ($this->vatGroups === null && $this->db !== null && $rates !== null) {
+            $this->vatGroups = new VatGroupResolver($this->db, $rates);
+        }
+        return $this->vatGroups;
+    }
+
+    /** Neplátce: agenda DPH je výslovně vypnutá; nerozhodnutý klíč se chová jako plátce. */
+    private function isNonPayer(): bool
+    {
+        return $this->nonPayer ??= $this->db !== null
+            && (new SettingsStore($this->db))->get('economy.vatAgenda') === false;
     }
 
     /** @return array<string, mixed> `docs.core.rowOperations` */

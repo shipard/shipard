@@ -5,13 +5,18 @@ declare(strict_types=1);
 namespace Shipard\Tests\Unit\Module\Docs\Core\Defaults;
 
 use PHPUnit\Framework\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Shipard\Module\Docs\Core\Defaults\DocRowDefaults;
+use Shipard\Module\Docs\Core\Defaults\RowVatCodeSource;
 use Shipard\Module\Docs\Core\DocHeadVatContext;
 
 /**
  * Výchozí hodnoty řádku dokladu na jednom místě (#166 D40, D42, D43, D49,
  * D50): pohyb podle typu položky, obsah z karty položky, množství 1 a první
  * kód DPH nabídky — jen tam, kde klíč v datech chybí.
+ *
+ * Kód DPH z daňové skupiny položky a cena podle režimu dokladu (#223 D7, D8,
+ * D10, D12, U23–U26) mají testy ve druhé půlce souboru.
  */
 class DocRowDefaultsTest extends TestCase
 {
@@ -24,15 +29,52 @@ class DocRowDefaultsTest extends TestCase
         3 => ['name' => 'Poštovné', 'sales_price_no_vat' => '0.00', 'unit' => 2, 'item_type' => 3],
     ];
 
-    private function defaults(): DocRowDefaults
+    /**
+     * Položky s daňovou skupinou a cenami: 10 základní s oběma cenami,
+     * 11 snížená jen s cenou s DPH, 12 snížená jen s cenou bez DPH,
+     * 13 vlastní skupina s platností, 14 skupina, kterou číselník nezná,
+     * 15 bez skupiny jen s cenou s DPH, 16 skupina s kódem bez sazby k datu,
+     * 17 základní bez cen.
+     */
+    private const GROUP_ITEMS = [
+        10 => ['name' => 'Služba', 'sales_price_no_vat' => '1000.0000', 'sales_price_with_vat' => '1210.00', 'vat_group' => 1, 'item_type' => 0],
+        11 => ['name' => 'Kniha', 'sales_price_no_vat' => null, 'sales_price_with_vat' => '35.00', 'vat_group' => 2, 'item_type' => 1],
+        12 => ['name' => 'Sešit', 'sales_price_no_vat' => '31.2500', 'sales_price_with_vat' => null, 'vat_group' => 2, 'item_type' => 1],
+        13 => ['name' => 'Sezónní', 'sales_price_no_vat' => '500.0000', 'sales_price_with_vat' => null, 'vat_group' => 3, 'item_type' => 0],
+        14 => ['name' => 'Osiřelá', 'sales_price_no_vat' => '100.0000', 'sales_price_with_vat' => null, 'vat_group' => 9, 'item_type' => 0],
+        15 => ['name' => 'Bez skupiny', 'sales_price_no_vat' => '0.0000', 'sales_price_with_vat' => '1210.00', 'vat_group' => null, 'item_type' => 0],
+        16 => ['name' => 'Stará sazba', 'sales_price_no_vat' => null, 'sales_price_with_vat' => '110.00', 'vat_group' => 4, 'item_type' => 0],
+        17 => ['name' => 'Bez cen', 'sales_price_no_vat' => null, 'sales_price_with_vat' => null, 'vat_group' => 1, 'item_type' => 0],
+    ];
+
+    /** Skupiny: 1 a 2 základní (kódy z konfigurace země), 3 a 4 vlastní. */
+    private const VAT_GROUPS = [
+        1 => ['system_code' => 'standard'],
+        2 => ['system_code' => 'reduced'],
+        3 => ['system_code' => null, 'rows' => [
+            ['country' => 'cz', 'valid_from' => '2026-01-01', 'valid_to' => '2026-03-31', 'vat_code' => 'cz-121'],
+            ['country' => 'cz', 'valid_from' => '2026-09-01', 'vat_code' => 'cz-120'],
+        ]],
+        4 => ['system_code' => null, 'rows' => [['country' => 'cz', 'vat_code' => 'cz-311']]],
+    ];
+
+    /** @param array<string, mixed> $settings nastavení zdroje dat (`economy.vatAgenda`) */
+    private function defaults(array $settings = []): DocRowDefaults
     {
-        return new DocRowDefaults($this->db(items: self::ITEMS), $this->realConfig());
+        return new DocRowDefaults(
+            $this->db(settings: $settings, items: self::ITEMS + self::GROUP_ITEMS, vatGroups: self::VAT_GROUPS),
+            $this->realConfig(),
+        );
     }
 
-    /** Kontext hlavičky z dat — stejnou cestou jako pokyn (hlavička ještě není uložená). */
-    private function head(string $docType, int $vatMode = 1, int $cashDir = 0, ?int $registration = 7): array
+    /**
+     * Kontext hlavičky z dat — stejnou cestou jako pokyn (hlavička ještě není uložená).
+     *
+     * @param array<string, mixed> $extra další sloupce hlavičky (místo plnění, datum sazby, oprava)
+     */
+    private function head(string $docType, int $vatMode = 1, int $cashDir = 0, ?int $registration = 7, array $extra = []): array
     {
-        return DocHeadVatContext::fromHead([
+        return DocHeadVatContext::fromHead($extra + [
             'doc_type'         => $docType,
             'cash_dir'         => $cashDir,
             'vat_mode'         => $vatMode,
@@ -217,5 +259,279 @@ class DocRowDefaultsTest extends TestCase
 
         $this->assertSame(['operation'], $filled);
         $this->assertSame(['operation' => 'acc.record'], $row);
+    }
+
+    // ── Kód DPH z daňové skupiny položky (#223 D8, D10, D12) ─────────────────
+
+    public function testBuiltInGroupGivesItsCode(): void
+    {
+        $defaults = $this->defaults();
+        $head = $this->head('invno');
+
+        $standard = $defaults->vatCodeFor(['item' => 10], $head);
+        $this->assertSame(RowVatCodeSource::Group, $standard->source);
+        $this->assertSame('cz-120', $standard->code);
+        $this->assertSame(1, $standard->vatGroup);
+        $this->assertSame('2026-06-10', $standard->date);
+        $this->assertTrue($standard->decidedByGroup());
+
+        $this->assertSame('cz-121', $defaults->vatCodeFor(['item' => 11], $head)->code, 'snížená není první kód nabídky');
+    }
+
+    /** Vlastní skupina: kód podle platnosti řádku k datu sazby. */
+    public function testCustomGroupFollowsValidityOfItsRows(): void
+    {
+        $defaults = $this->defaults();
+        $at = fn (string $date): array => $this->head('invno', extra: ['issue_date' => $date]);
+
+        $this->assertSame('cz-121', $defaults->vatCodeFor(['item' => 13], $at('2026-02-10'))->code);
+        $this->assertSame('cz-120', $defaults->vatCodeFor(['item' => 13], $at('2026-10-01'))->code);
+
+        $gap = $defaults->vatCodeFor(['item' => 13], $at('2026-06-10'));
+        $this->assertSame(RowVatCodeSource::GroupWithoutCode, $gap->source);
+        $this->assertNull($gap->code);
+        $this->assertSame(3, $gap->vatGroup);
+        $this->assertSame('2026-06-10', $gap->date);
+    }
+
+    /** D12: skupina bez kódu k datu nedosazuje nic — ani první kód nabídky. */
+    public function testGroupWithoutCodeLeavesTheRowExplicitlyWithoutCode(): void
+    {
+        $defaults = $this->defaults();
+        $head = $this->head('invno', extra: ['issue_date' => '2020-06-10']);
+
+        $this->assertSame(RowVatCodeSource::GroupWithoutCode, $defaults->vatCodeFor(['item' => 11], $head)->source, 'snížená 2015–2023');
+        $this->assertSame(RowVatCodeSource::GroupWithoutCode, $defaults->vatCodeFor(['item' => 14], $this->head('invno'))->source, 'skupina mimo číselník');
+
+        $row = ['item' => 12];
+        $filled = $defaults->apply($row, $head);
+
+        $this->assertSame(['operation', 'description', 'unit_price', 'quantity', 'vat_code'], $filled, '`null` je mezi doplněnými');
+        $this->assertArrayHasKey('vat_code', $row);
+        $this->assertNull($row['vat_code']);
+        $this->assertSame(31.25, $row['unit_price'], 'cena režimu vyplněná přímo se bere i bez kódu');
+    }
+
+    /** Kód skupiny bez sazby k datu řádek dostane — hlásí ho až validace dokladu. */
+    public function testGroupCodeWithoutRateIsStillTheCode(): void
+    {
+        $defaults = $this->defaults();
+        $code = $defaults->vatCodeFor(['item' => 16], $this->head('invno'));
+
+        $this->assertSame(RowVatCodeSource::Group, $code->source);
+        $this->assertSame('cz-311', $code->code);
+        $this->assertNull($defaults->unitPriceFor(['item' => 16, 'vat_code' => 'cz-311'], $this->head('invno')), 'bez sazby se nic nepočítá');
+        $this->assertSame(110.0, $defaults->unitPriceFor(['item' => 16, 'vat_code' => 'cz-311'], $this->head('invno', vatMode: 2)));
+    }
+
+    public function testItemWithoutGroupAndRowWithoutItemTakeTheDefaultCode(): void
+    {
+        $defaults = $this->defaults();
+        $head = $this->head('invno');
+
+        foreach ([['item' => 15], ['item' => 1], ['description' => 'Práce'], ['item' => 999]] as $row) {
+            $code = $defaults->vatCodeFor($row, $head);
+            $this->assertSame(RowVatCodeSource::Default, $code->source);
+            $this->assertSame('cz-120', $code->code);
+            $this->assertNull($code->vatGroup);
+            $this->assertFalse($code->decidedByGroup());
+        }
+    }
+
+    /** @return iterable<string, array{0: string, 1: array<string, mixed>}> */
+    public static function headsOutsideDomesticSale(): iterable
+    {
+        yield 'přijatá faktura' => ['invni', []];
+        yield 'dodání do EU' => ['invno', ['vat_place' => 1]];
+        yield 'vývoz' => ['invno', ['vat_place' => 2]];
+        yield 'pokladní výdej' => ['cash', ['cash_dir' => 2]];
+    }
+
+    /** D10: skupina platí jen pro prodej v tuzemsku — jinde výchozí kód nabídky a cena bez DPH. */
+    #[DataProvider('headsOutsideDomesticSale')]
+    public function testOutsideDomesticSaleTheGroupIsNotUsed(string $docType, array $extra): void
+    {
+        $defaults = $this->defaults();
+        $head = $this->head($docType, vatMode: 2, extra: $extra);
+        $this->assertFalse(DocRowDefaults::isDomesticSale($head));
+
+        $withGroup = $defaults->vatCodeFor(['item' => 11], $head);
+        $withoutItem = $defaults->vatCodeFor([], $head);
+        $this->assertSame(RowVatCodeSource::Default, $withGroup->source);
+        $this->assertSame($withoutItem->code, $withGroup->code);
+        $this->assertNotSame('cz-121', $withGroup->code);
+
+        // U25: jen cena bez DPH, nic se nepočítá — ani v režimu z ceny celkem.
+        $this->assertSame(1000.0, $defaults->unitPriceFor(['item' => 10, 'vat_code' => $withGroup->code], $head));
+        $this->assertNull($defaults->unitPriceFor(['item' => 11, 'vat_code' => $withGroup->code], $head));
+    }
+
+    public function testDomesticSaleNeedsOutputDirectionDomesticPlaceAndCountry(): void
+    {
+        $this->assertTrue(DocRowDefaults::isDomesticSale($this->head('invno')));
+        $this->assertTrue(DocRowDefaults::isDomesticSale($this->head('cashreg')));
+        $this->assertTrue(DocRowDefaults::isDomesticSale($this->head('cash', cashDir: 1)));
+        $this->assertFalse(DocRowDefaults::isDomesticSale($this->head('invno', registration: null)), 'bez země registrace');
+        $this->assertFalse(DocRowDefaults::isDomesticSale(null));
+    }
+
+    /** Datum sazby dokladu, vlastní datum řádku a opravný doklad — vždy `VatRateDates::lineDate()`. */
+    public function testGroupIsResolvedAtTheRateDateOfTheRow(): void
+    {
+        $defaults = $this->defaults();
+
+        $document = $this->head('invno', extra: ['vat_rate_source' => 1, 'vat_rate_date' => '2020-05-05']);
+        $this->assertSame(RowVatCodeSource::GroupWithoutCode, $defaults->vatCodeFor(['item' => 11], $document)->source);
+
+        $rows = $this->head('invno', extra: ['vat_rate_source' => 2]);
+        $own = $defaults->vatCodeFor(['item' => 11, 'vat_rate_date' => '2014-03-01'], $rows);
+        $this->assertSame('cz-121', $own->code);
+        $this->assertSame('2014-03-01', $own->date);
+        $this->assertSame(RowVatCodeSource::GroupWithoutCode, $defaults->vatCodeFor(['item' => 11, 'vat_rate_date' => '2020-03-01'], $rows)->source);
+        $this->assertSame('2026-06-10', $defaults->vatCodeFor(['item' => 11], $rows)->date, 'řádek bez data = automatika');
+
+        $corrective = $this->head('invno', extra: ['corrective' => 1, 'corrected_doc_date' => '2014-06-01']);
+        $this->assertSame('2014-06-01', $defaults->vatCodeFor(['item' => 11], $corrective)->date);
+        // Sazba k datu původního plnění: 35,00 při tehdejších 15 %.
+        $this->assertSame(30.4348, $defaults->unitPriceFor(['item' => 11, 'vat_code' => 'cz-121'], $corrective));
+    }
+
+    public function testHeadWithoutVatGivesNoCodeEvenWithGroup(): void
+    {
+        $code = $this->defaults()->vatCodeFor(['item' => 10], $this->head('invno', vatMode: 0));
+
+        $this->assertSame(RowVatCodeSource::Default, $code->source);
+        $this->assertNull($code->code);
+    }
+
+    /** Poslaný kód i poslané `null` mají přednost — a cena se počítá kódem, který řádek nese. */
+    public function testPostedCodeAndPostedNullWinOverTheGroup(): void
+    {
+        $defaults = $this->defaults();
+
+        $row = ['item' => 11, 'vat_code' => 'cz-120'];
+        $filled = $defaults->apply($row, $this->head('invno'));
+        $this->assertNotContains('vat_code', $filled);
+        $this->assertSame('cz-120', $row['vat_code']);
+        $this->assertSame(28.9256, $row['unit_price'], '35,00 při 21 % poslaného kódu, ne 12 % skupiny');
+
+        $row = ['item' => 11, 'vat_code' => null];
+        $filled = $defaults->apply($row, $this->head('invno'));
+        $this->assertNotContains('vat_code', $filled);
+        $this->assertNull($row['vat_code']);
+        $this->assertArrayNotHasKey('unit_price', $row, 'bez kódu se cena nedopočítá');
+    }
+
+    // ── Cena položky podle režimu dokladu (#223 D7, U23–U26) ────────────────
+
+    /**
+     * Kód před cenou (U23): řádek dostane kód skupiny a cenu dopočtenou jeho
+     * sazbou; výčet doplněných sloupců drží pořadí sloupců řádku.
+     */
+    public function testApplyFillsCodeFirstAndPriceByItsRate(): void
+    {
+        $fromBase = ['item' => 11];
+        $filled = $this->defaults()->apply($fromBase, $this->head('invno'));
+        $this->assertSame(['operation', 'description', 'unit_price', 'quantity', 'vat_code'], $filled);
+        $this->assertSame('cz-121', $fromBase['vat_code']);
+        $this->assertSame(31.25, $fromBase['unit_price'], '35,00 s DPH při 12 %');
+
+        $fromTotal = ['item' => 12];
+        $this->defaults()->apply($fromTotal, $this->head('cashreg', vatMode: 2));
+        $this->assertSame('cz-121', $fromTotal['vat_code']);
+        $this->assertSame(35.0, $fromTotal['unit_price'], '31,25 bez DPH při 12 % a zpět');
+
+        $both = ['item' => 10];
+        $this->defaults()->apply($both, $this->head('cashreg', vatMode: 2));
+        $this->assertSame(1210.0, $both['unit_price'], 'obě ceny vyplněné: režim z ceny celkem bere cenu s DPH');
+    }
+
+    /**
+     * Režim × vyplněné ceny u prodeje v tuzemsku s kódem snížené sazby (12 %).
+     *
+     * @return iterable<string, array{0: int, 1: ?string, 2: ?string, 3: ?float}>
+     */
+    public static function pricesByMode(): iterable
+    {
+        yield 'ze základu, obě' => [1, '31.25', '35.00', 31.25];
+        yield 'ze základu, jen bez DPH' => [1, '31.25', null, 31.25];
+        yield 'ze základu, jen s DPH' => [1, null, '35.00', 31.25];
+        yield 'ze základu, žádná' => [1, null, null, null];
+        yield 'z ceny celkem, obě' => [2, '31.25', '35.00', 35.0];
+        yield 'z ceny celkem, jen s DPH' => [2, null, '35.00', 35.0];
+        yield 'z ceny celkem, jen bez DPH' => [2, '31.25', null, 35.0];
+        yield 'z ceny celkem, žádná' => [2, null, null, null];
+        yield 'bez DPH, obě' => [0, '31.25', '35.00', 31.25];
+        yield 'bez DPH, jen bez DPH' => [0, '31.25', null, 31.25];
+        yield 'bez DPH u plátce, jen s DPH' => [0, null, '35.00', null];
+        yield 'bez DPH, žádná' => [0, null, null, null];
+        yield 'nesouhlasící ceny se neopravují' => [2, '10.00', '99.00', 99.0];
+    }
+
+    #[DataProvider('pricesByMode')]
+    public function testUnitPriceByVatModeAndFilledPrices(int $vatMode, ?string $noVat, ?string $withVat, ?float $expected): void
+    {
+        $defaults = new DocRowDefaults($this->db(items: [
+            5 => ['name' => 'Kniha', 'sales_price_no_vat' => $noVat, 'sales_price_with_vat' => $withVat, 'vat_group' => 2, 'item_type' => 1],
+        ], vatGroups: self::VAT_GROUPS), $this->realConfig());
+
+        $this->assertSame($expected, $defaults->unitPriceFor(['item' => 5, 'vat_code' => 'cz-121'], $this->head('invno', vatMode: $vatMode)));
+    }
+
+    /** U26: doklad Bez DPH — neplátce nemá jinou cenu než s DPH, plátce ji tam nedostane. */
+    public function testDocumentWithoutVatTakesPriceWithVatOnlyForNonPayer(): void
+    {
+        $head = $this->head('invno', vatMode: 0);
+
+        $nonPayer = $this->defaults(['economy.vatAgenda' => false]);
+        $this->assertSame(35.0, $nonPayer->unitPriceFor(['item' => 11], $head), 'jen cena s DPH');
+        $this->assertSame(1000.0, $nonPayer->unitPriceFor(['item' => 10], $head), 'cena bez DPH má přednost');
+        $this->assertSame(35.0, $nonPayer->unitPriceFor(['item' => 11], null), 'bez kontextu jako doklad Bez DPH');
+
+        $this->assertNull($this->defaults(['economy.vatAgenda' => true])->unitPriceFor(['item' => 11], $head));
+        $this->assertNull($this->defaults()->unitPriceFor(['item' => 11], $head), 'nerozhodnutá agenda = plátce');
+
+        $row = ['item' => 11];
+        $filled = $nonPayer->apply($row, $head);
+        $this->assertSame(['operation', 'description', 'unit_price', 'quantity'], $filled);
+        $this->assertSame(35.0, $row['unit_price']);
+    }
+
+    /** U24: kód, u kterého odběratel daň neplatí, bere cenu bez DPH i v režimu z ceny celkem. */
+    public function testNoPayTaxCodeTakesThePriceWithoutVat(): void
+    {
+        $defaults = $this->defaults();
+        $fromTotal = $this->head('invno', vatMode: 2);
+
+        $this->assertSame(1000.0, $defaults->unitPriceFor(['item' => 10, 'vat_code' => 'cz-150'], $fromTotal), 'přenesení daňové povinnosti');
+        $this->assertSame(1210.0, $defaults->unitPriceFor(['item' => 10, 'vat_code' => 'cz-120'], $fromTotal));
+        $this->assertSame(1000.0, $defaults->unitPriceFor(['item' => 15, 'vat_code' => 'cz-150'], $fromTotal), '1 210 s DPH při 21 % kódu');
+    }
+
+    /** Bez kódu a s neznámým kódem se nic nepočítá; „Mimo DPH“ je sazba 0. */
+    public function testPriceIsComputedOnlyWithTheRateOfTheRowCode(): void
+    {
+        $defaults = $this->defaults();
+        $fromBase = $this->head('invno');
+        $fromTotal = $this->head('invno', vatMode: 2);
+
+        foreach ([[], ['vat_code' => null], ['vat_code' => ''], ['vat_code' => 'cz-999']] as $code) {
+            $this->assertNull($defaults->unitPriceFor(['item' => 11] + $code, $fromBase));
+            $this->assertNull($defaults->unitPriceFor(['item' => 12] + $code, $fromTotal));
+            $this->assertSame(35.0, $defaults->unitPriceFor(['item' => 11] + $code, $fromTotal), 'cena režimu přímo z položky');
+        }
+
+        $this->assertSame(500.0, $defaults->unitPriceFor(['item' => 13, 'vat_code' => 'cz-000'], $fromTotal));
+        $this->assertSame(35.0, $defaults->unitPriceFor(['item' => 11, 'vat_code' => 'cz-000'], $fromBase));
+        $this->assertSame(31.25, $defaults->unitPriceFor(['item' => 12, 'vat_code' => 'cz-124'], $fromTotal), 'osvobozeno = 0 %');
+    }
+
+    public function testPriceNeedsAnItem(): void
+    {
+        $defaults = $this->defaults();
+
+        $this->assertNull($defaults->unitPriceFor([], $this->head('invno')));
+        $this->assertNull($defaults->unitPriceFor(['item' => 999], $this->head('invno')));
+        $this->assertNull($defaults->unitPriceFor(['item' => 17, 'vat_code' => 'cz-120'], $this->head('invno')));
     }
 }
