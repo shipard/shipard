@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 589 tasků: **naplánováno** 4 · **částečně** 35 · **zrušeno** 1 · **hotovo** 549.
+Celkem 590 tasků: **naplánováno** 5 · **částečně** 35 · **zrušeno** 1 · **hotovo** 549.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -28,6 +28,7 @@ nevypisují — níže je jen to, co není dokončené.
 | `ai-profile-sync-in-ds-upgrade.md` | naplánováno | sync není v `DsUpgradeCommand` |
 | `auth-phase0a-hardening.md` | naplánováno | rate limiting a evidence neúspěšných přihlášení chybí |
 | `dashboard-alert-grouping.md` | naplánováno | design schválen 2026-07-16, neimplementováno |
+| `items-vat-groups-docs.md` | naplánováno | připraveno k implementaci, U21–U28 schválené |
 | `migration-check.md` | naplánováno | návrh, čeká na schválení rozhodnutí M1–M7, pak implementace |
 | `accbal-operation-first.md` | částečně | kód, testy a docs hotové 2026-09-22 (5 commitů); ověřeno na `btpg-p` po resetu + reimportu 2026-09-22 (rok 2026: 104 dluhů, přeplatky 0, uzávěrkové řádky 0, nastavení `legacy`; zbývajících 8 párů proti starému = proformy → #69 D21); zbývá `ds-upgrade` + reset/reimport a srovnání `e8w1-i` |
 | `accbal-payment-side.md` | částečně | generátor, viewer, testy a docs hotové 2026-09-22 (3 commity, bez změny schématu); zbývá `btpg-p` po `old_shipard` task 41 + reimportu: `accbal-regenerate --all`, kontrola Přijaté zálohy 2026 (bankovní 324 jako předpisy, `bal_side` 0, +) a Poskytnuté zálohy ≈ starý 17 / 178 078, výsledek do #69 |
@@ -285,6 +286,7 @@ Základ pro dokladový systém — osoby, měna/země, položky, období.
 | `vat-reverse-charge-subjects.md` | Předmět plnění tuzemského přenesení daňové povinnosti jako samostatný údaj řádku a rekapitulace — číselník předmětů s platností, obecné kódy přenesení (zrušení `cz-117` / `cz-152`), kontrolní hlášení A.1 / B.1 z rekapitulace, volba v náhledu návrhu; prompt v4.12.0 (#89 D6–D16) |
 | `economy-items-phase1.md` | Položky + měrné jednotky |
 | `items-vat-groups.md` | Daňová skupina a cena s DPH na položce — základní skupiny v `world.vat`, číselník s platností kódů, `VatGroupResolver`, formulář položky (#223 D1–D6, D10–D12) |
+| `items-vat-groups-docs.md` | Daňová skupina a cena s DPH na dokladech (`DocRowDefaults`, formulář řádku, pokyn) a v periodické fakturaci, jazyk výchozích dat modulů (#223 D7, D8, D10, D12) |
 | `economy-cash-and-bank.md` | Pokladny + vlastní bankovní spojení |
 | `economy-fiscal-periods.md` | Fiskální období (roky/měsíce) |
 | `economy-vat-periods.md` | Období DPH (registrace + období) |
