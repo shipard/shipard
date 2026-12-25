@@ -22,19 +22,24 @@ require dirname(__DIR__, 2) . '/bootstrap.php';
 $dir      = EscPosFixtures::directory();
 $expected = [];
 
+$files = [];
 foreach (EscPosFixtures::build() as $name => $fixture) {
-    foreach ([
-        "{$name}.bin"          => $fixture['bytes'],
-        "{$name}.preview.json" => EscPosFixtures::previewJson($fixture['preview']),
-    ] as $file => $content) {
-        $expected[] = $file;
-        $path       = $dir . '/' . $file;
-        $state      = !is_file($path) ? 'new' : (file_get_contents($path) === $content ? 'same' : 'changed');
-        if ($state !== 'same') {
-            file_put_contents($path, $content);
-        }
-        printf("%-8s %s\n", $state, $file);
+    $files["{$name}.bin"]          = $fixture['bytes'];
+    $files["{$name}.preview.json"] = EscPosFixtures::previewJson($fixture['preview']);
+}
+// Účtenky prodejky jako struktura (#222 U45) — jedna na vzor, bez profilu.
+foreach (EscPosFixtures::buildStructures() as $name => $structure) {
+    $files["{$name}.receipt.json"] = EscPosFixtures::previewJson($structure);
+}
+
+foreach ($files as $file => $content) {
+    $expected[] = $file;
+    $path       = $dir . '/' . $file;
+    $state      = !is_file($path) ? 'new' : (file_get_contents($path) === $content ? 'same' : 'changed');
+    if ($state !== 'same') {
+        file_put_contents($path, $content);
     }
+    printf("%-8s %s\n", $state, $file);
 }
 
 // Vzor, který už nikdo nevyrábí, by testy dál porovnávaly s ničím.

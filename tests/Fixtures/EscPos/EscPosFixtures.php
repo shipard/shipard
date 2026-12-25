@@ -11,6 +11,8 @@ use Shipard\Core\Prints\EscPos\EscPosRenderer;
 use Shipard\Core\Prints\EscPos\PrinterProfile;
 use Shipard\Core\Prints\EscPos\PrinterProfiles;
 use Shipard\Core\Prints\EscPos\PrinterTestReceipt;
+use Shipard\Core\Prints\EscPos\ReceiptMarkupParser;
+use Shipard\Core\Prints\EscPos\ReceiptStructure;
 use Shipard\Core\Prints\PrintCatalogLoader;
 use Shipard\Core\Prints\PrintData;
 use Shipard\Core\Prints\PrintDefinition;
@@ -28,6 +30,11 @@ use Shipard\Core\Utils\JsoncParser;
  * ve frontendu z týchž bajtů přečíst očekávané řádky
  * (`frontend/tests/Unit/native/escposFixtures.test.mjs`) — renderer a náhled
  * se tak nerozejdou potichu. Očekávaný náhled vzniká ze sazby, ne z bajtů.
+ *
+ * Účtenky prodejky mají navíc **strukturu** (`<název>.receipt.json`, #222
+ * U45) — tvar formátu `receipt`, ze kterého účtenku skládá prohlížeč. Je
+ * jedna na vzor (na profilu nezávisí) a čtou ji testy vykreslení ve
+ * frontendu (`frontend/tests/Unit/receiptRows.test.mjs`).
  *
  * Tady je jediné místo, které říká, co vzory jsou a jak vznikají; používá ho
  * test i `regenerate.php`.
@@ -114,14 +121,60 @@ final class EscPosFixtures
     }
 
     /**
+     * Účtenky prodejky jako struktura: název vzoru → tvar formátu `receipt`.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public static function buildStructures(): array
+    {
+        $structures = [];
+        foreach (self::RECEIPTS as $name => $printData) {
+            $structures[$name] = self::receiptStructure($printData);
+        }
+        ksort($structures);
+        return $structures;
+    }
+
+    /**
+     * Struktura účtenky prodejky nad fixture `PrintData` — táž cesta jako
+     * `PrintRunner` u formátu `receipt`: šablona → parser → `ReceiptStructure`.
+     *
+     * @param (\Closure(array<string, mixed>): array<string, mixed>)|null $modify úprava obálky před renderem
+     * @return array<string, mixed>
+     */
+    public static function receiptStructure(string $printData, ?string $language = null, ?\Closure $modify = null): array
+    {
+        return ReceiptStructure::of(
+            self::receiptData($printData, $language, $modify),
+            (new ReceiptMarkupParser())->parse(self::receiptMarkup($printData, $language, $modify)),
+        );
+    }
+
+    /**
      * Výstup šablony účtenky prodejky nad fixture `PrintData`.
      *
      * @param (\Closure(array<string, mixed>): array<string, mixed>)|null $modify úprava obálky před renderem
      */
     public static function receiptMarkup(string $printData, ?string $language = null, ?\Closure $modify = null): string
     {
-        $modules  = new ModulePathResolver([self::repo() . '/modules']);
-        $paths    = new PrintTemplatePaths($modules);
+        $paths      = new PrintTemplatePaths(new ModulePathResolver([self::repo() . '/modules']));
+        $data       = self::receiptData($printData, $language, $modify);
+        $definition = self::receiptDefinition();
+
+        return (new PrintRenderer($paths, new PrintTwigFactory($paths), new RenderClient(null)))->renderMarkup(
+            $definition,
+            $data,
+            (new PrintCatalogLoader($paths))->translator($definition, $data->language),
+        );
+    }
+
+    /**
+     * Fixture `PrintData` účtenky prodejky.
+     *
+     * @param (\Closure(array<string, mixed>): array<string, mixed>)|null $modify úprava obálky
+     */
+    public static function receiptData(string $printData, ?string $language = null, ?\Closure $modify = null): PrintData
+    {
         $envelope = json_decode(
             (string) file_get_contents(self::repo() . "/tests/Fixtures/Prints/{$printData}.json"),
             true,
@@ -132,16 +185,7 @@ final class EscPosFixtures
             $envelope = $modify($envelope);
         }
         $data = PrintData::fromArray($envelope);
-        if ($language !== null) {
-            $data = $data->withLanguage($language);
-        }
-        $definition = self::receiptDefinition();
-
-        return (new PrintRenderer($paths, new PrintTwigFactory($paths), new RenderClient(null)))->renderMarkup(
-            $definition,
-            $data,
-            (new PrintCatalogLoader($paths))->translator($definition, $data->language),
-        );
+        return $language === null ? $data : $data->withLanguage($language);
     }
 
     public static function receiptDefinition(): PrintDefinition
@@ -155,7 +199,7 @@ final class EscPosFixtures
         throw new \LogicException('Print ' . self::RECEIPT_PRINT . ' is not declared');
     }
 
-    /** Očekávaný náhled jako obsah souboru. */
+    /** Očekávaný náhled nebo struktura jako obsah souboru. */
     public static function previewJson(array $preview): string
     {
         return json_encode($preview, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n";

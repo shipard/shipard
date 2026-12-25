@@ -11,6 +11,7 @@ use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Prints\EscPos\EscPosDrivers;
 use Shipard\Core\Prints\EscPos\EscPosRenderer;
 use Shipard\Core\Prints\EscPos\PrinterProfiles;
+use Shipard\Core\Prints\EscPos\ReceiptStructure;
 use Shipard\Core\Prints\PrintBuilder;
 use Shipard\Core\Prints\PrintBuildResult;
 use Shipard\Core\Prints\PrintCatalogLoader;
@@ -194,6 +195,63 @@ final class PrintRunnerEscPosTest extends TestCase
         $this->assertStringContainsString('<text>A &amp; B &lt;s.r.o.&gt;</text>', (string) $output->markup);
     }
 
+    public function testReceiptFormatReturnsParsedElementsWithoutSettingAndCodePage(): void
+    {
+        // Struktura nepotřebuje profil ani konfiguraci tiskáren (#222 U45).
+        $output = $this->runner(withConfig: false)->run(self::RECEIPT, 7, PrintFormat::Receipt, 'cs');
+
+        $this->assertNull($output->bytes);
+        $this->assertSame([], $output->warnings);
+
+        $structure = ReceiptStructure::of($output->printData, (array) $output->elements, $output->warnings);
+        $this->assertSame(
+            ['printId', 'recordId', 'language', 'title', 'fileName', 'elements', 'warnings'],
+            array_keys($structure),
+        );
+        $this->assertSame([self::RECEIPT, 7, 'cs'], [$structure['printId'], $structure['recordId'], $structure['language']]);
+
+        $normal = ['bold' => false, 'size' => ['w' => 1, 'h' => 1], 'font' => 'normal'];
+        $this->assertSame([
+            // Text jde, jak ho dala šablona: s diakritikou a bez zbytků escapování.
+            ['type' => 'text', 'text' => 'Účtenka 2026000007', 'align' => 'center'] + ['bold' => true] + $normal,
+            ['type' => 'row', 'left' => 'Číslo', 'right' => '2026000007'] + $normal,
+            ['type' => 'text', 'text' => 'A & B <s.r.o.>', 'align' => 'left'] + $normal,
+            ['type' => 'cut'],
+        ], $structure['elements']);
+        // Měkká hlášení builderu jdou ve varováních.
+        $this->assertSame(['receipt.note'], array_column($structure['warnings'], 'code'));
+    }
+
+    public function testReceiptStructureCarriesEveryElementWithItsOwnFields(): void
+    {
+        $template = <<<'TWIG'
+            <receipt>
+                <text size="2x2" font="small" align="right">Celkem</text>
+                <row bold="1"><l>Položka</l></row>
+                <line char="="/>
+                <feed lines="2"/>
+                <qr>SPD*1.0*AM:10</qr>
+                <drawer/>
+                <cut/>
+            </receipt>
+            TWIG;
+
+        $elements = array_map(
+            static fn ($element): array => $element->toArray(),
+            (array) $this->runner($template, withConfig: false)->run(self::RECEIPT, 7, PrintFormat::Receipt)->elements,
+        );
+
+        $this->assertSame([
+            ['type' => 'text', 'text' => 'Celkem', 'align' => 'right', 'bold' => false, 'size' => ['w' => 2, 'h' => 2], 'font' => 'small'],
+            ['type' => 'row', 'left' => 'Položka', 'right' => null, 'bold' => true, 'size' => ['w' => 1, 'h' => 1], 'font' => 'normal'],
+            ['type' => 'line', 'char' => '='],
+            ['type' => 'feed', 'lines' => 2],
+            ['type' => 'qr', 'data' => 'SPD*1.0*AM:10'],
+            ['type' => 'drawer'],
+            ['type' => 'cut'],
+        ], $elements);
+    }
+
     public function testReadyDataRenderToBytesWithoutDatabase(): void
     {
         $envelope = [
@@ -224,6 +282,7 @@ final class PrintRunnerEscPosTest extends TestCase
             [self::RECEIPT, PrintFormat::Html],
             [self::PAGE, PrintFormat::Escpos],
             [self::PAGE, PrintFormat::Markup],
+            [self::PAGE, PrintFormat::Receipt],
         ] as [$printId, $format]) {
             try {
                 $runner->run($printId, 7, $format);
@@ -254,6 +313,15 @@ final class PrintRunnerEscPosTest extends TestCase
             $this->assertSame(RenderErrorKind::InvalidInput, $e->errorKind);
             $this->assertFalse($e->isServiceUnavailable());
             $this->assertStringContainsString(self::RECEIPT, $e->getMessage());
+            $this->assertStringContainsString('line 3: unknown element <table>', $e->getMessage());
+        }
+        // Struktura čte tytéž značky: neplatná šablona je táž chyba.
+        try {
+            $this->runner("<receipt>\n<text>a</text>\n<table/>\n</receipt>", withConfig: false)
+                ->run(self::RECEIPT, 7, PrintFormat::Receipt);
+            $this->fail('PrintRenderException expected');
+        } catch (PrintRenderException $e) {
+            $this->assertSame(RenderErrorKind::InvalidInput, $e->errorKind);
             $this->assertStringContainsString('line 3: unknown element <table>', $e->getMessage());
         }
     }

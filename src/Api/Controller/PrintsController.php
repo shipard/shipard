@@ -8,6 +8,7 @@ use Shipard\Api\AuthContext;
 use Shipard\Api\Response;
 use Shipard\Api\TableAccessGuard;
 use Shipard\Core\Logging\ErrorLogger;
+use Shipard\Core\Prints\EscPos\ReceiptStructure;
 use Shipard\Core\Prints\PrintBuildException;
 use Shipard\Core\Prints\PrintErrors;
 use Shipard\Core\Prints\PrintCatalogLoader;
@@ -27,13 +28,16 @@ use Shipard\Module\Core\Mail\Sent\SendRequest;
 
 /**
  * Endpointy:
- *   GET  /_prints/{printId}/{recordId}?format=pdf|json[&language=cs]
+ *   GET  /_prints/{printId}/{recordId}?format=pdf|json|receipt[&language=cs]
  *   GET  /_prints/{printId}/{recordId}/send-draft[?language=cs]
  *   POST /_prints/{printId}/{recordId}/send
  *
  * Tisk nad jedním záznamem (#90 D20). Tabulku určuje deklarace tisku.
  * Práva (D21): tisk = čtení záznamu — kdo smí detail tabulky, smí tisk.
  * `format=json` (`PrintData`) je jen pro administrátora a ladění.
+ * `format=receipt` (#222 U45) dává tisk pro účtenkovou tiskárnu jako
+ * strukturu — přečtené značky účtenky pro zobrazení a tisk v prohlížeči
+ * (`ReceiptStructure`); práva a chyby má stejné jako PDF.
  *
  * `pdf` (default) vrací soubor mimo JSON obálku s `Content-Disposition:
  * inline` — náhled v dialogu i uložení pod názvem z `meta.fileName`.
@@ -93,14 +97,16 @@ class PrintsController
         // `html` a `markup` jsou nástroje pro vývoj šablon v CLI — REST je
         // nenabízí (#90 D28). Ani `escpos`: účtenka jde na tiskárnu tiskovou
         // úlohou, ne stažením bajtů (#177 U35).
-        if ($format === null || $format === PrintFormat::Html || $format->isEscPos()) {
-            return Response::error('BAD_REQUEST', "Parameter 'format' must be one of pdf|json", 400);
+        if ($format === null || !in_array($format, [PrintFormat::Pdf, PrintFormat::Json, PrintFormat::Receipt], true)) {
+            return Response::error('BAD_REQUEST', "Parameter 'format' must be one of pdf|json|receipt", 400);
         }
-        // Z tisku pro účtenkovou tiskárnu PDF nevznikne.
+        // Z tisku pro účtenkovou tiskárnu PDF nevznikne, z tisku do PDF účtenka.
         if (!$format->fits($definition)) {
             return Response::error(
                 'PRINT_FORMAT_UNSUPPORTED',
-                "Print '{$printId}' is printed on a receipt printer, it has no PDF",
+                $definition->isEscPos()
+                    ? "Print '{$printId}' is printed on a receipt printer, it has no PDF"
+                    : "Print '{$printId}' is printed to PDF, it has no receipt",
                 409,
             );
         }
@@ -136,6 +142,9 @@ class PrintsController
 
         if ($format === PrintFormat::Json) {
             return Response::success($output->printData->jsonSerialize());
+        }
+        if ($format === PrintFormat::Receipt) {
+            return Response::success(ReceiptStructure::of($output->printData, $output->elements ?? [], $output->warnings));
         }
 
         // Název souboru je ASCII slug — stačí prostý `filename`.

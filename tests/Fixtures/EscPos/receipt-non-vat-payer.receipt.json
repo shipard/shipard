@@ -1,0 +1,176 @@
+{
+    "printId": "docs.cashRegister.receiptPos",
+    "recordId": 123,
+    "language": "cs",
+    "title": "Prodejka IT-PRINT-REC",
+    "fileName": "prodejka-it-print-rec.pdf",
+    "elements": [
+        {
+            "type": "text",
+            "text": "Tiskárna Vzorová s.r.o.",
+            "align": "center",
+            "bold": true,
+            "size": {
+                "w": 1,
+                "h": 1
+            },
+            "font": "normal"
+        },
+        {
+            "type": "text",
+            "text": "Dlouhá 1, 760 01 Zlín",
+            "align": "center",
+            "bold": false,
+            "size": {
+                "w": 1,
+                "h": 1
+            },
+            "font": "normal"
+        },
+        {
+            "type": "text",
+            "text": "IČ: 00000019",
+            "align": "center",
+            "bold": false,
+            "size": {
+                "w": 1,
+                "h": 1
+            },
+            "font": "normal"
+        },
+        {
+            "type": "line",
+            "char": "-"
+        },
+        {
+            "type": "text",
+            "text": "Prodejka",
+            "align": "center",
+            "bold": false,
+            "size": {
+                "w": 2,
+                "h": 1
+            },
+            "font": "normal"
+        },
+        {
+            "type": "row",
+            "left": "Číslo dokladu",
+            "right": "IT-PRINT-REC",
+            "bold": false,
+            "size": {
+                "w": 1,
+                "h": 1
+            },
+            "font": "normal"
+        },
+        {
+            "type": "row",
+            "left": "Datum vystavení",
+            "right": "30. 9. 2026",
+            "bold": false,
+            "size": {
+                "w": 1,
+                "h": 1
+            },
+            "font": "normal"
+        },
+        {
+            "type": "row",
+            "left": "Pokladna",
+            "right": "Hlavní pokladna",
+            "bold": false,
+            "size": {
+                "w": 1,
+                "h": 1
+            },
+            "font": "normal"
+        },
+        {
+            "type": "line",
+            "char": "-"
+        },
+        {
+            "type": "row",
+            "left": "Tonery do tiskárny",
+            "right": null,
+            "bold": false,
+            "size": {
+                "w": 1,
+                "h": 1
+            },
+            "font": "normal"
+        },
+        {
+            "type": "row",
+            "left": "  2 × 499,80",
+            "right": "999,60",
+            "bold": false,
+            "size": {
+                "w": 1,
+                "h": 1
+            },
+            "font": "small"
+        },
+        {
+            "type": "line",
+            "char": "-"
+        },
+        {
+            "type": "row",
+            "left": "Celkem",
+            "right": "1 000,00 CZK",
+            "bold": true,
+            "size": {
+                "w": 2,
+                "h": 1
+            },
+            "font": "normal"
+        },
+        {
+            "type": "row",
+            "left": "Způsob úhrady",
+            "right": "Kartou",
+            "bold": false,
+            "size": {
+                "w": 1,
+                "h": 1
+            },
+            "font": "normal"
+        },
+        {
+            "type": "row",
+            "left": "Zaokrouhlení",
+            "right": "0,40 CZK",
+            "bold": false,
+            "size": {
+                "w": 1,
+                "h": 1
+            },
+            "font": "normal"
+        },
+        {
+            "type": "feed",
+            "lines": 1
+        },
+        {
+            "type": "text",
+            "text": "Děkujeme za nákup",
+            "align": "center",
+            "bold": false,
+            "size": {
+                "w": 1,
+                "h": 1
+            },
+            "font": "normal"
+        },
+        {
+            "type": "feed",
+            "lines": 3
+        },
+        {
+            "type": "cut"
+        }
+    ],
+    "warnings": []
+}

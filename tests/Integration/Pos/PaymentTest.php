@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Shipard\Tests\Integration\Pos;
 
+use Shipard\Api\AuthContext;
+use Shipard\Api\Controller\PrintsController;
 use Shipard\Api\DocumentLoader;
 use Shipard\Api\JournalContributorLoader;
 use Shipard\Api\OpenItemLookupLoader;
+use Shipard\Api\PrintDefinitionLoader;
 use Shipard\Core\Auth\CurrentUser;
 use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Database\DataSourceConnection;
@@ -19,6 +22,7 @@ use Shipard\Core\MiniApp\MiniAppRunner;
 use Shipard\Core\Module\ModuleLoader;
 use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Module\ModuleResolver;
+use Shipard\Core\Prints\PrintRunnerFactory;
 use Shipard\Core\Settings\SettingsStore;
 use Shipard\Module\Core\Exchange\Common\ApplyResult;
 use Shipard\Module\Core\Exchange\Document\DocumentApplier;
@@ -294,6 +298,46 @@ class PaymentTest extends IntegrationTestCase
         $this->assertSame(1, $this->headCount($uuid));
         $this->assertSame(0, $this->headCount($open));
         $this->assertSame($before + 1, $this->lastNumber(), 'řada vydala jedno číslo');
+    }
+
+    public function testReceiptOfThePaidSaleIsServedAsAStructure(): void
+    {
+        $uuid = self::UUID . 'a';
+        $payables = $this->sale($uuid, 2);
+        $paid = $this->ok('pay', 'POST', ['sale' => $uuid, 'register' => $this->register, 'revision' => 1, 'method' => 'cash', 'amount' => $payables['cash']['amount']])['sale']['paid'];
+
+        $modules    = new ModulePathResolver([dirname(__DIR__, 3) . '/modules']);
+        $registry   = PrintDefinitionLoader::load($this->dsConfig, $modules, 'cs');
+        $controller = new PrintsController($registry, PrintRunnerFactory::create($registry, $this->dsConfig, $this->db, $modules));
+        // Účtenku čte běžný uživatel — ne jen správce (#222 U45).
+        $user   = new AuthContext(true, 2, 'session', 'shpd_st_test');
+        $params = ['format' => 'receipt', 'language' => 'cs'];
+        $print  = 'docs.cashRegister.receiptPos';
+
+        $response = $controller->run($print, (int) $paid['docId'], $params, $user, $this->tables);
+        $this->assertSame(200, $response->getStatus(), json_encode($response->getPayload()) ?: '');
+        $data = $response->getPayload()['data'];
+
+        $this->assertSame([$print, (int) $paid['docId'], 'cs'], [$data['printId'], $data['recordId'], $data['language']]);
+        $types = array_column($data['elements'], 'type');
+        $this->assertSame('cut', end($types));
+        $this->assertContains((string) $paid['docNumber'], array_column($data['elements'], 'right'), 'číslo prodejky na účtence');
+        $json = (string) json_encode($data['elements'], JSON_UNESCAPED_UNICODE);
+        $this->assertStringContainsString('Číslo dokladu', $json, 'text bez náhrad kódové stránky');
+
+        // Stornovaná prodejka účtenku má, prodejka v koši ne (stavy deklarace tisku).
+        $this->db->execute('UPDATE [docs_core_heads] SET [docState] = 30 WHERE [id] = %i', (int) $paid['docId']);
+        $cancelled = $controller->run($print, (int) $paid['docId'], $params, $user, $this->tables);
+        $this->assertSame(200, $cancelled->getStatus());
+        $this->assertSame('STORNO', $cancelled->getPayload()['data']['elements'][0]['text']);
+
+        $this->db->execute('UPDATE [docs_core_heads] SET [docState] = 90 WHERE [id] = %i', (int) $paid['docId']);
+        $trashed = $controller->run($print, (int) $paid['docId'], $params, $user, $this->tables);
+        $this->assertSame(409, $trashed->getStatus());
+        $this->assertSame('PRINT_NOT_AVAILABLE', $trashed->getPayload()['error']['code']);
+
+        $missing = $controller->run($print, 2000000000, $params, $user, $this->tables);
+        $this->assertSame(404, $missing->getStatus());
     }
 
     public function testPaymentThatWaitedForAnotherOneReturnsItsReceipt(): void

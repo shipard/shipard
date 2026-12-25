@@ -170,6 +170,60 @@ final class ReceiptPosTemplateTest extends TestCase
         }
     }
 
+    // ── účtenka jako struktura (#222 U45) ───────────────────────────────────
+
+    public function testStructureOfEveryReceiptEndsWithCutAndKeepsCzechText(): void
+    {
+        foreach (EscPosFixtures::buildStructures() as $name => $structure) {
+            $this->assertSame('docs.cashRegister.receiptPos', $structure['printId'], $name);
+            $this->assertSame('cs', $structure['language'], $name);
+            $this->assertNotSame('', $structure['fileName'], $name);
+            $this->assertSame([], $structure['warnings'], $name);
+
+            $types = array_column($structure['elements'], 'type');
+            $this->assertSame('cut', end($types), $name);
+            // Šuplík otevírá tisková úloha, ne šablona.
+            $this->assertNotContains('drawer', $types, $name);
+
+            // Text jde bez náhrad kódové stránky: s diakritikou a pevnými mezerami.
+            $json = (string) json_encode($structure, JSON_UNESCAPED_UNICODE);
+            $this->assertStringContainsString('Číslo dokladu', $json, $name);
+            $this->assertStringContainsString(self::NBSP, $json, $name);
+        }
+    }
+
+    public function testStructureTellsVariantsOfTheReceiptApart(): void
+    {
+        $texts = static fn (string $name): array => array_map(
+            static fn (array $e): string => str_replace(self::NBSP, ' ', (string) ($e['text'] ?? $e['left'] ?? '')),
+            EscPosFixtures::buildStructures()[$name]['elements'],
+        );
+
+        $this->assertContains('Prodejka – daňový doklad', $texts('receipt-vat-payer'));
+        $this->assertContains('IČ: 00000019, DIČ: CZ00000019', $texts('receipt-vat-payer'));
+        $this->assertNotContains('Prodejka – daňový doklad', $texts('receipt-non-vat-payer'));
+        $this->assertSame('STORNO', $texts('receipt-cancelled')[0]);
+        $this->assertContains('Odběratel', $texts('receipt-customer'));
+        $this->assertNotContains('Odběratel', $texts('receipt-vat-payer'));
+    }
+
+    public function testMarkupInTextOfAnItemStaysTextInTheStructure(): void
+    {
+        $structure = EscPosFixtures::receiptStructure('receiptPosVatPayer', null, static function (array $envelope): array {
+            $envelope['data']['rows'][0]['description'] = 'Káva <b>silná</b> & "mléko" </text><cut/>';
+            return $envelope;
+        });
+
+        $items = array_values(array_filter(
+            $structure['elements'],
+            static fn (array $e): bool => str_contains((string) ($e['text'] ?? $e['left'] ?? ''), 'Káva'),
+        ));
+        $this->assertCount(1, $items);
+        $this->assertSame('Káva <b>silná</b> & "mléko" </text><cut/>', $items[0]['text'] ?? $items[0]['left']);
+        // Značka z textu položky se nestala prvkem: řez je dál jen jeden, na konci.
+        $this->assertSame(1, count(array_keys(array_column($structure['elements'], 'type'), 'cut', true)));
+    }
+
     public function testRowVariants(): void
     {
         $texts = self::texts('receiptPosVatPayer', null, static function (array $envelope): array {

@@ -12,6 +12,7 @@ use Shipard\Core\Prints\EscPos\EscPosRenderer;
 use Shipard\Core\Prints\EscPos\PrinterProfile;
 use Shipard\Core\Prints\EscPos\PrinterProfiles;
 use Shipard\Core\Prints\EscPos\ReceiptMarkupException;
+use Shipard\Core\Prints\EscPos\ReceiptMarkupParser;
 use Shipard\Core\Prints\Texts\PrintTextProvider;
 use Shipard\Core\Prints\Texts\PrintTextRenderer;
 use Shipard\Core\Render\RenderErrorKind;
@@ -292,6 +293,9 @@ final class PrintRunner
      * Tisk na účtenkovou tiskárnu (#177 D26): šablona `page.escpos.twig`
      * → značky účtenky → bajty ESC/POS podle profilu tiskárny. Ovladač
      * a katalog profilů jsou v konfiguraci zdroje dat.
+     *
+     * Formát `receipt` (#222 U45) končí u přečtených značek: sazbu, kódovou
+     * stránku ani profil nepotřebuje, takže ani konfiguraci tiskáren.
      */
     private function receipt(
         PrintDefinition $definition,
@@ -303,6 +307,14 @@ final class PrintRunner
         $markup = $this->renderer->renderMarkup($definition, $printData, $translator);
         if ($format === PrintFormat::Markup) {
             return new PrintOutput($format, $printData, markup: $markup);
+        }
+        if ($format === PrintFormat::Receipt) {
+            try {
+                $elements = (new ReceiptMarkupParser())->parse($markup);
+            } catch (ReceiptMarkupException $e) {
+                throw new PrintRenderException(RenderErrorKind::InvalidInput, "Print '{$definition->id}': " . $e->getMessage());
+            }
+            return new PrintOutput($format, $printData, markup: $markup, elements: $elements);
         }
 
         $config   = ($this->configFactory)($printData->language);

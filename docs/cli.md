@@ -2288,7 +2288,7 @@ stderr, exit 0. Exit `INVALID` (2): neznámý report (vypíše dostupné),
 chybějící / nevalidní období, neznámý `--format`, `xlsx` bez `--output`.
 Pravidla převodu: [reports.md](reports.md) §15.
 
-#### `print-run <printId> [<recordId>] [--format=json|pdf|html|escpos|markup] [--language=cs|en|sk|de] [--output=<cíl>] [--data=<PrintData.json>] [--profile=<id>]`
+#### `print-run <printId> [<recordId>] [--format=json|pdf|html|escpos|markup|receipt] [--language=cs|en|sk|de] [--output=<cíl>] [--data=<PrintData.json>] [--profile=<id>]`
 
 ```bash
 cd /opt/shipard/data-sources/<id>
@@ -2303,6 +2303,7 @@ shpd-ds print-run docs.invoicesOut.invoice --data=faktura.json \
 shpd-ds print-run docs.cashRegister.receiptPos 59 \
     --format=escpos --profile=escpos-80-cp852 --output=/tmp/u.bin     # účtenka: bajty ESC/POS
 shpd-ds print-run docs.cashRegister.receiptPos 59 --format=markup     # účtenka: výstup šablony
+shpd-ds print-run docs.cashRegister.receiptPos 59 --format=receipt    # účtenka jako struktura
 ```
 
 Spustí tisk nad jedním záznamem ([prints.md](prints.md)). `recordId` je id
@@ -2315,9 +2316,10 @@ záznamu v tabulce, kterou určuje deklarace tisku.
 | `html` | přesně to, co jde do render služby; **vyžaduje `--output=<adresář>`**: `index.html` (stránka), `header.html`, `footer.html` a assety (CSS, logo) pod svými jmény. Adresář se vytvoří, soubory stejného jména se přepíší, jiné zůstanou. Render službu nepotřebuje |
 | `escpos` | bajty ESC/POS pro účtenkovou tiskárnu; **vyžaduje `--output=<soubor>`**. Jen u tisku `output: escpos` ([prints.md](prints.md) §13) |
 | `markup` | výstup šablony účtenky (značky) na stdout nebo do `--output`; jen u tisku `output: escpos` |
+| `receipt` | účtenka jako struktura (přečtené značky bez sazby a kódové stránky, JSON) na stdout nebo do `--output` — totéž, co vrací REST `format=receipt`; jen u tisku `output: escpos` ([prints.md](prints.md) §13.9) |
 
-`pdf` a `html` dává jen tisk do PDF, `escpos` a `markup` jen tisk pro
-účtenkovou tiskárnu; `json` každý. **`--profile=<id>`** (jen s `escpos`)
+`pdf` a `html` dává jen tisk do PDF, `escpos`, `markup` a `receipt` jen
+tisk pro účtenkovou tiskárnu; `json` každý. **`--profile=<id>`** (jen s `escpos`)
 vybere profil tiskárny z katalogu zdroje dat (`escpos-80-cp852`,
 `escpos-58-cp852`). Bez něj nebo s neznámým id se použije záložní profil
 `escpos-58-cp852` a příkaz to řekne na stderr (exit 0). Soubor jde poslat
@@ -2331,7 +2333,7 @@ render služba, v prohlížeči se u stránky nezobrazí.
 **`--data=<soubor>`** vezme hotový `PrintData` (výstup `--format=json` nebo
 fixture z `tests/Fixtures/Prints/`) a přeskočí databázi, kontrolu
 dostupnosti i builder — rovnou renderuje `html` nebo `pdf` (u tisku pro
-účtenkovou tiskárnu `escpos` nebo `markup`). `recordId` se nezadává. `printId` musí souhlasit s `printId` v souboru a verze dat nesmí
+účtenkovou tiskárnu `escpos`, `markup` nebo `receipt`). `recordId` se nezadává. `printId` musí souhlasit s `printId` v souboru a verze dat nesmí
 být vyšší, než builder tisku zná. Jazyk se bere ze souboru, `--language` ho
 přebije (překlady šablony; popisky v `data` zůstávají, jak jsou). Slouží
 vývoji šablon: jednou `--format=json > data.json`, pak už jen upravovat

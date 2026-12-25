@@ -207,6 +207,7 @@ http://{ip-adresa}/{ds-id}/api/v1/{tabulka}
 | `POST` | `/api/v1/_ui/record-action/{table}/{id}/{akce}` | Provést akci záznamu z modulu (`recordActions`, #172) — JSON nebo multipart (auth) |
 | `POST` | `/api/v1/_tasks/tasks/{id}/comments` | Komentář úkolu, i s uzavřením nebo znovuotevřením (#199) — `{text?, close?, reopen?}` (auth) |
 | `PATCH` | `/api/v1/_tasks/comments/{id}` | Úprava vlastního komentáře úkolu — `{text}` (auth, jen autor) |
+| `GET` | `/api/v1/_prints/{printId}/{recordId}` | Tisk nad záznamem — `format=pdf` (výchozí), `json` (jen admin) nebo `receipt` (účtenka jako struktura); nepovinné `language` (auth, práva čtení tabulky tisku) |
 | `GET` | `/api/v1/_ui/pages/{id}` | Stránka modulu skládaná serverem (`pages`, #194) — hlavička, hlášky, akce a karty (auth) |
 | `GET` | `/api/v1/_ui/pages/{id}/cards/{karta}` | Líné tělo karty stránky modulu (auth) |
 | `GET` | `/api/v1/_ui/mini-apps` | Miniaplikace dostupné přihlášenému uživateli (`miniApps`, #184) (auth) |
@@ -326,6 +327,29 @@ metoda operaci patří, říká třída miniaplikace.
 | 500 | `MINI_APP_FAILED` | výjimka třídy, chybějící třída nebo výsledek mimo kontrakt — zapsáno v logu, odpověď bez podrobností |
 
 Kontrakt třídy a izolace: [mini-apps.md](mini-apps.md) § 4.
+
+**`GET /_prints/{printId}/{recordId}?format=pdf|json|receipt[&language=…]`**
+— tisk nad jedním záznamem ([prints.md](prints.md) §6). Tabulku určuje
+deklarace tisku a tisk smí, kdo smí číst její záznamy; ve zdroji dat jen ke
+čtení je povolený.
+
+- `pdf` (výchozí) vrací `application/pdf`, jen u tisku do PDF.
+- `json` vrací `PrintData`, jen administrátorovi.
+- `receipt` vrací účtenku jako strukturu, jen u tisku pro účtenkovou
+  tiskárnu (`output: escpos`): `{printId, recordId, language, title,
+  fileName, elements[], warnings[]}`. `elements` jsou značky účtenky
+  v pořadí šablony — `text` (`text`, `align`), `row` (`left`, `right`),
+  `line` (`char`), `feed` (`lines`), `qr` (`data`), `cut`, `drawer`; `text`
+  a `row` nesou styl `bold`, `size {w, h}`, `font`. Hodnoty jsou prostý
+  text bez náhrad kódové stránky; zalomení určuje klient. Úplný popis:
+  [prints.md](prints.md) §13.9.
+
+Formát, který k tisku nepatří (PDF z účtenky, účtenka z tisku do PDF), je
+409 `PRINT_FORMAT_UNSUPPORTED`; `html`, `escpos` a `markup` REST nenabízí
+(400). Další chyby: 404 `PRINT_NOT_FOUND` / `RECORD_NOT_FOUND`, 409
+`PRINT_NOT_AVAILABLE` (stav nebo typ záznamu — koncept, koš) /
+`PRINT_DATA_MISSING` / `PRINT_LANGUAGE_NOT_COMPILED`, 503
+`RENDER_UNAVAILABLE` a 500 `RENDER_FAILED`.
 
 **`POST /_accounting/reaccount`** — body `{"docId": N}`. Znovu spustí
 `AccountingEngine` pro doklad ve stavu 40 (po opravě účtového rozvrhu /

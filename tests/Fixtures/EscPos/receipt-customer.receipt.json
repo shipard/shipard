@@ -1,0 +1,294 @@
+{
+    "printId": "docs.cashRegister.receiptPos",
+    "recordId": 123,
+    "language": "cs",
+    "title": "Prodejka – daňový doklad IT-PRINT-REC",
+    "fileName": "prodejka-it-print-rec.pdf",
+    "elements": [
+        {
+            "type": "text",
+            "text": "Tiskárna Vzorová s.r.o.",
+            "align": "center",
+            "bold": true,
+            "size": {
+                "w": 1,
+                "h": 1
+            },
+            "font": "normal"
+        },
+        {
+            "type": "text",
+            "text": "Dlouhá 1, 760 01 Zlín",
+            "align": "center",
+            "bold": false,
+            "size": {
+                "w": 1,
+                "h": 1
+            },
+            "font": "normal"
+        },
+        {
+            "type": "text",
+            "text": "IČ: 00000019, DIČ: CZ00000019",
+            "align": "center",
+            "bold": false,
+            "size": {
+                "w": 1,
+                "h": 1
+            },
+            "font": "normal"
+        },
+        {
+            "type": "line",
+            "char": "-"
+        },
+        {
+            "type": "text",
+            "text": "Odběratel",
+            "align": "left",
+            "bold": false,
+            "size": {
+                "w": 1,
+                "h": 1
+            },
+            "font": "normal"
+        },
+        {
+            "type": "text",
+            "text": "Papírnictví U Brány s.r.o.",
+            "align": "left",
+            "bold": true,
+            "size": {
+                "w": 1,
+                "h": 1
+            },
+            "font": "normal"
+        },
+        {
+            "type": "text",
+            "text": "Náměstí 5, 765 02 Otrokovice",
+            "align": "left",
+            "bold": false,
+            "size": {
+                "w": 1,
+                "h": 1
+            },
+            "font": "normal"
+        },
+        {
+            "type": "text",
+            "text": "IČ: 00000035, DIČ: CZ00000035",
+            "align": "left",
+            "bold": false,
+            "size": {
+                "w": 1,
+                "h": 1
+            },
+            "font": "normal"
+        },
+        {
+            "type": "line",
+            "char": "-"
+        },
+        {
+            "type": "text",
+            "text": "Prodejka – daňový doklad",
+            "align": "center",
+            "bold": false,
+            "size": {
+                "w": 2,
+                "h": 1
+            },
+            "font": "normal"
+        },
+        {
+            "type": "row",
+            "left": "Číslo dokladu",
+            "right": "IT-PRINT-REC",
+            "bold": false,
+            "size": {
+                "w": 1,
+                "h": 1
+            },
+            "font": "normal"
+        },
+        {
+            "type": "row",
+            "left": "Datum vystavení",
+            "right": "30. 9. 2026",
+            "bold": false,
+            "size": {
+                "w": 1,
+                "h": 1
+            },
+            "font": "normal"
+        },
+        {
+            "type": "row",
+            "left": "Datum splatnosti",
+            "right": "14. 10. 2026",
+            "bold": false,
+            "size": {
+                "w": 1,
+                "h": 1
+            },
+            "font": "normal"
+        },
+        {
+            "type": "row",
+            "left": "Datum zdanitelného plnění",
+            "right": "30. 9. 2026",
+            "bold": false,
+            "size": {
+                "w": 1,
+                "h": 1
+            },
+            "font": "normal"
+        },
+        {
+            "type": "row",
+            "left": "Pokladna",
+            "right": "Hlavní pokladna",
+            "bold": false,
+            "size": {
+                "w": 1,
+                "h": 1
+            },
+            "font": "normal"
+        },
+        {
+            "type": "line",
+            "char": "-"
+        },
+        {
+            "type": "row",
+            "left": "Tonery do tiskárny",
+            "right": null,
+            "bold": false,
+            "size": {
+                "w": 1,
+                "h": 1
+            },
+            "font": "normal"
+        },
+        {
+            "type": "row",
+            "left": "  2 × 500,00 (DPH 21 %)",
+            "right": "1 210,00",
+            "bold": false,
+            "size": {
+                "w": 1,
+                "h": 1
+            },
+            "font": "small"
+        },
+        {
+            "type": "line",
+            "char": "-"
+        },
+        {
+            "type": "text",
+            "text": "Rekapitulace DPH",
+            "align": "left",
+            "bold": false,
+            "size": {
+                "w": 1,
+                "h": 1
+            },
+            "font": "small"
+        },
+        {
+            "type": "row",
+            "left": "Základní 21 %: Základ 1 000,00, DPH 210,00",
+            "right": "1 210,00",
+            "bold": false,
+            "size": {
+                "w": 1,
+                "h": 1
+            },
+            "font": "small"
+        },
+        {
+            "type": "line",
+            "char": "-"
+        },
+        {
+            "type": "row",
+            "left": "K úhradě",
+            "right": "1 210,00 CZK",
+            "bold": true,
+            "size": {
+                "w": 2,
+                "h": 1
+            },
+            "font": "normal"
+        },
+        {
+            "type": "row",
+            "left": "Způsob úhrady",
+            "right": "Převodem",
+            "bold": false,
+            "size": {
+                "w": 1,
+                "h": 1
+            },
+            "font": "normal"
+        },
+        {
+            "type": "row",
+            "left": "Bankovní účet",
+            "right": "19-2000145399/0800",
+            "bold": false,
+            "size": {
+                "w": 1,
+                "h": 1
+            },
+            "font": "normal"
+        },
+        {
+            "type": "row",
+            "left": "IBAN",
+            "right": "CZ65 0800 0000 1920 0014 5399",
+            "bold": false,
+            "size": {
+                "w": 1,
+                "h": 1
+            },
+            "font": "normal"
+        },
+        {
+            "type": "row",
+            "left": "Variabilní symbol",
+            "right": "1426000001",
+            "bold": false,
+            "size": {
+                "w": 1,
+                "h": 1
+            },
+            "font": "normal"
+        },
+        {
+            "type": "feed",
+            "lines": 1
+        },
+        {
+            "type": "text",
+            "text": "Děkujeme za nákup",
+            "align": "center",
+            "bold": false,
+            "size": {
+                "w": 1,
+                "h": 1
+            },
+            "font": "normal"
+        },
+        {
+            "type": "feed",
+            "lines": 3
+        },
+        {
+            "type": "cut"
+        }
+    ],
+    "warnings": []
+}

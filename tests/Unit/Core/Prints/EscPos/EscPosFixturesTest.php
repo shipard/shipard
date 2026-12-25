@@ -41,6 +41,24 @@ final class EscPosFixturesTest extends TestCase
         }
     }
 
+    public function testReceiptStructuresAreStored(): void
+    {
+        $dir        = EscPosFixtures::directory();
+        $structures = EscPosFixtures::buildStructures();
+
+        // Čtyři prodejky; struktura na profilu nezávisí.
+        $this->assertEqualsCanonicalizing(array_keys(EscPosFixtures::RECEIPTS), array_keys($structures));
+
+        foreach ($structures as $name => $structure) {
+            $this->assertFileExists("{$dir}/{$name}.receipt.json", $name . self::HINT);
+            $this->assertSame(
+                (string) file_get_contents("{$dir}/{$name}.receipt.json"),
+                EscPosFixtures::previewJson($structure),
+                "{$name}.receipt.json" . self::HINT,
+            );
+        }
+    }
+
     public function testNoStoredFixtureIsLeftBehind(): void
     {
         $names = array_keys(EscPosFixtures::build());
@@ -48,6 +66,9 @@ final class EscPosFixturesTest extends TestCase
         foreach ($names as $name) {
             $files[] = "{$name}.bin";
             $files[] = "{$name}.preview.json";
+        }
+        foreach (array_keys(EscPosFixtures::buildStructures()) as $name) {
+            $files[] = "{$name}.receipt.json";
         }
         sort($files);
 

@@ -179,7 +179,7 @@ class PrintRunCommandTest extends TestCase
         // --data + json nedává smysl (json je default formát).
         [$exit, , $stderr] = $this->exec(['printId' => self::PRINT_ID, '--data' => $this->fixture]);
         $this->assertSame(Command::INVALID, $exit);
-        $this->assertStringContainsString('use --format=html, pdf, escpos or markup', $stderr);
+        $this->assertStringContainsString('use --format=html, pdf, escpos, markup or receipt', $stderr);
 
         [$exit, , $stderr] = $this->exec([
             'printId' => self::PRINT_ID, 'recordId' => '5', '--data' => $this->fixture,
@@ -248,7 +248,7 @@ class PrintRunCommandTest extends TestCase
 
         [$exit, , $stderr] = $this->exec($base + ['--format' => 'zpl']);
         $this->assertSame(Command::INVALID, $exit);
-        $this->assertStringContainsString('json | pdf | html | escpos | markup', $stderr);
+        $this->assertStringContainsString('json | pdf | html | escpos | markup | receipt', $stderr);
     }
 
     public function testPrintToPdfHasNoReceiptPrinterFormats(): void
@@ -258,6 +258,7 @@ class PrintRunCommandTest extends TestCase
         foreach ([
             ['--format' => 'escpos', '--output' => $out],
             ['--format' => 'markup'],
+            ['--format' => 'receipt'],
         ] as $options) {
             [$exit, $stdout, $stderr] = $this->exec(['printId' => self::PRINT_ID, '--data' => $this->fixture] + $options);
 
@@ -341,6 +342,29 @@ class PrintRunCommandTest extends TestCase
         [$exit, $stdout] = $this->receipt(['--format' => 'markup', '--language' => 'en']);
         $this->assertSame(Command::SUCCESS, $exit);
         $this->assertStringContainsString('<row><l>Receipt No.</l><r>IT-PRINT-REC</r></row>', $stdout);
+    }
+
+    public function testReceiptFormatPrintsTheStructureOfTheSharedFixture(): void
+    {
+        // Na strukturu není konfigurace tiskáren potřeba; profil k ní nepatří.
+        [$exit, $stdout, $stderr] = $this->receipt(['--format' => 'receipt']);
+
+        $this->assertSame(Command::SUCCESS, $exit, $stderr);
+        $this->assertSame('', $stderr);
+        // Tatáž struktura jako společný vzor, který čte vykreslení ve frontendu (#222 U45).
+        $this->assertJsonStringEqualsJsonFile(dirname(__DIR__, 3) . '/Fixtures/EscPos/receipt-vat-payer.receipt.json', $stdout);
+
+        $out = $this->dsDir . '/receipt.json';
+        [$exit, $stdout] = $this->receipt(['--format' => 'receipt', '--language' => 'en', '--output' => $out]);
+        $this->assertSame(Command::SUCCESS, $exit);
+        $this->assertSame('', $stdout);
+        $structure = json_decode((string) file_get_contents($out), true);
+        $this->assertSame('en', $structure['language']);
+        $this->assertContains('Receipt No.', array_column($structure['elements'], 'left'));
+
+        [$exit, , $stderr] = $this->receipt(['--format' => 'receipt', '--profile' => 'escpos-80-cp852']);
+        $this->assertSame(Command::INVALID, $exit);
+        $this->assertStringContainsString('--profile is used with --format=escpos only', $stderr);
     }
 
     public function testReceiptHasNoPdfOrHtml(): void

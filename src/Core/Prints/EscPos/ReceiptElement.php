@@ -38,4 +38,29 @@ final class ReceiptElement
         public readonly int $lines = 1,
     ) {
     }
+
+    /**
+     * Prvek pro strukturu účtenky ({@see ReceiptStructure}): jen pole svého
+     * typu, styl ve tvaru náhledu (`size {w, h}`, `font`). Číslo řádku
+     * šablony ven nejde.
+     *
+     * @return array<string, mixed>
+     */
+    public function toArray(): array
+    {
+        $style = [
+            'bold' => $this->bold,
+            'size' => ['w' => $this->width, 'h' => $this->height],
+            'font' => $this->small ? 'small' : 'normal',
+        ];
+
+        return match ($this->type) {
+            self::TEXT => ['type' => $this->type, 'text' => $this->text, 'align' => $this->align] + $style,
+            self::ROW  => ['type' => $this->type, 'left' => $this->text, 'right' => $this->right] + $style,
+            self::LINE => ['type' => $this->type, 'char' => $this->char],
+            self::FEED => ['type' => $this->type, 'lines' => $this->lines],
+            self::QR   => ['type' => $this->type, 'data' => $this->text],
+            default    => ['type' => $this->type],
+        };
+    }
 }

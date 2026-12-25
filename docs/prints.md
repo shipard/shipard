@@ -699,15 +699,15 @@ jazycích tisku hlídá `PrintDeclarationsTest`.
 
 ## 6. REST
 
-`GET /_prints/{printId}/{recordId}?format=pdf|json[&language=cs|en|sk|de]`
+`GET /_prints/{printId}/{recordId}?format=pdf|json|receipt[&language=cs|en|sk|de]`
 
 Tabulku určuje deklarace tisku. Práva (D21): tisk = čtení záznamu —
 `TableAccessGuard::guardTable()` na tabulku deklarace. `format=json` jen
 pro administrátora. Na read-only zdroji dat povoleno. `format=html` REST
 nenabízí (400) — je to nástroj CLI. Stejně tak `escpos` a `markup` (§13):
 účtenka jde na tiskárnu tiskovou úlohou (kap. 14), ne stažením bajtů. PDF nad tiskem
-`output: escpos` vrací 409 `PRINT_FORMAT_UNSUPPORTED`; `format=json` dává
-každý tisk.
+`output: escpos` vrací 409 `PRINT_FORMAT_UNSUPPORTED`, stejně jako
+`format=receipt` nad tiskem do PDF; `format=json` dává každý tisk.
 
 - `pdf` (default): `application/pdf`, `Content-Disposition: inline;
   filename="…"` (z `meta.fileName`). **`Content-Language`** nese jazyk,
@@ -716,6 +716,10 @@ každý tisk.
   nese hlavička **`X-Print-Messages`** — procentově kódované JSON pole
   `messages`. Obě hlavičky jsou vystavené v CORS.
 - `json`: `{success, data}`, `data` = `PrintData`.
+- `receipt`: `{success, data}`, `data` = účtenka jako struktura (§13.9) —
+  jen tisk `output: escpos`. Práva a chyby má jako `pdf` (není jen pro
+  administrátora); render službu ani konfiguraci tiskáren nepotřebuje,
+  takže z render chyb zbývá `RENDER_FAILED` u neplatné šablony.
 
 | Kód | HTTP | Kdy |
 |---|---|---|
@@ -867,7 +871,7 @@ neukazuje.
 ## 8. CLI
 
 ```bash
-shpd-ds print-run <printId> [<recordId>] [--format=json|pdf|html|escpos|markup]
+shpd-ds print-run <printId> [<recordId>] [--format=json|pdf|html|escpos|markup|receipt]
                   [--language=cs|en|sk|de] [--output=<cíl>] [--data=<PrintData.json>]
                   [--profile=<id profilu tiskárny>]
 ```
@@ -890,6 +894,8 @@ Tisk pro účtenkovou tiskárnu (`output: escpos`, §13) má vlastní formáty �
   ESC/POS pro profil tiskárny. Bez `--profile` nebo s neznámým profilem
   se použije záložní profil a příkaz to řekne na stderr.
 - **`--format=markup`** vypíše výstup šablony účtenky (značky, §13.2).
+- **`--format=receipt`** vypíše účtenku jako strukturu (§13.9) — totéž, co
+  vrací REST `format=receipt`. Profil ani konfiguraci tiskáren nepotřebuje.
 
 ```bash
 shpd-ds print-escpos-test [--profile=<id>] --output=<soubor>
@@ -1109,6 +1115,11 @@ Příklad: polština (`pl`).
   (účtenka prodejky podle variant), `PrintRunCommandTest`
   a `PrintEscposTestCommandTest`; `PrintDeclarationsTest`
   a `PrintWatermarkRuleTest` berou u tisku `escpos` šablonu `page.escpos.twig`.
+  Účtenka jako struktura (§13.9): tvar a prvky v `PrintRunnerEscPosTest`,
+  práva a chyby REST v `PrintsApiTest`, varianty prodejky a značky v textu
+  položky v `ReceiptPosTemplateTest`, vzory `*.receipt.json`
+  v `EscPosFixturesTest`, skutečná prodejka včetně storna a koše
+  v `tests/Integration/Pos/PaymentTest.php`.
 - Vzhled a texty (§12): `PrintDataTest` (`branding`, `texts`, starší JSON),
   `PrintRunnerTest` (nastavení → `branding`, zdroj textů, `textError`),
   `tests/Unit/Core/Prints/Texts/` — sloty proti cfgItemu, sandbox
@@ -1437,6 +1448,7 @@ ho tiskne jako řádek.
 | `pdf`, `html` | ano | ne | `pdfContent` / `document` |
 | `escpos` | ne | ano | `bytes`, `markup`, `warnings` |
 | `markup` | ne | ano | `markup` (výstup šablony, jen CLI) |
+| `receipt` | ne | ano | `elements` (přečtené značky, §13.9), `markup` |
 
 Formát, který k výstupu tisku nepatří, končí
 `PrintFormatNotSupportedException` (`PrintFormat::fits()`).
@@ -1446,7 +1458,7 @@ varování. Neplatný výstup šablony a chybějící konfigurace tiskáren jsou
 `PrintRenderException` (`invalidInput` / `unconfigured`).
 
 REST `/_prints` formáty `escpos` a `markup` nenabízí (400) a PDF nad tiskem
-`escpos` vrací 409 `PRINT_FORMAT_UNSUPPORTED`. Akce **Tisk** a **Odeslat**
+`escpos` vrací 409 `PRINT_FORMAT_UNSUPPORTED`; `receipt` nabízí (§6). Akce **Tisk** a **Odeslat**
 v detailu záznamu berou jen tisky do PDF — tisk `escpos` má vlastní akci
 `printPos`, která zakládá tiskovou úlohu (§14.5).
 
@@ -1598,6 +1610,11 @@ Renderer a náhled se tak nerozejdou potichu. Co vzory jsou a jak vznikají,
 říká jen `EscPosFixtures.php`; po vědomé změně
 `php tests/Fixtures/EscPos/regenerate.php` a kontrola diffu.
 
+Čtyři účtenky prodejky mají navíc **strukturu** (`<název>.receipt.json`,
+§13.9) — jednu na vzor, na profilu nezávisí. `EscPosFixturesTest` hlídá, že
+ji šablona a parser dávají beze změny, a čte ji vykreslení účtenky
+v prohlížeči (#222).
+
 ### 13.8 Jak přidat tisk pro účtenkovou tiskárnu
 
 1. Deklarace s `output: "escpos"` (§2) nad builderem, který už data dává —
@@ -1622,6 +1639,58 @@ dodavatel s IČ a DIČ, odběratel jen když ho doklad má, titulek podle
 varianty, číslo, datum vystavení, DUZP podle stejné podmínky, pokladna,
 položky se sazbou DPH, rekapitulace u plátce, celkem, úhrada, zaokrouhlení
 a vystavil. Bez loga, QR platby, uživatelských textů a POK.
+
+### 13.9 Účtenka jako struktura
+
+Formát `receipt` (#222 U45, `tasks/pos-browser-receipt.md`) končí u
+přečtených značek: žádná sazba, kódová stránka ani profil. Text je tak, jak
+ho dala šablona — česky, s pevnými mezerami a typografií. Slouží zobrazení
+účtenky na displeji a tisku přes dialog prohlížeče; **šablona je jedna**,
+takže změna účtenky se projeví na tiskárně i v prohlížeči.
+
+`PrintRunner` u formátu vrací `PrintOutput::$elements` (seznam
+`ReceiptElement`). Tvar odpovědi říká jen `EscPos\ReceiptStructure::of()` —
+čte ho REST (§6), `print-run --format=receipt` i společné vzory (§13.7):
+
+```json
+{
+  "printId": "docs.cashRegister.receiptPos",
+  "recordId": 123,
+  "language": "cs",
+  "title": "Prodejka – daňový doklad 2026000123",
+  "fileName": "prodejka-2026000123.pdf",
+  "elements": [
+    { "type": "text", "text": "Firma s.r.o.", "align": "center",
+      "bold": true, "size": { "w": 1, "h": 1 }, "font": "normal" },
+    { "type": "row", "left": "Celkem", "right": "137,00",
+      "bold": true, "size": { "w": 2, "h": 1 }, "font": "normal" },
+    { "type": "line", "char": "-" },
+    { "type": "feed", "lines": 3 },
+    { "type": "qr", "data": "SPD*1.0*…" },
+    { "type": "cut" }
+  ],
+  "warnings": []
+}
+```
+
+| Prvek | Pole |
+|---|---|
+| `text` | `text`, `align` (`left` / `center` / `right`), styl |
+| `row` | `left`, `right` (`null` = řádek bez pravé části), styl |
+| `line` | `char` (jeden znak) |
+| `feed` | `lines` (1–10) |
+| `qr` | `data` |
+| `cut`, `drawer` | — |
+
+Styl je `bold`, `size {w, h}` (násobky 1–8) a `font` (`normal` / `small`)
+— stejné názvy jako v náhledu ESC/POS. Prvky jdou v pořadí šablony a jsou
+to **značky, ne řádky**: zalomení a šířku určuje ten, kdo kreslí. Hodnoty
+jsou prostý text (entity šablony jsou přečtené zpět), klient je vkládá jako
+text, nikdy jako HTML. `warnings` nese měkká hlášení builderu a varování
+skládání ve tvaru `{severity, code, text}`. Číslo řádku šablony ven nejde.
+
+Nový prvek nebo pole struktury = změna `ReceiptElement::toArray()`,
+přegenerované vzory a úprava vykreslení ve frontendu ve stejném commitu.
 
 ## 14. Tiskové úlohy
 

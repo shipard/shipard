@@ -72,6 +72,11 @@ class PrintsApiTest extends TestCase
         mkdir($this->root . '/test/prints/prints/sample', 0755, true);
         file_put_contents($this->root . '/test/prints/module.jsonc', '{"id": "test.prints", "name": "Prints"}');
         file_put_contents($this->root . '/test/prints/prints/sample/page.html.twig', '<p>{{ data.name }}</p>');
+        // Táž šablona slouží i tisku pro účtenkovou tiskárnu (`receiptDefinition()`).
+        file_put_contents(
+            $this->root . '/test/prints/prints/sample/page.escpos.twig',
+            '<receipt><text bold="1">{{ meta.title }}</text><row><l>{{ data.name }}</l><r>1,00</r></row><cut/></receipt>',
+        );
     }
 
     protected function tearDown(): void
@@ -631,6 +636,7 @@ class PrintsApiTest extends TestCase
         $controller = $this->controller(definition: self::receiptDefinition());
 
         // Bajty pro tiskárnu ani výstup šablony REST nenabízí — ani adminovi.
+        // Účtenku jako strukturu ano (`testReceiptStructure…`).
         foreach (['escpos', 'markup'] as $format) {
             self::assertError(
                 $controller->run('test.prints.receipt', 5, ['format' => $format], self::admin(), []),
@@ -656,6 +662,112 @@ class PrintsApiTest extends TestCase
             400,
             'BAD_REQUEST',
         );
+    }
+
+    // ── účtenka jako struktura (#222 U45) ───────────────────────────────────
+
+    public function testReceiptStructureIsServedToEveryoneWhoMayReadTheRecord(): void
+    {
+        $controller = $this->controller(
+            record: ['name' => 'Káva & <mléko>'] + self::RECORD,
+            definition: self::receiptDefinition(),
+        );
+
+        // Běžný uživatel, bez render služby a bez konfigurace tiskáren.
+        $response = $controller->run('test.prints.receipt', 5, ['format' => 'receipt', 'language' => 'en'], self::user(), []);
+
+        $this->assertSame(200, self::statusOf($response));
+        $data = $response->getPayload()['data'];
+        $this->assertSame(
+            ['printId', 'recordId', 'language', 'title', 'fileName', 'elements', 'warnings'],
+            array_keys($data),
+        );
+        $this->assertSame(
+            ['test.prints.receipt', 5, 'en', 'Karta 5', 'karta-5.pdf'],
+            [$data['printId'], $data['recordId'], $data['language'], $data['title'], $data['fileName']],
+        );
+        $style = ['size' => ['w' => 1, 'h' => 1], 'font' => 'normal'];
+        $this->assertSame([
+            ['type' => 'text', 'text' => 'Karta 5', 'align' => 'left', 'bold' => true] + $style,
+            // Značky v údajích záznamu jsou text, ne prvek účtenky.
+            ['type' => 'row', 'left' => 'Káva & <mléko>', 'right' => '1,00', 'bold' => false] + $style,
+            ['type' => 'cut'],
+        ], $data['elements']);
+        $this->assertSame(
+            [['severity' => 'warning', 'code' => 'builder.note', 'text' => 'Poznámka builderu']],
+            $data['warnings'],
+        );
+    }
+
+    public function testReceiptStructureHasTheSameErrorsAsPdf(): void
+    {
+        $receipt = self::receiptDefinition();
+        $params  = ['format' => 'receipt'];
+
+        // Tisk do PDF účtenku nedává.
+        self::assertError($this->controller()->run('test.prints.card', 5, $params, self::admin(), []), 409, 'PRINT_FORMAT_UNSUPPORTED');
+        self::assertError($this->controller()->run('test.prints.missing', 5, $params, self::user(), []), 404, 'PRINT_NOT_FOUND');
+        self::assertError(
+            $this->controller(record: null, definition: $receipt)->run('test.prints.receipt', 99, $params, self::user(), []),
+            404,
+            'RECORD_NOT_FOUND',
+        );
+        // Koncept ani záznam v koši účtenku nemá (tisk je jen ze stavů deklarace).
+        foreach ([10, 90] as $state) {
+            self::assertError(
+                $this->controller(record: ['docState' => $state] + self::RECORD, definition: $receipt)
+                    ->run('test.prints.receipt', 5, $params, self::user(), []),
+                409,
+                'PRINT_NOT_AVAILABLE',
+            );
+        }
+        self::assertError(
+            $this->controller(definition: $receipt)->run('test.prints.receipt', 5, $params + ['language' => 'fr'], self::user(), []),
+            400,
+            'BAD_REQUEST',
+        );
+
+        PrintsApiFakeBuilder::$fail = true;
+        self::assertError(
+            $this->controller(definition: $receipt)->run('test.prints.receipt', 5, $params, self::user(), []),
+            409,
+            'PRINT_DATA_MISSING',
+        );
+        PrintsApiFakeBuilder::$fail = false;
+
+        // Práva tabulky platí stejně jako u PDF.
+        $system = self::definition(['id' => 'test.prints.receipt', 'output' => 'escpos', 'table' => 'core_system_users', 'filter' => []]);
+        self::assertError(
+            $this->controller(definition: $system)->run('test.prints.receipt', 5, $params, self::user(), []),
+            403,
+            'FORBIDDEN_SYSTEM_TABLE',
+        );
+        $tables = ['test_prints_records' => TableDefinition::fromArray([
+            'tableId'   => 10,
+            'name'      => 'test_prints_records',
+            'adminOnly' => true,
+            'columns'   => [['id' => 'id', 'name' => 'ID', 'type' => 'int', 'autoIncrement' => true, 'primaryKey' => true]],
+        ])];
+        self::assertError(
+            $this->controller(definition: $receipt)->run('test.prints.receipt', 5, $params, self::user(), $tables),
+            403,
+            'FORBIDDEN_ADMIN_ONLY',
+        );
+        $this->assertSame(
+            200,
+            self::statusOf($this->controller(definition: $receipt)->run('test.prints.receipt', 5, $params, self::admin(), $tables)),
+        );
+    }
+
+    public function testInvalidReceiptTemplateIsRenderFailure(): void
+    {
+        file_put_contents($this->root . '/test/prints/prints/sample/page.escpos.twig', '<receipt><table/></receipt>');
+
+        $response = $this->controller(definition: self::receiptDefinition())
+            ->run('test.prints.receipt', 5, ['format' => 'receipt'], self::user(), []);
+
+        self::assertError($response, 500, 'RENDER_FAILED');
+        $this->assertSame('invalidInput', $response->getPayload()['error']['details'][0]['code']);
     }
 
     public function testDetailHasNoPrintActionForDraftOtherKindOrWithoutRegistry(): void

@@ -12,6 +12,7 @@ use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Prints\EscPos\EscPosConfigException;
 use Shipard\Core\Prints\EscPos\PrinterProfiles;
+use Shipard\Core\Prints\EscPos\ReceiptStructure;
 use Shipard\Core\Prints\PrintBuildException;
 use Shipard\Core\Prints\PrintDocument;
 use Shipard\Core\Prints\PrintFormat;
@@ -66,12 +67,12 @@ class PrintRunCommand extends Command
     protected function configure(): void
     {
         $this->setName('print-run')
-             ->setDescription('Spustí tisk nad záznamem: PrintData jako JSON na stdout, PDF do souboru (--format=pdf --output=<soubor>), HTML do adresáře (--format=html --output=<adresář>), u tisku pro účtenkovou tiskárnu bajty ESC/POS (--format=escpos --profile=<id> --output=<soubor>) nebo výstup šablony (--format=markup)')
+             ->setDescription('Spustí tisk nad záznamem: PrintData jako JSON na stdout, PDF do souboru (--format=pdf --output=<soubor>), HTML do adresáře (--format=html --output=<adresář>), u tisku pro účtenkovou tiskárnu bajty ESC/POS (--format=escpos --profile=<id> --output=<soubor>), výstup šablony (--format=markup) nebo účtenka jako struktura (--format=receipt)')
              ->addArgument('printId', InputArgument::REQUIRED, 'Id tisku (např. docs.invoicesOut.invoice)')
              ->addArgument('recordId', InputArgument::OPTIONAL, 'Id záznamu v tabulce tisku (s --data se nezadává)')
-             ->addOption('format', null, InputOption::VALUE_REQUIRED, 'Výstupní formát: json | pdf | html | escpos | markup', 'json')
+             ->addOption('format', null, InputOption::VALUE_REQUIRED, 'Výstupní formát: json | pdf | html | escpos | markup | receipt', 'json')
              ->addOption('language', null, InputOption::VALUE_REQUIRED, 'Jazyk tisku (cs | en | sk | de); výchozí podle partnera dokladu a jeho země, s --data jazyk z dat')
-             ->addOption('output', null, InputOption::VALUE_REQUIRED, 'Cílový soubor (u pdf a escpos povinný; json a markup bez něj na stdout), u html cílový adresář (povinný)')
+             ->addOption('output', null, InputOption::VALUE_REQUIRED, 'Cílový soubor (u pdf a escpos povinný; json, markup a receipt bez něj na stdout), u html cílový adresář (povinný)')
              ->addOption('profile', null, InputOption::VALUE_REQUIRED, 'Id profilu tiskárny pro --format=escpos (escpos-80-cp852 | escpos-58-cp852); bez něj záložní profil')
              ->addOption('data', null, InputOption::VALUE_REQUIRED, 'Soubor s hotovým PrintData (JSON) — render bez databáze a builderu; ne s json');
     }
@@ -104,7 +105,7 @@ class PrintRunCommand extends Command
         $formatRaw = (string) $input->getOption('format');
         $format    = PrintFormat::tryFrom($formatRaw);
         if ($format === null) {
-            $err->writeln("<error>Invalid --format '{$formatRaw}' (json | pdf | html | escpos | markup)</error>");
+            $err->writeln("<error>Invalid --format '{$formatRaw}' (json | pdf | html | escpos | markup | receipt)</error>");
             return Command::INVALID;
         }
         $outputFile = $input->getOption('output');
@@ -141,7 +142,7 @@ class PrintRunCommand extends Command
                 return Command::INVALID;
             }
             if ($format === PrintFormat::Json) {
-                $err->writeln('<error>--data renders ready print data — use --format=html, pdf, escpos or markup</error>');
+                $err->writeln('<error>--data renders ready print data — use --format=html, pdf, escpos, markup or receipt</error>');
                 return Command::INVALID;
             }
             $json = @file_get_contents($dataFile);
@@ -244,6 +245,11 @@ class PrintRunCommand extends Command
                 PrintFormat::Pdf    => (string) $result->pdfContent,
                 PrintFormat::Escpos => (string) $result->bytes,
                 PrintFormat::Markup => (string) $result->markup,
+                // Účtenka jako struktura — tvar odpovědi REST `format=receipt` (#222 U45).
+                PrintFormat::Receipt => (string) json_encode(
+                    ReceiptStructure::of($result->printData, $result->elements ?? [], $result->warnings),
+                    JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT,
+                ) . "\n",
                 default             => (string) json_encode(
                     $result->printData,
                     JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT,
