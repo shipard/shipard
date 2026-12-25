@@ -1,6 +1,6 @@
 # Maloobchodní kasa — účtenka v prohlížeči a na displeji (#222)
 
-**Stav:** naplánováno — upřesnění U44–U53 schválená 2026-12-25 (U49 rozšířené o 58 mm), připraveno k implementaci
+**Stav:** částečně — commit 1 (oprava úhrady U44) hotový 2026-12-25; zbývají commity 2–5 (struktura účtenky, zobrazení, tisk z prohlížeče, nápověda)
 
 > Task pro Claude Code (5 commitů). Design: issue #222 (D11, D12). Poslední
 > ze čtyř tasků fáze 1, navazuje na `pos-payment.md`.

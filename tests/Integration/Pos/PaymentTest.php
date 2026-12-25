@@ -264,6 +264,38 @@ class PaymentTest extends IntegrationTestCase
         $this->assertSame($before + 1, $this->lastNumber(), 'řada vydala jedno číslo');
     }
 
+    public function testRepeatedPaymentReturnsTheReceiptEvenWhenTheRegisterNoLongerSells(): void
+    {
+        $uuid = self::UUID . 'e';
+        $payables = $this->sale($uuid, 2);
+        $input = ['sale' => $uuid, 'register' => $this->register, 'revision' => 1, 'method' => 'cash', 'amount' => $payables['cash']['amount']];
+        // Druhý prodej téže kasy zůstane rozpracovaný.
+        $open = self::UUID . 'f';
+        $this->sale($open, 2);
+        $before = $this->lastNumber();
+
+        $first = $this->ok('pay', 'POST', $input);
+
+        // U44: odpověď se ztratila a kasu mezitím někdo dal do archivu, pak
+        // do koše — opakování vrací tutéž prodejku, ne chybu kasy.
+        foreach ([[70, 4], [90, 5]] as [$state, $main]) {
+            $this->db->execute('UPDATE %n SET [docState] = %i, [docStateMain] = %i WHERE [id] = %i', self::REGISTERS, $state, $main, $this->register);
+
+            $again = $this->ok('pay', 'POST', $input);
+
+            $this->assertSame('paid', $again['status'], 'stav kasy ' . $state);
+            $this->assertSame($first, $again, 'stav kasy ' . $state);
+
+            // Rozpracovaný prodej na téže kase zaplatit dál nejde.
+            $refused = $this->call('pay', 'POST', ['sale' => $open] + $input);
+            $this->assertSame(MiniAppOutcome::INVALID, $refused->status, 'stav kasy ' . $state);
+            $this->assertSame('register_unavailable', $refused->details[0]['code']);
+        }
+        $this->assertSame(1, $this->headCount($uuid));
+        $this->assertSame(0, $this->headCount($open));
+        $this->assertSame($before + 1, $this->lastNumber(), 'řada vydala jedno číslo');
+    }
+
     public function testPaymentThatWaitedForAnotherOneReturnsItsReceipt(): void
     {
         $uuid = self::UUID . '5';

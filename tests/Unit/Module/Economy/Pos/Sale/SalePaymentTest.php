@@ -169,6 +169,52 @@ class SalePaymentTest extends TestCase
         $this->assertSame(1, $this->documents->locks, 'dokončený prodej se nezamyká');
     }
 
+    public function testRepeatedPaymentReturnsTheReceiptWhateverTheStateOfTheRegister(): void
+    {
+        $this->sale();
+        $first = $this->payment()->pay(self::UUID, 1, 3, 'cash', 106.0, self::now());
+
+        // U44: odpověď se ztratila a kasu mezitím někdo dal do archivu, do
+        // koše, vrátil do Konceptu — nebo už není vůbec.
+        foreach ([70, 90, 10, null] as $state) {
+            if ($state === null) {
+                unset($this->registers->registers[1]);
+            } else {
+                $this->registers->registers[1]['docState'] = $state;
+            }
+
+            $again = $this->payment()->pay(self::UUID, 1, 3, 'cash', 106.0, self::now('2026-12-24 18:31:00'));
+
+            $this->assertSame($first, $again, 'stav kasy ' . var_export($state, true));
+        }
+        $this->assertCount(1, $this->documents->applied, 'prodejka vznikla jednou');
+        $this->assertSame(1, $this->documents->locks);
+    }
+
+    public function testPaidSaleOfAnotherRegisterIsStillAnError(): void
+    {
+        $this->sale();
+        $this->payment()->pay(self::UUID, 1, 3, 'cash', 106.0, self::now());
+
+        // Kasa, která prodává, i kasa, kterou server nezná.
+        foreach ([2, 99] as $register) {
+            $e = $this->refused(fn () => $this->payment()->pay(self::UUID, $register, 3, 'cash', 106.0, self::now()));
+            $this->assertSame('sale_register_mismatch', $e->details[0]['code'], 'kasa ' . $register);
+        }
+    }
+
+    public function testOpenSaleStillNeedsARegisterThatSells(): void
+    {
+        $this->sale();
+        $this->registers->registers[1]['docState'] = 70;
+
+        $e = $this->refused(fn () => $this->payment()->pay(self::UUID, 1, 3, 'cash', 106.0, self::now()));
+
+        $this->assertSame('register_unavailable', $e->details[0]['code']);
+        $this->assertSame([], $this->documents->applied);
+        $this->assertTrue($this->store->find(self::UUID)?->isOpen(), 'prodej zůstává rozpracovaný');
+    }
+
     public function testPaymentThatLostTheRaceReturnsTheReceiptOfTheWinner(): void
     {
         $this->sale();

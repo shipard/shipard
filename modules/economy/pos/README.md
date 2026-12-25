@@ -306,6 +306,11 @@ V pořádku** a prodej dokončí (`tasks/pos-payment.md`, #222 D7, U33–U38).
   jinak `_form` — slovy dokladu, U38) a `busy` (tentýž prodej právě platí
   jiné volání). Chyba vstupu (kasa neprodává, cizí kasa, prázdný prodej
   `sale_empty`, úhrada, kterou kasa nepřijímá `method_unavailable`) je 422.
+- **Nejdřív prodej, potom kasa** (U44, `tasks/pos-browser-receipt.md`):
+  dokončený prodej uvedené kasy vrací `paid` dřív, než se ověří, jestli
+  kasa smí prodávat — opakování po ztracené odpovědi dostane prodejku
+  i u kasy, která je mezitím v archivu, v koši nebo není. Rozpracovaný
+  prodej na takové kase zaplatit nejde a prodej jiné kasy je chyba vždy.
 - **Částka prodejky = viděná částka na haléř.** Viděná částka jde do pokynu
   jako kontrolní součet (`totals.totalAmount`) a po uložení se porovná
   s hlavičkou přesně — kontrolní součet pokynu má toleranci haléře, úhrada

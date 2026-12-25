@@ -30,6 +30,8 @@ use Shipard\Module\Economy\Pos\Texts;
  *
  * Chyba vstupu (kasa, na které nejde prodávat, prodej jiné kasy, prázdný
  * prodej, úhrada, kterou kasa nepřijímá) je {@see MiniAppInputException}.
+ * Stav kasy se ověřuje až po prodeji: **dokončený prodej uvedené kasy vrací
+ * `paid` vždy** — i když kasa mezitím přestala prodávat nebo už není (U44).
  *
  * **Souběh.** Zámek podle původu prodejky (UUID prodeje) se bere před
  * transakcí a drží do jejího commitu; uvnitř se prodej přečte znovu se
@@ -69,13 +71,22 @@ final class SalePayment
      */
     public function pay(string $uuid, int $registerId, int $revision, string $method, float $amount, \DateTimeImmutable $now): array
     {
+        $sale = $this->store->find($uuid);
+        // Nejdřív prodej, potom kasa (U44): dokončený prodej této kasy vrací
+        // svou prodejku, ať je kasa v jakémkoli stavu — jinak by opakování
+        // po ztracené odpovědi u kasy mezitím daně do archivu skončilo
+        // chybou kasy a obrazovka by ukázala prodej jako nezaplacený.
+        if ($sale !== null && !$sale->isOpen()) {
+            $this->guardRegister($sale, $registerId);
+            return ['status' => self::PAID, 'sale' => $sale->toPaidArray()];
+        }
+
         $register = $this->registers->sellable($registerId)
             ?? throw MiniAppInputException::field('register', 'register_unavailable', $this->texts->t(
                 'sale.registerUnavailable',
                 'This register cannot be used for selling right now.',
             ));
 
-        $sale = $this->store->find($uuid);
         $early = $this->settle($sale, $register, $revision);
         if ($early !== null) {
             return $early;
@@ -185,12 +196,7 @@ final class SalePayment
         if ($sale === null) {
             return ['status' => self::MISSING];
         }
-        if ($sale->register !== (int) $register['id']) {
-            throw MiniAppInputException::field('sale', 'sale_register_mismatch', $this->texts->t(
-                'sale.registerMismatch',
-                'The sale belongs to another register.',
-            ));
-        }
+        $this->guardRegister($sale, (int) $register['id']);
         if (!$sale->isOpen()) {
             return ['status' => self::PAID, 'sale' => $sale->toPaidArray()];
         }
@@ -198,6 +204,17 @@ final class SalePayment
             return $this->conflict($register, $sale);
         }
         return null;
+    }
+
+    /** Prodej jiné kasy je chyba vstupu — i dokončený (U44). */
+    private function guardRegister(StoredSale $sale, int $registerId): void
+    {
+        if ($sale->register !== $registerId) {
+            throw MiniAppInputException::field('sale', 'sale_register_mismatch', $this->texts->t(
+                'sale.registerMismatch',
+                'The sale belongs to another register.',
+            ));
+        }
     }
 
     /**
