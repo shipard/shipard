@@ -53,6 +53,7 @@ trait PosTestSupport
         $module = 'modules/economy/pos/config/';
         return $this->vatGroupsConfig($override + [
             'economy.pos.receiptPrintModes'  => self::posJsonc($module . 'receiptPrintModes.jsonc'),
+            'economy.pos.receiptWidths'      => self::posJsonc($module . 'receiptWidths.jsonc'),
             'economy.pos.buttonColors'       => self::posJsonc($module . 'buttonColors.jsonc'),
             'economy.pos.buttonAsks'         => self::posJsonc($module . 'buttonAsks.jsonc'),
             'economy.pos.saleStates'         => self::posJsonc($module . 'saleStates.jsonc'),

@@ -11,6 +11,7 @@
   //   canPrint   smí stránka tisknout na účtenkovou tiskárnu?
   //   printing   právě se tiskne (tlačítka tisku čekají)
   //   onPrint    (docId) vytisknout účtenku
+  //   onShow     (sale) zobrazit účtenku (U46) — i stornované prodejky (U52)
   //   onOpen     (docId) otevřít prodejku v Shipardu
   //   onExpired  přihlášení vypršelo
   //   onClose
@@ -19,11 +20,11 @@
   import Modal from '../../components/ui/Modal.svelte';
   import Notice from '../../components/ui/Notice.svelte';
   import { t } from '../../i18n/index.js';
-  import { iconOpenExternal, iconPrint } from '../../icons.js';
+  import { iconOpenExternal, iconPreview, iconPrint } from '../../icons.js';
   import { formatTotal } from './display.js';
-  import { canOpenSale, canPrintSale, receiptBadge, salesFromResponse } from './todaySales.js';
+  import { canOpenSale, hasReceipt, receiptBadge, salesFromResponse } from './todaySales.js';
 
-  let { load, currency = '', canPrint = false, printing = false, onPrint, onOpen, onExpired, onClose } = $props();
+  let { load, currency = '', canPrint = false, printing = false, onPrint, onShow, onOpen, onExpired, onClose } = $props();
 
   let state = $state.raw({ status: 'loading', sales: [], more: false });
   let seq = 0;
@@ -78,7 +79,17 @@
             <div class="shpd-pos-today__more">
               <span class="shpd-pos-today__method">{t(`posApp.pay.${sale.method}`)}</span>
               <span class="shpd-pos-today__actions">
-                {#if canPrint && canPrintSale(sale)}
+                {#if hasReceipt(sale)}
+                  <Button
+                    label={t('posApp.receipt.show')}
+                    icon={iconPreview}
+                    variant="secondary"
+                    size="sm"
+                    onclick={() => onShow?.(sale)}
+                    testid="pos-today-receipt"
+                  />
+                {/if}
+                {#if canPrint && hasReceipt(sale)}
                   <Button
                     label={t('posApp.result.print')}
                     icon={iconPrint}

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { canOpenSale, canPrintSale, receiptBadge, saleTime, salesFromResponse } from '../../../src/miniApps/pos/todaySales.js';
+import { canOpenSale, hasReceipt, receiptBadge, saleTime, salesFromResponse } from '../../../src/miniApps/pos/todaySales.js';
 
 // Dnešní prodeje kasy (#222 U42).
 
@@ -31,15 +31,15 @@ test('prodej bez prodejky a se stavem, kterému okno nerozumí', () => {
   ])).sales;
 
   assert.deepEqual([missing.docId, missing.docNumber, missing.receipt], [null, null, 'missing']);
-  assert.deepEqual([canPrintSale(missing), canOpenSale(missing)], [false, false]);
+  assert.deepEqual([hasReceipt(missing), canOpenSale(missing)], [false, false]);
   assert.deepEqual([unknown.receipt, unknown.docNumber], ['edited', null]);
-  assert.equal(canPrintSale(unknown), false, 'neznámý stav není V pořádku');
+  assert.equal(hasReceipt(unknown), false, 'neznámý stav účtenku nemá');
 });
 
-test('tisknout jde jen prodejku V pořádku, otevřít každou, která existuje', () => {
+test('účtenku má prodejka V pořádku a stornovaná (U52), otevřít jde každou, která existuje', () => {
   const of = (receipt) => salesFromResponse(ok([{ ...SALE, receipt }])).sales[0];
 
-  assert.deepEqual(['ok', 'cancelled', 'deleted', 'edited'].map((receipt) => canPrintSale(of(receipt))), [true, false, false, false]);
+  assert.deepEqual(['ok', 'cancelled', 'deleted', 'edited'].map((receipt) => hasReceipt(of(receipt))), [true, true, false, false]);
   assert.deepEqual(['ok', 'cancelled', 'deleted', 'edited'].map((receipt) => canOpenSale(of(receipt))), [true, true, true, true]);
   assert.deepEqual(['ok', 'cancelled', 'deleted', 'edited', 'missing'].map((receipt) => receiptBadge({ receipt })), [null, 'cancelled', 'trash', 'edit', 'warning']);
 });

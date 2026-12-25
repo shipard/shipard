@@ -19,6 +19,7 @@ use Shipard\Module\Economy\Pos\Command\PosSalesPruneCommand;
 use Shipard\Module\Economy\Pos\Device\DeviceRegisterFormTab;
 use Shipard\Module\Economy\Pos\Device\DeviceRegisterHandler;
 use Shipard\Module\Economy\Pos\PosApi;
+use Shipard\Module\Economy\Pos\RegisterDocument;
 use Shipard\Module\Economy\Pos\Sale\Payables;
 use Shipard\Module\Economy\Pos\Sale\SaleDocumentBuilder;
 use Shipard\Module\Economy\Pos\Sale\SaleState;
@@ -362,6 +363,10 @@ class PosModuleTest extends TestCase
             ),
         );
         $this->assertSame('onRequest', $columns['receipt_print']->default);
+        // Šířka účtenky v prohlížeči (U49): výchozí 80 mm.
+        $this->assertSame('enumInt', $columns['receipt_width']->type);
+        $this->assertSame(80, (int) $columns['receipt_width']->default);
+        $this->assertFalse($columns['receipt_width']->nullable);
         // Zásuvka se sama neotevírá, dokud to kasa nezapne (U41).
         $this->assertSame('boolean', $columns['open_drawer']->type);
         $this->assertSame(0, (int) $columns['open_drawer']->default);
@@ -405,6 +410,8 @@ class PosModuleTest extends TestCase
         }
 
         $this->assertSame(['always', 'onRequest'], array_keys($catalogs['economy.pos.receiptPrintModes']));
+        $this->assertSame([80, 58], array_keys($catalogs['economy.pos.receiptWidths']));
+        $this->assertSame(RegisterDocument::RECEIPT_WIDTH_DEFAULT, (int) self::columns('economy_pos_registers')['receipt_width']->default);
         $this->assertSame(
             ['gray', 'blue', 'teal', 'green', 'yellow', 'orange', 'red', 'purple'],
             array_keys($catalogs['economy.pos.buttonColors']),

@@ -107,6 +107,7 @@ class SalesTest extends IntegrationTestCase
         $this->assertNull($opened['sale']);
         $this->assertNotSame([], $opened['quickCash'], 'domácí měna zdroje dat má rychlé bankovky');
         $this->assertContains($opened['register']['receiptPrint'], ['always', 'onRequest']);
+        $this->assertSame(80, $opened['register']['receiptWidth'], 'nová kasa má účtenku 80 mm');
         $this->assertSame(['Nápoje'], array_column($opened['groups'], 'name'));
         // Tlačítko s položkou v archivu se neposílá (U9); jednotku dává položka.
         $this->assertSame(

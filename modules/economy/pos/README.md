@@ -377,8 +377,19 @@ prodej přes `open` — podrobně `docs/frontend.md` → Miniaplikace Kasa.
 Vždy vyjde účtenka sama, jinak tlačítkem Vytisknout účtenku; zásuvku otevírá
 kasa s volbou Otevřít zásuvku při hotovosti po úhradě hotově. V prohlížeči
 bez aplikace tlačítko tisku není a nic se netiskne.
+**Zobrazit účtenku** (`PosReceiptDialog`, U46) je ve výsledku úhrady
+i v dnešních prodejích, i v prohlížeči: dialog načte účtenku prodejky jako
+strukturu (`GET /_prints/docs.cashRegister.receiptPos/<id>?format=receipt`,
+`docs/prints.md` § 13.9) a nakreslí ji sdílená
+`components/receipt/ReceiptView.svelte` v šířce **Šířka účtenky** kasy
+(`receipt_width`, 80 nebo 58 mm; v odpovědi `open` jako `receiptWidth`).
+Je to tatáž účtenka jako na tiskárně — šablona je jedna. Účtenku má
+prodejka V pořádku i stornovaná (`todaySales.js` `hasReceipt()`, U52);
+prodejka v koši, v opravě a zmizelá ne. Šířka kasy tiskárnu v nativní
+aplikaci neřídí, tu určuje profil tiskárny.
 **Dnešní prodeje** (`PosTodaySales`) otevírá tlačítko v liště kasy: seznam
-z operace `sales`, Vytisknout účtenku u prodejky V pořádku a Otevřít
+z operace `sales`, Zobrazit účtenku a Vytisknout účtenku u prodejky
+V pořádku i stornované a Otevřít
 v Shipardu — adresa záznamu hlavní aplikace
 `/app/?viewer=docs.cashRegister.heads&record=<id>` v novém okně
 (`docs/frontend.md` → Adresa záznamu). Množství a cena se zadávají sdílenou
@@ -472,4 +483,5 @@ s prázdným prodejem a jen když ji neurčilo zařízení.
 - `frontend/tests/Unit/pos/` — čisté funkce obrazovky (částky, řádky,
   ukládání a souběh, úhrada a výpadek v každém jejím okamžiku, tisk
   a zásuvka jednou za prodej, výběr kasy,
-  rozložení, čtečka v režimu klávesnice, hledání); `frontend/tests/Unit/numberPad.test.mjs` — číselná klávesnice.
+  rozložení, čtečka v režimu klávesnice, hledání); `frontend/tests/Unit/numberPad.test.mjs` — číselná klávesnice;
+  `frontend/tests/Unit/receiptRows.test.mjs` — řádky účtenky ze struktury nad společnými vzory.

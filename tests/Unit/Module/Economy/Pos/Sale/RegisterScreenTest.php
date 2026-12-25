@@ -155,7 +155,7 @@ class RegisterScreenTest extends TestCase
         $this->assertSame([
             'id' => 1, 'name' => 'Bar', 'payCash' => true, 'payCard' => true, 'cardRefusal' => null,
             'showPaymentButtons' => true, 'allowItemSearch' => false, 'allowPriceChange' => true,
-            'receiptPrint' => 'onRequest', 'openDrawer' => false,
+            'receiptPrint' => 'onRequest', 'receiptWidth' => 80, 'openDrawer' => false,
         ], $data['register']);
         $this->assertSame([], $data['quickCash'], 'bez bankovek od volajícího tlačítka nejsou');
         $this->assertTrue($data['vatPayer']);
@@ -237,6 +237,10 @@ class RegisterScreenTest extends TestCase
 
         $this->assertSame([100.0, 200.0, 500.0], $data['quickCash']);
         $this->assertSame('always', $data['register']['receiptPrint']);
+        $this->assertSame(80, $data['register']['receiptWidth'], 'kasa bez hodnoty má 80 mm');
+
+        $this->registers->registers[1]['receipt_width'] = '58';
+        $this->assertSame(58, $this->screen()->open(1, null, 'CZK', self::TODAY)['register']['receiptWidth']);
         $this->assertTrue($data['register']['openDrawer'], 'zásuvka při hotovosti (U41)');
     }
 

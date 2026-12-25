@@ -169,6 +169,19 @@
             "group": "sale"
         },
         {
+            // Šířka papíru v mm pro zobrazení účtenky a tisk z prohlížeče
+            // (#222 U49); tisk přes nativní aplikaci řídí profil tiskárny.
+            "id": "receipt_width",
+            "name": "Receipt width",
+            "name:cs": "Šířka účtenky",
+            "name:en": "Receipt width",
+            "type": "enumInt",
+            "cfgItem": "economy.pos.receiptWidths",
+            "default": 80,
+            "nullable": false,
+            "group": "sale"
+        },
+        {
             // Zásuvku otevírá tisková úloha po zaplacení hotově (#222 U41).
             "id": "open_drawer",
             "name": "Open the drawer on cash",

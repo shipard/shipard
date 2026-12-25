@@ -182,6 +182,15 @@ class RegisterDocumentTest extends TestCase
         $this->assertSame([], $this->codes($this->doc(), ['receipt_print' => 'always'] + self::VALID));
     }
 
+    public function testUnknownReceiptWidthIsRefused(): void
+    {
+        $this->assertSame(['receipt_width:invalid'], $this->codes($this->doc(), ['receipt_width' => 72] + self::VALID));
+        $this->assertSame([], $this->codes($this->doc(), ['receipt_width' => 58] + self::VALID));
+        $this->assertSame([], $this->codes($this->doc(), ['receipt_width' => '80'] + self::VALID), 'formulář posílá i text');
+        // Uložení bez sloupce (jen změněná pole) šířku nehlídá.
+        $this->assertSame([], $this->codes($this->doc(), self::VALID));
+    }
+
     public function testBeforeSaveTrimsAndTracksTheStateChange(): void
     {
         $doc = $this->doc();

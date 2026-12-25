@@ -1150,7 +1150,7 @@ Všechno žije v `frontend/src/miniApps/pos/`, texty pod klíči `posApp.*`.
   | `saleRows.js` | řádky prodeje: slučování stejné položky, − / +, úprava, co se ptá tlačítko, sladění s řádky ze serveru |
   | `saleSync.js` | stav prodeje a přechody (`beginSave` → `finishSave`), smyčka ukládání `createSaveLoop()` — síť a časovače dostává zvenku; částky k úhradě ze serveru (`payables`) a zaplacený prodej s výsledkem (`doneSale()`, `isDone()`) |
   | `payment.js` | úhrada: způsoby kasy s částkami ze serveru, Přijato a Vrátit, rychlé bankovky, přechody `beginPay` → `finishPay` / `resolveCheck` a běh `createPayRun()` (níže) |
-  | `todaySales.js` | čtení odpovědi operace `sales`, štítek stavu prodejky, co jde vytisknout a otevřít |
+  | `todaySales.js` | čtení odpovědi operace `sales`, štítek stavu prodejky, která prodejka má účtenku (`hasReceipt()` — V pořádku a stornovaná) a kterou jde otevřít |
   | `afterPay.js` | co se po zaplacení stane samo (tisk účtenky, zásuvka) a značky v paměti prohlížeče, aby se to stalo jednou za prodej (níže) |
   | `registerChoice.js` | pořadí výběru kasy, `deviceId` z mostu s limitem 2 s, paměť prohlížeče pod klíčem se zdrojem dat |
   | `itemSearch.js` | co s načteným kódem, hledání se zdržením psaní a zahozením staršího výsledku |
@@ -1162,8 +1162,9 @@ Všechno žije v `frontend/src/miniApps/pos/`, texty pod klíči `posApp.*`.
   `sale` / `failed`, ukládání, obnova tlačítek při návratu do okna a jednou
   za 5 minut), `PosRegisterChoice`, `PosTiles` (skupiny a dlaždice),
   `PosRows`, `PosTotal`, `PosAskDialog`, `PosRowDialog`, `PosSearchDialog`,
-  `PosPayment` (obrazovka úhrady) a `PosResult` (výsledek místo řádků
-  zaplaceného prodeje). Dialogy jsou sdílený `Modal`.
+  `PosPayment` (obrazovka úhrady), `PosResult` (výsledek místo řádků
+  zaplaceného prodeje) a `PosReceiptDialog` (náhled účtenky). Dialogy jsou
+  sdílený `Modal`.
 - **Úhrada** (`payment.js`, U29–U35): k úhradě vede Zaplatit, klepnutí na
   částku, nebo — u kasy s tlačítky úhrady — rovnou Hotově / Kartou. Platit
   jde jen prodej, který server potvrdil (`isPayable()`), a **částku
@@ -1190,10 +1191,21 @@ Všechno žije v `frontend/src/miniApps/pos/`, texty pod klíči `posApp.*`.
 - **Dnešní prodeje** (`PosTodaySales`, `todaySales.js`, U42): dialog
   z lišty kasy čte operaci `sales` — čas, číslo prodejky, částka, úhrada
   a štítek stavu prodejky (Storno, Smazáno, Rozpracováno, Bez prodejky;
-  V pořádku štítek nemá). **Vytisknout účtenku** jen u prodejky V pořádku
-  a jen s tiskárnou, **Otevřít v Shipardu** u každé existující prodejky —
-  otevře adresu záznamu vieweru `docs.cashRegister.heads` v novém okně
-  (`openRecord()`). Dialog jen čte; stornuje se v Shipardu.
+  V pořádku štítek nemá). **Zobrazit účtenku** u prodejky V pořádku
+  a stornované (U52), **Vytisknout účtenku** u týchž a jen s tiskárnou,
+  **Otevřít v Shipardu** u každé existující prodejky — otevře adresu
+  záznamu vieweru `docs.cashRegister.heads` v novém okně (`openRecord()`).
+  Dialog jen čte; stornuje se v Shipardu.
+- **Zobrazit účtenku** (`PosReceiptDialog`, U46) je ve výsledku úhrady
+  i v dnešních prodejích, v prohlížeči i v nativní aplikaci. Dialog si
+  účtenku načte sám (`fetchReceipt()` z `api/prints.js` — tisk
+  `docs.cashRegister.receiptPos` ve formátu `receipt`) a kreslí ji sdílená
+  `ReceiptView` (→ Účtenka v prohlížeči) v šířce z nastavení kasy
+  (`register.receiptWidth` z `open`). Stav dialogu dává
+  `receiptFromResponse()`: účtenka, která se nenačte, má **Zkusit znovu**,
+  prodejka bez účtenky (koš, V opravě, zmizelá) jen hlášku — prodej je
+  zaplacený dál. Tlačítko tisku má dialog jen tam, kde stránka tisknout
+  smí. Otevřený dialog drží čtečku stranou jako ostatní dialogy.
 - **Tisk účtenky a zásuvka** (`afterPay.js`, U40, U41) jdou sdíleným
   `submitPrintJob()` — tisk `docs.cashRegister.receiptPos` nad prodejkou,
   zásuvka úlohou `drawer` — a jen tam, kde stránka tisknout smí
@@ -1253,6 +1265,42 @@ Všechno žije v `frontend/src/miniApps/pos/`, texty pod klíči `posApp.*`.
   `pos-ask-dialog`, `pos-row-dialog`, `pos-search-open`,
   `pos-search-dialog`, `pos-search-input`, `pos-search-results`,
   `pos-search-item`, `pos-search-empty`, `pos-search-more`.
+
+### Účtenka v prohlížeči
+
+Účtenku pro účtenkovou tiskárnu umí nakreslit i prohlížeč (#222 U45, U46,
+U49, `tasks/pos-browser-receipt.md`) — z **téže šablony**: server pošle
+přečtené značky jako strukturu ([prints.md](prints.md) § 13.9) a frontend
+z nich složí obraz. Druhá šablona nevzniká.
+
+- **`utils/receiptRows.js`** (čisté funkce, test
+  `tests/Unit/receiptRows.test.mjs` nad společnými vzory
+  `tests/Fixtures/EscPos/*.receipt.json`): `receiptRows(elements)` →
+  `{rows, unknown}`. Řádek je `text`, `row` (levá a pravá strana), `line`
+  nebo `feed`; `qr` se vypíše jako text, `cut` a `drawer` se vynechají
+  a posun papíru na konci účtenky se zahodí (U51). Neznámý prvek se
+  přeskočí a jeho typ vrátí `unknown` — komponenta ho zapíše do konzole.
+  Mezery na začátku textu jsou `indent` (odsazení bloku), dvojitá šířka
+  nebo výška je `size: 'large'`, obojí `'huge'`. `receiptPaper(šířka)` dává
+  rozměry: papír 80 mm má okraj 4 mm (obsah 72 mm), 58 mm okraj 5 mm
+  (obsah 48 mm) — tisková plocha účtenkové tiskárny je užší než papír —
+  a násobky velkého písma, na úzkém papíře menší. `receiptFromResponse()`
+  třídí odpověď endpointu na `ready` / `unavailable` / `failed` / `expired`.
+- **`components/receipt/ReceiptView.svelte`** (props `receipt`, `width`)
+  kreslí řádky; text vkládá jako text, nikdy jako HTML. Vzhled je v
+  samostatném **`components/receipt/receipt.css`** — bez tokenů aplikace,
+  rozměry v mm a bodech, **černá na bílé v každém vzhledu** (obraz papíru,
+  ne část rozhraní). Tutéž komponentu a styl použije dokument pro tisk
+  z prohlížeče.
+- **Zalamování:** písmo je proporcionální, šířku řádku neurčuje počet
+  znaků. Levá část řádku se láme, hodnota vpravo zůstává na posledním řádku
+  u pravého okraje a nezlomí se; číslice mají stejnou šířku
+  (`tabular-nums`), takže sloupec částek drží. Která hodnota se zlomit
+  nesmí, říká `isAmountLike()` (částka, číslo, datum, procento); ostatní
+  hodnoty (jméno, IBAN) se na úzkém papíře zalomit smějí a popisek vlevo
+  se pak neláme uvnitř slova.
+- Nový prvek struktury = úprava `receiptRows()` a `ReceiptView` ve stejném
+  commitu jako `ReceiptElement::toArray()` a přegenerované vzory.
 
 ### Číselná klávesnice (`ui/NumberPad.svelte`)
 

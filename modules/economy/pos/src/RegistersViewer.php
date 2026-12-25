@@ -115,6 +115,7 @@ class RegistersViewer extends TableViewer
         $this->addItem($sale, $this->columnLabel('allow_item_search', 'Item search'), $this->yesNoText(!empty($record['allow_item_search'])));
         $this->addItem($sale, $this->columnLabel('allow_price_change', 'Price change'), $this->yesNoText(!empty($record['allow_price_change'])));
         $this->addItem($sale, $this->columnLabel('receipt_print', 'Receipt printing'), $this->cfgLabel(RegisterDocument::RECEIPT_PRINT_CFG, (string) ($record['receipt_print'] ?? '')));
+        $this->addItem($sale, $this->columnLabel('receipt_width', 'Receipt width'), $this->cfgLabel(RegisterDocument::RECEIPT_WIDTH_CFG, (string) (int) ($record['receipt_width'] ?? RegisterDocument::RECEIPT_WIDTH_DEFAULT)));
         $this->addItem($sale, $this->columnLabel('open_drawer', 'Open the drawer on cash'), $this->yesNoText(!empty($record['open_drawer'])));
 
         return [

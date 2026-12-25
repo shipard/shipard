@@ -27,6 +27,11 @@
             "name:cs": "Účtenka se tiskne a zásuvka otevírá jen v aplikaci Shipard na zařízení s účtenkovou tiskárnou.",
             "name:en": "The receipt is printed and the drawer opened only in the Shipard app on a device with a receipt printer."
         },
+        "register.receiptWidthHint": {
+            "name": "Width of the receipt shown on the register. A printer in the Shipard app follows its own profile.",
+            "name:cs": "Šířka účtenky zobrazené na kase. Tiskárna v aplikaci Shipard se řídí svým profilem.",
+            "name:en": "Width of the receipt shown on the register. A printer in the Shipard app follows its own profile."
+        },
         // Sub-tabulka skupin: sloupec s počtem tlačítek.
         "groups.buttonCount": { "name": "Buttons", "name:cs": "Tlačítek", "name:en": "Buttons" },
 

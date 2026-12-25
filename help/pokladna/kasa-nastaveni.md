@@ -1,7 +1,7 @@
 ---
 title: Kasa — nastavení
 summary: Jak zapnout doplněk Maloobchodní kasa, založit kasu k pokladně, nastavit jí úhrady, tisk účtenky a zásuvku, připravit skupiny s tlačítky položek a určit kasu zařízení.
-keywords: [kasa, kasy, maloobchodní kasa, nastavení kasy, založit kasu, nová kasa, zapnout kasu, doplněk kasa, tlačítka kasy, tlačítko, skupina tlačítek, skupiny tlačítek, dlaždice, barva tlačítka, dotaz na množství, dotaz na cenu, převzít tlačítka, převzít tlačítka z jiné kasy, kasa a pokladna, rozdíl kasa pokladna, úhrada kartou na kase, platební terminál kasy, zobrazit tlačítka úhrady, hledání položek, změna ceny, tisk účtenky, tisk účtenky vždy, na požádání, otevřít zásuvku, pokladní zásuvka, šuplík, kasa zařízení, záložka Kasa, tlačítko nejde prodat, položka bez daňové skupiny, položka bez ceny, kasa v opravě, kasa v pořádku, POS, prodejní místo]
+keywords: [kasa, kasy, maloobchodní kasa, nastavení kasy, založit kasu, nová kasa, zapnout kasu, doplněk kasa, tlačítka kasy, tlačítko, skupina tlačítek, skupiny tlačítek, dlaždice, barva tlačítka, dotaz na množství, dotaz na cenu, převzít tlačítka, převzít tlačítka z jiné kasy, kasa a pokladna, rozdíl kasa pokladna, úhrada kartou na kase, platební terminál kasy, zobrazit tlačítka úhrady, hledání položek, změna ceny, tisk účtenky, tisk účtenky vždy, na požádání, šířka účtenky, účtenka 80 mm, účtenka 58 mm, otevřít zásuvku, pokladní zásuvka, šuplík, kasa zařízení, záložka Kasa, tlačítko nejde prodat, položka bez daňové skupiny, položka bez ceny, kasa v opravě, kasa v pořádku, POS, prodejní místo]
 related: [pokladna/kasa-prodej.md, pokladna/prodejka.md, pokladna/platba-kartou-branou-dobirkou.md, polozky/zalozeni-polozky.md, doplnky.md, zarizeni.md, co-dnes-nejde.md]
 modules: [economy.pos]
 ---
@@ -59,6 +59,10 @@ aplikace** objeví sekce **Maloobchodní kasa** a v menu **Prodej** položka
    - **Změna ceny** — obsluha smí u řádku přepsat cenu;
    - **Tisk účtenky** — **Vždy** (vytiskne se po každém zaplacení), nebo
      **Na požádání** (jen tlačítkem);
+   - **Šířka účtenky** — **80 mm**, nebo **58 mm**: jak široká je účtenka,
+     kterou kasa ukazuje tlačítkem **Zobrazit účtenku**. Užší účtenka nese
+     stejné údaje, jen se víc láme. Tiskárna v aplikaci Shipardu se touhle
+     volbou neřídí — šířku má ve svém profilu;
    - **Otevřít zásuvku při hotovosti** — po zaplacení hotově se otevře
      pokladní zásuvka.
 5. **Ulož.** Kasa je v **Konceptu**.

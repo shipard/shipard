@@ -72,7 +72,7 @@ class FormsTest extends TestCase
 
         $this->assertSame(['basic', 'groups'], array_column($def->tabs, 'id'));
         $this->assertSame(
-            ['name', 'cash_desk', 'notice', 'sort_order', 'pay_cash', 'pay_card', 'show_payment_buttons', 'allow_item_search', 'allow_price_change', 'receipt_print', 'open_drawer'],
+            ['name', 'cash_desk', 'notice', 'sort_order', 'pay_cash', 'pay_card', 'show_payment_buttons', 'allow_item_search', 'allow_price_change', 'receipt_print', 'receipt_width', 'open_drawer'],
             array_values(array_filter(array_map(static fn(FormElement $el): ?string => $el->column, $this->elements($def)))),
         );
         $hints = array_values(array_filter($this->elements($def), static fn(FormElement $el): bool => $el->type === 'content'));
@@ -86,6 +86,14 @@ class FormsTest extends TestCase
         $this->assertSame(
             ['always', 'onRequest'],
             array_column($this->element($def, 'receipt_print')->toArray()['options'], 'value'),
+        );
+        // Šířka účtenky (U49): čísla v milimetrech, ne texty.
+        $width = $this->element($def, 'receipt_width')->toArray();
+        $this->assertSame([80, 58], array_column($width['options'], 'value'));
+        $this->assertSame(['80 mm', '58 mm'], array_column($width['options'], 'label'));
+        $this->assertSame(
+            'Šířka účtenky zobrazené na kase. Tiskárna v aplikaci Shipard se řídí svým profilem.',
+            $width['hint'],
         );
 
         $groups = $def->tabs[1]->toArray();

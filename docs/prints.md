@@ -1692,6 +1692,15 @@ skládání ve tvaru `{severity, code, text}`. Číslo řádku šablony ven nejd
 Nový prvek nebo pole struktury = změna `ReceiptElement::toArray()`,
 přegenerované vzory a úprava vykreslení ve frontendu ve stejném commitu.
 
+**Vykreslení v prohlížeči** (`utils/receiptRows.js`,
+`components/receipt/ReceiptView.svelte` + `receipt.css`,
+[frontend.md](frontend.md) → Účtenka v prohlížeči): strukturu čte
+`fetchReceipt()` z `api/prints.js`. Šířku papíru (80 / 58 mm) neurčuje
+profil tiskárny, ale ten, kdo kreslí — u kasy volba **Šířka účtenky**
+(`economy_pos_registers.receipt_width`). Ořez, zásuvka a posun papíru na
+konci se nekreslí, QR kód se vypíše jako text. První uživatel je náhled
+účtenky na kase (`modules/economy/pos/README.md`).
+
 ## 14. Tiskové úlohy
 
 Účtenka se na tiskárnu nedostane stažením bajtů, ale **tiskovou úlohou**

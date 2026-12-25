@@ -30,9 +30,10 @@
   import Notice from '../../components/ui/Notice.svelte';
   import PrintJobErrorDialog from '../../components/native/PrintJobErrorDialog.svelte';
   import { DATA_SOURCE_ID } from '../../api/config.js';
+  import { fetchReceipt } from '../../api/prints.js';
   import { pageCanPrintPos, submitPrintJob } from '../../api/printJobs.js';
   import { t } from '../../i18n/index.js';
-  import { iconList, iconPrint, iconSearch } from '../../icons.js';
+  import { iconList, iconPreview, iconPrint, iconSearch } from '../../icons.js';
   import { isNativeAvailable, nativeInfo } from '../../native/bridge.js';
   import { randomUuid } from '../../native/bytes.js';
   import { printJobErrorKey, printJobSuccessKey } from '../../native/printJobs.js';
@@ -43,8 +44,9 @@
   import { noticeStore } from '../../stores/notice.svelte.js';
   import { statusItemsStore } from '../../stores/statusItems.svelte.js';
   import PosAskDialog from './PosAskDialog.svelte';
-  import { AFTER_PAY_KEY, afterPayPlan, createAfterPayMarks, drawerRequest, receiptPrintRequest } from './afterPay.js';
+  import { AFTER_PAY_KEY, RECEIPT_PRINT_ID, afterPayPlan, createAfterPayMarks, drawerRequest, receiptPrintRequest } from './afterPay.js';
   import PosPayment from './PosPayment.svelte';
+  import PosReceiptDialog from './PosReceiptDialog.svelte';
   import PosRegisterChoice from './PosRegisterChoice.svelte';
   import PosResult from './PosResult.svelte';
   import PosRowDialog from './PosRowDialog.svelte';
@@ -162,6 +164,8 @@
   let printFailure = $state(null);
   // Dialog Dnešní prodeje (U42).
   let todayOpen = $state(false);
+  // Zobrazená účtenka (U46): {docId, number} — z výsledku úhrady i z dnešních prodejů.
+  let shownReceipt = $state.raw(null);
 
   // Obnova tlačítek a prodeje: běží nejvýš jedna, čas poslední hlídá návrat do okna.
   let refreshing = false;
@@ -533,7 +537,7 @@
       searchEnabled,
       blocked: readOnly || sessionExpired,
       // Během úhrady čtečka nic nepřidá (U34).
-      dialogOpen: ask !== null || editKey !== null || confirmCancel || pay !== null || todayOpen,
+      dialogOpen: ask !== null || editKey !== null || confirmCancel || pay !== null || todayOpen || shownReceipt !== null,
     });
   }
 
@@ -802,6 +806,15 @@
 
         {#if done}
           <PosResult result={sale.done.result} currency={screen.currency} onNext={nextSale}>
+            {#if sale.done.result?.docId > 0}
+              <Button
+                label={t('posApp.receipt.show')}
+                icon={iconPreview}
+                variant="secondary"
+                onclick={() => (shownReceipt = { docId: sale.done.result.docId, number: sale.done.result.docNumber ?? null })}
+                testid="pos-result-receipt"
+              />
+            {/if}
             {#if posPrint && sale.done.result?.docId > 0}
               <Button
                 label={t('posApp.result.print')}
@@ -866,10 +879,26 @@
       canPrint={posPrint}
       {printing}
       onPrint={printReceipt}
+      onShow={(shown) => (shownReceipt = { docId: shown.docId, number: shown.docNumber })}
       onOpen={(docId) => openRecord(RECEIPTS_VIEWER, docId)}
       onExpired={() => authStore.clearAuth()}
       onClose={() => (todayOpen = false)}
     />
+  {/if}
+
+  {#if shownReceipt !== null}
+    {#key shownReceipt.docId}
+      <PosReceiptDialog
+        number={shownReceipt.number}
+        width={screen.register.receiptWidth}
+        load={() => fetchReceipt(RECEIPT_PRINT_ID, shownReceipt.docId)}
+        canPrint={posPrint}
+        {printing}
+        onPrint={() => printReceipt(shownReceipt.docId)}
+        onExpired={() => authStore.clearAuth()}
+        onClose={() => (shownReceipt = null)}
+      />
+    {/key}
   {/if}
 
   <PrintJobErrorDialog bind:failure={printFailure} onSuccess={() => noticeStore.show(t(printJobSuccessKey('print')), { level: 'success' })} />

@@ -1,6 +1,7 @@
 /**
  * API helpers for the prints endpoints (docs/prints.md):
  *   GET  /_prints/{printId}/{recordId}[?language=cs]            — PDF of one record (inline)
+ *   GET  /_prints/{printId}/{recordId}?format=receipt           — receipt as a structure (prints for receipt printers)
  *   GET  /_prints/{printId}/{recordId}/send-draft[?language=cs] — proposal for sending by e-mail
  *   POST /_prints/{printId}/{recordId}/send                     — send the record by e-mail
  *   GET  /_prints/text-variables[?prints=a,b&slot=footer]       — variables offered for texts on prints
@@ -35,6 +36,21 @@ export async function fetchPrintPdf(printId, recordId, language = null) {
     language: res.headers.get('Content-Language'),
     messages: parsePrintMessages(res.headers.get('X-Print-Messages')),
   };
+}
+
+/**
+ * Receipt of one record as a structure (#222 U45, docs/prints.md § 13.9) —
+ * the parsed elements of a print for receipt printers, drawn in the browser
+ * by `components/receipt/ReceiptView.svelte`. Same rights and errors as the PDF.
+ *
+ * @param {string} printId
+ * @param {number|string} recordId
+ * @returns {Promise<{success: true, data: {printId: string, recordId: number, language: string,
+ *   title: string, fileName: string, elements: object[], warnings: object[]}}
+ *   |{success: false, error: {code: string, message: string}}|null>} null = 401
+ */
+export function fetchReceipt(printId, recordId) {
+  return get(`/_prints/${encodeURIComponent(printId)}/${encodeURIComponent(recordId)}?format=receipt`);
 }
 
 /**

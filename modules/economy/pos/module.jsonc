@@ -166,6 +166,11 @@
             "file": "config/receiptPrintModes.jsonc"
         },
         {
+            // Šířka účtenky v prohlížeči (sloupec `receipt_width`, #222 U49).
+            "id": "economy.pos.receiptWidths",
+            "file": "config/receiptWidths.jsonc"
+        },
+        {
             // Paleta barev tlačítka (sloupec `color`, #222 U7) — ukládá se klíč.
             "id": "economy.pos.buttonColors",
             "file": "config/buttonColors.jsonc"

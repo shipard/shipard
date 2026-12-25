@@ -27,7 +27,7 @@ class Registers
     {
         return $this->db?->fetchRow(
             'SELECT r.[id], r.[name], r.[cash_desk], r.[pay_cash], r.[pay_card], r.[show_payment_buttons],'
-            . ' r.[allow_item_search], r.[allow_price_change], r.[receipt_print], r.[open_drawer], r.[docState]'
+            . ' r.[allow_item_search], r.[allow_price_change], r.[receipt_print], r.[receipt_width], r.[open_drawer], r.[docState]'
             . ' FROM %n r WHERE r.[id] = %i AND r.[docState] IN %in',
             RegisterDocument::TABLE,
             $id,

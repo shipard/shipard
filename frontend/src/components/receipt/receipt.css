@@ -1,0 +1,120 @@
+/* Účtenka v prohlížeči (#222 U45, U46, U49) — vzhled komponenty
+   `ReceiptView.svelte`.
+
+   Soubor je **samostatný**: nebere žádný token aplikace, protože tutéž
+   účtenku kreslí i dokument pro tisk v odděleném rámu, kde styl aplikace
+   není. Účtenka je černá na bílé v každém vzhledu — je to obraz papíru, ne
+   část rozhraní. Rozměry jsou v milimetrech a bodech jako na papíře; šířku,
+   okraj a násobky velkého písma dosazuje komponenta podle šířky papíru
+   (`utils/receiptRows.js` → `receiptPaper()`), níže jsou hodnoty pro 80 mm. */
+
+.shpd-receipt {
+  --shpd-receipt-width: 80mm;
+  --shpd-receipt-margin: 4mm;
+  --shpd-receipt-large: 1.4;
+  --shpd-receipt-huge: 1.8;
+
+  box-sizing: border-box;
+  width: var(--shpd-receipt-width);
+  padding: 3mm var(--shpd-receipt-margin);
+  background-color: white;
+  color: black;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  font-size: 9pt;
+  font-style: normal;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+  letter-spacing: normal;
+  text-align: left;
+}
+
+.shpd-receipt__text,
+.shpd-receipt__row {
+  min-height: 1.3em;
+  margin: 0;
+}
+
+/* Text bez mezer (dlouhý kód, adresa webu) se zalomí, z papíru nevyjede. */
+.shpd-receipt__text {
+  overflow-wrap: anywhere;
+}
+
+.shpd-receipt__text--center {
+  text-align: center;
+}
+
+.shpd-receipt__text--right {
+  text-align: right;
+}
+
+/* Řádek se dvěma stranami: levá část se láme, hodnota vpravo zůstává na
+   posledním řádku a nezlomí se — sloupec čísel drží pravý okraj. */
+.shpd-receipt__row {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.75em;
+}
+
+.shpd-receipt__left {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.shpd-receipt__right {
+  flex: none;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* Hodnota, která není číslo (jméno, IBAN): smí se zalomit i ona, popisek
+   vlevo se pak neláme uvnitř slova a stojí u prvního řádku hodnoty. */
+.shpd-receipt__row--loose {
+  align-items: flex-start;
+}
+
+.shpd-receipt__row--loose .shpd-receipt__left {
+  min-width: auto;
+  overflow-wrap: break-word;
+}
+
+.shpd-receipt__row--loose .shpd-receipt__right {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.shpd-receipt__bold {
+  font-weight: 700;
+}
+
+.shpd-receipt__small {
+  font-size: 0.85em;
+}
+
+.shpd-receipt__large {
+  font-size: calc(var(--shpd-receipt-large) * 1em);
+  line-height: 1.25;
+}
+
+.shpd-receipt__huge {
+  font-size: calc(var(--shpd-receipt-huge) * 1em);
+  line-height: 1.2;
+}
+
+.shpd-receipt__line {
+  height: 0;
+  margin: 0.4em 0;
+  border: 0;
+  border-top: 1px dashed black;
+}
+
+.shpd-receipt__line--solid {
+  border-top-style: solid;
+}
+
+.shpd-receipt__line--double {
+  border-top: 3px double black;
+}

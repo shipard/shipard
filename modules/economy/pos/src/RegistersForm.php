@@ -57,6 +57,12 @@ class RegistersForm extends TableForm
                     ->checkbox('allow_item_search')
                     ->checkbox('allow_price_change')
                     ->select('receipt_print', options: $this->cfgOptions(RegisterDocument::RECEIPT_PRINT_CFG), required: true)
+                    ->select(
+                        'receipt_width',
+                        options: $this->cfgOptions(RegisterDocument::RECEIPT_WIDTH_CFG, 'enumInt'),
+                        required: true,
+                        hint: $this->formText('economy.pos.formTexts', 'register.receiptWidthHint', 'Width of the receipt shown on the register. A printer in the Shipard app follows its own profile.'),
+                    )
                     ->checkbox('open_drawer')
                     ->content([[
                         'type' => 'hint',
@@ -136,10 +142,13 @@ class RegistersForm extends TableForm
         return $out;
     }
 
-    /** @return list<array{value: int|string, label: string}> */
-    private function cfgOptions(string $cfgItem): array
+    /**
+     * @param 'enumInt'|'enumString' $type
+     * @return list<array{value: int|string, label: string}>
+     */
+    private function cfgOptions(string $cfgItem, string $type = 'enumString'): array
     {
         $cfg = $this->config?->cfgItem($cfgItem);
-        return is_array($cfg) ? EnumOptionsHelper::fromCfgData($cfg, 'enumString', $cfgItem) : [];
+        return is_array($cfg) ? EnumOptionsHelper::fromCfgData($cfg, $type, $cfgItem) : [];
     }
 }

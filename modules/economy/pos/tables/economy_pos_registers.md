@@ -22,11 +22,14 @@ potvrzení prošlo kontrolou platebního terminálu.
 | `allow_item_search` | boolean, default 1 | Obsluha smí hledat položky mimo tlačítka |
 | `allow_price_change` | boolean, default 0 | Obsluha smí měnit cenu |
 | `receipt_print` | enumString(10), default `onRequest` | Tisk účtenky: `always` = sama po zaplacení / `onRequest` = tlačítkem (`economy.pos.receiptPrintModes`) |
+| `receipt_width` | enumInt, default `80` | Šířka účtenky v mm pro zobrazení na kase a tisk z prohlížeče: `80` / `58` (`economy.pos.receiptWidths`, #222 U49) |
 | `open_drawer` | boolean, default 0 | Po zaplacení hotově otevřít pokladní zásuvku (#222 U41) |
 
 Sloupce skupiny `sale` čte prodejní obrazovka z odpovědi operace `open`.
 Tisk účtenky a zásuvka jdou jen přes most nativní aplikace na zařízení
 s účtenkovou tiskárnou; v prohlížeči se netiskne a zásuvka se neotevírá.
+Zobrazit účtenku jde všude — v šířce `receipt_width`; tiskárna v nativní
+aplikaci se šířkou kasy neřídí, tu určuje její profil.
 
 ## Indexy
 

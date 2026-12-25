@@ -31,7 +31,11 @@ jen své operace (§ 4), společné endpointy hostitele (informace
 o aplikaci, položky stavového řádku, seznam miniaplikací) a **tiskové
 úlohy účtenkových tiskáren** (`/_print-jobs`, [prints.md](prints.md)
 kap. 14) — tisk a zásuvka jsou služba zařízení, ne věc jednoho modulu.
-Volá je sdíleným klientem `api/printJobs.js`, ne vlastní operací.
+Volá je sdíleným klientem `api/printJobs.js`, ne vlastní operací. Mezi
+společné patří i **tisk záznamu** (`GET /_prints/{tisk}/{záznam}`,
+[prints.md](prints.md) § 6): účtenku jako strukturu čte miniaplikace přes
+`fetchReceipt()` z `api/prints.js` s právy uživatele jako PDF — vlastní
+operaci, která by tisk obalila, nepíše.
 
 ## 2. Id a adresa
 
@@ -316,6 +320,10 @@ doklad). Další miniaplikace stejného druhu z ní berou tyto vzory:
   aplikací; jestli stránka tisknout smí, říká `pageCanPrintPos()` z
   `api/printJobs.js` nad stavem mostu (`nativeStore`). Bez mostu se tlačítko
   tisku nekreslí.
+- **Účtenka na obrazovce.** Náhled účtenky kreslí sdílená
+  `components/receipt/ReceiptView.svelte` ze struktury tisku
+  ([frontend.md](frontend.md) → Účtenka v prohlížeči); miniaplikace dodá
+  jen dialog a šířku papíru ze svého nastavení.
 - **Výpadek spojení práci nezastaví.** Obrazovka ukazuje, že není uloženo,
   a zkouší to znovu; co obsluha mezitím změní, jde dalším uložením.
   `api.write()` ve zdroji dat jen ke čtení vrací 403 — to se neopakuje.

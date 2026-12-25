@@ -7,6 +7,7 @@ namespace Shipard\Module\Economy\Pos\Sale;
 use Shipard\Core\MiniApp\MiniAppInputException;
 use Shipard\Module\Economy\Pos\ButtonAvailability;
 use Shipard\Module\Economy\Pos\Device\DeviceSettings;
+use Shipard\Module\Economy\Pos\RegisterDocument;
 use Shipard\Module\Economy\Pos\Texts;
 
 /**
@@ -114,6 +115,8 @@ final class RegisterScreen
                 'allowItemSearch'    => !empty($register['allow_item_search']),
                 'allowPriceChange'   => !empty($register['allow_price_change']),
                 'receiptPrint'       => (string) ($register['receipt_print'] ?? 'onRequest'),
+                // Šířka papíru v mm pro zobrazení a tisk z prohlížeče (U49).
+                'receiptWidth'       => (int) ($register['receipt_width'] ?? 0) ?: RegisterDocument::RECEIPT_WIDTH_DEFAULT,
                 'openDrawer'         => !empty($register['open_drawer']),
             ],
             'vatPayer' => $this->availability->isVatPayer(),

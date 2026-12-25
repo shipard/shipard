@@ -1,7 +1,7 @@
 ---
 title: Kasa — prodej
-summary: Jak na prodejní obrazovce kasy složit prodej z tlačítek, hledáním nebo čtečkou, zaplatit hotově nebo kartou, vytisknout účtenku, najít dnešní prodeje a co dělat po výpadku připojení.
-keywords: [kasa, prodej na kase, prodejní obrazovka, prodávat na kase, otevřít kasu, vybrat kasu, změnit kasu, tlačítka kasy, dlaždice, hledat položku, čtečka kódů, čárový kód, EAN, množství, změna ceny, zrušit prodej, zaplatit, zaplaceno, úhrada hotově, úhrada kartou, přijato, vrátit, rychlé bankovky, zaokrouhlení hotovosti, platba na terminálu, vytisknout účtenku, účtenka z kasy, pokladní zásuvka, nový prodej, dnešní prodeje, otevřít v Shipardu, storno prodeje z kasy, stornovat prodejku z kasy, vratka na kase, výpadek připojení, výpadek internetu, neuloženo, ověřuji zda prodejka vznikla, zaplatil dvakrát, dvojí prodejka, prodejku nejde vystavit, přihlášení vypršelo, prodej byl změněn jinde, kasa na tabletu, kasa na telefonu, POS]
+summary: Jak na prodejní obrazovce kasy složit prodej z tlačítek, hledáním nebo čtečkou, zaplatit hotově nebo kartou, zobrazit a vytisknout účtenku, najít dnešní prodeje a co dělat po výpadku připojení.
+keywords: [kasa, prodej na kase, prodejní obrazovka, prodávat na kase, otevřít kasu, vybrat kasu, změnit kasu, tlačítka kasy, dlaždice, hledat položku, čtečka kódů, čárový kód, EAN, množství, změna ceny, zrušit prodej, zaplatit, zaplaceno, úhrada hotově, úhrada kartou, přijato, vrátit, rychlé bankovky, zaokrouhlení hotovosti, platba na terminálu, vytisknout účtenku, zobrazit účtenku, účtenka na obrazovce, ukázat účtenku zákazníkovi, účtenka z kasy, pokladní zásuvka, nový prodej, dnešní prodeje, otevřít v Shipardu, storno prodeje z kasy, stornovat prodejku z kasy, vratka na kase, výpadek připojení, výpadek internetu, neuloženo, ověřuji zda prodejka vznikla, zaplatil dvakrát, dvojí prodejka, prodejku nejde vystavit, přihlášení vypršelo, prodej byl změněn jinde, kasa na tabletu, kasa na telefonu, POS]
 related: [pokladna/kasa-nastaveni.md, pokladna/prodejka.md, evidence-trzeb/trzby-z-dokladu.md, zarizeni.md, co-dnes-nejde.md]
 modules: [economy.pos]
 ---
@@ -65,6 +65,8 @@ nebo stránku obnovíš, ve stejném prohlížeči v něm pokračuješ.
 Místo řádků je výsledek: **Zaplaceno hotově** nebo **Zaplaceno kartou**,
 u hotovosti kolik vrátit, a číslo **Prodejky**.
 
+- **Zobrazit účtenku** ukáže účtenku na obrazovce — stejnou, jaká jde na
+  tiskárnu. Funguje i v prohlížeči.
 - **Vytisknout účtenku** vytiskne účtenku na tiskárně zařízení. Kasa
   s tiskem **Vždy** ji vytiskne sama; kasa s volbou **Otevřít zásuvku při
   hotovosti** po hotovosti otevře zásuvku.
@@ -76,6 +78,9 @@ u hotovosti kolik vrátit, a číslo **Prodejky**.
 Tlačítko **Dnešní prodeje** vedle názvu kasy ukáže, co se dnes na kase
 prodalo: čas, číslo prodejky, částku a způsob úhrady.
 
+- **Zobrazit účtenku** ukáže účtenku prodeje na obrazovce. Jde to
+  i u stornované prodejky — účtenka má nahoře nápis **STORNO**. Prodejka
+  v koši a prodejka, kterou někdo právě opravuje, účtenku nemá.
 - **Vytisknout účtenku** vytiskne účtenku znovu.
 - **Otevřít v Shipardu** otevře prodejku v novém okně v **Prodej →
   Prodejky**. Tam ji můžeš **Stornovat**, když se prodej neměl stát;
@@ -137,7 +142,8 @@ uložené, se po novém přihlášení ztratí — poznamenej si je a pak dej
 
 **Tlačítko Vytisknout účtenku tu není.** Tisk účtenky a zásuvka fungují
 jen v aplikaci Shipardu na zařízení s účtenkovou tiskárnou; v prohlížeči
-se netiskne. Prodejku vytiskneš jako PDF na A4 v jejím detailu — viz
+se netiskne. Účtenku tam ukážeš na obrazovce tlačítkem **Zobrazit
+účtenku**; prodejku vytiskneš jako PDF na A4 v jejím detailu — viz
 [Prodejka](prodejka.md) a [Co Shipard dnes neumí](../co-dnes-nejde.md).
 
 **Vratku ani storno na kase neuděláš.** Stornuješ v Shipardu (výše),

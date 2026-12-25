@@ -1,0 +1,12 @@
+{
+    // =========================================================================
+    // economy.pos.receiptWidths — šířka účtenky v prohlížeči (#222 U49),
+    // sloupec `economy_pos_registers.receipt_width`. Klíč je šířka papíru
+    // v milimetrech.
+    //
+    // Platí pro zobrazení účtenky na kase a pro tisk z prohlížeče. Tisk přes
+    // nativní aplikaci se jí neřídí — tam šířku určuje profil tiskárny.
+    // =========================================================================
+    "80": { "name": "80 mm", "name:cs": "80 mm", "name:en": "80 mm" },
+    "58": { "name": "58 mm", "name:cs": "58 mm", "name:en": "58 mm" }
+}

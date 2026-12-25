@@ -32,6 +32,9 @@ class RegisterDocument extends Document
     public const string TABLE = 'economy_pos_registers';
     public const string DOC_STATES_CFG_ITEM = 'core.system.docStatesArchive';
     public const string RECEIPT_PRINT_CFG = 'economy.pos.receiptPrintModes';
+    public const string RECEIPT_WIDTH_CFG = 'economy.pos.receiptWidths';
+    /** Šířka účtenky v mm, když ji kasa nemá (řádek z doby před sloupcem). */
+    public const int RECEIPT_WIDTH_DEFAULT = 80;
 
     public const int STATE_DRAFT = 10;
     public const int STATE_CONFIRMED = 40;
@@ -105,6 +108,12 @@ class RegisterDocument extends Document
         $modes = $this->config?->cfgItem(self::RECEIPT_PRINT_CFG);
         if ($receiptPrint !== '' && is_array($modes) && $modes !== [] && !isset($modes[$receiptPrint])) {
             $result->addError('receipt_print', 'Neznámý způsob tisku účtenky', 'invalid');
+        }
+
+        $receiptWidth = $effective('receipt_width');
+        $widths = $this->config?->cfgItem(self::RECEIPT_WIDTH_CFG);
+        if ($receiptWidth !== null && $receiptWidth !== '' && is_array($widths) && $widths !== [] && !isset($widths[(int) $receiptWidth])) {
+            $result->addError('receipt_width', 'Neznámá šířka účtenky', 'invalid');
         }
 
         if ($state === self::STATE_CONFIRMED && $payCard && $cashDesk !== null && $result->isValid()) {

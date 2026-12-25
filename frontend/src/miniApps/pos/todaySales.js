@@ -6,6 +6,7 @@ import { toMinor } from './money.js';
 export const RECEIPTS_VIEWER = 'docs.cashRegister.heads';
 
 export const RECEIPT_OK = 'ok';
+const RECEIPT_PRINTABLE = [RECEIPT_OK, 'cancelled'];
 const RECEIPT_STATES = ['ok', 'cancelled', 'deleted', 'edited', 'missing'];
 /** Stav prodejky → styl štítku (`Badge`); V pořádku štítek nemá. */
 const RECEIPT_BADGES = { cancelled: 'cancelled', deleted: 'trash', edited: 'edit', missing: 'warning' };
@@ -51,9 +52,13 @@ export function receiptBadge(sale) {
   return RECEIPT_BADGES[sale?.receipt] ?? null;
 }
 
-/** Účtenku jde vytisknout jen z prodejky V pořádku — tisk jiný stav odmítne. */
-export function canPrintSale(sale) {
-  return sale?.docId != null && sale.receipt === RECEIPT_OK;
+/**
+ * Účtenku má prodejka V pořádku a stornovaná — ta s výrazným označením
+ * storna, jako na tiskárně (U52). Prodejka v koši, v opravě a zmizelá ne:
+ * tisk ji odmítne.
+ */
+export function hasReceipt(sale) {
+  return sale?.docId != null && RECEIPT_PRINTABLE.includes(sale.receipt);
 }
 
 /** V Shipardu jde otevřít každá prodejka, která existuje — i stornovaná a v koši. */

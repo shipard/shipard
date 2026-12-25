@@ -308,8 +308,9 @@ a [Kasa — nastavení](pokladna/kasa-nastaveni.md).
 **Účtenku z prohlížeče nevytiskneš.** Tisk účtenky a otevření pokladní
 zásuvky jdou jen přes nativní aplikaci Shipardu na zařízení s účtenkovou
 tiskárnou, a ta ještě není vydaná. V prohlížeči kasa prodá a vystaví
-prodejku, účtenku ale nevytiskne — ani při volbě **Vždy**. Prodejku si
-vytiskneš jako PDF na A4 z jejího detailu.
+prodejku, účtenku ale nevytiskne — ani při volbě **Vždy**. Ukázat ji na
+obrazovce jde: tlačítkem **Zobrazit účtenku** po zaplacení nebo v okně
+**Dnešní prodeje**. Prodejku si vytiskneš jako PDF na A4 z jejího detailu.
 
 **Vratku ani storno na kase neuděláš.** Prodejku stornuješ v Shipardu
 (z okna **Dnešní prodeje** tlačítkem **Otevřít v Shipardu**), vratku zadáš
