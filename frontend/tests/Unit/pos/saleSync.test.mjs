@@ -13,6 +13,7 @@ import {
   finishSave,
   isDirty,
   isDone,
+  leavesRegister,
   needsServerCancel,
   newSale,
   rejectedRowIndexes,
@@ -333,6 +334,29 @@ test('obnova nepřepíše rozepsané změny ani běžící uložení', () => {
   assert.equal(adoptOpened(dirty, newer, newUuid), dirty);
   const saving = beginSave(dirty).state;
   assert.equal(adoptOpened(saving, null, newUuid), saving);
+});
+
+test('kasa přestala prodávat: obrazovka odchází jen s prázdným prodejem, výsledek úhrady zůstává (U44)', () => {
+  const REFUSED = { success: false, error: { code: 'MINI_APP_INVALID', message: 'Na této kase teď prodávat nejde.' } };
+  const empty = newSale(UUID, 1);
+
+  assert.equal(leavesRegister(empty, REFUSED), true, 'prázdný prodej: zpět na výběr kasy');
+  assert.equal(leavesRegister(empty, NETWORK), false, 'výpadek není důvod odejít');
+  assert.equal(leavesRegister(empty, { success: true, data: {} }), false);
+  assert.equal(leavesRegister(empty, null), false);
+
+  // Řádky na obrazovce zůstávají — rozepsané i uložené.
+  assert.equal(leavesRegister(withCoffee(), REFUSED), false);
+  const stored = finishSave(beginSave(withCoffee()).state, saved(1, [serverRow('a', COFFEE, 1)]), newUuid);
+  assert.equal(leavesRegister(stored, REFUSED), false);
+
+  // Zaplacený prodej nemá řádky, ale jeho výsledek (částka k vrácení) zůstává.
+  const paid = { docId: 501, docNumber: 'PR-501', method: 'cash', amount: 46, completedAt: '2026-12-24 18:30:00' };
+  assert.equal(leavesRegister(doneSale(stored, paid, 5000), REFUSED), false, 'výsledek s prodejkou');
+  assert.equal(leavesRegister(doneSale(stored), REFUSED), false, 'i dokud se výsledek načítá');
+
+  // Nový prodej po výsledku je zase prázdný: obrazovka odejde.
+  assert.equal(leavesRegister(newSale(NEXT, 1), REFUSED), true);
 });
 
 // --- smyčka ---

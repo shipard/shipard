@@ -300,6 +300,21 @@ export function adoptOpened(state, sale, newUuid) {
   return confirmedSale(state, sale, state.revision === 0 ? null : NOTICE_CONFLICT);
 }
 
+/**
+ * Obnova zjistila, že kasa přestala být k prodeji (`open` odmítlo vstup):
+ * má obrazovka odejít na výběr kasy? Jen s prázdným prodejem. Řádky na
+ * obrazovce zůstávají a důvod řekne uložení (D7); výsledek zaplaceného
+ * prodeje zůstává, dokud obsluha nezačne nový — částku k vrácení nesmí
+ * vzít archivace kasy (U44).
+ *
+ * @param {object} state
+ * @param {{success?: boolean, error?: {code?: string}}|null|undefined} envelope  odpověď `open`
+ */
+export function leavesRegister(state, envelope) {
+  if (envelope?.success !== false || envelope.error?.code !== 'MINI_APP_INVALID') return false;
+  return state.done === null && state.rows.length === 0 && !isDirty(state);
+}
+
 /** Je na serveru co rušit? Prodej, který server nezná, stačí zahodit v okně. */
 export function needsServerCancel(state) {
   return state.done === null && state.revision > 0;

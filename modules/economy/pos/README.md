@@ -387,7 +387,11 @@ v Shipardu — adresa záznamu hlavní aplikace
 změřená plocha (`screenLayout.js`): dva sloupce od šířky `48rem`, když je
 plocha širší než vyšší, jinak řádky nahoře a tlačítka dole. Tlačítka
 a prodej se obnovují při návratu do okna a jednou za 5 minut; rozepsané
-řádky ani otevřený dialog obnova nepřepíše. Barvy dlaždic jsou tokeny
+řádky ani otevřený dialog obnova nepřepíše. Když obnova zjistí, že kasa
+přestala prodávat, vrátí obrazovku na výběr kasy jen s prázdným prodejem
+(`saleSync.js` `leavesRegister()`): řádky zůstávají a důvod řekne uložení,
+výsledek zaplaceného prodeje zůstává, dokud obsluha nezačne nový (U44).
+Barvy dlaždic jsou tokeny
 `--shpd-color-tile-<klíč>-bg` / `-text` ve `styles/variables.css` pro oba
 vzhledy — klíče číselníku `buttonColors`, tokeny, dvojice v
 `scripts/check-contrast.py`, `tileColors.js` a třídy dlaždic drží pohromadě

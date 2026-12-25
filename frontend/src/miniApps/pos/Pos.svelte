@@ -101,6 +101,7 @@
     doneSale,
     isDirty,
     isDone,
+    leavesRegister,
     needsServerCancel,
     newSale,
     rejectedRowIndexes,
@@ -404,8 +405,8 @@
     if (phase !== 'sale' || sale.register !== register || isLocked(pay)) return;
     if (!response.success) {
       // Kasa přestala být k prodeji a prodej je prázdný: zpět na výběr.
-      // S řádky na obrazovce to řekne uložení a prodej zůstává (D7).
-      if (response.error?.code === 'MINI_APP_INVALID' && sale.rows.length === 0 && !isDirty(sale)) {
+      // Řádky ani výsledek zaplaceného prodeje obnova neopouští (`leavesRegister`).
+      if (leavesRegister(sale, response)) {
         writeRememberedRegister(DATA_SOURCE_ID, null);
         start({ skip: register });
       }
