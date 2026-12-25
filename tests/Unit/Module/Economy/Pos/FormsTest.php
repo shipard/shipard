@@ -92,7 +92,7 @@ class FormsTest extends TestCase
         $this->assertSame([80, 58], array_column($width['options'], 'value'));
         $this->assertSame(['80 mm', '58 mm'], array_column($width['options'], 'label'));
         $this->assertSame(
-            'Šířka účtenky zobrazené na kase. Tiskárna v aplikaci Shipard se řídí svým profilem.',
+            'Šířka účtenky zobrazené na kase a tištěné z prohlížeče. Tiskárna v aplikaci Shipard se řídí svým profilem.',
             $width['hint'],
         );
 

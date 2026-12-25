@@ -134,6 +134,7 @@ export default {
   'posApp.receipt.titleNumber': 'Účtenka {number}',
   'posApp.receipt.failed': 'Účtenku se nepodařilo načíst. Prodej je zaplacený.',
   'posApp.receipt.unavailable': 'Tahle prodejka účtenku nemá — je v koši, v opravě, nebo už neexistuje.',
+  'posApp.receipt.printFailed': 'Dialog tisku se nepodařilo otevřít. Zkus to znovu.',
   'posApp.drawer.failed': 'Zásuvka se neotevřela: {reason}',
   'posApp.today.open': 'Dnešní prodeje',
   'posApp.today.title': 'Dnešní prodeje',

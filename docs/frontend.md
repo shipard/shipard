@@ -1151,7 +1151,7 @@ Všechno žije v `frontend/src/miniApps/pos/`, texty pod klíči `posApp.*`.
   | `saleSync.js` | stav prodeje a přechody (`beginSave` → `finishSave`), smyčka ukládání `createSaveLoop()` — síť a časovače dostává zvenku; částky k úhradě ze serveru (`payables`) a zaplacený prodej s výsledkem (`doneSale()`, `isDone()`) |
   | `payment.js` | úhrada: způsoby kasy s částkami ze serveru, Přijato a Vrátit, rychlé bankovky, přechody `beginPay` → `finishPay` / `resolveCheck` a běh `createPayRun()` (níže) |
   | `todaySales.js` | čtení odpovědi operace `sales`, štítek stavu prodejky, která prodejka má účtenku (`hasReceipt()` — V pořádku a stornovaná) a kterou jde otevřít |
-  | `afterPay.js` | co se po zaplacení stane samo (tisk účtenky, zásuvka) a značky v paměti prohlížeče, aby se to stalo jednou za prodej (níže) |
+  | `afterPay.js` | kudy stránka tiskne účtenku (`receiptPrintPath()`), co se po zaplacení stane samo (tisk účtenky, zásuvka) a značky v paměti prohlížeče, aby se to stalo jednou za prodej (níže) |
   | `registerChoice.js` | pořadí výběru kasy, `deviceId` z mostu s limitem 2 s, paměť prohlížeče pod klíčem se zdrojem dat |
   | `itemSearch.js` | co s načteným kódem, hledání se zdržením psaní a zahozením staršího výsledku |
   | `wedgeScanner.js` | čtečka v režimu klávesnice (níže) |
@@ -1205,20 +1205,34 @@ Všechno žije v `frontend/src/miniApps/pos/`, texty pod klíči `posApp.*`.
   `receiptFromResponse()`: účtenka, která se nenačte, má **Zkusit znovu**,
   prodejka bez účtenky (koš, V opravě, zmizelá) jen hlášku — prodej je
   zaplacený dál. Tlačítko tisku má dialog jen tam, kde stránka tisknout
-  smí. Otevřený dialog drží čtečku stranou jako ostatní dialogy.
-- **Tisk účtenky a zásuvka** (`afterPay.js`, U40, U41) jdou sdíleným
-  `submitPrintJob()` — tisk `docs.cashRegister.receiptPos` nad prodejkou,
-  zásuvka úlohou `drawer` — a jen tam, kde stránka tisknout smí
-  (`pageCanPrintPos()` z `api/printJobs.js`: most s `print.escpos` na
-  zařízení registrovaném v tomto zdroji dat). V prohlížeči tlačítko
-  **Vytisknout účtenku** není a nic se netiskne. Neúspěch tisku ukáže
-  sdílený `PrintJobErrorDialog` se Zkusit znovu; neúspěch zásuvky je jen
-  oznámení. **Automatika běží jednou za prodej a jen v okně, které
+  umí, a tiskne **načtenou** účtenku — co je vidět. Otevřený dialog drží
+  čtečku stranou jako ostatní dialogy.
+- **Tisk účtenky a zásuvka** (`afterPay.js`, U40, U41, U47–U51). **Kudy se
+  tiskne, říká jen `receiptPrintPath()`:**
+
+  | Stránka | Cesta | Co se děje |
+  |---|---|---|
+  | smí tisknout na účtenkovou tiskárnu (`pageCanPrintPos()` z `api/printJobs.js`: most s `print.escpos` na zařízení registrovaném v tomto zdroji dat) | `job` | sdílený `submitPrintJob()` — tisk `docs.cashRegister.receiptPos` nad prodejkou; neúspěch ukáže `PrintJobErrorDialog` se Zkusit znovu |
+  | obyčejný prohlížeč (bez mostu) | `browser` | struktura účtenky (`fetchReceipt()`) → `printReceiptInBrowser()` → dialog tisku prohlížeče (→ Účtenka v prohlížeči) |
+  | most bez účtenkové tiskárny | `none` | tlačítko **Vytisknout účtenku** není, účtenku jde jen zobrazit — systémový dialog v nativní aplikaci nefunguje |
+
+  Tlačítka tisku (výsledek úhrady, dnešní prodeje, náhled účtenky) se
+  kreslí mimo cestu `none`. V prohlížeči se netvrdí nic o výsledku: jak
+  tisk dopadl, prohlížeč neřekne, takže po zavření dialogu není oznámení
+  a tlačítko zůstává (U50). Účtenka, která se nenačte, je oznámení —
+  prodej je zaplacený dál. Po tisku se fokus vrací tlačítku, které tisk
+  spustilo (po dobu tisku je zablokované). **Zásuvka** jde jen úlohou
+  `drawer`, tedy jen cestou `job`; neúspěch je oznámení. Plán po zaplacení
+  `afterPayPlan()` vrací cestu, kterou účtenka u kasy s tiskem Vždy vyjde
+  sama (`print: 'job' | 'browser' | null`) — v prohlížeči se dialog tisku
+  otevře sám (U48). **Automatika běží jednou za prodej a jen v okně, které
   platilo:** `createAfterPayMarks()` zapíše značku do `localStorage` před
   odesláním úhrady a před prvním pokusem ji promění na vyřízenou — obnovená
   stránka po ztracené odpovědi tak vytiskne jednou, po zaplacení už ne,
   a jiné okno netiskne vůbec. Efekt čeká i na `info` mostu, které se po
-  obnovení stránky načítá později než prodej.
+  obnovení stránky načítá později než prodej — stránka s mostem do té doby
+  netiskne nijak, takže v aplikaci se dialog prohlížeče neotevře ani na
+  okamžik.
 - **Rozložení** řídí změřená plocha komponenty (`bind:clientWidth` /
   `clientHeight`), ne okno:
   dva sloupce od `48rem`, když je plocha širší než vyšší
@@ -1290,7 +1304,7 @@ z nich složí obraz. Druhá šablona nevzniká.
   kreslí řádky; text vkládá jako text, nikdy jako HTML. Vzhled je v
   samostatném **`components/receipt/receipt.css`** — bez tokenů aplikace,
   rozměry v mm a bodech, **černá na bílé v každém vzhledu** (obraz papíru,
-  ne část rozhraní). Tutéž komponentu a styl použije dokument pro tisk
+  ne část rozhraní). Tutéž komponentu a styl používá dokument pro tisk
   z prohlížeče.
 - **Zalamování:** písmo je proporcionální, šířku řádku neurčuje počet
   znaků. Levá část řádku se láme, hodnota vpravo zůstává na posledním řádku
@@ -1299,6 +1313,25 @@ z nich složí obraz. Druhá šablona nevzniká.
   nesmí, říká `isAmountLike()` (částka, číslo, datum, procento); ostatní
   hodnoty (jméno, IBAN) se na úzkém papíře zalomit smějí a popisek vlevo
   se pak neláme uvnitř slova.
+- **Tisk přes dialog prohlížeče** (U47–U50):
+  `components/receipt/printReceipt.js` `printReceiptInBrowser({receipt,
+  width, title})` připojí `ReceiptView` do vlastního dokumentu skrytého
+  rámu se stylem `receipt.css?inline` — tiskne se jen účtenka a styl
+  stránky se do ní neplete. Rám a list řeší obecné
+  **`utils/browserPrint.js`** `printInFrame()` (test
+  `tests/Unit/browserPrint.test.mjs`): dokument rámu se plní přes DOM
+  (titulek, jazyk, styl — žádný text do HTML), po `document.fonts.ready`
+  a vykreslení se změří výška obsahu a dosadí `@page { size: <šířka>mm
+  <výška>mm; margin: 0 }` (`pageHeightMm()` — nahoru na desetinu milimetru
+  s rezervou 1 mm, aby zaokrouhlení nepřidalo druhý list). Okraje nese
+  obsah, ne list. Název dokumentu (číslo prodejky) se nastaví rámu
+  i stránce — jméno úlohy bere Chrome ze stránky, Firefox a Safari z rámu
+  — a stránce se po tisku vrací. Po `afterprint` se rám odstraní a fokus
+  se vrátí stránce, aby čtečka v režimu klávesnice psala dál do ní;
+  prohlížeč, který konec tisku neohlásí, uklidí další tisk nebo pojistka
+  po 5 minutách. Funkce vrací jen `{ok}` = dialog se otevřel. **Rozměr
+  listu je pro prohlížeč doporučení** — rozhoduje ovladač tiskárny a volba
+  uživatele v dialogu; na tiskárně A4 vyjde účtenka vlevo nahoře.
 - Nový prvek struktury = úprava `receiptRows()` a `ReceiptView` ve stejném
   commitu jako `ReceiptElement::toArray()` a přegenerované vzory.
 

@@ -1,6 +1,11 @@
-// Co se stane samo po zaplacení (#222 U40, U41): tisk účtenky u kasy
-// s tiskem Vždy a otevření pokladní zásuvky po hotovosti. Obojí je tisková
-// úloha přes most nativní aplikace — v prohlížeči se nestane nic.
+// Co se stane samo po zaplacení (#222 U40, U41, U47, U48): tisk účtenky
+// u kasy s tiskem Vždy a otevření pokladní zásuvky po hotovosti.
+//
+// **Cesta tisku** (U47, `receiptPrintPath()`): zařízení, které smí tisknout
+// na účtenkovou tiskárnu, tiskne tiskovou úlohou přes most nativní aplikace;
+// obyčejný prohlížeč dialogem systému; nativní aplikace bez účtenkové
+// tiskárny netiskne — systémový dialog v ní nefunguje. Zásuvka jde jen
+// tiskovou úlohou (U51).
 //
 // **Jednou za prodej.** Automatika patří oknu, které platilo: značku
 // „tenhle prodej platím“ zapíše do paměti prohlížeče **před** odesláním
@@ -21,20 +26,41 @@ const STARTED = 'started';
 const CLAIMED = 'claimed';
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
+/** Cesty tisku účtenky (U47). */
+export const PRINT_PATH_JOB = 'job';
+export const PRINT_PATH_BROWSER = 'browser';
+export const PRINT_PATH_NONE = 'none';
+
 /**
- * Co po zaplacení spustit.
+ * Kudy tahle stránka tiskne účtenku.
+ *
+ * @param {object} input
+ * @param {boolean} input.bridge    je na stránce most nativní aplikace (i simulace)?
+ * @param {boolean} input.posPrint  smí stránka tisknout na účtenkovou tiskárnu (`canPrintPos()`)
+ * @returns {'job'|'browser'|'none'}
+ */
+export function receiptPrintPath({ bridge, posPrint }) {
+  if (posPrint) return PRINT_PATH_JOB;
+  return bridge ? PRINT_PATH_NONE : PRINT_PATH_BROWSER;
+}
+
+/**
+ * Co po zaplacení spustit: `print` je cesta tisku, kterou účtenka vyjde
+ * sama (`null` = nevyjde), `drawer` zásuvka.
  *
  * @param {object} input
  * @param {{receiptPrint?: string, openDrawer?: boolean}|null} input.register  kasa z `open`
  * @param {{docId?: number|null, method?: string}|null} input.result           výsledek úhrady
- * @param {boolean} input.posPrint  smí stránka tisknout na účtenkovou tiskárnu (`canPrintPos()`)
- * @returns {{print: boolean, drawer: boolean}}
+ * @param {'job'|'browser'|'none'} input.printPath  cesta tisku stránky (`receiptPrintPath()`)
+ * @returns {{print: 'job'|'browser'|null, drawer: boolean}}
  */
-export function afterPayPlan({ register, result, posPrint }) {
-  if (!posPrint || register == null || result == null || !(result.docId > 0)) return { print: false, drawer: false };
+export function afterPayPlan({ register, result, printPath }) {
+  const printable = printPath === PRINT_PATH_JOB || printPath === PRINT_PATH_BROWSER;
+  if (!printable || register == null || result == null || !(result.docId > 0)) return { print: null, drawer: false };
   return {
-    print: register.receiptPrint === RECEIPT_PRINT_ALWAYS,
-    drawer: register.openDrawer === true && result.method === 'cash',
+    print: register.receiptPrint === RECEIPT_PRINT_ALWAYS ? printPath : null,
+    // Zásuvku otevírá tiskárna — přes dialog systému to nejde (U51).
+    drawer: printPath === PRINT_PATH_JOB && register.openDrawer === true && result.method === 'cash',
   };
 }
 

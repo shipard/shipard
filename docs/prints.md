@@ -1699,7 +1699,11 @@ přegenerované vzory a úprava vykreslení ve frontendu ve stejném commitu.
 profil tiskárny, ale ten, kdo kreslí — u kasy volba **Šířka účtenky**
 (`economy_pos_registers.receipt_width`). Ořez, zásuvka a posun papíru na
 konci se nekreslí, QR kód se vypíše jako text. První uživatel je náhled
-účtenky na kase (`modules/economy/pos/README.md`).
+účtenky na kase (`modules/economy/pos/README.md`). Z téže komponenty
+tiskne obyčejný prohlížeč přes dialog systému
+(`components/receipt/printReceipt.js`): list má šířku účtenky a výšku
+obsahu. Tisková úloha (kap. 14) tím není dotčená — zařízení s účtenkovou
+tiskárnou tiskne dál bajty ESC/POS podle profilu tiskárny.
 
 ## 14. Tiskové úlohy
 

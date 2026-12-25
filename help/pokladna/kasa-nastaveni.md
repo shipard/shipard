@@ -57,12 +57,14 @@ aplikace** objeví sekce **Maloobchodní kasa** a v menu **Prodej** položka
    - **Hledání položek** — obsluha smí prodat i položku, která nemá
      tlačítko (hledáním nebo čtečkou kódů);
    - **Změna ceny** — obsluha smí u řádku přepsat cenu;
-   - **Tisk účtenky** — **Vždy** (vytiskne se po každém zaplacení), nebo
+   - **Tisk účtenky** — **Vždy** (po každém zaplacení se vytiskne sama;
+     v prohlížeči se sám otevře dialog tisku), nebo
      **Na požádání** (jen tlačítkem);
    - **Šířka účtenky** — **80 mm**, nebo **58 mm**: jak široká je účtenka,
-     kterou kasa ukazuje tlačítkem **Zobrazit účtenku**. Užší účtenka nese
-     stejné údaje, jen se víc láme. Tiskárna v aplikaci Shipardu se touhle
-     volbou neřídí — šířku má ve svém profilu;
+     kterou kasa ukazuje tlačítkem **Zobrazit účtenku** a tiskne
+     z prohlížeče. Užší účtenka nese stejné údaje, jen se víc láme.
+     Tiskárna v aplikaci Shipardu se touhle volbou neřídí — šířku má ve
+     svém profilu;
    - **Otevřít zásuvku při hotovosti** — po zaplacení hotově se otevře
      pokladní zásuvka.
 5. **Ulož.** Kasa je v **Konceptu**.
@@ -120,10 +122,10 @@ položku a objeví se samo.
 **Položku bez daňové skupiny plátce na tlačítko nedá.** Nejdřív ji vyplň
 na položce.
 
-**Tisk účtenky a zásuvka fungují jen v aplikaci Shipardu** na zařízení
-s účtenkovou tiskárnou. V prohlížeči se nic netiskne, ani při volbě
-**Vždy**. Aplikace zatím není vydaná — viz
-[Co Shipard dnes neumí](../co-dnes-nejde.md).
+**Zásuvka se otevírá jen v aplikaci Shipardu** na zařízení s účtenkovou
+tiskárnou; ta zatím není vydaná — viz
+[Co Shipard dnes neumí](../co-dnes-nejde.md). V prohlížeči se účtenka
+tiskne dialogem tisku prohlížeče a zásuvku otevřít nejde.
 
 **Kasu, na které se prodávalo, nemaž — dej ji do archivu.** Prodejky
 zůstanou, jen se na ní přestane prodávat.

@@ -61,12 +61,12 @@ class RegistersForm extends TableForm
                         'receipt_width',
                         options: $this->cfgOptions(RegisterDocument::RECEIPT_WIDTH_CFG, 'enumInt'),
                         required: true,
-                        hint: $this->formText('economy.pos.formTexts', 'register.receiptWidthHint', 'Width of the receipt shown on the register. A printer in the Shipard app follows its own profile.'),
+                        hint: $this->formText('economy.pos.formTexts', 'register.receiptWidthHint', 'Width of the receipt shown on the register and printed from a browser. A printer in the Shipard app follows its own profile.'),
                     )
                     ->checkbox('open_drawer')
                     ->content([[
                         'type' => 'hint',
-                        'text' => $this->formText('economy.pos.formTexts', 'register.printHint', 'The receipt is printed and the drawer opened only in the Shipard app on a device with a receipt printer.'),
+                        'text' => $this->formText('economy.pos.formTexts', 'register.printHint', 'In the Shipard app the receipt prints on the receipt printer of the device. In a browser it prints through the print dialog of the browser; the drawer opens only in the app.'),
                     ]])
             ->build();
 

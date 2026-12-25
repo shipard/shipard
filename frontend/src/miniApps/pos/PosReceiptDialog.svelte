@@ -2,6 +2,7 @@
   // Zobrazit účtenku (#222 U46) — náhled účtenky prodejky ve výsledku úhrady
   // i v dnešních prodejích, v prohlížeči i v nativní aplikaci. Účtenku ze
   // struktury kreslí sdílená `ReceiptView`; tady je jen načtení a obal.
+  // Tisk z náhledu dostává načtenou účtenku — tiskne se, co je vidět.
   //
   // Vzniká s otevřením (`{#if}` u volajícího) a načte se sám. Účtenka, která
   // se nenačte, prodej nemění — je zaplacený dál.
@@ -10,9 +11,9 @@
   //   number     číslo prodejky do titulku (nemusí být)
   //   width      šířka účtenky v mm z nastavení kasy
   //   load       () → odpověď `fetchReceipt()`
-  //   canPrint   smí stránka tisknout na účtenkovou tiskárnu?
+  //   canPrint   umí stránka účtenku vytisknout (tiskárna, nebo dialog prohlížeče)?
   //   printing   právě se tiskne
-  //   onPrint    vytisknout účtenku
+  //   onPrint    (receipt) vytisknout zobrazenou účtenku
   //   onExpired  přihlášení vypršelo
   //   onClose
   import Button from '../../components/ui/Button.svelte';
@@ -84,7 +85,7 @@
 
   {#snippet footer()}
     {#if canPrint && state.status === 'ready'}
-      <Button label={t('posApp.result.print')} icon={iconPrint} loading={printing} onclick={onPrint} testid="pos-receipt-print" />
+      <Button label={t('posApp.result.print')} icon={iconPrint} loading={printing} onclick={() => onPrint?.(state.receipt)} testid="pos-receipt-print" />
     {/if}
     <Button label={t('common.close')} variant="secondary" dismiss onclick={onClose} testid="pos-receipt-close" />
   {/snippet}

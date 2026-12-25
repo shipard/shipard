@@ -24,11 +24,12 @@
   //
   // Obnova (tlačítka i prodej) běží při návratu do okna a jednou za 5 minut;
   // rozepsané řádky ani otevřený dialog nepřepíše (`adoptOpened`).
-  import { onDestroy, untrack } from 'svelte';
+  import { onDestroy, tick, untrack } from 'svelte';
   import Button from '../../components/ui/Button.svelte';
   import ConfirmDialog from '../../components/ui/ConfirmDialog.svelte';
   import Notice from '../../components/ui/Notice.svelte';
   import PrintJobErrorDialog from '../../components/native/PrintJobErrorDialog.svelte';
+  import { printReceiptInBrowser } from '../../components/receipt/printReceipt.js';
   import { DATA_SOURCE_ID } from '../../api/config.js';
   import { fetchReceipt } from '../../api/prints.js';
   import { pageCanPrintPos, submitPrintJob } from '../../api/printJobs.js';
@@ -43,8 +44,19 @@
   import { nativeStore } from '../../stores/native.svelte.js';
   import { noticeStore } from '../../stores/notice.svelte.js';
   import { statusItemsStore } from '../../stores/statusItems.svelte.js';
+  import { receiptFromResponse } from '../../utils/receiptRows.js';
   import PosAskDialog from './PosAskDialog.svelte';
-  import { AFTER_PAY_KEY, RECEIPT_PRINT_ID, afterPayPlan, createAfterPayMarks, drawerRequest, receiptPrintRequest } from './afterPay.js';
+  import {
+    AFTER_PAY_KEY,
+    PRINT_PATH_BROWSER,
+    PRINT_PATH_NONE,
+    RECEIPT_PRINT_ID,
+    afterPayPlan,
+    createAfterPayMarks,
+    drawerRequest,
+    receiptPrintPath,
+    receiptPrintRequest,
+  } from './afterPay.js';
   import PosPayment from './PosPayment.svelte';
   import PosReceiptDialog from './PosReceiptDialog.svelte';
   import PosRegisterChoice from './PosRegisterChoice.svelte';
@@ -155,8 +167,9 @@
   // Přijatá hotovost právě placeného prodeje — zná ji jen tohle okno (D10).
   let payReceived = null;
 
-  // Po zaplacení (U40, U41): tisk účtenky a zásuvka jdou přes most nativní
-  // aplikace; co se má stát samo, stane se jednou za prodej (afterPay.js).
+  // Po zaplacení (U40, U41, U47, U48): účtenka jde tiskovou úlohou přes most
+  // nativní aplikace, v obyčejném prohlížeči dialogem tisku; zásuvka jen přes
+  // most. Co se má stát samo, stane se jednou za prodej (afterPay.js).
   const afterPayMarks = createAfterPayMarks(browserStorage(), posStorageKey(AFTER_PAY_KEY, DATA_SOURCE_ID));
   // Prodej, jehož úhradu dokončilo tohle okno — pro prohlížeč bez paměti.
   let ownPaidUuid = null;
@@ -251,11 +264,29 @@
     }
   }
 
-  /** Vytisknout účtenku prodejky — tlačítkem i sama u tisku Vždy (U40). */
-  async function printReceipt(docId) {
-    if (printing || !(docId > 0)) return;
+  /**
+   * Vytisknout účtenku prodejky — tlačítkem i sama u tisku Vždy (U40, U48).
+   * Cestu určuje stránka (U47): tisková úloha, nebo dialog prohlížeče.
+   *
+   * @param {number} docId
+   * @param {{number?: string|null, receipt?: object|null}} [known]
+   *        číslo prodejky (název tištěného dokumentu) a už načtená účtenka
+   */
+  async function printReceipt(docId, { number = null, receipt = null } = {}) {
+    if (printing || !(docId > 0) || printPath === PRINT_PATH_NONE) return;
+    // Tlačítko tisku je po dobu tisku zablokované a fokus mu tím uteče.
+    const pressed = document.activeElement;
     printing = true;
     try {
+      if (printPath === PRINT_PATH_BROWSER) {
+        await printInBrowser(docId, number, receipt);
+        printing = false;
+        await tick();
+        if (document.activeElement === document.body && pressed instanceof HTMLElement && pressed.isConnected) {
+          pressed.focus({ preventScroll: true });
+        }
+        return;
+      }
       const result = await submitPrintJob(receiptPrintRequest(docId));
       if (result.ok) {
         noticeStore.show(t(printJobSuccessKey('print')), { level: 'success' });
@@ -267,6 +298,35 @@
     }
   }
 
+  /**
+   * Dialog tisku prohlížeče. Účtenka, která se nenačte, je jen upozornění —
+   * prodej je zaplacený a tlačítko tisku zůstává. Jak tisk dopadl, prohlížeč
+   * neřekne, takže po zavření dialogu kasa nic netvrdí (U50).
+   */
+  async function printInBrowser(docId, number, loaded) {
+    let receipt = loaded;
+    if (receipt === null) {
+      let envelope;
+      try {
+        envelope = await fetchReceipt(RECEIPT_PRINT_ID, docId);
+      } catch {
+        envelope = { success: false };
+      }
+      const answer = receiptFromResponse(envelope);
+      if (answer.status === 'expired') {
+        authStore.clearAuth();
+        return;
+      }
+      if (answer.status !== 'ready') {
+        noticeStore.show(t(answer.status === 'unavailable' ? 'posApp.receipt.unavailable' : 'posApp.receipt.failed'), { level: 'warning' });
+        return;
+      }
+      receipt = answer.receipt;
+    }
+    const opened = await printReceiptInBrowser({ receipt, width: screen?.register.receiptWidth, title: number });
+    if (!opened.ok) noticeStore.show(t('posApp.receipt.printFailed'), { level: 'warning' });
+  }
+
   /** Zásuvka: neúspěch je jen upozornění, prodej tím netrpí (U41). */
   async function openDrawer() {
     const result = await submitPrintJob(drawerRequest());
@@ -275,12 +335,12 @@
 
   /** Co se po zaplacení stane samo — jednou za prodej a jen v okně, které platilo. */
   async function runAfterPay(uuid, result) {
-    const plan = afterPayPlan({ register: screen?.register ?? null, result, posPrint });
-    if (!plan.print && !plan.drawer) return;
+    const plan = afterPayPlan({ register: screen?.register ?? null, result, printPath });
+    if (plan.print === null && !plan.drawer) return;
     if (!afterPayMarks.claim(uuid, { own: ownPaidUuid === uuid })) return;
     // Zásuvka první: obsluha vrací hotovost, zatímco se tiskne.
     if (plan.drawer) await openDrawer();
-    if (plan.print) await printReceipt(result.docId);
+    if (plan.print !== null) await printReceipt(result.docId, { number: result.docNumber ?? null });
   }
 
   /** Úhrada má výsledek (payment.js `createPayRun`). */
@@ -633,6 +693,9 @@
   let done = $derived(sale !== null && isDone(sale));
   // Tisknout smí jen registrované zařízení s mostem, který umí účtenky (U40).
   let posPrint = $derived(pageCanPrintPos({ available: nativeStore.available, info: nativeStore.info }));
+  // Kudy stránka tiskne účtenku (U47): úlohou, dialogem prohlížeče, nebo vůbec.
+  let printPath = $derived(receiptPrintPath({ bridge: nativeStore.available, posPrint }));
+  let canPrint = $derived(printPath !== PRINT_PATH_NONE);
   // Řádky s důvodem: odmítnuté uložením, nebo ty, kvůli kterým nevznikla prodejka.
   let rejected = $derived.by(() => {
     if (sale === null) return new Set();
@@ -661,10 +724,11 @@
     if (done || rows.length === 0 || status === 'rejected' || sale.notice !== null) pay = null;
   });
   // Výsledek zaplaceného prodeje je na obrazovce: tisk Vždy a zásuvka.
-  // Čeká i na most — po obnovení stránky se `info` načítá až po prodeji.
+  // Čeká i na most — po obnovení stránky se `info` načítá až po prodeji
+  // a stránka s mostem do té doby netiskne nijak.
   $effect(() => {
     const result = done ? sale.done.result : null;
-    if (result === null || !posPrint) return;
+    if (result === null || printPath === PRINT_PATH_NONE) return;
     const uuid = sale.uuid;
     untrack(() => runAfterPay(uuid, result));
   });
@@ -815,13 +879,13 @@
                 testid="pos-result-receipt"
               />
             {/if}
-            {#if posPrint && sale.done.result?.docId > 0}
+            {#if canPrint && sale.done.result?.docId > 0}
               <Button
                 label={t('posApp.result.print')}
                 icon={iconPrint}
                 variant="secondary"
                 loading={printing}
-                onclick={() => printReceipt(sale.done.result.docId)}
+                onclick={() => printReceipt(sale.done.result.docId, { number: sale.done.result.docNumber ?? null })}
                 testid="pos-result-print"
               />
             {/if}
@@ -876,9 +940,9 @@
     <PosTodaySales
       load={() => api.read('sales', { register: screen.register.id })}
       currency={screen.currency}
-      canPrint={posPrint}
+      {canPrint}
       {printing}
-      onPrint={printReceipt}
+      onPrint={(printed) => printReceipt(printed.docId, { number: printed.docNumber ?? null })}
       onShow={(shown) => (shownReceipt = { docId: shown.docId, number: shown.docNumber })}
       onOpen={(docId) => openRecord(RECEIPTS_VIEWER, docId)}
       onExpired={() => authStore.clearAuth()}
@@ -892,9 +956,9 @@
         number={shownReceipt.number}
         width={screen.register.receiptWidth}
         load={() => fetchReceipt(RECEIPT_PRINT_ID, shownReceipt.docId)}
-        canPrint={posPrint}
+        {canPrint}
         {printing}
-        onPrint={() => printReceipt(shownReceipt.docId)}
+        onPrint={(receipt) => printReceipt(shownReceipt.docId, { number: shownReceipt.number, receipt })}
         onExpired={() => authStore.clearAuth()}
         onClose={() => (shownReceipt = null)}
       />

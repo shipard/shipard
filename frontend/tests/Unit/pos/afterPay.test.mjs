@@ -2,16 +2,20 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   AFTER_PAY_KEEP,
+  PRINT_PATH_BROWSER,
+  PRINT_PATH_JOB,
+  PRINT_PATH_NONE,
   afterPayPlan,
   claim,
   createAfterPayMarks,
   drawerRequest,
   markStarted,
   parseMarks,
+  receiptPrintPath,
   receiptPrintRequest,
 } from '../../../src/miniApps/pos/afterPay.js';
 
-// Co se stane samo po zaplacení (#222 U40, U41) — a že se to nestane dvakrát.
+// Co se stane samo po zaplacení (#222 U40, U41, U47, U48) — a že se to nestane dvakrát.
 
 const UUID = '11111111-2222-4333-8444-555555555555';
 const OTHER = '99999999-2222-4333-8444-555555555555';
@@ -31,28 +35,48 @@ function memory(initial = {}) {
 
 // --- co spustit ---
 
+test('cesta tisku: tiskárna úlohou, prohlížeč dialogem, aplikace bez tiskárny nijak (U47)', () => {
+  assert.equal(receiptPrintPath({ bridge: true, posPrint: true }), 'job');
+  assert.equal(receiptPrintPath({ bridge: false, posPrint: false }), 'browser');
+  assert.equal(receiptPrintPath({ bridge: true, posPrint: false }), 'none', 'systémový dialog v aplikaci nefunguje');
+  // Stránka, která tisknout smí, most má — kdyby to někdo spletl, platí tiskárna.
+  assert.equal(receiptPrintPath({ bridge: false, posPrint: true }), 'job');
+  assert.deepEqual([PRINT_PATH_JOB, PRINT_PATH_BROWSER, PRINT_PATH_NONE], ['job', 'browser', 'none']);
+});
+
 test('tisk Vždy tiskne sám, Na požádání ne (U40)', () => {
-  assert.deepEqual(afterPayPlan({ register: { receiptPrint: 'always', openDrawer: false }, result: CASH, posPrint: true }), { print: true, drawer: false });
-  assert.deepEqual(afterPayPlan({ register: { receiptPrint: 'onRequest', openDrawer: false }, result: CASH, posPrint: true }), { print: false, drawer: false });
-  assert.deepEqual(afterPayPlan({ register: { receiptPrint: 'always', openDrawer: false }, result: CARD, posPrint: true }), { print: true, drawer: false });
+  assert.deepEqual(afterPayPlan({ register: { receiptPrint: 'always', openDrawer: false }, result: CASH, printPath: 'job' }), { print: 'job', drawer: false });
+  assert.deepEqual(afterPayPlan({ register: { receiptPrint: 'onRequest', openDrawer: false }, result: CASH, printPath: 'job' }), { print: null, drawer: false });
+  assert.deepEqual(afterPayPlan({ register: { receiptPrint: 'always', openDrawer: false }, result: CARD, printPath: 'job' }), { print: 'job', drawer: false });
 });
 
 test('zásuvka se otevírá jen po hotovosti a jen když to kasa chce (U41)', () => {
   const register = { receiptPrint: 'onRequest', openDrawer: true };
 
-  assert.deepEqual(afterPayPlan({ register, result: CASH, posPrint: true }), { print: false, drawer: true });
-  assert.deepEqual(afterPayPlan({ register, result: CARD, posPrint: true }), { print: false, drawer: false });
-  assert.deepEqual(afterPayPlan({ register: { ...register, openDrawer: false }, result: CASH, posPrint: true }), { print: false, drawer: false });
-  assert.deepEqual(afterPayPlan({ register: { receiptPrint: 'always', openDrawer: true }, result: CASH, posPrint: true }), { print: true, drawer: true });
+  assert.deepEqual(afterPayPlan({ register, result: CASH, printPath: 'job' }), { print: null, drawer: true });
+  assert.deepEqual(afterPayPlan({ register, result: CARD, printPath: 'job' }), { print: null, drawer: false });
+  assert.deepEqual(afterPayPlan({ register: { ...register, openDrawer: false }, result: CASH, printPath: 'job' }), { print: null, drawer: false });
+  assert.deepEqual(afterPayPlan({ register: { receiptPrint: 'always', openDrawer: true }, result: CASH, printPath: 'job' }), { print: 'job', drawer: true });
 });
 
-test('v prohlížeči bez tiskárny se nestane nic, ani u Vždy', () => {
+test('v prohlížeči tiskne Vždy dialogem a zásuvku neotevírá (U48, U51)', () => {
   const register = { receiptPrint: 'always', openDrawer: true };
 
-  assert.deepEqual(afterPayPlan({ register, result: CASH, posPrint: false }), { print: false, drawer: false });
-  assert.deepEqual(afterPayPlan({ register: null, result: CASH, posPrint: true }), { print: false, drawer: false });
-  assert.deepEqual(afterPayPlan({ register, result: null, posPrint: true }), { print: false, drawer: false });
-  assert.deepEqual(afterPayPlan({ register, result: { docId: null, method: 'cash' }, posPrint: true }), { print: false, drawer: false }, 'bez prodejky není co tisknout');
+  assert.deepEqual(afterPayPlan({ register, result: CASH, printPath: 'browser' }), { print: 'browser', drawer: false });
+  assert.deepEqual(afterPayPlan({ register, result: CARD, printPath: 'browser' }), { print: 'browser', drawer: false });
+  assert.deepEqual(afterPayPlan({ register: { ...register, receiptPrint: 'onRequest' }, result: CASH, printPath: 'browser' }), { print: null, drawer: false });
+});
+
+test('aplikace bez tiskárny nespustí nic, ani u Vždy', () => {
+  const register = { receiptPrint: 'always', openDrawer: true };
+
+  assert.deepEqual(afterPayPlan({ register, result: CASH, printPath: 'none' }), { print: null, drawer: false });
+  assert.deepEqual(afterPayPlan({ register, result: CASH, printPath: undefined }), { print: null, drawer: false });
+  for (const printPath of ['job', 'browser']) {
+    assert.deepEqual(afterPayPlan({ register: null, result: CASH, printPath }), { print: null, drawer: false });
+    assert.deepEqual(afterPayPlan({ register, result: null, printPath }), { print: null, drawer: false });
+    assert.deepEqual(afterPayPlan({ register, result: { docId: null, method: 'cash' }, printPath }), { print: null, drawer: false }, 'bez prodejky není co tisknout');
+  }
 });
 
 test('tiskové úlohy: účtenka prodejky na tiskárnu účtenek, zásuvka', () => {

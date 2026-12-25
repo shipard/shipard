@@ -318,8 +318,15 @@ doklad). Další miniaplikace stejného druhu z ní berou tyto vzory:
 - **Tisk přes most.** `submitPrintJob()` a dialog chyby
   `components/native/PrintJobErrorDialog.svelte` jsou sdílené s hlavní
   aplikací; jestli stránka tisknout smí, říká `pageCanPrintPos()` z
-  `api/printJobs.js` nad stavem mostu (`nativeStore`). Bez mostu se tlačítko
-  tisku nekreslí.
+  `api/printJobs.js` nad stavem mostu (`nativeStore`). Stránka s mostem,
+  která tisknout nesmí, tlačítko tisku nekreslí.
+- **Tisk přes dialog prohlížeče.** Stránka bez mostu tiskne účtenku
+  sdíleným `printReceiptInBrowser()` (`components/receipt/printReceipt.js`
+  nad `utils/browserPrint.js`): vlastní dokument ve skrytém rámu, list
+  v rozměru účtenky. Výsledek tisku prohlížeč neřekne — miniaplikace po
+  zavření dialogu nic netvrdí. Kterou cestou stránka tiskne, rozhoduje
+  jedna čistá funkce miniaplikace (Kasa: `receiptPrintPath()`), ne
+  podmínky rozeseté po komponentách.
 - **Účtenka na obrazovce.** Náhled účtenky kreslí sdílená
   `components/receipt/ReceiptView.svelte` ze struktury tisku
   ([frontend.md](frontend.md) → Účtenka v prohlížeči); miniaplikace dodá

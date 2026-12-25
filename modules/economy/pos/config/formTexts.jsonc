@@ -23,14 +23,14 @@
             "name:en": "Without the buttons, payment opens by tapping the amount."
         },
         "register.printHint": {
-            "name": "The receipt is printed and the drawer opened only in the Shipard app on a device with a receipt printer.",
-            "name:cs": "Účtenka se tiskne a zásuvka otevírá jen v aplikaci Shipard na zařízení s účtenkovou tiskárnou.",
-            "name:en": "The receipt is printed and the drawer opened only in the Shipard app on a device with a receipt printer."
+            "name": "In the Shipard app the receipt prints on the receipt printer of the device. In a browser it prints through the print dialog of the browser; the drawer opens only in the app.",
+            "name:cs": "V aplikaci Shipard se účtenka tiskne na účtenkové tiskárně zařízení. V prohlížeči ji vytiskne dialog tisku prohlížeče; zásuvka se otevírá jen v aplikaci.",
+            "name:en": "In the Shipard app the receipt prints on the receipt printer of the device. In a browser it prints through the print dialog of the browser; the drawer opens only in the app."
         },
         "register.receiptWidthHint": {
-            "name": "Width of the receipt shown on the register. A printer in the Shipard app follows its own profile.",
-            "name:cs": "Šířka účtenky zobrazené na kase. Tiskárna v aplikaci Shipard se řídí svým profilem.",
-            "name:en": "Width of the receipt shown on the register. A printer in the Shipard app follows its own profile."
+            "name": "Width of the receipt shown on the register and printed from a browser. A printer in the Shipard app follows its own profile.",
+            "name:cs": "Šířka účtenky zobrazené na kase a tištěné z prohlížeče. Tiskárna v aplikaci Shipard se řídí svým profilem.",
+            "name:en": "Width of the receipt shown on the register and printed from a browser. A printer in the Shipard app follows its own profile."
         },
         // Sub-tabulka skupin: sloupec s počtem tlačítek.
         "groups.buttonCount": { "name": "Buttons", "name:cs": "Tlačítek", "name:en": "Buttons" },

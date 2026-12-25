@@ -1,6 +1,6 @@
 # Maloobchodní kasa — účtenka v prohlížeči a na displeji (#222)
 
-**Stav:** částečně — commity 1–3 (oprava úhrady U44, účtenka jako struktura `format=receipt`, zobrazení účtenky na kase v šířce 80 a 58 mm) hotové 2026-12-25; zbývají commity 4 a 5 (tisk z prohlížeče, nápověda k tisku)
+**Stav:** částečně — commity 1–4 (oprava úhrady U44, účtenka jako struktura `format=receipt`, zobrazení účtenky na kase v šířce 80 a 58 mm, tisk z prohlížeče) hotové 2026-12-25; zbývá commit 5 (nápověda k nastavení tisku v prohlížeči) a ruční tisk na skutečné tiskárně
 
 > Task pro Claude Code (5 commitů). Design: issue #222 (D11, D12). Poslední
 > ze čtyř tasků fáze 1, navazuje na `pos-payment.md`.

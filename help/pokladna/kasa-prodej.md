@@ -67,9 +67,10 @@ u hotovosti kolik vrátit, a číslo **Prodejky**.
 
 - **Zobrazit účtenku** ukáže účtenku na obrazovce — stejnou, jaká jde na
   tiskárnu. Funguje i v prohlížeči.
-- **Vytisknout účtenku** vytiskne účtenku na tiskárně zařízení. Kasa
-  s tiskem **Vždy** ji vytiskne sama; kasa s volbou **Otevřít zásuvku při
-  hotovosti** po hotovosti otevře zásuvku.
+- **Vytisknout účtenku** vytiskne účtenku: v aplikaci Shipardu na tiskárně
+  zařízení, v prohlížeči otevře dialog tisku, kde vybereš tiskárnu. Kasa
+  s tiskem **Vždy** to udělá sama; kasa s volbou **Otevřít zásuvku při
+  hotovosti** po hotovosti otevře zásuvku — jen v aplikaci Shipardu.
 - **Nový prodej** obrazovku vyprázdní. Nemusíš ho mačkat — stisk tlačítka
   položky rovnou začne další prodej.
 
@@ -140,11 +141,16 @@ vznikl, i když ji mezitím někdo na položce přepsal.
 uložené, se po novém přihlášení ztratí — poznamenej si je a pak dej
 **Přihlásit se znovu**.
 
-**Tlačítko Vytisknout účtenku tu není.** Tisk účtenky a zásuvka fungují
-jen v aplikaci Shipardu na zařízení s účtenkovou tiskárnou; v prohlížeči
-se netiskne. Účtenku tam ukážeš na obrazovce tlačítkem **Zobrazit
-účtenku**; prodejku vytiskneš jako PDF na A4 v jejím detailu — viz
-[Prodejka](prodejka.md) a [Co Shipard dnes neumí](../co-dnes-nejde.md).
+**Tlačítko Vytisknout účtenku tu není.** Kasa běží v aplikaci Shipardu na
+zařízení bez účtenkové tiskárny — tam účtenku jen zobrazíš tlačítkem
+**Zobrazit účtenku**. Tisknout jde z aplikace s účtenkovou tiskárnou, nebo
+z prohlížeče.
+
+**V prohlížeči se účtenka tiskne dialogem tisku.** Tiskárnu a papír vybíráš
+v něm; účtenka má šířku z nastavení kasy (**Šířka účtenky**) a délku podle
+obsahu. Jestli se vytiskla, Shipard neví — tlačítko proto zůstává a účtenku
+jde vytisknout znovu. Pokladní zásuvku z prohlížeče otevřít nejde, ani při
+volbě **Otevřít zásuvku při hotovosti**.
 
 **Vratku ani storno na kase neuděláš.** Stornuješ v Shipardu (výše),
 vratku zadáš jako prodejku se záporným řádkem — viz [Prodejka](prodejka.md).

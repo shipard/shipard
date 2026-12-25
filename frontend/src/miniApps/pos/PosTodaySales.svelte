@@ -8,9 +8,9 @@
   // Props:
   //   load       () → odpověď operace `sales`
   //   currency   měna kasy
-  //   canPrint   smí stránka tisknout na účtenkovou tiskárnu?
+  //   canPrint   umí stránka účtenku vytisknout (tiskárna, nebo dialog prohlížeče)?
   //   printing   právě se tiskne (tlačítka tisku čekají)
-  //   onPrint    (docId) vytisknout účtenku
+  //   onPrint    (sale) vytisknout účtenku
   //   onShow     (sale) zobrazit účtenku (U46) — i stornované prodejky (U52)
   //   onOpen     (docId) otevřít prodejku v Shipardu
   //   onExpired  přihlášení vypršelo
@@ -96,7 +96,7 @@
                     variant="secondary"
                     size="sm"
                     disabled={printing}
-                    onclick={() => onPrint?.(sale.docId)}
+                    onclick={() => onPrint?.(sale)}
                     testid="pos-today-print"
                   />
                 {/if}

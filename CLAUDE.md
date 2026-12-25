@@ -346,8 +346,19 @@ smí názvy nést — tam jsou potřeba k práci.
   Řádek, kterému by pokyn tiše doplnil výchozí kód DPH (položka bez daňové
   skupiny), úhradu zastaví. Přijatá hotovost se neukládá. Obrazovka po
   ztracené odpovědi posílá totéž volání, dokud výsledek nezná
-  (`payment.js`); tisk účtenky a zásuvka po zaplacení jdou tiskovou úlohou
-  přes most a jen jednou na prodej (`afterPay.js`, značka v `localStorage`).
+  (`payment.js`); tisk účtenky po zaplacení jde jen jednou na prodej
+  (`afterPay.js`, značka v `localStorage`) a **kudy, říká jen
+  `receiptPrintPath()`** (#222 U47): zařízení s účtenkovou tiskárnou
+  tiskovou úlohou přes most, obyčejný prohlížeč dialogem tisku, nativní
+  aplikace bez tiskárny nijak; zásuvka jen tiskovou úlohou. **Účtenku
+  v prohlížeči** kreslí sdílená `components/receipt/ReceiptView.svelte`
+  (+ `receipt.css`, `utils/receiptRows.js`) ze struktury tisku
+  (`format=receipt`, šablona je jedna) v šířce kasy `receipt_width`
+  (80 / 58 mm) — na obrazovce i v dokumentu pro tisk
+  (`components/receipt/printReceipt.js` nad `utils/browserPrint.js`:
+  skrytý rám, list v šířce účtenky a výšce obsahu); výsledek tisku
+  prohlížeč neřekne a kasa nic netvrdí (`docs/frontend.md` → Účtenka
+  v prohlížeči).
   **Dnešní prodeje** (`Sale\TodaySales`, operace `sales`) čtou dokončené
   prodeje kasy se stavem prodejky; storno se dělá v hlavní aplikaci, kam
   vede adresa záznamu (níže Miniaplikace). Dokončené prodeje se nemažou.

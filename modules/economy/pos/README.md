@@ -361,8 +361,8 @@ a částky ze serveru, Přijato a Vrátit, co s odpovědí `pay` a opakování
 po výpadku), `registerChoice.js` (pořadí výběru
 kasy a paměť prohlížeče), `wedgeScanner.js` (čtečka v režimu klávesnice)
 a `itemSearch.js` (co s načteným kódem, běh hledání se zdržením psaní
-a zahozením staršího výsledku) a `afterPay.js` (tisk účtenky a zásuvka po
-zaplacení — jednou za prodej).
+a zahozením staršího výsledku) a `afterPay.js` (cesta tisku účtenky, tisk
+a zásuvka po zaplacení — jednou za prodej).
 **Obrazovka** je `Pos.svelte` s dílčími komponentami tamtéž: výběr kasy
 (`PosRegisterChoice`), dlaždice tlačítek po skupinách (`PosTiles`), řádky
 prodeje s − / + (`PosRows`), celkem se Zrušit prodej a Zaplatit — u kasy
@@ -372,11 +372,21 @@ na množství nebo cenu (`PosAskDialog`) a úprava řádku (`PosRowDialog`).
 **Po stisku Zaplaceno obrazovka neodejde, dokud neví, jak úhrada dopadla**:
 při výpadku posílá totéž volání `pay` znovu, po chybě serveru se zeptá na
 prodej přes `open` — podrobně `docs/frontend.md` → Miniaplikace Kasa.
-**Tisk účtenky a zásuvka** jsou tiskové úlohy přes most nativní aplikace
-(`submitPrintJob()`, tisk `docs.cashRegister.receiptPos`): u kasy s tiskem
-Vždy vyjde účtenka sama, jinak tlačítkem Vytisknout účtenku; zásuvku otevírá
-kasa s volbou Otevřít zásuvku při hotovosti po úhradě hotově. V prohlížeči
-bez aplikace tlačítko tisku není a nic se netiskne.
+**Tisk účtenky** má tři cesty a rozhoduje jen `afterPay.js`
+`receiptPrintPath()` (U47): zařízení, které smí tisknout na účtenkovou
+tiskárnu, tiskne **tiskovou úlohou** přes most nativní aplikace
+(`submitPrintJob()`, tisk `docs.cashRegister.receiptPos`); obyčejný
+prohlížeč **dialogem tisku** (`printReceiptInBrowser()` — struktura účtenky
+ve vlastním dokumentu skrytého rámu, list v šířce `receipt_width` a výšce
+obsahu, název dokumentu = číslo prodejky; `docs/frontend.md` → Účtenka
+v prohlížeči); nativní aplikace bez účtenkové tiskárny netiskne a tlačítko
+tisku nemá. U kasy s tiskem Vždy vyjde účtenka sama — v prohlížeči se sám
+otevře dialog tisku (U48), jednou za prodej stejnou značkou jako tisková
+úloha — jinak tlačítkem Vytisknout účtenku. Co prohlížeč vytiskl, kasa
+neví: po zavření dialogu nic netvrdí a tlačítko zůstává (U50).
+**Zásuvku** otevírá kasa s volbou Otevřít zásuvku při hotovosti po úhradě
+hotově a jen tiskovou úlohou — z prohlížeče ji otevřít nejde a kasa to po
+každém prodeji nehlásí (U51).
 **Zobrazit účtenku** (`PosReceiptDialog`, U46) je ve výsledku úhrady
 i v dnešních prodejích, i v prohlížeči: dialog načte účtenku prodejky jako
 strukturu (`GET /_prints/docs.cashRegister.receiptPos/<id>?format=receipt`,
@@ -484,4 +494,5 @@ s prázdným prodejem a jen když ji neurčilo zařízení.
   ukládání a souběh, úhrada a výpadek v každém jejím okamžiku, tisk
   a zásuvka jednou za prodej, výběr kasy,
   rozložení, čtečka v režimu klávesnice, hledání); `frontend/tests/Unit/numberPad.test.mjs` — číselná klávesnice;
-  `frontend/tests/Unit/receiptRows.test.mjs` — řádky účtenky ze struktury nad společnými vzory.
+  `frontend/tests/Unit/receiptRows.test.mjs` — řádky účtenky ze struktury nad společnými vzory;
+  `frontend/tests/Unit/browserPrint.test.mjs` — list a běh tisku přes dialog prohlížeče.

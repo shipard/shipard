@@ -125,6 +125,7 @@ export default {
   'posApp.receipt.titleNumber': 'Receipt {number}',
   'posApp.receipt.failed': 'The receipt could not be loaded. The sale is paid.',
   'posApp.receipt.unavailable': 'The receipt of this sale cannot be shown — its document is in the trash, being edited, or no longer exists.',
+  'posApp.receipt.printFailed': 'The print dialog could not be opened. Try again.',
   'posApp.drawer.failed': 'The drawer did not open: {reason}',
   'posApp.today.open': 'Today\'s sales',
   'posApp.today.title': 'Today\'s sales',
