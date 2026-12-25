@@ -186,9 +186,12 @@ DPH podle skupiny a cenu podle režimu DPH dostanou (viz
   vybíráš sám a z položky jde jen cena bez DPH.
 - **Doklad v cizí měně** cenu položky nepřepočítá kurzem: na řádek se
   přenese částka v domácí měně tak, jak je. Přepiš ji.
-- **Převod z jiného systému** položkám daňovou skupinu ani ceny zatím
-  nepřiřazuje — doplníš je sám. Import položek a datové sady skupinu
-  i obě ceny přenášejí.
+- **Převod z jiného systému** skupinu a obě ceny přenáší, ale ne každé
+  položce: bez skupiny zůstane účetní položka a všechny položky
+  původního systému, který není plátce DPH nebo má jinou registraci
+  k DPH než českou. Cenu, u které původní systém nevedl, zda je s DPH,
+  převod nepřevezme — doplníš ji sám. Import položek a datové sady
+  skupinu i obě ceny přenášejí.
 - **Hotové doklady a řádky předpisů se zpětně nemění.** Změníš-li položce
   skupinu nebo cenu, platí to až pro řádky, na které ji vybereš potom.
 
@@ -493,12 +496,18 @@ nezaloží. Řadu pro účetní doklady majetku převod nenastaví: po skončen�
 převodu si Shipard založí vlastní řadu **Majetek**, i když jsi z původního
 systému převedl jinou — zkontroluj ji v nastavení majetku.
 
-**Sazba DPH (daňová skupina), ceny, ceníky, sklad, kódy dodavatelů ani
-EAN se u položek nepřevádějí.** Položka vzniká s kódem, názvem, druhem,
-jednotkou a u účetní položky s účtem. Oblast **Daňové skupiny** kroku
-**Položky** jen doplní základní skupiny Shipardu, aby je šlo položkám
-vybrat — položky do nich převod zatím nezařadí a vlastní skupiny
-nezakládá. Mají-li v původním systému dvě položky stejný kód, převod
+**Ceníky, sklad, kódy dodavatelů ani EAN se u položek nepřevádějí.**
+Položka vzniká s kódem, názvem, druhem, jednotkou, daňovou skupinou,
+cenou bez DPH a s DPH a u účetní položky s účtem. Do daňové skupiny ji
+převod zařadí podle sazby DPH, kterou má v původním systému — vždy do
+jedné ze základních skupin Shipardu; vlastní skupiny nezakládá. **Bez
+skupiny zůstane** účetní položka, položka se sazbou, kterou převod
+nezná, a všechny položky původního systému, který není plátce DPH nebo
+má jinou registraci k DPH než českou. **Starší cenu, u které původní
+systém nevedl, zda je s DPH, převod nepřevezme** — položce, která má jen
+ji, cenu doplň sám. Ceny se nepřepočítávají: položka dostane cenu bez
+DPH a cenu s DPH tak, jak je původní systém má, i když si sazbou
+neodpovídají. Mají-li v původním systému dvě položky stejný kód, převod
 druhé náhradní kód nevymyslí — položku mapy převeď na první, nebo ji
 nepřeváděj.
 
