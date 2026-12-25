@@ -111,9 +111,11 @@ partner s českým DIČ — viz [Živé výstupy DPH](../uctarna/dph-zive-vystup
 **Účtenku z pokladní tiskárny zatím z Shipardu nedostaneš.** Tlačítko
 **Tisk na účtenkovou tiskárnu** se v detailu prodejky ukáže jen na
 registrovaném zařízení s nativní aplikací Shipardu a tiskárnou účtenek —
-a aplikace ještě není vydaná. Do té doby se prodejka tiskne jen jako PDF na
-stránku A4. Viz [Zařízení a jejich registrace](../zarizeni.md)
-a [Co Shipard dnes neumí](../co-dnes-nejde.md).
+a aplikace ještě není vydaná. Do té doby se prodejka z detailu tiskne jen
+jako PDF na stránku A4. Viz [Zařízení a jejich registrace](../zarizeni.md)
+a [Co Shipard dnes neumí](../co-dnes-nejde.md). Úzkou účtenku z prohlížeče
+tiskne doplněk Maloobchodní kasa — u prodejek, které na ní vznikly, viz
+[Kasa — tisk účtenky z prohlížeče](kasa-tisk-uctenky.md).
 
 ## Souvisí
 
@@ -129,5 +131,7 @@ a [Co Shipard dnes neumí](../co-dnes-nejde.md).
   a hlášení při tisku fungují stejně
 - [Zařízení a jejich registrace](../zarizeni.md) — tiskárna účtenek
   a tisk na ni
+- [Kasa — tisk účtenky z prohlížeče](kasa-tisk-uctenky.md) — úzká účtenka
+  prodejek z kasy
 - [Co Shipard dnes neumí](../co-dnes-nejde.md) — účtenka z pokladní
   tiskárny, pokladní kniha

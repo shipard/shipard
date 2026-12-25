@@ -2,7 +2,7 @@
 title: Kasa — prodej
 summary: Jak na prodejní obrazovce kasy složit prodej z tlačítek, hledáním nebo čtečkou, zaplatit hotově nebo kartou, zobrazit a vytisknout účtenku, najít dnešní prodeje a co dělat po výpadku připojení.
 keywords: [kasa, prodej na kase, prodejní obrazovka, prodávat na kase, otevřít kasu, vybrat kasu, změnit kasu, tlačítka kasy, dlaždice, hledat položku, čtečka kódů, čárový kód, EAN, množství, změna ceny, zrušit prodej, zaplatit, zaplaceno, úhrada hotově, úhrada kartou, přijato, vrátit, rychlé bankovky, zaokrouhlení hotovosti, platba na terminálu, vytisknout účtenku, zobrazit účtenku, účtenka na obrazovce, ukázat účtenku zákazníkovi, účtenka z kasy, pokladní zásuvka, nový prodej, dnešní prodeje, otevřít v Shipardu, storno prodeje z kasy, stornovat prodejku z kasy, vratka na kase, výpadek připojení, výpadek internetu, neuloženo, ověřuji zda prodejka vznikla, zaplatil dvakrát, dvojí prodejka, prodejku nejde vystavit, přihlášení vypršelo, prodej byl změněn jinde, kasa na tabletu, kasa na telefonu, POS]
-related: [pokladna/kasa-nastaveni.md, pokladna/prodejka.md, evidence-trzeb/trzby-z-dokladu.md, zarizeni.md, co-dnes-nejde.md]
+related: [pokladna/kasa-nastaveni.md, pokladna/kasa-tisk-uctenky.md, pokladna/prodejka.md, evidence-trzeb/trzby-z-dokladu.md, zarizeni.md, co-dnes-nejde.md]
 modules: [economy.pos]
 ---
 
@@ -68,7 +68,8 @@ u hotovosti kolik vrátit, a číslo **Prodejky**.
 - **Zobrazit účtenku** ukáže účtenku na obrazovce — stejnou, jaká jde na
   tiskárnu. Funguje i v prohlížeči.
 - **Vytisknout účtenku** vytiskne účtenku: v aplikaci Shipardu na tiskárně
-  zařízení, v prohlížeči otevře dialog tisku, kde vybereš tiskárnu. Kasa
+  zařízení, v prohlížeči otevře dialog tisku, kde vybereš tiskárnu — viz
+  [Kasa — tisk účtenky z prohlížeče](kasa-tisk-uctenky.md). Kasa
   s tiskem **Vždy** to udělá sama; kasa s volbou **Otevřít zásuvku při
   hotovosti** po hotovosti otevře zásuvku — jen v aplikaci Shipardu.
 - **Nový prodej** obrazovku vyprázdní. Nemusíš ho mačkat — stisk tlačítka
@@ -146,11 +147,11 @@ zařízení bez účtenkové tiskárny — tam účtenku jen zobrazíš tlačít
 **Zobrazit účtenku**. Tisknout jde z aplikace s účtenkovou tiskárnou, nebo
 z prohlížeče.
 
-**V prohlížeči se účtenka tiskne dialogem tisku.** Tiskárnu a papír vybíráš
-v něm; účtenka má šířku z nastavení kasy (**Šířka účtenky**) a délku podle
-obsahu. Jestli se vytiskla, Shipard neví — tlačítko proto zůstává a účtenku
-jde vytisknout znovu. Pokladní zásuvku z prohlížeče otevřít nejde, ani při
-volbě **Otevřít zásuvku při hotovosti**.
+**V prohlížeči se účtenka tiskne dialogem tisku.** Jestli se vytiskla,
+Shipard neví — tlačítko proto zůstává a účtenku jde vytisknout znovu.
+Pokladní zásuvku z prohlížeče otevřít nejde. Jak nastavit tiskárnu, papír
+a tisk bez dotazu a co dělat s uříznutou nebo zmenšenou účtenkou, je v
+[Kasa — tisk účtenky z prohlížeče](kasa-tisk-uctenky.md).
 
 **Vratku ani storno na kase neuděláš.** Stornuješ v Shipardu (výše),
 vratku zadáš jako prodejku se záporným řádkem — viz [Prodejka](prodejka.md).
@@ -161,6 +162,8 @@ Platit jde jedním způsobem, ne část hotově a část kartou.
 ## Souvisí
 
 - [Kasa — nastavení](kasa-nastaveni.md) — kasy, tlačítka, tisk a zásuvka
+- [Kasa — tisk účtenky z prohlížeče](kasa-tisk-uctenky.md) — dialog tisku,
+  papír a tisk bez dotazu
 - [Prodejka](prodejka.md) — doklad z prodeje, storno a vratka
 - [Evidence tržeb — tržby z dokladů](../evidence-trzeb/trzby-z-dokladu.md) —
   kdy se prodejka odešle jako tržba

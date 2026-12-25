@@ -1,6 +1,6 @@
 # Maloobchodní kasa — účtenka v prohlížeči a na displeji (#222)
 
-**Stav:** částečně — commity 1–4 (oprava úhrady U44, účtenka jako struktura `format=receipt`, zobrazení účtenky na kase v šířce 80 a 58 mm, tisk z prohlížeče) hotové 2026-12-25; zbývá commit 5 (nápověda k nastavení tisku v prohlížeči) a ruční tisk na skutečné tiskárně
+**Stav:** hotovo — 2026-12-25 v pěti commitech (oprava úhrady U44, účtenka jako struktura `format=receipt`, zobrazení na kase v šířce 80 a 58 mm, tisk z prohlížeče, nápověda); ověřeno v headless Chromiu s podvrženým API a tiskem do PDF; zbývá ruční tisk na skutečné tiskárně 80 a 58 mm z Chrome a dalšího prohlížeče a průchod se simulací mostu
 
 > Task pro Claude Code (5 commitů). Design: issue #222 (D11, D12). Poslední
 > ze čtyř tasků fáze 1, navazuje na `pos-payment.md`.
@@ -150,13 +150,34 @@ displej.
 
 ## Hotovo když
 
-- [ ] cílené PHPUnit, integrační testy, `npm test`, `npm run build`, celá sada
-- [ ] stejná prodejka má na displeji, v tisku z prohlížeče a v náhledu
+- [x] cílené PHPUnit, integrační testy, `npm test`, `npm run build`, celá sada
+- [x] stejná prodejka má na displeji, v tisku z prohlížeče a v náhledu
       ESC/POS stejné údaje
-- [ ] tisk do PDF z Chrome v obou šířkách: jedna stránka bez prázdného
+- [x] tisk do PDF z Chrome v obou šířkách: jedna stránka bez prázdného
       konce a bez uříznutého kraje, i u prodejky se třiceti řádky
-- [ ] Vždy v prohlížeči otevře dialog jednou, po obnovení stránky už ne
+- [x] Vždy v prohlížeči otevře dialog jednou, po obnovení stránky už ne
 - [ ] simulace mostu: nativní tisk se nezměnil
 - [ ] ruční tisk na skutečné tiskárně 80 mm i 58 mm z Chrome a z jednoho
       dalšího prohlížeče
-- [ ] dokumentace a nápověda aktualizované, **Stav** a index tasků
+- [x] dokumentace a nápověda aktualizované, **Stav** a index tasků
+
+## Poznámky k implementaci
+
+- **Vzory struktury** jsou u společných vzorů účtenek
+  (`tests/Fixtures/EscPos/*.receipt.json`), ne v `tests/Fixtures/Prints/` —
+  generuje je týž `regenerate.php` a čtou je testy PHP i frontendu.
+- **Písmo je proporcionální**, ne neproporcionální jako na tiskárně: šířku
+  řádku určuje CSS, ne počet znaků. Údaje a pořadí jsou stejné, zalomení
+  se od tiskárny liší.
+- **Návod na tisk z prohlížeče má vlastní stránku**
+  `help/pokladna/kasa-tisk-uctenky.md`; `kasa-prodej.md`
+  a `kasa-nastaveni.md` na ni odkazují (jedna stránka = jedna úloha).
+- **Tlačítko Vytisknout účtenku v dnešních prodejích** je nově i u
+  stornované prodejky, také v nativní aplikaci (U52).
+- **Tisk do PDF** je ověřený v headless Chromiu nad dokumentem, který by
+  šel do dialogu tisku; skutečný dialog, Firefox, Safari a tiskárna zbývají
+  na ruční ověření. Nativní cesta je ověřená podvrženým mostem, ne
+  simulací ze stránky Most.
+- **Otevřené:** po obnovení stránky na kase, která mezitím přestala
+  prodávat, operace `open` selže a výsledek zaplaceného prodeje se neukáže
+  (prodejka je v Shipardu). U44 řeší opakování úhrady, ne tohle.

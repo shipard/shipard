@@ -1,7 +1,7 @@
 # Modul: Maloobchodní kasa (economy.pos)
 
 **Doplněk** (`"kind": "addon"`, #170) — maloobchodní prodej přes kasu
-s tlačítky položek (#222). Hotové jsou tři celky:
+s tlačítky položek (#222). Hotové jsou čtyři celky:
 
 - **nastavení** (`tasks/pos-registers.md`) — číselník kas a jejich skupin
   s tlačítky;
@@ -10,7 +10,10 @@ s tlačítky položek (#222). Hotové jsou tři celky:
   skládá prodej, který je průběžně uložený na serveru;
 - **úhrada** (`tasks/pos-payment.md`) — hotově nebo kartou; potvrzení
   založí prodejku V pořádku a prodej dokončí v jedné transakci, účtenka
-  a zásuvka jdou přes nativní aplikaci, dnešní prodeje jsou na obrazovce.
+  a zásuvka jdou přes nativní aplikaci, dnešní prodeje jsou na obrazovce;
+- **účtenka v prohlížeči** (`tasks/pos-browser-receipt.md`) — náhled
+  účtenky na kase a tisk přes dialog prohlížeče v šířce 80 nebo 58 mm,
+  z téže šablony jako účtenka pro tiskárnu.
 
 Doplněk se **nabízí na stránce Doplňky** (Nastavení → Aplikace) a zapíná
 ho administrátor zdroje dat; z konzole `shpd-ds ds-module enable
@@ -20,8 +23,8 @@ i prodeje zůstávají v databázi a po zapnutí jsou zpět. Rozpracované prode
 po vypnutí nikdo neuklízí (úloha `pos-sales-prune` patří doplňku) — uklidí
 se po opětovném zapnutí.
 
-Návod pro uživatele: `help/pokladna/kasa-nastaveni.md`
-a `help/pokladna/kasa-prodej.md`.
+Návod pro uživatele: `help/pokladna/kasa-nastaveni.md`,
+`help/pokladna/kasa-prodej.md` a `help/pokladna/kasa-tisk-uctenky.md`.
 
 ## Pojmy
 
@@ -96,6 +99,7 @@ hlídá jen název.
 | Pokladna je povinná, existuje a není v archivu ani v koši | `required`, `invalid`, `cash_desk_not_live` |
 | Pokladna je v domácí měně — ceny položek jinou měnu nemají (U3) | `cash_desk_currency` |
 | Aspoň jedna úhrada: hotově nebo kartou (U4) | `no_payment` |
+| Šířka účtenky je z číselníku `economy.pos.receiptWidths` — 80 nebo 58 mm (U49) | `invalid` |
 | Kartou jen s výchozím terminálem pokladny V pořádku, který má osobu pro saldokonto — hlídá se **až při přechodu do V pořádku** (U4) | `card_terminal_missing`, `card_terminal_partner` |
 
 Výchozí terminál čte `PartnerBalanceResolver::defaultCashDeskTerminal()`
@@ -465,7 +469,13 @@ s prázdným prodejem a jen když ji neurčilo zařízení.
 
 ## Co zatím není
 
-- Tisk účtenky z prohlížeče a účtenka na displeji (čtvrtý task).
+- Účtenka v jiné šířce než 80 a 58 mm, s logem nebo vlastními texty,
+  odeslání účtenky e-mailem, kód potvrzení evidence tržeb na účtence
+  a zákaznický displej.
+- Otevření zásuvky z prohlížeče a zpráva o tom, jak tisk přes dialog
+  prohlížeče dopadl — prohlížeč ji stránce nedá.
+- Účtenka v detailu prodejky hlavní aplikace: v prohlížeči tam zůstává
+  A4 (U53).
 - Vratka, storno z kasy a součty dne (uzávěrka) — prodejka se stornuje
   v Shipardu.
 - Vynucení kasy zařízení na serveru — `deviceId` je nápověda (výše).

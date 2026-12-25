@@ -2,7 +2,7 @@
 title: Kasa — nastavení
 summary: Jak zapnout doplněk Maloobchodní kasa, založit kasu k pokladně, nastavit jí úhrady, tisk účtenky a zásuvku, připravit skupiny s tlačítky položek a určit kasu zařízení.
 keywords: [kasa, kasy, maloobchodní kasa, nastavení kasy, založit kasu, nová kasa, zapnout kasu, doplněk kasa, tlačítka kasy, tlačítko, skupina tlačítek, skupiny tlačítek, dlaždice, barva tlačítka, dotaz na množství, dotaz na cenu, převzít tlačítka, převzít tlačítka z jiné kasy, kasa a pokladna, rozdíl kasa pokladna, úhrada kartou na kase, platební terminál kasy, zobrazit tlačítka úhrady, hledání položek, změna ceny, tisk účtenky, tisk účtenky vždy, na požádání, šířka účtenky, účtenka 80 mm, účtenka 58 mm, otevřít zásuvku, pokladní zásuvka, šuplík, kasa zařízení, záložka Kasa, tlačítko nejde prodat, položka bez daňové skupiny, položka bez ceny, kasa v opravě, kasa v pořádku, POS, prodejní místo]
-related: [pokladna/kasa-prodej.md, pokladna/prodejka.md, pokladna/platba-kartou-branou-dobirkou.md, polozky/zalozeni-polozky.md, doplnky.md, zarizeni.md, co-dnes-nejde.md]
+related: [pokladna/kasa-prodej.md, pokladna/kasa-tisk-uctenky.md, pokladna/prodejka.md, pokladna/platba-kartou-branou-dobirkou.md, polozky/zalozeni-polozky.md, doplnky.md, zarizeni.md, co-dnes-nejde.md]
 modules: [economy.pos]
 ---
 
@@ -125,7 +125,9 @@ na položce.
 **Zásuvka se otevírá jen v aplikaci Shipardu** na zařízení s účtenkovou
 tiskárnou; ta zatím není vydaná — viz
 [Co Shipard dnes neumí](../co-dnes-nejde.md). V prohlížeči se účtenka
-tiskne dialogem tisku prohlížeče a zásuvku otevřít nejde.
+tiskne dialogem tisku prohlížeče a zásuvku otevřít nejde — tiskárnu, papír
+a tisk bez dotazu popisuje
+[Kasa — tisk účtenky z prohlížeče](kasa-tisk-uctenky.md).
 
 **Kasu, na které se prodávalo, nemaž — dej ji do archivu.** Prodejky
 zůstanou, jen se na ní přestane prodávat.
@@ -137,6 +139,8 @@ a kasy s tlačítky se po opětovném zapnutí vrátí.
 ## Souvisí
 
 - [Kasa — prodej](kasa-prodej.md) — prodejní obrazovka, úhrada a dnešní prodeje
+- [Kasa — tisk účtenky z prohlížeče](kasa-tisk-uctenky.md) — tiskárna a papír
+  v dialogu tisku
 - [Prodejka](prodejka.md) — doklad, který z prodeje vznikne
 - [Platba kartou, přes bránu a dobírkou](platba-kartou-branou-dobirkou.md) —
   platební terminál pokladny

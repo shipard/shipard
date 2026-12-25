@@ -1,8 +1,8 @@
 ---
 title: Co Shipard dnes neumí
 summary: Poctivý seznam chybějících funkcí a míst, kde ještě nemusí souhlasit čísla.
-keywords: [neumí, nejde, chybí, omezení, alfa, kasa, maloobchodní kasa, vratka na kase, storno na kase, rozdělená úhrada, část hotově část kartou, QR platba na kase, propojení s terminálem, uzávěrka kasy, denní uzávěrka, tisk účtenky z prohlížeče, zásuvka z prohlížeče, jiná šířka účtenky, kasa bez internetu, offline kasa, sleva na kase, zákaznický displej, přehled firmy, stav firmy, přepočet měn, kurz, kurzovní lístek, kurz ČNB, hromadné odeslání faktur, automatické odesílání, odeslat upomínku, vlastní text e-mailu, doručenka, vzhled faktury, dobropis, opravný daňový doklad, daňová skupina, cena s DPH u položky, druh dokladu, účtování podle druhu dokladu, filtr podle druhu, ISDOC, přiznání k DPH, kontrolní hlášení, záloha, zálohová faktura přijatá, výzva k platbě, nefunguje, odpisy, majetek, odepisování, samovyměření, reverse charge, přenesení daňové povinnosti, dovoz zboží, celní doklad, identifikovaná osoba, neplátce DPH, pravidlo odesílatele, navrhne pravidlo, sklad, zásoby, příjemka, výdejka, zakázky, vyhodnocení zakázek, střediska, výsledovka po střediscích, účetní závěrka, uzávěrka roku, platební příkaz, napojení na banku, opakovaná fakturace, převod majetku, PDF na telefonu, náhled PDF, PDF se nezobrazí, jen první stránka, místa, strom míst, přetáhnout místo myší, umístění majetku, rezervace místností, obsazenost míst, volná místa, filtr volných míst, časová osa obsazenosti]
-related: [slovnicek.md, uctarna/datum-sazby-dph.md, pokladna/kasa-prodej.md]
+keywords: [neumí, nejde, chybí, omezení, alfa, kasa, maloobchodní kasa, vratka na kase, storno na kase, rozdělená úhrada, část hotově část kartou, QR platba na kase, propojení s terminálem, uzávěrka kasy, denní uzávěrka, tisk účtenky z prohlížeče, zásuvka z prohlížeče, jiná šířka účtenky, logo na účtence, vlastní text na účtence, účtenka e-mailem, kasa bez internetu, offline kasa, sleva na kase, zákaznický displej, přehled firmy, stav firmy, přepočet měn, kurz, kurzovní lístek, kurz ČNB, hromadné odeslání faktur, automatické odesílání, odeslat upomínku, vlastní text e-mailu, doručenka, vzhled faktury, dobropis, opravný daňový doklad, daňová skupina, cena s DPH u položky, druh dokladu, účtování podle druhu dokladu, filtr podle druhu, ISDOC, přiznání k DPH, kontrolní hlášení, záloha, zálohová faktura přijatá, výzva k platbě, nefunguje, odpisy, majetek, odepisování, samovyměření, reverse charge, přenesení daňové povinnosti, dovoz zboží, celní doklad, identifikovaná osoba, neplátce DPH, pravidlo odesílatele, navrhne pravidlo, sklad, zásoby, příjemka, výdejka, zakázky, vyhodnocení zakázek, střediska, výsledovka po střediscích, účetní závěrka, uzávěrka roku, platební příkaz, napojení na banku, opakovaná fakturace, převod majetku, PDF na telefonu, náhled PDF, PDF se nezobrazí, jen první stránka, místa, strom míst, přetáhnout místo myší, umístění majetku, rezervace místností, obsazenost míst, volná místa, filtr volných míst, časová osa obsazenosti]
+related: [slovnicek.md, uctarna/datum-sazby-dph.md, pokladna/kasa-prodej.md, pokladna/kasa-tisk-uctenky.md]
 ---
 
 # Co Shipard dnes neumí
@@ -204,20 +204,21 @@ a [Příjem pošty](posta/prijem-posty.md).
 
 ---
 
-## Pokladna: bez knihy a bez účtenky z pokladní tiskárny
+## Pokladna: bez knihy, účtenka jen z kasy
 
 **Pokladní knihu Shipard zatím nevede.** Pokladní doklady a prodejky se
 zaúčtují na účet pokladny, ale přehled zůstatku a pohybů pokladny za období,
 počáteční stav ani inventura pokladny nejsou. Zůstatek dnes zjistíš jen
 z účetního deníku nebo hlavní knihy na účtu pokladny.
 
-**Účtenku na pokladní tiskárně zatím nevytiskneš.** Tisk prodejky na
-účtenkovou tiskárnu je připravený, ale jde jen přes nativní aplikaci
-Shipardu, která ještě není vydaná — viz
-[Zařízení a jejich registrace](zarizeni.md). Do té doby se
-[prodejka](pokladna/prodejka.md) tiskne jen jako PDF na stránku A4 a úzkou
-účtenku pro zákazníka u pultu z detailu prodejky nevytiskneš. Úzkou účtenku
-z prohlížeče umí jen [Maloobchodní kasa](pokladna/kasa-prodej.md).
+**Z detailu prodejky úzkou účtenku v prohlížeči nevytiskneš.** Tisk
+prodejky rovnou na účtenkovou tiskárnu je připravený, ale jde jen přes
+nativní aplikaci Shipardu, která ještě není vydaná — viz
+[Zařízení a jejich registrace](zarizeni.md). V prohlížeči se
+[prodejka](pokladna/prodejka.md) z detailu tiskne jen jako PDF na stránku
+A4. Úzkou účtenku z prohlížeče umí jen doplněk **Maloobchodní kasa**
+— přes dialog tisku, viz
+[Kasa — tisk účtenky z prohlížeče](pokladna/kasa-tisk-uctenky.md).
 [Pokladní doklad](pokladna/pokladni-doklad.md) účtenku pro pokladní tiskárnu
 nemá vůbec.
 
@@ -310,8 +311,13 @@ a [Kasa — nastavení](pokladna/kasa-nastaveni.md).
 tisku.** Tisk rovnou na účtenkovou tiskárnu a otevření zásuvky jdou jen
 přes nativní aplikaci Shipardu, a ta ještě není vydaná. V prohlížeči kasa
 účtenku vytiskne dialogem tisku prohlížeče — tiskárnu a papír vybíráš
-v něm a Shipard se nedozví, jestli se vytiskla. Účtenka je jen v šířce
-80 nebo 58 mm.
+v něm a Shipard se nedozví, jestli se vytiskla; bez dotazu tiskne jen
+prohlížeč, kterému to nastavíš sám. Viz
+[Kasa — tisk účtenky z prohlížeče](pokladna/kasa-tisk-uctenky.md).
+
+**Účtenka z kasy má jen dvě šířky a pevnou podobu.** Je v šířce 80 nebo
+58 mm, bez loga a vlastních textů, a e-mailem ji zákazníkovi z kasy
+nepošleš. Kód potvrzení Evidence tržeb na ní není.
 
 **Vratku ani storno na kase neuděláš.** Prodejku stornuješ v Shipardu
 (z okna **Dnešní prodeje** tlačítkem **Otevřít v Shipardu**), vratku zadáš

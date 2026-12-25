@@ -1136,7 +1136,7 @@ každou cestu pod `/app/` — a o tom, co nakreslí, rozhoduje adresa.
 ### Miniaplikace Kasa
 
 První skutečná miniaplikace (#222, `tasks/pos-sale-screen.md`,
-`tasks/pos-payment.md`): prodejní obrazovka doplňku Maloobchodní kasa na
+`tasks/pos-payment.md`, `tasks/pos-browser-receipt.md`): prodejní obrazovka doplňku Maloobchodní kasa na
 `/app/pos/`. Co dělá a jak mluví se
 serverem, popisuje [README doplňku](../modules/economy/pos/README.md);
 obecné vzory pro další miniaplikace [mini-apps.md](mini-apps.md) § 10.
