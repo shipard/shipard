@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 595 tasků: **naplánováno** 4 · **částečně** 37 · **zrušeno** 1 · **hotovo** 553.
+Celkem 596 tasků: **naplánováno** 5 · **částečně** 37 · **zrušeno** 1 · **hotovo** 553.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -29,6 +29,7 @@ nevypisují — níže je jen to, co není dokončené.
 | `auth-phase0a-hardening.md` | naplánováno | rate limiting a evidence neúspěšných přihlášení chybí |
 | `dashboard-alert-grouping.md` | naplánováno | design schválen 2026-07-16, neimplementováno |
 | `migration-check.md` | naplánováno | návrh, čeká na schválení rozhodnutí M1–M7, pak implementace |
+| `pos-browser-receipt.md` | naplánováno | upřesnění U44–U53 schválená 2026-12-25 (U49 rozšířené o 58 mm), připraveno k implementaci |
 | `accbal-operation-first.md` | částečně | kód, testy a docs hotové 2026-09-22 (5 commitů); ověřeno na `btpg-p` po resetu + reimportu 2026-09-22 (rok 2026: 104 dluhů, přeplatky 0, uzávěrkové řádky 0, nastavení `legacy`; zbývajících 8 párů proti starému = proformy → #69 D21); zbývá `ds-upgrade` + reset/reimport a srovnání `e8w1-i` |
 | `accbal-payment-side.md` | částečně | generátor, viewer, testy a docs hotové 2026-09-22 (3 commity, bez změny schématu); zbývá `btpg-p` po `old_shipard` task 41 + reimportu: `accbal-regenerate --all`, kontrola Přijaté zálohy 2026 (bankovní 324 jako předpisy, `bal_side` 0, +) a Poskytnuté zálohy ≈ starý 17 / 178 078, výsledek do #69 |
 | `accbal-prefix-precedence.md` | částečně | generátor, testy a docs hotové 2026-09-22 (2 commity, bez změny schématu); lookup přednost neuplatňuje (skupinu nese `balance` v klíči, `docs/accbal.md` §5.1); zbývá `btpg-p`: přesun 325201/325202 do Přijatých záloh (nastavení, David) + `accbal-regenerate --all` + kontrola 13 / ≈86 a výsledek do #69 |
@@ -561,6 +562,7 @@ daňová skupina a cena s DPH na položce (#223, oblast Osoby a číselníky).
 | `pos-registers.md` | Doplněk `economy.pos`: číselník kas, skupiny a tlačítka s položkami, prodejnost položky, převzetí tlačítek z jiné kasy (#222 D1–D3, D5, D13) |
 | `pos-sale-screen.md` | Miniaplikace `pos`: prodejní obrazovka, rozpracovaný prodej na serveru, hledání a čtečka, výběr kasy podle zařízení (#222 D1, D4, D6, D7, D9) |
 | `pos-payment.md` | Úhrada hotově a kartou, vznik prodejky pokynem v jedné transakci s prodejem, tisk účtenky a zásuvka v nativní aplikaci, dnešní prodeje, nabídka doplňku a nápověda (#222 D2, D7, D8, D10–D12) |
+| `pos-browser-receipt.md` | Účtenka na displeji a tisk z prohlížeče dialogem systému (80 a 58 mm) ze stejné šablony jako účtenková tiskárna, oprava opakované úhrady po archivaci kasy (#222 D11, D12) |
 
 ## Došlá pošta (core.mail)
 
