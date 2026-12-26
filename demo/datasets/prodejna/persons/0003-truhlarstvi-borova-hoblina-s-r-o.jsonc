@@ -1,0 +1,51 @@
+{
+    "format": "shpd.persons.person",
+    "formatVersion": "1.2",
+    "personType": "company",
+    "country": "cz",
+    "personId": "F00002",
+    "companyId": "60935219",
+    "taxId": "CZ60935219",
+    "vatId": "CZ60935219",
+    "name": {
+        "fullName": "Truhlářství Borová Hoblina s.r.o."
+    },
+    "contact": {
+        "email": "faktury@borova-hoblina.example",
+        "phone": "+420000607719"
+    },
+    "status": {
+        "docState": 40
+    },
+    "documents": {
+        "language": "cs",
+        "sendAttachmentsMerged": false
+    },
+    "addresses": [
+        {
+            "addressType": 1,
+            "street": "Dřevařská",
+            "houseNumber": "77",
+            "city": "Prostějov",
+            "zip": "79601",
+            "country": "cz",
+            "orderPos": 0
+        }
+    ],
+    "contacts": [
+        {
+            "name": "Fakturace",
+            "email": "faktury@borova-hoblina.example",
+            "phone": "+420000607719",
+            "orderPos": 0,
+            "sendPurposes": [
+                "invoices"
+            ]
+        }
+    ],
+    "applyOptions": {
+        "mergeStrategy": "createOnly",
+        "matchStrategy": "identifiersOnly",
+        "targetDocState": 40
+    }
+}

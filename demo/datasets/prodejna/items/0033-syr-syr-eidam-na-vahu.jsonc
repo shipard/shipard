@@ -1,0 +1,23 @@
+{
+    "format": "shpd.items.item",
+    "formatVersion": "1.0",
+    "code": "SYR",
+    "name": "Sýr eidam na váhu",
+    "kind": {
+        "code": "stock",
+        "name": "Zásoba",
+        "itemType": 1
+    },
+    "salesPriceWithVat": 219.0,
+    "vatGroup": "reduced",
+    "unit": "kg",
+    "accountingAccount": "604100",
+    "status": {
+        "docState": 40
+    },
+    "applyOptions": {
+        "mergeStrategy": "createOnly",
+        "matchStrategy": "identifiersOnly",
+        "targetDocState": 40
+    }
+}

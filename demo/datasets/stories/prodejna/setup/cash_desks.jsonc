@@ -1,0 +1,36 @@
+// Dvě pokladny (U14): hlavní s platebním terminálem a stánek bez něj. Každá
+// dostane při nahrání vlastní řadu prodejek a pokladních dokladů.
+{
+	"format": "shpd.dataset.setup.v1",
+	"table": "cash_desks",
+	"rows": [
+		{
+			"code": "POK",
+			"name": "Pokladna",
+			"notice": null,
+			"currency": "czk",
+			"is_default": true,
+			"valid_from": "2026-01-01",
+			"valid_to": null,
+			"sort_order": 1,
+			"source_kind": null,
+			"source_ref": null,
+			"docState": 40,
+			"accounting_account": "211100",
+		},
+		{
+			"code": "STANEK",
+			"name": "Pokladna — stánek",
+			"notice": null,
+			"currency": "czk",
+			"is_default": false,
+			"valid_from": "2026-01-01",
+			"valid_to": null,
+			"sort_order": 2,
+			"source_kind": null,
+			"source_ref": null,
+			"docState": 40,
+			"accounting_account": "211200",
+		},
+	],
+}

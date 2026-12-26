@@ -1,0 +1,24 @@
+{
+    "format": "shpd.items.item",
+    "formatVersion": "1.0",
+    "code": "MINERALKA",
+    "name": "Minerálka 0,5 l",
+    "ean": "2000000000039",
+    "kind": {
+        "code": "stock",
+        "name": "Zásoba",
+        "itemType": 1
+    },
+    "salesPriceWithVat": 19.0,
+    "vatGroup": "standard",
+    "unit": "pcs",
+    "accountingAccount": "604100",
+    "status": {
+        "docState": 40
+    },
+    "applyOptions": {
+        "mergeStrategy": "createOnly",
+        "matchStrategy": "identifiersOnly",
+        "targetDocState": 40
+    }
+}

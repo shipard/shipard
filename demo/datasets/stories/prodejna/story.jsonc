@@ -1,0 +1,28 @@
+// Příběh prodejny „Svačinárna“ — malý obchod s občerstvením a dvěma kasami
+// (tasks/demo-dataset-prodejna.md, #224). Druh `register`: vlastní firma,
+// partneři, položky, kasy a číselníky — bez období a bez dokladů. Po nahrání
+// sady jde na obou kasách hned prodávat.
+//
+// Všechno je vymyšlené (U11): firma, partneři i zboží; žádná značka výrobku.
+// `anchor` tu znamená jen `manifest.created`.
+{
+	"kind": "register",
+	"name": "prodejna",
+	"title": "Demo — Prodejna",
+	"description": "Fiktivní obchod s občerstvením Svačinárna Žlutý Rohlík s.r.o., měsíční plátce DPH: čtyřicet položek s daňovými skupinami a čárovými kódy, dvě pokladny a dvě kasy s tlačítky. Bez dokladů — sada je připravená k prodeji na kase (#224).",
+	"anchor": "2026-12-26",
+
+	// Vlastní firma — identita v kanonickém tvaru (jako u příběhu it-servis).
+	"own": {
+		"name": "Svačinárna Žlutý Rohlík s.r.o.",
+		"personId": "F00001",
+		"country": "cz",
+		"companyId": "84317264",
+		"taxId": "CZ84317264",
+		"vatId": "CZ84317264",
+		"courtRegistration": "Spisová značka C 204417 vedená u Krajského soudu v Brně",
+		"address": { "street": "Pekařská", "houseNumber": "318/12", "city": "Olomouc", "zip": "77900", "country": "cz" },
+		"contact": { "name": null, "email": "obchod@zluty-rohlik.example", "phone": "+420000318120", "web": "www.zluty-rohlik.example" },
+		"language": "cs",
+	},
+}

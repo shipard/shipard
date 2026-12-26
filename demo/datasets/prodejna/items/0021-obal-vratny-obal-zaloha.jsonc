@@ -1,0 +1,23 @@
+{
+    "format": "shpd.items.item",
+    "formatVersion": "1.0",
+    "code": "OBAL",
+    "name": "Vratný obal — záloha",
+    "kind": {
+        "code": "accounting",
+        "name": "Účetní položka",
+        "itemType": 2
+    },
+    "salesPriceWithVat": 3.0,
+    "vatGroup": "outOfScope",
+    "unit": "pcs",
+    "accountingAccount": "379100",
+    "status": {
+        "docState": 40
+    },
+    "applyOptions": {
+        "mergeStrategy": "createOnly",
+        "matchStrategy": "identifiersOnly",
+        "targetDocState": 40
+    }
+}

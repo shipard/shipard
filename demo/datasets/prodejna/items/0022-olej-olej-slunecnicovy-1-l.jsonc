@@ -1,0 +1,24 @@
+{
+    "format": "shpd.items.item",
+    "formatVersion": "1.0",
+    "code": "OLEJ",
+    "name": "Olej slunečnicový 1 l",
+    "ean": "2000000000176",
+    "kind": {
+        "code": "stock",
+        "name": "Zásoba",
+        "itemType": 1
+    },
+    "salesPriceWithVat": 44.9,
+    "vatGroup": "reduced",
+    "unit": "pcs",
+    "accountingAccount": "604100",
+    "status": {
+        "docState": 40
+    },
+    "applyOptions": {
+        "mergeStrategy": "createOnly",
+        "matchStrategy": "identifiersOnly",
+        "targetDocState": 40
+    }
+}

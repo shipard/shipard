@@ -1,0 +1,28 @@
+{
+    "format": "shpd.dataset.v1",
+    "name": "prodejna",
+    "title": "Demo — Prodejna",
+    "description": "Fiktivní obchod s občerstvením Svačinárna Žlutý Rohlík s.r.o., měsíční plátce DPH: čtyřicet položek s daňovými skupinami a čárovými kódy, dvě pokladny a dvě kasy s tlačítky. Bez dokladů — sada je připravená k prodeji na kase (#224).",
+    "dateMode": "fixed",
+    "created": "2026-12-26T00:00:00Z",
+    "country": "cz",
+    "addons": [
+        "economy.pos"
+    ],
+    "provision": {
+        "accountingItems": "all"
+    },
+    "counts": {
+        "setup": 17,
+        "exchangeRates": 0,
+        "persons": 3,
+        "items": 40,
+        "workOrders": 0,
+        "assets": 0,
+        "docs": 0,
+        "bank": 0,
+        "registry": 0,
+        "mail": 0,
+        "posRegisters": 2
+    }
+}

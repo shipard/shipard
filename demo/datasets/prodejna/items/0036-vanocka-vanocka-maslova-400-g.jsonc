@@ -1,0 +1,24 @@
+{
+    "format": "shpd.items.item",
+    "formatVersion": "1.0",
+    "code": "VANOCKA",
+    "name": "Vánočka máslová 400 g",
+    "ean": "2000000000022",
+    "kind": {
+        "code": "stock",
+        "name": "Zásoba",
+        "itemType": 1
+    },
+    "salesPriceWithVat": 59.0,
+    "vatGroup": "reduced",
+    "unit": "pcs",
+    "accountingAccount": "604100",
+    "status": {
+        "docState": 40
+    },
+    "applyOptions": {
+        "mergeStrategy": "createOnly",
+        "matchStrategy": "identifiersOnly",
+        "targetDocState": 40
+    }
+}

@@ -1,0 +1,27 @@
+// Nesystémové účty osnovy: analytika 211200 pro pokladnu stánku — výchozí
+// osnova má jen 211100. Všechny sloupce jako v exportu.
+{
+	"format": "shpd.dataset.setup.v1",
+	"table": "accounts",
+	"rows": [
+		{
+			"number": "211200",
+			"name": "Pokladna — stánek",
+			"short_name": "Pokladna — stánek",
+			"account_level": 4,
+			"g1": "2",
+			"g2": "21",
+			"g3": "211",
+			"account_kind": 0,
+			"costs_type": null,
+			"results_type": null,
+			"valid_from": null,
+			"valid_to": null,
+			"is_system": false,
+			"note": null,
+			"source_kind": null,
+			"source_ref": null,
+			"docState": 40,
+		},
+	],
+}

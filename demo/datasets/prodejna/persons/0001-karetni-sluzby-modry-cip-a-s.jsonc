@@ -1,0 +1,41 @@
+{
+    "format": "shpd.persons.person",
+    "formatVersion": "1.2",
+    "personType": "company",
+    "country": "cz",
+    "personId": "F00003",
+    "companyId": "84106352",
+    "taxId": "CZ84106352",
+    "vatId": "CZ84106352",
+    "name": {
+        "fullName": "Karetní Služby Modrý Čip a.s."
+    },
+    "contact": {
+        "email": "podpora@modry-cip.example",
+        "phone": "+420000840635",
+        "web": "www.modry-cip.example"
+    },
+    "status": {
+        "docState": 40
+    },
+    "documents": {
+        "language": "cs",
+        "sendAttachmentsMerged": false
+    },
+    "addresses": [
+        {
+            "addressType": 1,
+            "street": "Terminálová",
+            "houseNumber": "2040/5",
+            "city": "Praha 4",
+            "zip": "14000",
+            "country": "cz",
+            "orderPos": 0
+        }
+    ],
+    "applyOptions": {
+        "mergeStrategy": "createOnly",
+        "matchStrategy": "identifiersOnly",
+        "targetDocState": 40
+    }
+}

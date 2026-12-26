@@ -1,0 +1,23 @@
+{
+    "format": "shpd.items.item",
+    "formatVersion": "1.0",
+    "code": "BAGETA",
+    "name": "Bageta světlá",
+    "kind": {
+        "code": "stock",
+        "name": "Zásoba",
+        "itemType": 1
+    },
+    "salesPriceWithVat": 14.0,
+    "vatGroup": "reduced",
+    "unit": "pcs",
+    "accountingAccount": "604100",
+    "status": {
+        "docState": 40
+    },
+    "applyOptions": {
+        "mergeStrategy": "createOnly",
+        "matchStrategy": "identifiersOnly",
+        "targetDocState": 40
+    }
+}

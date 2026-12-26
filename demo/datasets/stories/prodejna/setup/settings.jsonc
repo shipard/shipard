@@ -1,0 +1,14 @@
+// Nastavení zdroje dat sady (jen economy.* a app.*; aplikuje se před resetem).
+// Řádky kopírují export čerstvého zdroje dat po nahrání; `app.name` doplní
+// generátor z názvu vlastní firmy. Pořadí řádků = řazení exportu.
+{
+	"format": "shpd.dataset.setup.v1",
+	"table": "settings",
+	"rows": [
+		{ "key": "economy.accountChart", "value": "default" },
+		{ "key": "economy.accountChartSeed", "value": true },
+		{ "key": "economy.fiscalYearStartMonth", "value": 1 },
+		{ "key": "economy.homeCurrency", "value": "czk" },
+		{ "key": "economy.vatAgenda", "value": true },
+	],
+}

@@ -1,0 +1,64 @@
+{
+    "format": "shpd.dataset.posRegister.v1",
+    "register": {
+        "code": "STANEK",
+        "name": "Stánek",
+        "notice": null,
+        "cashDesk": "STANEK",
+        "state": "confirmed",
+        "sortOrder": 2,
+        "payCash": true,
+        "payCard": false,
+        "showPaymentButtons": true,
+        "allowItemSearch": false,
+        "allowPriceChange": false,
+        "receiptPrint": "onRequest",
+        "receiptWidth": 58,
+        "openDrawer": false
+    },
+    "groups": [
+        {
+            "name": "Pečivo",
+            "buttons": [
+                {
+                    "item": "ROHLIK",
+                    "color": "yellow",
+                    "ask": "quantity"
+                },
+                {
+                    "item": "KOLAC",
+                    "color": "yellow"
+                },
+                {
+                    "item": "BAGETA",
+                    "color": "yellow"
+                },
+                {
+                    "item": "HOUSKA",
+                    "color": "yellow"
+                }
+            ]
+        },
+        {
+            "name": "Nápoje",
+            "buttons": [
+                {
+                    "item": "KAVA",
+                    "color": "blue"
+                },
+                {
+                    "item": "CAJ",
+                    "color": "blue"
+                },
+                {
+                    "item": "LIMONADA",
+                    "color": "blue"
+                },
+                {
+                    "item": "OBAL",
+                    "color": "orange"
+                }
+            ]
+        }
+    ]
+}

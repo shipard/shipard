@@ -1,0 +1,72 @@
+// Položky prodejny (kód → položka). Názvy jsou obecné, žádná značka (U11).
+//
+// - `priceWithVat` / `price`: položka drží jednu cenu — tu, za kterou se
+//   prodává; druhou dopočítá doklad sazbou řádku. Sešit má záměrně jen cenu
+//   bez DPH.
+// - `vatGroup`: základní skupina (`standard`, `reduced`, `exemptWithCredit`,
+//   `outOfScope`) nebo vlastní ze setup/vat_groups.jsonc.
+// - `barcode`: pořadové číslo čárového kódu; generátor z něj udělá EAN-13
+//   z vnitřního rozsahu `20…` s kontrolní číslicí (U12).
+// - `account`: účet tržeb; vratný obal je účetní položka a prodejka ho účtuje
+//   přímo na 379100 (záloha není tržba).
+//
+// Zařazení zboží do skupin je zjednodušené pro ukázku, není to daňový výklad.
+{
+	// ── Pečivo ──
+	"ROHLIK":    { "name": "Rohlík",                       "kind": "stock", "unit": "pcs", "priceWithVat": 3,     "vatGroup": "reduced",  "account": "604100" },
+	"PECEN":     { "name": "Chléb konzumní 500 g",         "kind": "stock", "unit": "pcs", "priceWithVat": 32,    "vatGroup": "reduced",  "account": "604100" },
+	"KOLAC":     { "name": "Koláč tvarohový",              "kind": "stock", "unit": "pcs", "priceWithVat": 18,    "vatGroup": "reduced",  "account": "604100" },
+	"BAGETA":    { "name": "Bageta světlá",                "kind": "stock", "unit": "pcs", "priceWithVat": 14,    "vatGroup": "reduced",  "account": "604100" },
+	// Dlouhý název a kratší text tlačítka.
+	"BAGETA-S":  { "name": "Bageta celozrnná se šunkou, sýrem a čerstvou zeleninou", "kind": "stock", "unit": "pcs", "priceWithVat": 69, "vatGroup": "reduced", "account": "604100", "barcode": 1 },
+	"HOUSKA":    { "name": "Houska sypaná",                "kind": "stock", "unit": "pcs", "priceWithVat": 4,     "vatGroup": "reduced",  "account": "604100" },
+	"VANOCKA":   { "name": "Vánočka máslová 400 g",        "kind": "stock", "unit": "pcs", "priceWithVat": 59,    "vatGroup": "reduced",  "account": "604100", "barcode": 2 },
+
+	// ── Nápoje ── (základní i snížená sazba v jedné skupině tlačítek)
+	"KAVA":      { "name": "Káva espresso",                "kind": "stock", "unit": "pcs", "priceWithVat": 45,    "vatGroup": "standard", "account": "604100" },
+	"CAJ":       { "name": "Čaj černý",                    "kind": "stock", "unit": "pcs", "priceWithVat": 35,    "vatGroup": "standard", "account": "604100" },
+	"MINERALKA": { "name": "Minerálka 0,5 l",              "kind": "stock", "unit": "pcs", "priceWithVat": 19,    "vatGroup": "standard", "account": "604100", "barcode": 3 },
+	"LIMONADA":  { "name": "Limonáda citronová 0,5 l",     "kind": "stock", "unit": "pcs", "priceWithVat": 25,    "vatGroup": "standard", "account": "604100", "barcode": 4 },
+	"MLEKO":     { "name": "Mléko polotučné 1 l",          "kind": "stock", "unit": "pcs", "priceWithVat": 24.90, "vatGroup": "reduced",  "account": "604100", "barcode": 5 },
+	// Položka vlastní daňové skupiny (U13): kód DPH se mění k 1. 1. 2027.
+	"SIRUP":     { "name": "Sirup ovocný 0,7 l",           "kind": "stock", "unit": "pcs", "priceWithVat": 89,    "vatGroup": "ukazka-zmena", "account": "604100", "barcode": 6 },
+	"DZUS":      { "name": "Džus pomerančový 1 l",         "kind": "stock", "unit": "pcs", "priceWithVat": 39.90, "vatGroup": "standard", "account": "604100", "barcode": 7 },
+	"VODA":      { "name": "Voda neperlivá 1,5 l",         "kind": "stock", "unit": "pcs", "priceWithVat": 14.90, "vatGroup": "standard", "account": "604100", "barcode": 8 },
+
+	// ── Potraviny ── (jednotka kg = dotaz na množství s desetinami)
+	"MASLO":     { "name": "Máslo 250 g",                  "kind": "stock", "unit": "pcs", "priceWithVat": 54.90, "vatGroup": "reduced",  "account": "604100", "barcode": 9 },
+	"SYR":       { "name": "Sýr eidam na váhu",            "kind": "stock", "unit": "kg",  "priceWithVat": 219,   "vatGroup": "reduced",  "account": "604100" },
+	"JABLKA":    { "name": "Jablka",                       "kind": "stock", "unit": "kg",  "priceWithVat": 34.90, "vatGroup": "reduced",  "account": "604100" },
+	"BANANY":    { "name": "Banány",                       "kind": "stock", "unit": "kg",  "priceWithVat": 32.90, "vatGroup": "reduced",  "account": "604100" },
+	"JOGURT":    { "name": "Jogurt bílý 150 g",            "kind": "stock", "unit": "pcs", "priceWithVat": 12.90, "vatGroup": "reduced",  "account": "604100", "barcode": 10 },
+	"VEJCE":     { "name": "Vejce 10 ks",                  "kind": "stock", "unit": "pcs", "priceWithVat": 49.90, "vatGroup": "reduced",  "account": "604100", "barcode": 11 },
+	"MOUKA":     { "name": "Mouka hladká 1 kg",            "kind": "stock", "unit": "pcs", "priceWithVat": 19.90, "vatGroup": "reduced",  "account": "604100", "barcode": 12 },
+	"CUKR":      { "name": "Cukr krystal 1 kg",            "kind": "stock", "unit": "pcs", "priceWithVat": 24.90, "vatGroup": "reduced",  "account": "604100", "barcode": 13 },
+	"RYZE":      { "name": "Rýže dlouhozrnná 1 kg",        "kind": "stock", "unit": "pcs", "priceWithVat": 39.90, "vatGroup": "reduced",  "account": "604100", "barcode": 14 },
+	"TESTOVINY": { "name": "Těstoviny 500 g",              "kind": "stock", "unit": "pcs", "priceWithVat": 29.90, "vatGroup": "reduced",  "account": "604100", "barcode": 15 },
+	"SUL":       { "name": "Sůl jedlá 1 kg",               "kind": "stock", "unit": "pcs", "priceWithVat": 9.90,  "vatGroup": "reduced",  "account": "604100", "barcode": 16 },
+	"OLEJ":      { "name": "Olej slunečnicový 1 l",        "kind": "stock", "unit": "pcs", "priceWithVat": 44.90, "vatGroup": "reduced",  "account": "604100", "barcode": 17 },
+	"SUSENKY":   { "name": "Sušenky máslové 100 g",        "kind": "stock", "unit": "pcs", "priceWithVat": 22.90, "vatGroup": "reduced",  "account": "604100", "barcode": 18 },
+	"COKOLADA":  { "name": "Čokoláda mléčná 100 g",        "kind": "stock", "unit": "pcs", "priceWithVat": 34.90, "vatGroup": "standard", "account": "604100", "barcode": 19 },
+
+	// ── Ostatní ──
+	// Cena jen bez DPH — kasa ji dopočítá sazbou.
+	"SESIT":     { "name": "Sešit A5 linkovaný",           "kind": "stock", "unit": "pcs", "price": 16,           "vatGroup": "standard", "account": "604100", "barcode": 20 },
+	"BATERIE":   { "name": "Baterie tužkové 4 ks",         "kind": "stock", "unit": "pcs", "priceWithVat": 79,    "vatGroup": "standard", "account": "604100", "barcode": 21 },
+	"TASKA":     { "name": "Taška papírová",               "kind": "stock", "unit": "pcs", "priceWithVat": 5,     "vatGroup": "standard", "account": "604100" },
+	// Osvobozeno s nárokem na odpočet.
+	"KNIHA":     { "name": "Kniha — kuchařka",             "kind": "stock", "unit": "pcs", "priceWithVat": 249,   "vatGroup": "exemptWithCredit", "account": "604100", "barcode": 22 },
+	"PROPISKA":  { "name": "Propiska modrá",               "kind": "stock", "unit": "pcs", "priceWithVat": 12,    "vatGroup": "standard", "account": "604100", "barcode": 23 },
+	"ZAPALKY":   { "name": "Zápalky",                      "kind": "stock", "unit": "pcs", "priceWithVat": 3,     "vatGroup": "standard", "account": "604100", "barcode": 24 },
+
+	// ── Různé ──
+	// Bez ceny, tlačítko se ptá na cenu.
+	"ZBOZI-R":   { "name": "Zboží různé",                  "kind": "stock", "unit": "pcs", "vatGroup": "standard", "account": "604100" },
+	"POTR-R":    { "name": "Potraviny různé",              "kind": "stock", "unit": "pcs", "vatGroup": "reduced",  "account": "604100" },
+	// Mimo DPH: záloha na obal není plnění ani tržba — účetní položka s účtem závazku.
+	"OBAL":      { "name": "Vratný obal — záloha",         "kind": "accounting", "unit": "pcs", "priceWithVat": 3, "vatGroup": "outOfScope", "account": "379100" },
+	// Záměrně neprodejné tlačítko (U16): položka bez ceny a tlačítko bez dotazu na cenu.
+	"SEZONA":    { "name": "Sezónní nabídka (cena se doplní)", "kind": "stock", "unit": "pcs", "vatGroup": "reduced", "account": "604100" },
+	// Bez daňové skupiny i ceny, bez tlačítka — hledání ji najde, prodat nejde.
+	"NOVINKA":   { "name": "Novinka — zatím nezařazeno",   "kind": "stock", "unit": "pcs", "account": "604100" },
+}

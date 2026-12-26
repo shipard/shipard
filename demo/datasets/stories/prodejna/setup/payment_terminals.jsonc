@@ -1,0 +1,22 @@
+// Platební terminál hlavní pokladny (U14) — výchozí, takže hlavní kasa smí
+// brát karty. Osoba (číslem) je protistrana saldokonta plateb kartou.
+// Pokladna stánku terminál nemá a kasa na ní kartu zapnout nemůže.
+{
+	"format": "shpd.dataset.setup.v1",
+	"table": "payment_terminals",
+	"rows": [
+		{
+			"code": "TERM1",
+			"name": "Terminál — hlavní pokladna",
+			"notice": null,
+			"kind": 0,
+			"cash_desk": "POK",
+			"partner": "F00003",
+			"is_default": true,
+			"valid_from": null,
+			"valid_to": null,
+			"sort_order": 1,
+			"docState": 40,
+		},
+	],
+}

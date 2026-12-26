@@ -1,0 +1,24 @@
+{
+    "format": "shpd.items.item",
+    "formatVersion": "1.0",
+    "code": "VODA",
+    "name": "Voda neperlivá 1,5 l",
+    "ean": "2000000000084",
+    "kind": {
+        "code": "stock",
+        "name": "Zásoba",
+        "itemType": 1
+    },
+    "salesPriceWithVat": 14.9,
+    "vatGroup": "standard",
+    "unit": "pcs",
+    "accountingAccount": "604100",
+    "status": {
+        "docState": 40
+    },
+    "applyOptions": {
+        "mergeStrategy": "createOnly",
+        "matchStrategy": "identifiersOnly",
+        "targetDocState": 40
+    }
+}

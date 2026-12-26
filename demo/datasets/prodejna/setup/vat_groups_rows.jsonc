@@ -1,0 +1,20 @@
+{
+    "format": "shpd.dataset.setup.v1",
+    "table": "vat_groups_rows",
+    "rows": [
+        {
+            "vat_group": "ukazka-zmena",
+            "country": "cz",
+            "valid_from": "2024-01-01",
+            "valid_to": "2026-12-31",
+            "vat_code": "cz-121"
+        },
+        {
+            "vat_group": "ukazka-zmena",
+            "country": "cz",
+            "valid_from": "2027-01-01",
+            "valid_to": null,
+            "vat_code": "cz-120"
+        }
+    ]
+}

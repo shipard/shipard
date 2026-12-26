@@ -1,0 +1,24 @@
+{
+    "format": "shpd.items.item",
+    "formatVersion": "1.0",
+    "code": "SIRUP",
+    "name": "Sirup ovocný 0,7 l",
+    "ean": "2000000000060",
+    "kind": {
+        "code": "stock",
+        "name": "Zásoba",
+        "itemType": 1
+    },
+    "salesPriceWithVat": 89.0,
+    "vatGroup": "ukazka-zmena",
+    "unit": "pcs",
+    "accountingAccount": "604100",
+    "status": {
+        "docState": 40
+    },
+    "applyOptions": {
+        "mergeStrategy": "createOnly",
+        "matchStrategy": "identifiersOnly",
+        "targetDocState": 40
+    }
+}

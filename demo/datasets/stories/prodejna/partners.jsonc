@@ -1,0 +1,37 @@
+// Partneři prodejny (U15): jeden odběratel — kvůli vyzkoušení faktury
+// s položkou vlastní daňové skupiny — a provozovatel platebního terminálu,
+// osoba pro saldokonto plateb kartou. Identity jsou vymyšlené;
+// `--verify-identities` ověří, že IČO, název ani DIČ v registrech nejsou.
+{
+	"verifiedAt": "2026-12-26",
+
+	"customers": {
+		"hoblina": {
+			"vatPayer": true,
+			"name": "Truhlářství Borová Hoblina s.r.o.",
+			"personId": "F00002",
+			"country": "cz",
+			"companyId": "60935219",
+			"taxId": "CZ60935219",
+			"vatId": "CZ60935219",
+			"address": { "street": "Dřevařská", "houseNumber": "77", "city": "Prostějov", "zip": "79601", "country": "cz" },
+			"contact": { "name": "Fakturace", "email": "faktury@borova-hoblina.example", "phone": "+420000607719", "web": null },
+			"language": "cs",
+			"sendPurposes": ["invoices"],
+		},
+	},
+
+	"suppliers": {
+		"cip": {
+			"vatPayer": true,
+			"name": "Karetní Služby Modrý Čip a.s.",
+			"personId": "F00003",
+			"country": "cz",
+			"companyId": "84106352",
+			"taxId": "CZ84106352",
+			"vatId": "CZ84106352",
+			"address": { "street": "Terminálová", "houseNumber": "2040/5", "city": "Praha 4", "zip": "14000", "country": "cz" },
+			"contact": { "name": null, "email": "podpora@modry-cip.example", "phone": "+420000840635", "web": "www.modry-cip.example" },
+		},
+	},
+}

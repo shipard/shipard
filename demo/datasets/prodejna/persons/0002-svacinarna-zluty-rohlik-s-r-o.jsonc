@@ -1,0 +1,43 @@
+{
+    "format": "shpd.persons.person",
+    "formatVersion": "1.2",
+    "personType": "company",
+    "country": "cz",
+    "personId": "F00001",
+    "companyId": "84317264",
+    "taxId": "CZ84317264",
+    "vatId": "CZ84317264",
+    "courtRegistration": "Spisová značka C 204417 vedená u Krajského soudu v Brně",
+    "name": {
+        "fullName": "Svačinárna Žlutý Rohlík s.r.o."
+    },
+    "contact": {
+        "email": "obchod@zluty-rohlik.example",
+        "phone": "+420000318120",
+        "web": "www.zluty-rohlik.example"
+    },
+    "status": {
+        "isOwn": true,
+        "docState": 40
+    },
+    "documents": {
+        "language": "cs",
+        "sendAttachmentsMerged": false
+    },
+    "addresses": [
+        {
+            "addressType": 1,
+            "street": "Pekařská",
+            "houseNumber": "318/12",
+            "city": "Olomouc",
+            "zip": "77900",
+            "country": "cz",
+            "orderPos": 0
+        }
+    ],
+    "applyOptions": {
+        "mergeStrategy": "createOnly",
+        "matchStrategy": "identifiersOnly",
+        "targetDocState": 40
+    }
+}

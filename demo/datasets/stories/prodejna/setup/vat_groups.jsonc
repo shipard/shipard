@@ -1,0 +1,19 @@
+// Vlastní daňová skupina položek (U13). Je vymyšlená: slouží jen k vyzkoušení,
+// co se stane, když skupina k danému dni změní kód DPH. Základní skupiny
+// (`standard`, `reduced`, …) zakládá `ds-upgrade`, sada je nenese.
+{
+	"format": "shpd.dataset.setup.v1",
+	"table": "vat_groups",
+	"rows": [
+		{
+			"name": "Ukázka — změna kódu k 1. 1. 2027",
+			"code": "ukazka-zmena",
+			"system_code": null,
+			"notice": "Vymyšlená skupina demo sady: do konce roku 2026 snížená sazba, od 1. 1. 2027 základní. Neodpovídá žádnému předpisu.",
+			"sort_order": 1000,
+			"source_kind": null,
+			"source_ref": null,
+			"docState": 40,
+		},
+	],
+}

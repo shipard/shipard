@@ -1,0 +1,142 @@
+{
+    "format": "shpd.dataset.posRegister.v1",
+    "register": {
+        "code": "HLAVNI",
+        "name": "Hlavní kasa",
+        "notice": null,
+        "cashDesk": "POK",
+        "state": "confirmed",
+        "sortOrder": 1,
+        "payCash": true,
+        "payCard": true,
+        "showPaymentButtons": true,
+        "allowItemSearch": true,
+        "allowPriceChange": true,
+        "receiptPrint": "always",
+        "receiptWidth": 80,
+        "openDrawer": true
+    },
+    "groups": [
+        {
+            "name": "Pečivo",
+            "buttons": [
+                {
+                    "item": "ROHLIK",
+                    "color": "yellow",
+                    "ask": "quantity"
+                },
+                {
+                    "item": "PECEN",
+                    "color": "yellow"
+                },
+                {
+                    "item": "KOLAC",
+                    "color": "yellow"
+                },
+                {
+                    "item": "BAGETA",
+                    "color": "yellow"
+                },
+                {
+                    "item": "BAGETA-S",
+                    "label": "Bageta šunka a sýr",
+                    "color": "orange"
+                }
+            ]
+        },
+        {
+            "name": "Nápoje",
+            "buttons": [
+                {
+                    "item": "KAVA",
+                    "color": "blue"
+                },
+                {
+                    "item": "CAJ",
+                    "color": "blue"
+                },
+                {
+                    "item": "MINERALKA",
+                    "color": "blue"
+                },
+                {
+                    "item": "LIMONADA",
+                    "color": "blue"
+                },
+                {
+                    "item": "MLEKO",
+                    "color": "teal"
+                },
+                {
+                    "item": "SIRUP",
+                    "color": "teal"
+                }
+            ]
+        },
+        {
+            "name": "Potraviny",
+            "buttons": [
+                {
+                    "item": "MASLO",
+                    "color": "green"
+                },
+                {
+                    "item": "SYR",
+                    "color": "green",
+                    "ask": "quantity"
+                },
+                {
+                    "item": "JABLKA",
+                    "color": "green",
+                    "ask": "quantity"
+                },
+                {
+                    "item": "BANANY",
+                    "color": "green",
+                    "ask": "quantity"
+                }
+            ]
+        },
+        {
+            "name": "Ostatní",
+            "buttons": [
+                {
+                    "item": "SESIT",
+                    "color": "purple"
+                },
+                {
+                    "item": "BATERIE",
+                    "color": "purple"
+                },
+                {
+                    "item": "TASKA",
+                    "color": "purple"
+                },
+                {
+                    "item": "KNIHA",
+                    "color": "red"
+                }
+            ]
+        },
+        {
+            "name": "Různé",
+            "buttons": [
+                {
+                    "item": "ZBOZI-R",
+                    "ask": "price"
+                },
+                {
+                    "item": "POTR-R",
+                    "ask": "price"
+                },
+                {
+                    "item": "OBAL",
+                    "color": "orange"
+                },
+                {
+                    "item": "SEZONA"
+                }
+            ]
+        }
+    ]
+}

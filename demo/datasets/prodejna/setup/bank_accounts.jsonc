@@ -1,0 +1,25 @@
+{
+    "format": "shpd.dataset.setup.v1",
+    "table": "bank_accounts",
+    "rows": [
+        {
+            "code": "BU1",
+            "name": "Běžný účet",
+            "notice": null,
+            "bank_name": null,
+            "account_number": "4071853260/0100",
+            "iban": "CZ2201000000004071853260",
+            "bic": "KOMBCZPP",
+            "currency": "czk",
+            "is_default": true,
+            "valid_from": "2026-01-01",
+            "valid_to": null,
+            "sort_order": 1,
+            "source_kind": null,
+            "source_ref": null,
+            "docState": 40,
+            "accounting_account": "221100",
+            "ebanking_id": null
+        }
+    ]
+}

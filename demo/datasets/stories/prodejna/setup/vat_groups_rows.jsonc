@@ -1,0 +1,11 @@
+// Kódy DPH vlastní skupiny podle data: do 31. 12. 2026 `cz-121`, od
+// 1. 1. 2027 `cz-120`. Datum je pevné — varování o změně kódu jde vyvolat
+// i později, stačí u faktury nastavit DUZP do roku 2026.
+{
+	"format": "shpd.dataset.setup.v1",
+	"table": "vat_groups_rows",
+	"rows": [
+		{ "vat_group": "ukazka-zmena", "country": "cz", "valid_from": "2024-01-01", "valid_to": "2026-12-31", "vat_code": "cz-121" },
+		{ "vat_group": "ukazka-zmena", "country": "cz", "valid_from": "2027-01-01", "valid_to": null, "vat_code": "cz-120" },
+	],
+}

@@ -1,0 +1,24 @@
+// Měsíční plátce DPH od 1. 1. 2026.
+{
+	"format": "shpd.dataset.setup.v1",
+	"table": "vat_registrations",
+	"rows": [
+		{
+			"code": "cz",
+			"name": "Svačinárna Žlutý Rohlík s.r.o.",
+			"region": "eu",
+			"country": "cz",
+			"taxpayer_kind": 0,
+			"vat_id": "CZ84317264",
+			"tax_period_kind": 1,
+			"cs_period_kind": 1,
+			"rs_period_kind": 1,
+			"valid_from": "2026-01-01",
+			"valid_to": null,
+			"source_kind": null,
+			"source_ref": null,
+			"docState": 40,
+			"filing_profile": null,
+		},
+	],
+}

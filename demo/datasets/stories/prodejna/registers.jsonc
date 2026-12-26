@@ -1,0 +1,108 @@
+// Kasy prodejny (U14). Co pole neuvádí, bere výchozí hodnotu z definice
+// tabulky kas. Skupina smí říct barvu svých tlačítek (`color`), tlačítko ji
+// přepíše; tlačítko je kód položky, nebo objekt {item, label, color, ask}.
+// Barvy jsou rozdané tak, aby byla vidět celá paleta.
+[
+	{
+		"code": "HLAVNI",
+		"name": "Hlavní kasa",
+		"cashDesk": "POK",
+		"sortOrder": 1,
+		"payCash": true,
+		"payCard": true,
+		"allowItemSearch": true,
+		"allowPriceChange": true,
+		"receiptPrint": "always",
+		"receiptWidth": 80,
+		"openDrawer": true,
+		"groups": [
+			{
+				"name": "Pečivo",
+				"color": "yellow",
+				"buttons": [
+					{ "item": "ROHLIK", "ask": "quantity" },
+					"PECEN",
+					"KOLAC",
+					"BAGETA",
+					{ "item": "BAGETA-S", "label": "Bageta šunka a sýr", "color": "orange" },
+				],
+			},
+			{
+				"name": "Nápoje",
+				"color": "blue",
+				"buttons": [
+					"KAVA",
+					"CAJ",
+					"MINERALKA",
+					"LIMONADA",
+					{ "item": "MLEKO", "color": "teal" },
+					{ "item": "SIRUP", "color": "teal" },
+				],
+			},
+			{
+				"name": "Potraviny",
+				"color": "green",
+				"buttons": [
+					"MASLO",
+					{ "item": "SYR", "ask": "quantity" },
+					{ "item": "JABLKA", "ask": "quantity" },
+					{ "item": "BANANY", "ask": "quantity" },
+				],
+			},
+			{
+				"name": "Ostatní",
+				"color": "purple",
+				"buttons": [
+					"SESIT",
+					"BATERIE",
+					"TASKA",
+					{ "item": "KNIHA", "color": "red" },
+				],
+			},
+			{
+				"name": "Různé",
+				"buttons": [
+					{ "item": "ZBOZI-R", "ask": "price" },
+					{ "item": "POTR-R", "ask": "price" },
+					{ "item": "OBAL", "color": "orange" },
+					"SEZONA",
+				],
+			},
+		],
+	},
+	{
+		"code": "STANEK",
+		"name": "Stánek",
+		"cashDesk": "STANEK",
+		"sortOrder": 2,
+		"payCash": true,
+		"payCard": false,
+		"allowItemSearch": false,
+		"allowPriceChange": false,
+		"receiptPrint": "onRequest",
+		"receiptWidth": 58,
+		"openDrawer": false,
+		"groups": [
+			{
+				"name": "Pečivo",
+				"color": "yellow",
+				"buttons": [
+					{ "item": "ROHLIK", "ask": "quantity" },
+					"KOLAC",
+					"BAGETA",
+					"HOUSKA",
+				],
+			},
+			{
+				"name": "Nápoje",
+				"color": "blue",
+				"buttons": [
+					"KAVA",
+					"CAJ",
+					"LIMONADA",
+					{ "item": "OBAL", "color": "orange" },
+				],
+			},
+		],
+	},
+]

@@ -1,0 +1,21 @@
+{
+    "format": "shpd.items.item",
+    "formatVersion": "1.0",
+    "code": "NOVINKA",
+    "name": "Novinka — zatím nezařazeno",
+    "kind": {
+        "code": "stock",
+        "name": "Zásoba",
+        "itemType": 1
+    },
+    "unit": "pcs",
+    "accountingAccount": "604100",
+    "status": {
+        "docState": 40
+    },
+    "applyOptions": {
+        "mergeStrategy": "createOnly",
+        "matchStrategy": "identifiersOnly",
+        "targetDocState": 40
+    }
+}
