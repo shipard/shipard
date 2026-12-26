@@ -787,3 +787,23 @@ v záhlaví aplikace, které jinak ukazuje název zdroje dat — i ve videích
 nad sadou) doplňuje generátor z `own.name` příběhu (#103 D135);
 v `setup/settings.jsonc` příběhu se nepíše a loader ho tam hlásí jako
 chybu. Sada bez `app.name` ho při přeseedování nesmaže — viz § 1.
+
+**Druh příběhu** (#224 U10, `tasks/demo-dataset-prodejna.md`): `kind` ve
+`story.jsonc` říká, co generátor z příběhu sestaví. `company` (výchozí)
+je firma s obdobím a doklady výše. `register` je **prodejna** — příběh
+nese jen firmu, partnery, položky a kasy (`invoicegen/registerstory.py`)
+a sada z něj má sekce `setup/`, `persons/`, `items/` a `posRegisters/`,
+doplněk `economy.pos` v `addons` manifestu a žádné doklady. Položka nese
+jednu cenu (s DPH, nebo bez), daňovou skupinu (#223) a čárový kód jako
+pořadové číslo — generátor z něj dělá EAN-13 z vnitřního rozsahu `20`
+(`invoicegen/ean.py`), takže kód nepatří skutečnému zboží. Číselníky sady
+jdou ve všech 17 souborech v pořadí `SetupExporter::TABLES`; tabulky,
+které příběh nemá, generátor píše prázdné, aby sada zůstala s exportem
+bajtově shodná. Číselníky a výchozí hodnoty kas čte generátor z definic
+doplňku, ne z vlastní kopie. Druhá sada: `prodejna` — 40 položek, dvě
+pokladny, dvě kasy, platební terminál, vlastní daňová skupina s kódem
+měnícím se k 1. 1. 2027 a jedno záměrně neprodejné tlačítko (jediné
+varování kasy při nahrání). K příběhu prodejny generátor píše i stránku
+s čárovými kódy `stories/<název>/carove-kody.html` (jeden soubor, SVG,
+tisk na A4, `invoicegen/barcodepage.py`) — do sady nepatří. Formát
+příběhu, nahrání a co má po něm sedět: `demo/datasets/README.md`.

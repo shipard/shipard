@@ -12,13 +12,20 @@ zprávy a dokumenty. Výstupní složka sady se **needituje ručně** — změna
 patří do příběhu a sada se přegeneruje. Vše je fiktivní od začátku: žádný
 dump ani anonymizace ostrého zdroje dat, video i tento adresář jsou veřejné.
 
+Příběh má **druh** (`kind` ve `story.jsonc`, #224 U10): `company`
+(výchozí) je firma s obdobím a doklady, `register` je prodejna — jen
+nastavení, položky a kasy, bez období a bez dokladů. Druhy se nemíchají;
+každý má vlastní soubory příběhu (níže).
+
 ```
 demo/datasets/
   build.py                 # vstupní bod generátoru
   templates/               # HTML šablony dokumentů spisovny (smlouva, pojistka, nájem)
-  stories/<název>/         # příběh firmy — ručně psané soubory (viz níže)
-    build-state.json       # hash HTML → PDF; generátor renderuje jen změněné
-  <název>/                 # vygenerovaná sada (manifest, setup/, persons/, items/, workOrders/, assets/, docs/, bank/, registry/, mail/)
+  stories/<název>/         # příběh — ručně psané soubory (viz níže)
+    build-state.json       # jen příběh firmy: hash HTML → PDF; generátor renderuje jen změněné
+    carove-kody.html       # jen příběh prodejny: vygenerovaná stránka s čárovými kódy
+  <název>/                 # vygenerovaná sada (manifest, setup/, persons/, items/, workOrders/, assets/, docs/, bank/, registry/, mail/;
+                           # sada prodejny: manifest, setup/, persons/, items/, posRegisters/)
 ```
 
 ## Sady
@@ -26,6 +33,7 @@ demo/datasets/
 | Sada | Příběh | Obsah |
 |---|---|---|
 | `it-servis/` | `stories/it-servis/` | Zelený Terminál s.r.o., malá IT firma, měsíční plátce DPH, leden–říjen 2026: 14 odběratelů (2 SK, 1 DE v EUR s přenesením daňové povinnosti), 136 vydaných faktur a zálohová faktura (4 koncepty v měsíci kotvy, 3 placené hotově; paušály, servisní práce každý měsíc, prodej hardware s maržou), 59 přijatých faktur od 8 dodavatelů jako zpracované zprávy s PDF (10 od nizozemského dodavatele cloudové zálohy v EUR se samovyměřením a anglickým PDF — #131 D28; jedna samostatná faktura velkoobchodu za server), 39 prodejek, 20 výdajových pokladních dokladů, 9 mzdových dokladů, 6 dokumentů spisovny (dvě smlouvy končí do 30 dnů), 3 otevřené návrhy faktur a e-mail s lhůtou pro kartu K vyřízení; **banka** (fáze 2a + D26): 20 výpisů dvou účtů (BU1 v CZK, BU2 v EUR pro slovenské a německého odběratele a úhrady dodavatele v EUR) s úhradami faktur podle chování odběratelů a dodavatelů (včas / pozdě / částečně s doplatkem / vůbec), 3 záměrně nespárovanými platbami (bez VS, překlep VS), výplatou mezd a odvody s vyrovnávacími interními doklady, poplatky, 6 převody z eurového účtu na korunový a otevíracím dokladem počátečního zůstatku 300 tis. — po seedu je většina pohledávek uzavřená, pár po splatnosti, saldokonto a přehled nespárovaných plateb mají co ukázat; **ekonomika** (D25): výnosy ≈ 2,09 mil., zisk ≈ 12 % výnosů, ve ztrátě jen červen (odměny) a srpen, zahraničí 17 % tržeb; **majetek** (fáze 2c, D41): karta serveru MA0001 pořízená fakturou velkoobchodu v únoru (150 000 Kč bez DPH, řádek pořízení s kartou), zařazená 14. 2. 2026, rovnoměrně v 1. odpisové skupině, účetně jako daňově po měsících — nic nezaúčtované, Odpisy za období nabídnou zaúčtování od února a hosting serveru je v Nákladech a výnosech karty |
+| `prodejna/` | `stories/prodejna/` (druh `register`) | Svačinárna Žlutý Rohlík s.r.o., malý obchod s občerstvením, měsíční plátce DPH od 1. 1. 2026, doplněk **Maloobchodní kasa** (`economy.pos`): 40 položek s cenou s DPH (snížená i základní sazba, osvobozeno s nárokem, jedna cena jen bez DPH, zboží na váhu, dvě položky s dotazem na cenu, vratný obal jako účetní položka mimo DPH), z toho 24 s čárovým kódem EAN-13 z vnitřního rozsahu `20` a 16 bez tlačítka — jen hledání a čtečka; **vlastní daňová skupina**, která k 1. 1. 2027 mění kód ze snížené sazby na základní (varování #223 U37 na faktuře, na kase beze změny ceny); **dvě kasy** — Hlavní kasa (pokladna `POK`, hotově i kartou přes výchozí terminál, tisk vždy na 80 mm, hledání a změna ceny, zásuvka, pět skupin tlačítek ve všech osmi barvách) a Stánek (pokladna `STANEK`, jen hotově, tisk na požádání na 58 mm, dvě skupiny); odběratel pro vystavení faktury a provozovatel terminálu; bankovní účet; **žádné doklady** — prodejky vznikají až prodejem. Jedno tlačítko je záměrně neprodejné (položka bez ceny) a položka „Novinka“ nemá skupinu ani cenu |
 
 ## Generování
 
@@ -33,7 +41,14 @@ demo/datasets/
 python3 demo/datasets/build.py                                   # stories/it-servis → it-servis/
 python3 demo/datasets/build.py --anchor 2027-01-20 --out /tmp/it-servis-posun
 python3 demo/datasets/build.py --verify-identities               # ARES / VIES (síť)
+python3 demo/datasets/build.py --story prodejna                  # stories/prodejna → prodejna/ + carove-kody.html
+python3 demo/datasets/build.py --story prodejna --verify-identities
 ```
+
+Příběh prodejny (`register`) nemá PDF, stav sestavení ani souhrn
+ekonomiky; `build.py` k němu navíc zapíše **stránku s čárovými kódy**
+(`stories/<název>/carove-kody.html`, níže). `--anchor` u něj mění jen
+`manifest.created`.
 
 - Po sestavení `build.py` vypíše **souhrn ekonomiky příběhu** (#131 D25,
   `invoicegen/economy.py`): výnosy, náklady (mzdy, dodavatelé, pokladna,
@@ -70,10 +85,12 @@ Generátor žije v balíku `invoicegen` (`tools/invoice-generator/`,
 `DocTextTemplate` a `PeriodCalendar` periodické fakturace), `assets.py`
 (port měsíčního plánu účetních odpisů nad rovnoměrnou metodou), `bank.py`
 (výpisy, otevírací a vyrovnávací doklady), `doccalc.py` (výpočet jako
-`DocDocument`), `dumpshape.py` (tvar dumpu), `demo.py` (sestavení). Testy: `cd tools/invoice-generator &&
-python3 -m unittest`.
+`DocDocument`), `dumpshape.py` (tvar dumpu), `demo.py` (sestavení);
+příběh prodejny `registerstory.py` (loader a validace), `ean.py`
+(kontrolní číslice) a `barcodepage.py` (stránka s čárovými kódy). Testy:
+`cd tools/invoice-generator && python3 -m unittest`.
 
-## Formát příběhu (`stories/<název>/`)
+## Formát příběhu firmy (`stories/<název>/`, druh `company`)
 
 Čísla jen celá nebo s desetinnou tečkou (loader je čte jako `Decimal`).
 Data relativně: `month` = posun od měsíce kotvy (0 = měsíc kotvy,
@@ -116,6 +133,47 @@ v odpisové skupině ze `world.assets` a účetně jako daňově, nákup od
 tuzemského dodavatele v CZK v měsíci, kdy podle pravidla nefakturuje,
 zařazení nejpozději v den kotvy; rozvinutí hlídá, že faktura s pořízením
 je V pořádku a zařazení není před dodáním.
+
+## Formát příběhu prodejny (druh `register`)
+
+Příběh prodejny (#224 U10–U17, `tasks/demo-dataset-prodejna.md`) nemá
+období, doklady, banku, spisovnu ani poštu — pole `monthsBefore`,
+`billing`, `bank` a další z příběhu firmy jsou v něm chyba.
+
+| Soubor | Obsah |
+|---|---|
+| `story.jsonc` | `kind: "register"`, `name`, `title`, `description`, `anchor` (jen `manifest.created`), `own` — identita vlastní firmy jako u příběhu firmy |
+| `partners.jsonc` | `verifiedAt`; `customers` a `suppliers` (obojí nepovinné, aspoň jeden partner) — identita s `personId`, kontakt, u odběratele `sendPurposes`. Bez pravidel plateb a faktur: partneři tu jsou jen jako osoby (odběratel pro fakturu, provozovatel terminálu) |
+| `items.jsonc` | kód → položka: `name`, `kind` (`service` / `stock` / `accounting` / `other`), `unit`, **jedna cena** — `priceWithVat`, nebo `price` (bez DPH), nebo žádná (zadává se na kase) —, `vatGroup` (základní skupina `standard` / `reduced` / `exemptWithCredit` / `exempt` / `outOfScope`, nebo vlastní ze `setup/vat_groups.jsonc`; smí chybět), `account` (účet z osnovy nebo ze `setup/accounts.jsonc`; účetní položka ho mít musí), `barcode` = **pořadové číslo** čárového kódu. Generátor z něj dělá EAN-13 z vnitřního rozsahu `20` (`2` + `0` + deset číslic pořadí + kontrolní číslice) — rozsah je vyhrazený pro vlastní použití prodejny, takže kód nepatří žádnému skutečnému zboží (U12) |
+| `registers.jsonc` | pole kas: `code`, `name`, `notice`, `cashDesk` (kód pokladny ze `setup/`), `state` (`draft` / `confirmed` / `archived`, výchozí `confirmed`), `sortOrder`, `payCash`, `payCard`, `showPaymentButtons`, `allowItemSearch`, `allowPriceChange`, `receiptPrint` (`always` / `onRequest`), `receiptWidth` (80 / 58), `openDrawer` — co chybí, bere výchozí hodnotu z definice tabulky kas; `groups[]` s `name`, nepovinnou `color` (výchozí barva tlačítek skupiny) a `buttons[]` — kód položky, nebo `{item, label?, color?, ask?}` (`ask`: `none` / `quantity` / `price`) |
+| `setup/*.jsonc` | číselníky ve tvaru dumpu jako u příběhu firmy. Povinné jsou `settings`, `cash_desks` a `vat_registrations`; ostatní se píší jen s obsahem a generátor chybějící tabulky doplní **prázdné**, aby sada nesla všech 17 souborů v pořadí exportu (U17). Navíc proti příběhu firmy: `vat_groups` + `vat_groups_rows` (vlastní daňové skupiny s kódy DPH podle období) a `payment_terminals` (pokladna kódem, provozovatel číslem osoby) |
+
+Loader hlídá: identity jako u příběhu firmy (kontrolní součty, domény
+`.example`, telefony, překryv s demem a korpusem), tlačítko jen s položkou
+z `items.jsonc`, kasu jen s pokladnou ze `setup/`, **kartu jen na kase,
+jejíž pokladna má výchozí terminál V pořádku s provozovatelem**, aspoň
+jeden způsob úhrady, dva stejné čárové kódy, jednu cenu položky, známou
+daňovou skupinu a kód DPH v řádcích vlastní skupiny, terminál se známou
+pokladnou a osobou, barvu, dotaz, tisk a šířku z číselníků doplňku
+a jednoznačné pořadí kódů položek v české kolaci (kód s „CH“ uprostřed
+řady na C přejmenuj). Číselníky a výchozí hodnoty kas se čtou z definic
+doplňku `economy.pos`, ne z kopie v generátoru.
+
+**Doplněk v manifestu** příběh nepíše: generátor do `addons` zapíše
+`economy.pos`, protože sada nese kasy — stejně jako export, který uvádí
+jen doplňky, jejichž sekce má záznam.
+
+### Stránka s čárovými kódy
+
+`stories/<název>/carove-kody.html` vzniká spolu se sadou a zapisuje se jen
+při změně. Je to jeden soubor bez vnějších závislostí (čáry jako SVG,
+žádný skript), určený k **tisku na A4 ve skutečné velikosti**. Nese název,
+cenu a kód každé položky s čárovým kódem ve dvou oddílech — položky
+s tlačítkem na kase a položky bez tlačítka (ty najde jen čtečka nebo
+hledání) — a jeden **neznámý kód**, na který má kasa odpovědět, že
+položku nezná. Stránka do sady nepatří: sada má být shodná s exportem.
+Modul čar má 0,4 mm (jmenovitý rozměr EAN-13 je 0,33 mm), aby kódy četla
+i levná čtečka z papíru. Čtení skutečnou čtečkou ověřuje člověk.
 
 ## Jak sadu naseedovat a ověřit
 
@@ -187,6 +245,51 @@ téhož zdroje dat jinou sadou: `core_system_settings` reset přežije
 a `SetupSeeder` maže jen vyloučené klíče (id řad dokladů), takže sada
 bez `app.name` nechá v záhlaví název firmy z předchozí sady — v Nastavení
 → Aplikace ho pak smaž ručně.
+
+### Sada `prodejna`
+
+```bash
+php bin/shpd-server ds-create --name "Demo Prodejna" --language cs --country cz --no-cron
+cd /opt/shipard/data-sources/<id>
+php /cesta/k/repu/bin/shpd-ds dataset-seed /cesta/k/repu/demo/datasets/prodejna -y
+php /cesta/k/repu/bin/shpd-ds user-create --login=prodavac --name="Prodavač" --admin --password-stdin
+php /cesta/k/repu/bin/shpd-ds dataset-dump /tmp/prodejna-dump --force --name prodejna \
+    --title "Demo — Prodejna" --description "<description z manifestu>"
+diff -r /cesta/k/repu/demo/datasets/prodejna /tmp/prodejna-dump   # jen manifest.created
+```
+
+Doplněk **Maloobchodní kasa** zapne `dataset-seed` zdroji dat třídy
+`free` sám (manifest ho jmenuje v `addons`); z dashboardu jde sada nahrát
+stejně jako `it-servis` — formulář Nový zdroj dat i akce Nahrát datovou
+sadu. Po nahrání jde hned prodávat na adrese `/<id>/app/pos/`, žádný
+ruční krok není potřeba.
+
+Očekávaná varování nahrání jsou **právě dvě**: založení účetních položek
+z nabídky a `tlačítko položky SEZONA ve skupině „Různé“ dnes nejde prodat
+— bez ceny` (záměr, U16 — kasa takové tlačítko neukáže). Export nevaruje.
+
+Co má po nahrání sedět (ověřeno 2026-12-26 z konzole i z dashboardu): dvě
+kasy V pořádku — Hlavní kasa nabízí 22 z 23 tlačítek a kartu, Stánek
+8 tlačítek a jen hotovost; prodej **každé prodejné položky** (30 tlačítek
+obou kas a 15 položek bez tlačítka přes čárový kód) skončí prodejkou
+V pořádku se zaúčtováním bez chybového řádku a s vyrovnaným deníkem —
+hotovost na účet pokladny kasy (211100 / 211200), karta na 311100, tržba
+na 604100 s DPH podle skupiny, vratný obal mimo DPH na 379100, zaokrouhlení
+hotovosti na 548100 / 648100. Položka „Novinka“ se na kase najde, ale
+prodat nejde (bez daňové skupiny). Faktura s položkou „Sirup“ dostane
+k DUZP v roce 2026 kód snížené sazby a v roce 2027 základní; řádek s kódem
+druhého období nese varování o změně skupiny.
+
+**Po 1. 1. 2027** kasa prodává dál a ceny s DPH se nemění — položka
+vlastní skupiny drží cenu s DPH, mění se jen kód a rozpad na základ a daň
+(hlídá `tests/test_prodejna.py`). Zdroj dat nahraný ještě v roce 2026 ale
+nemá fiskální rok 2027: prodejka pak vznikne V pořádku **bez zaúčtování**.
+Rok založí další `ds-upgrade` (zakládá i rok následující po běžném), nebo
+člověk v Nastavení.
+
+**Meze sady:** nenese žádné prodejky ani jiné doklady (historii prodejů
+kasa ukazuje až po vlastním prodeji) ani vratku obalu; schránka `demo-prodejna@shipard.email` je pevná ze stejného
+důvodu jako u `it-servis`.
 
 ## Banka (fáze 2a, převody D26) a její meze
 

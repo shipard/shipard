@@ -195,6 +195,12 @@ Jádro sekci nezná: `dataset-seed` a `dataset-dump` ji berou z registru
 sekcí modulů aktivních ve zdroji dat a sada si o doplněk říká polem
 `addons` v manifestu (`docs/datasets.md`).
 
+Hotová sada na vyzkoušení kasy je demo sada **`prodejna`**
+(`demo/datasets/prodejna/`, #224): 40 položek, dvě pokladny a dvě kasy —
+po nahrání jde hned prodávat a ke čtečce je připravená stránka
+s čárovými kódy `demo/datasets/stories/prodejna/carove-kody.html`. Co
+sada nese a co má po nahrání sedět: `demo/datasets/README.md`.
+
 Jeden soubor = jedna kasa i se skupinami a tlačítky, formát
 `shpd.dataset.posRegister.v1` (schéma v `schemas/`, ručně psané `.jsonc`
 a z něj generované `.json`; názvy polí drží `Dataset\RegisterEnvelope`):

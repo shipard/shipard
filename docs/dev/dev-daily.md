@@ -277,8 +277,9 @@ v dashboardu:
    jazyk, zemi a instalační modul můžeš nechat, jak jsou.
 3. V poli **Data** vyber datovou sadu (testovací `cz-non-payer`, nebo
    demo sadu `it-servis` ze skupiny **Demo sady**) — dostaneš firmu
-   s doklady a došlou poštou; země se nastaví podle sady. Bez sady
-   vznikne prázdný zdroj dat.
+   s doklady a došlou poštou; země se nastaví podle sady. Demo sada
+   `prodejna` dá obchod se dvěma kasami připravený k prodeji
+   (`demo/datasets/README.md`). Bez sady vznikne prázdný zdroj dat.
 4. **Vytvořit zdroj dat**. Průběh se vypisuje do stránky; na konci je odkaz
    **Otevřít zdroj dat →**.
 5. Přihlas se loginem a heslem z kroku 2.

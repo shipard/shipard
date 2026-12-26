@@ -1,6 +1,6 @@
 # Datová sada: doplňky, platební terminály a kasy (#224)
 
-**Stav:** hotovo — 2026-12-26 (U1–U9); z vývojářského dashboardu neověřeno, ověří ho až sada „Prodejna“
+**Stav:** hotovo — 2026-12-26 (U1–U9); z vývojářského dashboardu ověřeno sadou „Prodejna“ (`demo-dataset-prodejna.md`)
 
 > Task pro Claude Code (5 commitů). Design: issue #224 (D4). První ze tří
 > tasků; druhý je sada „Prodejna“, třetí automatický průchod v prohlížeči.
@@ -208,7 +208,9 @@ Dnešní sady se nahrály beze změny výsledku: `tests/datasets/cz/non-payer`
 
 - **Vývojářský dashboard.** Argv úlohy se nemění (`dataset-seed <sada>
   --yes`), ale syntetická sada není v katalogu sad dashboardu — skutečný
-  běh ověří až sada „Prodejna“ (další task).
+  běh ověří až sada „Prodejna“ (další task). **Ověřeno 2026-12-26** sadou
+  `prodejna`: formulář Nový zdroj dat i Nahrát datovou sadu doplněk
+  zapnou a kasy založí (`demo-dataset-prodejna.md`).
 - **`realCopy` naživo.** Odmítnutí před jakoukoli změnou kryje unit test
   příkazu; jednorázový zdroj dat `--real-copy` by bez `ds-class set free`
   v terminálu nešel smazat.

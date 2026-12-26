@@ -585,7 +585,10 @@ smí názvy nést — tam jsou potřeba k práci.
   terminály → osoba číslem), má v `SetupExporter::TABLES` příznak
   `afterRecords` a nahrává ho druhý průchod `SetupSeeder` za osobami.
   Viz `docs/datasets.md` § 1 a § 3, `docs/modules.md` kap. 5 → Pole
-  `datasetSections`
+  `datasetSections`. Kasy nese demo sada **`prodejna`** — příběh druhu
+  `register` (prodejna bez dokladů; `demo/datasets/README.md`,
+  `docs/datasets.md` § 5), generovaná jako `it-servis` a shodná
+  s exportem; needituje se ručně
 - **Kontroly před vypnutím modulu** (#178 D10): co by vypnutím zůstalo
   viset, říká modul sám — pole `disableChecks` v `module.jsonc`
   (`{class, order?}`) a třída s rozhraním `Core\Module\ModuleDisableCheck`

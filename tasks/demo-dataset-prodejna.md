@@ -1,6 +1,6 @@
 # Demo sada „Prodejna“ a stránka s čárovými kódy (#224)
 
-**Stav:** naplánováno — upřesnění U10–U17 schválená 2026-12-26, připraveno k implementaci
+**Stav:** hotovo — 2026-12-26 (U10–U17); čtení stránky s čárovými kódy skutečnou čtečkou ověří člověk
 
 > Task pro Claude Code (4 commity). Design: issue #224 (D1–D3, D6). Druhý ze
 > tří tasků, navazuje na `dataset-pos-registers.md` (hotový). Třetí je
@@ -138,11 +138,43 @@ dashboard nepozná), oprava neshody `it-servis` (#163).
 
 ## Hotovo když
 
-- [ ] testy generátoru, cílené PHPUnit, celá unit sada
-- [ ] po nahrání sady jde na obou kasách prodávat bez ručního kroku,
+- [x] testy generátoru, cílené PHPUnit, celá unit sada
+- [x] po nahrání sady jde na obou kasách prodávat bez ručního kroku,
       z konzole i z dashboardu
-- [ ] sada shodná s exportem, `it-servis` beze změny
-- [ ] stránka s čárovými kódy se vytiskne na A4; čtení skutečnou čtečkou
-      ověří člověk
-- [ ] identity ověřené v ARES, žádná značka ani skutečná firma
-- [ ] dokumentace aktualizovaná, **Stav** a index tasků
+- [x] sada shodná s exportem, `it-servis` beze změny
+- [x] stránka s čárovými kódy se vytiskne na A4 (dvě strany); čtení
+      skutečnou čtečkou ověří člověk
+- [x] identity ověřené v ARES, žádná značka ani skutečná firma
+- [x] dokumentace aktualizovaná, **Stav** a index tasků
+
+## Jak to dopadlo (2026-12-26)
+
+- **Příběh prodejny má vlastní loader** (`invoicegen/registerstory.py`,
+  třída `RegisterStory`), ne nová pole v příběhu firmy — sdílí s ním jen
+  hlavičku, identity a načtení `setup/`. Doplněk v manifestu příběh
+  nenese: generátor ho odvodí z toho, že sada má kasy.
+- **Pořadí položek:** soubory jdou jako v exportu (`ORDER BY code`
+  v kolaci databáze). Generátor řadí bez kolace, proto loader odmítne
+  kódy, které by česká kolace seřadila jinak (chléb má kód `PECEN`).
+- **Vratný obal** je účetní položka se skupinou Mimo DPH a účtem 379100:
+  prodejka ho účtuje přímo na účet položky, bez řádku DPH.
+- **Neznámý kód** stránky je pořadové číslo 9 999 999 999; položka ho
+  nést nesmí.
+- **Ověřeno na jednorázových zdrojích dat `free`** (po ověření smazané):
+  nahrání z konzole, z dashboardu do nového zdroje dat i do existujícího
+  — pokaždé jen dvě očekávaná varování (účetní položky z nabídky, tlačítko
+  U16) a doplněk zapnutý sám; export se od sady liší jen
+  `manifest.created`. Prodej přes operace kasy: 45 prodejek (30 tlačítek
+  obou kas, 15 položek bez tlačítka přes čárový kód; na hlavní kase
+  střídavě hotově a kartou), všechny V pořádku, deník vyrovnaný a bez
+  chybového řádku. Totéž s pevným dnem 2. 1. 2027: stejných 45 prodejek
+  a stejné částky, liší se jen kód DPH položky vlastní skupiny. Faktura
+  s položkou U13: výchozí kód podle DUZP (2026 snížená, 2027 základní),
+  kód druhého období dává varování `vat_code_group_changed`.
+- **Všech 25 symbolů stránky** přečetla nezávislá knihovna ze snímku
+  stránky jako EAN-13 se správným kódem; skutečná čtečka z papíru zbývá
+  na člověku.
+- **Fiskální rok po Novém roce:** zdroj dat nahraný v roce 2026 nemá rok
+  2027 a prodejka pak vznikne bez zaúčtování, dokud rok nezaloží další
+  `ds-upgrade` — zapsáno v `demo/datasets/README.md`. Sada rok nést nemá
+  (fiskální roky zakládá nahrání jen z dat dokladů).

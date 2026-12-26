@@ -40,6 +40,9 @@ vstupními body:
 | `invoicegen/dumpshape.py` | záznamy ve tvaru `dataset-dump` — jediné místo s konstantami z PHP exportérů (pořadí klíčů, float vs. int, prune, řazení souborů a slugy per sekce; obálka karty majetku `asset_record` jako `AssetExporter`, dimenze řádku v pořadí zakázka → majetek) |
 | `invoicegen/pdfcache.py` | PDF přes Gotenberg jen při změně HTML (hash v `build-state.json` mimo sadu), jinak bajty z cílové složky |
 | `invoicegen/demo.py` | sestavení demo sady: `build_demo_dataset` (příběh → záznamy → soubory → `sync_tree`), manifest s `country`, `provision` a `counts` všech sekcí |
+| `invoicegen/registerstory.py` | příběh prodejny demo sady (druh `register`, #224 U10): `load_register_story` (soubory `story`, `partners`, `items`, `registers`, `setup/`) — bez období a dokladů; položky s jednou cenou, daňovou skupinou a čárovým kódem, kasy se skupinami a tlačítky, vlastní daňové skupiny a platební terminály v `setup/`; validace (tlačítko s neznámou položkou, kasa s neznámou pokladnou, karta bez výchozího terminálu, dva stejné čárové kódy, dvě ceny položky, pořadí kódů v české kolaci); chybějící číselníky doplní prázdné. Číselníky a výchozí hodnoty kas dává `catalogs.load_pos_catalog` z definic doplňku `economy.pos`; druh příběhu čte `story.story_kind` a sestavení větví `demo.build_demo_dataset` |
+| `invoicegen/ean.py` | EAN-13 z vnitřního rozsahu `20` (#224 U12): `check_digit`, `internal_ean` (pořadové číslo → kód s kontrolní číslicí), `ean_valid`; `UNKNOWN_SEQUENCE` = číslo vyhrazené pro neznámý kód stránky |
+| `invoicegen/barcodepage.py` | stránka s čárovými kódy příběhu prodejny (#224): `ean13_modules` / `ean13_bars` (kódování do 95 modulů podle tabulek L / G / R a parity první číslice), `barcode_svg` (symbol s klidovými zónami a číslicemi, rozměr v mm) a `barcode_page` (jeden soubor HTML bez vnějších závislostí pro tisk na A4: položky s tlačítkem, bez tlačítka a neznámý kód) |
 | `invoicegen/reporting.py` | očekávání pro ověření zaúčtování (`tasks/testing-phase3.md`): mapování variant na řádky přiznání DPH a oddíly KH (`tests/corpus/cz/vat-reporting.jsonc`), záznamy `expected/vat.json`, `expected/costs.json` (v Kč kurzem k účetnímu datu) a `expected/exchange-rates.json` v `Decimal` nezávisle na Shipardu |
 
 Vstupní body si přidávají `tools/invoice-generator` na `sys.path` a balík
@@ -58,3 +61,11 @@ Testy demo sady (`test_story`, `test_expand`, `test_demo`, …) používají
 jako fixture skutečný příběh `demo/datasets/stories/it-servis/` a PDF
 renderují falešným rendererem; sestavení s Gotenbergem dělá jen
 `demo/datasets/build.py`.
+
+Příběh prodejny má dvojí testy: `test_registerstory`, `test_ean`
+a `test_barcodepage` stojí na malé fixtuře `tests/data/register-story/`
+(testy si ji kopírují a kazí), `test_prodejna` na skutečném příběhu
+`demo/datasets/stories/prodejna/` — hlídá, co má sada ukázat, a že sada
+i stránka s čárovými kódy v repozitáři jsou přesně to, co generátor
+z příběhu sestaví. `test_datasetio` hlídá shodu seznamu číselníků
+s `SetupExporter::TABLES`.
