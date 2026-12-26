@@ -457,6 +457,7 @@ ID modulu přímo odpovídá cestě v souborovém systému:
 | `importConnectors` | object[] | Ne | Ne | Konektory cizích systémů pro převod dat (#185 U1): `{id, class}`, `id` = druh zdroje (`source.kind` balíku surové vrstvy), třída implementuje `ImportConnector` doplňku `imports.core`. `ConfigCompiler` je skládá do cfgItem `core.imports.connectors`; instance staví `ImportConnectors::fromConfig` (viz níže) |
 | `importPlanSteps` | object[] | Ne | Ne | Kroky, které modul přidává do plánu převodu dat (#185 D125): krok ve tvaru kroků plánu doplňku `imports.core` (`id`, `order`, `name`, `requires`, `areas`). Jádro kontroluje jen obálku; `ConfigCompiler` je skládá do cfgItem `core.imports.planSteps` (seznam, každý krok s polem `module`), pravidla plánu patří doplňku (viz níže) |
 | `importRecordFormats` | object[] | Ne | Ne | Formáty oblastí záznamů převodu dat (#185 D126): `{id, class}`, `id` = id výměnného formátu (`shpd.<oblast>.<název>.v<N>`), třída implementuje `RecordFormat` z `core.exchange`. `ConfigCompiler` je skládá do cfgItem `core.imports.recordFormats`; instance staví registr doplňku `imports.core` (viz níže) |
+| `datasetSections` | object[] | Ne | Ne | Sekce datové sady, které modul přidává (#224 U4): `{id, class}`, `id` = jméno složky sekce v sadě (`[a-z][a-zA-Z0-9]*`, jedinečné napříč moduly, ne sekce jádra sad ani `expected`), třída implementuje `DatasetSection` z `core.exchange`. Čte se z definic modulů, ne z kompilované konfigurace (viz níže) |
 | `importTransports` | object[] | Ne | Ne | Druhy přenosu snímku cizího systému do surové vrstvy (#185 D50): `{id, class}`, `id` = druh přenosu, třída implementuje `ImportTransport` doplňku `imports.core`. `ConfigCompiler` je skládá do cfgItem `core.imports.transports`; instance staví `ImportTransports::fromConfig` (viz níže) |
 | `hostingAddressKeyOwners` | object[] | Ne | Ne | Vlastníci adresních klíčů hostingu (#191 D29): `{id, class}`, třída implementuje `AddressKeyOwner` modulu `hosting.core`. `ConfigCompiler` je skládá do cfgItem `hosting.core.addressKeyOwners`; instance staví `AddressKeyOwners::fromConfig` (viz níže) |
 | `hostingMailLookupSources` | object[] | Ne | Ne | Zdroje záznamů lookupu mail-routeru (#191 D30): `{id, class}`, třída implementuje `MailLookupSource` modulu `hosting.core`. `ConfigCompiler` je skládá do cfgItem `hosting.core.mailLookupSources`; instance staví `MailLookupSources::fromConfig` (viz níže) |
@@ -1437,6 +1438,51 @@ Skutečný formát modulu: `shpd.buildings.contract.v1` doplňku Budovy
 (`Import\ContractRecordFormat`, `modules/facility/buildings/README.md`
 → Import smluv a krok převodu).
 
+### Pole `datasetSections`
+
+Sekce **datové sady**, kterou modul přidává k sekcím jádra (#224 U4,
+[datasets.md](datasets.md) § 1 → Sekce z modulů): složka souborů
+v sadě, které `dataset-dump` vyexportuje a `dataset-seed` nahraje.
+
+```jsonc
+"datasetSections": [
+    {"id": "posRegisters", "class": "Shipard\\Module\\Economy\\Pos\\Dataset\\PosRegistersSection"}
+]
+```
+
+`id` je **jméno složky** sekce a klíč v `counts` manifestu; duplicitní id
+v modulu je chyba při načtení. Třída implementuje
+`Shipard\Module\Core\Exchange\Dataset\DatasetSection`:
+
+| Metoda | Co dává |
+|--------|---------|
+| `schemasDir()` | adresář se schématy modulu |
+| `formatId()` | id formátu souborů bez verze (`shpd.dataset.posRegister`) — preflight validuje každý soubor proti `<formatId>.v1.json` |
+| `exporter(SectionExportContext)` | `RecordExporter` sekce (`exportAll()`, `exportByIds()`, `getWarnings()`) |
+| `seeder(SeedContext)` | `SectionSeeder` sekce |
+
+Exportér i seeder hlásí jako `section()` id z deklarace. Modul, který
+sekci přidává, závisí na `core.exchange`.
+
+- **Registr `DatasetSections` se skládá z definic modulů** (`ModuleLoader`),
+  ne z cfgItem — kontrola před nahráním potřebuje znát i sekce doplňku,
+  který sada teprve zapne (`addons` v manifestu). `ConfigCompiler` se
+  proto nemění.
+- Sekce platí jen pro **moduly aktivní ve zdroji dat**; nahrává se
+  a exportuje **za všemi sekcemi jádra** v pořadí modulů. Soubory sekce,
+  jejíž modul zdroj dat nemá a manifest o něj nežádá, jsou chyba kontroly
+  před nahráním.
+- Pravidla nad stromem hlídá `DatasetSectionRules` (`DatasetSectionsTest`):
+  id jedinečné napříč moduly, ne sekce jádra (`DatasetManifest::SECTIONS`)
+  ani vyhrazená složka `expected`, třída v namespace modulu
+  s rozhraním a bez argumentů konstruktoru, schéma verze 1 na místě.
+- Seeder zapisuje cestou dokumentů svého modulu a soubor drží v jedné
+  transakci; výjimku ze souboru hlásí jako `failed`, ne pádem nahrání.
+
+Skutečná sekce: kasy doplňku Maloobchodní kasa
+(`modules/economy/pos/README.md` → Kasy v datové sadě). Fixtura
+`tests/Fixtures/modules/test/datasetSection`.
+
 ### Pole `hostingAddressKeyOwners` a `hostingMailLookupSources`
 
 Dva body rozšíření hostingu (#191 D29, D30, `docs/hosting.md` §5.3c),
@@ -2356,7 +2402,7 @@ Příkaz zapíše `modules` v `config/main.json` a ve stejném procesu spustí `
 - **Nedokončeno** — selže-li upgrade, `main.json` zůstává změněný a změna je `incomplete` s koncem výpisu (D6). Stránka nabídne **Dokončit** = `ds-module finish <id>` (upgrade pod zámkem, změna `upgrade`). Úspěšný `ds-upgrade` — jakkoli spuštěný, i při nasazení — nedokončené změny uzavře (`completed_later`, U3).
 - **Kontroly před vypnutím** — pole `disableChecks` (kapitola 5): blok vypnutí v aplikaci nepustí, varování uživatel potvrdí (D10).
 
-**Jádro o doplňku neví.** Doplněk se napojuje jen přes body rozšíření — `extensions`, `documentEventHandlers`, `overviewBlocks`, `statusItems`, `periodicInvoicingSources`, `periodicInvoicingContributors`, `importConnectors`, `importTransports`, `importPlanSteps`, `importRecordFormats`, `hostingAddressKeyOwners`, `hostingMailLookupSources` (#191), položky do existujících sekcí přes `navSection`, vlastní sekce přes `navSections` / `settingsSections`, vlastní příkazy CLI přes `commands` / `serverCommands`, vlastní úlohy cronu přes `cronJobs`, vlastní sekci `server.json` přes `serverConfig`, taby a štítky detailu cizí tabulky přes `detailExtensions`, záložku jejího formuláře přes `formTabs`, štítky řádku jejího seznamu přes `rowDecorators`, akce jejího záznamu přes `recordActions` (#172), skupiny příloh jejího záznamu přes `attachmentGroups` (#202), výchozí data přes `provisioners` (#174 D28) a další pole z kapitoly 5. Příkaz i úlohu doplňku tak vidí jen zdroj dat, který ho má zapnutý — factory CLI ani dispatcher cronu se kvůli doplňku nemění. Stejně tak `ServerConfig`: nastavení doplňku na úrovni serveru čte třída doplňku ze své sekce, jádro pro ni getter nemá. Chybějící bod rozšíření je **změna jádra s vlastní issue**, řešená obecně, ne na míru jednomu doplňku. Formulář jádra proto sloupce doplňku nejmenuje; do formuláře a detailu cizí tabulky se doplněk napojuje celou vlastní záložkou — `formTabs` a `detailExtensions` (kapitola 5 → Pole `detailExtensions`, `formTabs` a `rowDecorators`, #172 D16–D19). Viewer ani formulář jádra se kvůli doplňku nemění a poskytovatel doplňku, který spadne, cizí detail, formulář ani seznam nerozbije.
+**Jádro o doplňku neví.** Doplněk se napojuje jen přes body rozšíření — `extensions`, `documentEventHandlers`, `overviewBlocks`, `statusItems`, `periodicInvoicingSources`, `periodicInvoicingContributors`, `importConnectors`, `importTransports`, `importPlanSteps`, `importRecordFormats`, `datasetSections` (#224), `hostingAddressKeyOwners`, `hostingMailLookupSources` (#191), položky do existujících sekcí přes `navSection`, vlastní sekce přes `navSections` / `settingsSections`, vlastní příkazy CLI přes `commands` / `serverCommands`, vlastní úlohy cronu přes `cronJobs`, vlastní sekci `server.json` přes `serverConfig`, taby a štítky detailu cizí tabulky přes `detailExtensions`, záložku jejího formuláře přes `formTabs`, štítky řádku jejího seznamu přes `rowDecorators`, akce jejího záznamu přes `recordActions` (#172), skupiny příloh jejího záznamu přes `attachmentGroups` (#202), výchozí data přes `provisioners` (#174 D28) a další pole z kapitoly 5. Příkaz i úlohu doplňku tak vidí jen zdroj dat, který ho má zapnutý — factory CLI ani dispatcher cronu se kvůli doplňku nemění. Stejně tak `ServerConfig`: nastavení doplňku na úrovni serveru čte třída doplňku ze své sekce, jádro pro ni getter nemá. Chybějící bod rozšíření je **změna jádra s vlastní issue**, řešená obecně, ne na míru jednomu doplňku. Formulář jádra proto sloupce doplňku nejmenuje; do formuláře a detailu cizí tabulky se doplněk napojuje celou vlastní záložkou — `formTabs` a `detailExtensions` (kapitola 5 → Pole `detailExtensions`, `formTabs` a `rowDecorators`, #172 D16–D19). Viewer ani formulář jádra se kvůli doplňku nemění a poskytovatel doplňku, který spadne, cizí detail, formulář ani seznam nerozbije.
 
 **Dokumentace doplňku** žije u modulu: `README.md` podle [documentation.md](documentation.md) a specifikace v `modules/{skupina}/{modul}/docs/` (vzor `modules/core/mail/docs/`) — do kořenového `docs/` patří jen obecná pravidla. Uživatelská dokumentace zůstává v `help/`, zadání v `tasks/`. Stránka nápovědy, která popisuje jen funkci doplňku, nese hlavičku `modules: [<id doplňku>]` (`scripts/help-index.py --check` hlídá, že modul existuje): asistent ji najde ve všech zdrojích dat a tam, kde doplněk zapnutý není, ji označí poznámkou, kdo a kde ho zapne — neskrývá ji, protože návod na zapnutí je právě na ní (#178 D13, [help-authoring.md](help-authoring.md) §3 a §7). Přehled všech modulů po druzích je v generovaném rozcestníku [`modules/README.md`](../modules/README.md) (`php scripts/modules-index.php`, `--check` běží v pre-commit hooku).
 

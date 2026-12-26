@@ -1,6 +1,6 @@
 # Datová sada: doplňky, platební terminály a kasy (#224)
 
-**Stav:** naplánováno — upřesnění U1–U9 schválená 2026-12-26, připraveno k implementaci
+**Stav:** hotovo — 2026-12-26 (U1–U9); z vývojářského dashboardu neověřeno, ověří ho až sada „Prodejna“
 
 > Task pro Claude Code (5 commitů). Design: issue #224 (D4). První ze tří
 > tasků; druhý je sada „Prodejna“, třetí automatický průchod v prohlížeči.
@@ -156,9 +156,68 @@ jen poštu, očekávání a kurzy.
 
 ## Hotovo když
 
-- [ ] cílené PHPUnit, integrační testy, celá unit sada
-- [ ] nahrání sady na čerstvý zdroj dat zapne doplněk a založí kasu bez
-      ručního kroku, z konzole i z vývojářského dashboardu
-- [ ] zdroj dat `realCopy` bez doplňku nahrání odmítne beze změny
-- [ ] kasa nastavená ručně projde export → nahrání → export beze změny
-- [ ] dokumentace a nápověda aktualizované, **Stav** a index tasků
+- [x] cílené PHPUnit, integrační testy, celá unit sada
+- [x] nahrání sady na čerstvý zdroj dat zapne doplněk a založí kasu bez
+      ručního kroku — **z konzole**; z vývojářského dashboardu neověřeno
+      (viz níže)
+- [x] zdroj dat `realCopy` bez doplňku nahrání odmítne beze změny — unit
+      testem příkazu, naživo ne (viz níže)
+- [x] kasa nastavená ručně projde export → nahrání → export beze změny
+- [x] dokumentace a nápověda aktualizované, **Stav** a index tasků
+
+## Výsledek (2026-12-26)
+
+Pět commitů podle kroků. Odchylky a rozhodnutí při implementaci:
+
+- **Registr sekcí se čte z definic modulů**, ne z kompilované konfigurace:
+  kontrola před nahráním musí znát sekci doplňku, který sada teprve zapne.
+  `ConfigCompiler` se nemění.
+- **Obálka kasy nese i `notice` a `sortOrder`** — pole odpovídají sloupcům,
+  bez nich by round-trip ztratil pořadí kas. Test nad definicí tabulky
+  hlídá, že nový sloupec kasy nebo tlačítka v obálce nechybí.
+- **Neprodejná položka (U8)**: dokument tlačítka čte značku `_dataset`
+  (`ButtonDocument::DATASET_KEY`); formulář ji poslat nemůže (klíč
+  s podtržítkem pustí jen jako vyjmenované virtuální pole).
+- **Seeder kas píše přes gateway bez vlastní transakce** — běžná gateway
+  by svým `begin` transakci souboru potvrdila a selhaná kasa (karta bez
+  terminálu) by po sobě nechala Koncept se skupinami. Odhalil to až
+  integrační test.
+- Nápověda k poli Kód šla s commitem 1 (funkce a nápověda v jednom
+  commitu), ne s commitem 5.
+
+**Ověření naživo** na dvou jednorázových zdrojích dat třídy `free`
+(`ds-create` → … → `ds-delete`, oba smazané):
+
+1. Syntetická sada (manifest s `addons`, pokladna, terminál a brána
+   s provozovatelem, tři položky, dvě kasy) na čerstvý zdroj dat bez
+   doplňku: nahrání doplněk zapnulo, změna je v evidenci jako dokončená
+   pozdějším upgradem, vznikly terminály i kasy; tlačítko položky bez ceny
+   dalo jediné varování. Operace `registers` nabídla jen kasu V pořádku,
+   `open` vrátila tlačítka bez neprodejného, prodej hotově i kartou skončil
+   prodejkou V pořádku (karta s výchozím terminálem). Export → nahrání →
+   export shodný kromě `name` a `created` manifestu; po druhém nahrání kasa
+   prodávala dál.
+2. Zdroj dat `060z-b` s kasou založenou ve formuláři: export → nahrání na
+   čerstvý zdroj dat → export shodný kromě `name`, `title` a `created`.
+
+Dnešní sady se nahrály beze změny výsledku: `tests/datasets/cz/non-payer`
+(`im3v-h`), `tests/datasets/cz/association` (`gsbg-b`),
+`demo/datasets/it-servis` (`360b-n`).
+
+**Co ověřené není:**
+
+- **Vývojářský dashboard.** Argv úlohy se nemění (`dataset-seed <sada>
+  --yes`), ale syntetická sada není v katalogu sad dashboardu — skutečný
+  běh ověří až sada „Prodejna“ (další task).
+- **`realCopy` naživo.** Odmítnutí před jakoukoli změnou kryje unit test
+  příkazu; jednorázový zdroj dat `--real-copy` by bez `ds-class set free`
+  v terminálu nešel smazat.
+- Zdroj dat `btpg-p` (kopie reálných dat s kasou) čeká na `ds-upgrade`
+  člověkem — teprve ten dá jeho kasám kód.
+- `DatasetE2eCommand` a `VideoRunCommand` si po nahrání drží původní
+  `DataSourceConfig`; dnes ji čtou jen pro spojení. Řeší task s průchodem
+  v prohlížeči.
+- Mezipaměť sady videí `/opt/shipard/run/video-datasets/it-servis/2026-10-27`
+  je starší než formát dokladu (#166) a kontrola před nahráním ji odmítá —
+  s tímto taskem nesouvisí; `video-run` staví sadu pro dnešní kotvu
+  vždy znovu.

@@ -1677,6 +1677,10 @@ sudo shpd-ds ds-module enable facility.buildings --no-upgrade
 sudo shpd-ds ds-module finish facility.buildings    # dokončí nedokončenou změnu
 ```
 
+Doplněk zapíná i `dataset-seed`, když o něj žádá manifest sady (`addons`,
+jen zdroj dat třídy `free`) — volá tento příkaz ve stejném procesu, takže
+platí táž pravidla a změna je v evidenci (#224).
+
 Moduly zdroje dat a zapínání **doplňků** (#170 D5,
 [`tasks/addon-modules.md`](../tasks/addon-modules.md); #178,
 [`tasks/addons-settings-page.md`](../tasks/addons-settings-page.md)).
@@ -1688,7 +1692,9 @@ v Nastavení — ta spouští tento příkaz na pozadí.
 
 **Pravidla** (co jde zapnout a vypnout) nejsou v příkazu, ale ve službě
 `Core\Module\DataSourceAddons`, kterou volá i stránka Doplňky (#178 D3);
-příkaz ke kódům pravidel jen skládá anglické věty. Službě říká, **kdo se
+příkaz ke kódům pravidel jen skládá anglické věty
+(`Core\Module\AddonRuleMessages` — tytéž věty vypíše kontrola doplňků
+datové sady, #224). Službě říká, **kdo se
 ptá** (#216 D5): s `--change=<id>` — proces spuštěný stránkou Doplňky — je
 to aplikace, jinak konzole. Liší se jen doplněk s `"offer": "none"`
 ([modules.md](modules.md) §9 → Pole `offer`): konzole ho zapne, vypne
@@ -3943,7 +3949,10 @@ sudo shpd-ds dataset-dump /tmp/web-demo --name=web-demo --title="Demo webu" --de
 
 Vyexportuje **celý DS** (všechny záznamy mimo koš, `docState != 90`) do
 složky sady: `setup/` (číselníky, které reset neobnoví), `persons/`,
-`items/`, `docs/`, `registry/`, `mail/` + `manifest.jsonc`. Soubory se
+`items/`, `docs/`, `registry/`, `mail/`, sekce modulů aktivních ve zdroji
+dat (kasy doplňku Maloobchodní kasa v `posRegisters/`, #224)
++ `manifest.jsonc`. Manifest nese `addons` — doplňky, jejichž sekce mají
+v sadě aspoň jeden záznam. Soubory se
 jmenují `NNNN-<slug>.jsonc` v deterministickém pořadí (přirozené klíče,
 ne interní id), přílohy záznamu leží v sidecar složce `NNNN-<slug>.files/`.
 Sekce modulů, které na DS nejsou aktivní, se vynechají. Věci, které formát
@@ -3977,7 +3986,21 @@ a zprávy se zapisují přímo přes Document hooky; přílohy do `att/`, analý
 zpráv jako snapshot (žádné volání AI). Vazby zpráva ↔ doklad se obnoví
 podle čísla dokladu. Fiskální roky se založí pro roky, do kterých spadají
 data sady; účetní položky z nabídky osnovy jen když o ně manifest žádá
-(`provision.accountingItems`, `docs/datasets.md` §1 a §3).
+(`provision.accountingItems`, `docs/datasets.md` §1 a §3). Platební
+terminály ze `setup/` se nahrávají až po osobách (odkazují na
+provozovatele) a sekce modulů — kasy — až za všemi sekcemi jádra.
+
+**Doplňky sady (#224 U2, U3):** manifest smí polem `addons` říct, které
+doplňky sada potřebuje. Zdroji dat třídy `free` je příkaz **zapne sám** —
+po potvrzení a před resetem voláním `ds-module enable <id> --no-upgrade`
+ve stejném procesu (stejná pravidla, politika modulů serveru i evidence
+změn jako z konzole; schéma založí `ds-upgrade` uvnitř resetu, s
+`--no-reset` běží zapnutí i s upgradem). Zdroj dat `realCopy` bez doplňku
+příkaz odmítne už v preflightu a vypíše, čím doplněk zapnout — moduly
+kopie reálných dat sada sama nemění. Doplněk, který zapnout nejde
+(neznámý, nepovolený politikou, bez modulu jádra, zdroj dat bez resetu),
+je chyba preflightu; stejně tak soubory sekce doplňku, o který manifest
+nežádá a zdroj dat ho nemá.
 
 **Třída dat (#126 D7, D11):** před dotazem příkaz vypíše `Data class: free`
 nebo `Data class: realCopy — <účel | no purpose set>`; u kopie reálných dat

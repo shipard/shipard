@@ -26,6 +26,8 @@ sada/
   registry/NNNN-<slug>.files/<soubor> # přílohy dokumentu spisovny
   mail/NNNN-<slug>.jsonc              # shpd.mail.incomingMessage.v1
   mail/NNNN-<slug>.files/<soubor>     # přílohy zprávy (vč. raw .eml)
+  <sekce modulu>/NNNN-<slug>.jsonc    # sekce, kterou přidává modul (#224, níže „Sekce z modulů“) —
+                                      #   dnes posRegisters/ doplňku Maloobchodní kasa
   expected/…                          # volitelné: očekávání pro dataset-verify (#103 F3,
                                       # docs/test-corpus.md § 17) — seed ji ignoruje, do counts nejde
 ```
@@ -72,6 +74,7 @@ sada/
   "country": "cz",                    // volitelné — země vlastní firmy (#103 D24)
   "profile": "vat-payer",             // volitelné, informativní (profil korpusu)
   "provision": { "accountingItems": "all" },   // volitelné — jednorázové akce seedu (#103 D22)
+  "addons": ["economy.pos"],          // volitelné — doplňky, které sada potřebuje (#224 U2)
   "counts": { "setup": 5, "persons": 12, "items": 8, "docs": 15, "registry": 4, "mail": 6 }
 }
 ```
@@ -95,6 +98,26 @@ Volitelná pole z #103 F2 (`tasks/testing-phase2.md`):
   `dataset-seed` po úspěšném resetu nastaví na `free` (`docs/cli.md`
   § `dataset-seed`). Nabídka zůstává jednorázová akce
   (`docs/ds-setup.md` D18) — `ds-upgrade` položky nevrací ani nedoplňuje.
+- `addons` (#224 U2, U3) — seznam id modulů (`skupina.modul`, bez
+  opakování), které sada potřebuje zapnuté: doplňky a moduly z dalších
+  kořenů. Jiný tvar = chyba manifestu. Kontrolu dělá preflight
+  (`DatasetAddons`) týmiž pravidly jako `ds-module enable` z konzole
+  (`DataSourceAddons`, kanál `Console`):
+  - doplněk je ve zdroji dat **zapnutý** → nic;
+  - zdroj dat třídy **`free`** → nahrání ho zapne samo (§ 3). Co zapnout
+    nejde — neznámý modul, modul jádra, doplněk bez povolení v politice
+    modulů serveru, doplněk, kterému ve zdroji dat chybí modul jádra — je
+    chyba preflightu se stejnou větou jako z `ds-module`
+    (`AddonRuleMessages`);
+  - jiná třída dat (**`realCopy`**) → chyba preflightu s příkazem
+    `shpd-ds ds-module enable <id>`: moduly kopie reálných dat sada sama
+    nemění;
+  - zapnutí potřebuje reset — na zdroji dat, kde `ds-reset` nesmí běžet
+    (produkce mimo režim převodu), je to chyba předem.
+
+  Soubory v **sekci modulu**, jehož doplněk manifest neuvádí a zdroj dat ho
+  nemá, jsou chyba preflightu — sada by je tiše ztratila. `dataset-dump`
+  pole píše sám: doplňky, jejichž sekce mají v sadě aspoň jeden záznam.
 
 ### Sekce `setup/` (R1)
 
@@ -120,6 +143,7 @@ které jsou uživatelská data. Sada proto nese (`SetupExporter::TABLES`):
 | `asset_type_groups.jsonc` | `economy_assets_type_groups` | `name` | skupiny typů majetku |
 | `asset_types.jsonc` | `economy_assets_types` | `name` | typy majetku: skupina typů názvem, výchozí účetní skupina kódem; sekce `assets/` odkazuje typ názvem a účetní skupinu kódem |
 | `vat_groups.jsonc` | `economy_items_vat_groups` | `code` | jen **vlastní** daňové skupiny položek (`system_code IS NULL`, #223 U32) — položky v sadě na ně odkazují polem `vatGroup` kódem. Základní skupiny (`standard`, `reduced`, …) založí `ds-upgrade` a sada je nenese; přejmenování základní skupiny se proto nepřenáší |
+| `payment_terminals.jsonc` | `economy_codebooks_payment_terminals` | `code` | platební terminály a brány (#224 U5): pokladna kódem, provozovatel (`partner`) **číslem osoby** (`personId`) — jediný soubor sekce, který smí odkázat na záznam sady, a proto se nahrává **až po osobách** (níže „Soubor po záznamech“). Terminál s osobou bez čísla se přenese bez ní jako Koncept (dump varuje); brána nemá pokladnu |
 | `vat_groups_rows.jsonc` | `economy_items_vat_group_rows` | `vat_group` + `country` + `valid_from` | přiřazení kódů DPH vlastním skupinám (U33): skupina kódem, jen řádky skupin, které nese `vat_groups.jsonc`. **Prázdná platnost od je platná hodnota klíče** — řádek bez ní se přenáší a páruje jako každý jiný. Soubor se seeduje abecedně až za `vat_groups.jsonc` |
 
 Řádky = sloupce tabulky bez `id`, `docStateMain` a auditních sloupců. Seed =
@@ -149,6 +173,16 @@ pro jednu tabulku (#223):
   a nepřenáší se (dump varuje); seed takový sloupec páruje přes
   `IS NULL` a klíč smí v řádku souboru chybět.
 
+- `afterRecords` — **soubor po záznamech** (#224 U5): tabulka, jejíž
+  řádky odkazují na záznamy sady. `SetupSeeder` běží dvakrát: první
+  průchod (před osobami) takový soubor přeskočí beze stopy v souhrnu,
+  druhý (`new SetupSeeder(afterRecords: true)`, za osobami a položkami,
+  před zakázkami a doklady) zpracuje jen jej. Oba hlásí do sekce `setup`,
+  takže `counts.setup` dál počítá soubory;
+- `draftWithout` — sloupce s odkazem, bez kterých záznam nesmí být
+  potvrzený: míří-li odkaz na záznam bez přirozeného klíče, řádek se
+  přenese bez něj **jako Koncept** a dump varuje.
+
 **Cizí klíče přes přirozený klíč** (`SetupReferences`, #131 fáze 2b D29)
 — fasáda sad nad obecným `ReferenceResolver` (#166 D8,
 `docs/exchange-format.md` § 8). Říká, kam FK sloupec sady ukáže a jak se
@@ -170,6 +204,10 @@ hodnota překládá tam (dump) a zpět (seed):
 - `economy_accounting_accounts` v sekci setup → číslo účtu s benevolentním
   hledáním jako dřív (chybějící analytika = `null`, ohlásí ji až engine) —
   výjimka `SetupSeeder`, ne resolveru;
+- osoba (`base_persons_persons` → číslo osoby) **jen v souboru po
+  záznamech** — `SetupReferences::RECORD_TABLES` platí jen pro instanci
+  druhého průchodu (`withRecords: true`); v běžném souboru sekce setup
+  zůstává osoba nepřenosná;
 - ostatní reference se s varováním vynechají — **i na tabulku, která
   přirozený klíč má** (osoby, položky, doklady): sekce setup je nenese,
   odkaz by na cílovém zdroji dat neměl kam ukázat.
@@ -177,6 +215,39 @@ hodnota překládá tam (dump) a zpět (seed):
 Nenalezený nebo nejednoznačný klíč je chyba řádku (soubor `failed`) — nikdy
 tiché vynechání ani první nalezený. Záznam v koši se nepočítá, archivovaný
 ano.
+
+### Sekce z modulů (`datasetSections`, #224 U4)
+
+Sekce výše zná jádro datových sad (`DatasetManifest::SECTIONS`). Další
+sekci přidá **modul** — typicky doplněk — polem `datasetSections` ve svém
+`module.jsonc` a třídou s rozhraním `Dataset\DatasetSection`
+(`docs/modules.md` kap. 5 → Pole `datasetSections`); jádro sad doplněk
+nejmenuje.
+
+- **Id sekce = jméno složky** v sadě a klíč v `counts`. Je jedinečné
+  napříč moduly a nesmí se shodovat se sekcí jádra ani s `expected`
+  (`DatasetSectionRules`, hlídá `DatasetSectionsTest` nad stromem
+  modulů).
+- Registr `DatasetSections` se skládá **z definic modulů**, ne z kompilované
+  konfigurace: preflight tak zná i sekce doplňku, který se teprve zapne.
+  Sekce platí jen pro moduly aktivní ve zdroji dat (po zapnutí doplňků
+  z `addons`).
+- Sekce dodává adresář se schématem (`<formatId>.v<N>.json`), exportér
+  (`RecordExporter`) a seeder (`SectionSeeder`). Preflight validuje soubory
+  sekce proti jejímu schématu.
+- **Pořadí:** sekce modulů se nahrávají i exportují **za všemi sekcemi
+  jádra** v pořadí modulů — smí tedy odkazovat na cokoli ze sady (osoby,
+  položky, číselníky), jádro na ně ne.
+- `DatasetWriter::create()` při přepisu sady uklízí i složky sekcí všech
+  modulů stromu.
+
+**Kasy** (`posRegisters/`, formát `shpd.dataset.posRegister.v1`, doplněk
+`economy.pos`): jeden soubor = kasa se skupinami a tlačítky; pokladna
+a položky kódem, stav `draft` / `confirmed` / `archived`. Nahrává se cestou
+dokumentů, soubor v jedné transakci; kasa s kódem, který zdroj dat už má,
+se přeskočí a tlačítko s položkou, kterou dnes nejde prodat, vznikne
+s varováním. Obálku, pravidla exportu a nahrání popisuje
+`modules/economy/pos/README.md` → Kasy v datové sadě.
 
 ### Obálka zakázky `shpd.dataset.workOrder.v1` (#131 fáze 2b, D30)
 
@@ -398,6 +469,11 @@ před doklady), `BankStatementExporter`
 `exportByIds()` (R7 — integrační test) a `getWarnings()`; varování příkaz
 vypíše, exit code zůstává 0.
 
+Za exportéry jádra běží **exportéry sekcí modulů** aktivních ve zdroji dat
+(`DatasetSections`, § 1 „Sekce z modulů“) a manifest dostane `addons` =
+doplňky, jejichž sekce mají aspoň jeden záznam. Zdroj dat s doplňkem bez
+záznamů (žádná kasa) tak dá sadu, která o doplněk nežádá.
+
 **Kurzovní lístky** (#121 D10, U7): sekce `exchangeRates/` nese právě ty
 lístky, které `ExchangeRateResolver` použije pro účetní data dokladů
 (`accounting_date`) a návrhů z pošty (`canonicalJson.dates.accountingDate`,
@@ -498,17 +574,26 @@ sada nese v `assets/`; po seedu ho založí znovu Odpisy za období
    (`country`, #103 D24), každý soubor proti schématu (objektová forma —
    `{}` nesmí zdegenerovat na `[]`), sémantické validátory
    (`PersonValidator`, `ItemValidator`, `DocumentValidator`), přítomnost
-   příloh, `counts`. Chyba = nic se nemění.
+   příloh, `counts`; doplňky z `addons` a soubory sekcí modulů (§ 1,
+   #224). Chyba = nic se nemění — ani moduly zdroje dat.
 2. Potvrzení (bez `-y`).
 3. Čerstvý DS po `ds-create` nemá schéma (`core_system_settings` chybí) →
    `ds-upgrade` ve stejném procesu, aby měl zápis nastavení kam (jen
    v reset režimu). `ds-create --country cz --no-cron` → `dataset-seed`
    tedy funguje bez ručního mezikroku.
-4. `setup/settings.jsonc` → `SettingsStore` (jen v reset režimu).
-5. `ds-reset --yes` delegací ve stejném procesu (respektuje `enableReset`).
+4. **Zapnutí doplňků** z `addons`, které zdroj dat nemá (jen třída `free`,
+   #224 U3): `ds-module enable <id> --no-upgrade` ve stejném procesu —
+   stejná cesta, pravidla i evidence změn jako z konzole. Schéma doplňku
+   založí `ds-upgrade` uvnitř resetu a nedokončenou změnu tím uzavře;
+   s `--no-reset` běží zapnutí i s upgradem. Selhané zapnutí nahrání
+   ukončí před resetem.
+5. `setup/settings.jsonc` → `SettingsStore` (jen v reset režimu).
+6. `ds-reset --yes` delegací ve stejném procesu (respektuje `enableReset`).
    `--no-reset` krok přeskočí: osoby a položky jedou v `mergeAdd`, duplicitní
-   číslo dokladu / kód zprávy je chyba záznamu.
-6. `DatasetSeeder` → seedery v pořadí sekcí (`SectionSeeder`):
+   číslo dokladu / kód zprávy je chyba záznamu. Poté se konfigurace zdroje
+   dat **načte znovu** — seedery vidí moduly a tabulky právě zapnutých
+   doplňků.
+7. `DatasetSeeder` → seedery v pořadí sekcí (`SectionSeeder`):
    `SetupSeeder`; **`FiscalYearsSeeder`** (#103 D23, `modules/economy/codebooks/src/Dataset/`):
    projde data sady — `docs/*.jsonc` `dates.{issueDate, accountingDate,
    taxPointDate, vatObligationDate}`, `mail/*.jsonc` `receivedAt` a tatáž
@@ -531,7 +616,8 @@ sada nese v `assets/`; po seedu ho založí znovu Odpisy za období
    `ItemDocument`); založená i existující položka = `ok`, účet mimo osnovu =
    `skipped` s varováním, neznámý kód nebo nedostupná nabídka = chyba.
    Oba kroky běží i s `--no-reset` (idempotentní). Pak `PersonSeeder`,
-   `ItemSeeder`, **`WorkOrderSeeder`** (#131 fáze 2b,
+   `ItemSeeder`, druhý průchod `SetupSeeder` pro soubory po záznamech
+   (platební terminály, § 1), **`WorkOrderSeeder`** (#131 fáze 2b,
    `modules/economy/workOrders/src/Dataset/`, jen s tabulkami zakázek:
    obálka → payload importu s id → `WorkOrderImportApplier`; před doklady,
    protože ty zakázku odkazují číslem), **`AssetSeeder`** (#131 fáze 2c,
@@ -553,13 +639,14 @@ sada nese v `assets/`; po seedu ho založí znovu Odpisy za období
    i období výpisů.
    `RegistrySeeder`, `MailSeeder` (zpráva + přílohy přes
    `AttachmentService` + analýzy + lineage `target_table_id/target_row` ↔
-   `source_message`; jedna zpráva = jedna transakce).
-7. Souhrn ok / failed / skipped per sekce (sekce `fiscalYears`,
+   `source_message`; jedna zpráva = jedna transakce). Nakonec **seedery
+   sekcí modulů** (§ 1 „Sekce z modulů“) — kasy doplňku `economy.pos`.
+8. Souhrn ok / failed / skipped per sekce (sekce `fiscalYears`,
    `accountingItems`, `workOrderPeriods` a `assetEvents` nemají soubory
    ani `counts`),
    varování, chyby;
    nenulový exit code při jakékoli chybě záznamu.
-8. Záznam sady v `config/main.json` (#103 F6b D59): po úspěšném seedu
+9. Záznam sady v `config/main.json` (#103 F6b D59): po úspěšném seedu
    s resetem `dataset: {name, hash, seededAt}` (`hash` =
    `EvalRunStore::datasetHash()` nad `mail/` + `expected/` + `exchangeRates/`,
    #103 D81), smazaný už na
@@ -610,6 +697,14 @@ Vědomé normalizace a limity fáze 1:
   Základní skupinu, kterou někdo přejmenoval nebo archivoval, cílový
   zdroj dat dostane od `ds-upgrade` ve výchozí podobě. Položka ve skupině
   v koši se exportuje bez skupiny (varování dumpu).
+- Doplňky a kasy (#224): ověřeno 2026-12-26 na jednorázovém zdroji dat —
+  sada s `addons` na čerstvém zdroji dat třídy `free` zapne doplněk
+  a založí terminály i kasy, kasa pak prodává hotově i kartou; dump →
+  seed → dump je shodný kromě `name` a `created` manifestu. Sada nenese
+  kasu zařízení ani rozpracované a dokončené prodeje (prodejky ano —
+  jsou to doklady); kasu, která ve zdroji dat už je, seed nepřepíše;
+  V opravě se vrátí jako V pořádku. Terminál s provozovatelem bez čísla
+  osoby se vrátí jako Koncept bez osoby.
 - `app.icon` / `app.companyLogo` (soubory v `branding/`) se nepřenáší.
 - Fiskální roky po resetu zakládá provisioner jen pro aktuální rok; roky
   dat sady doplní `FiscalYearsSeeder` (§3).

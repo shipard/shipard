@@ -322,7 +322,13 @@ smí názvy nést — tam jsou potřeba k práci.
   `/app/pos/` (`tasks/pos-sale-screen.md`) s **úhradou**
   (`tasks/pos-payment.md`); nabízí se na stránce Doplňky. **Kasa** je prodejní
   místo, **pokladna** účetní místo hotovosti (kasa má právě jednu), prodej
-  se účtuje **prodejkou** — pojmy se nezaměňují. Skupiny a tlačítka nemají
+  se účtuje **prodejkou** — pojmy se nezaměňují. Kasa má **kód** (`code`,
+  přirozený klíč; návrh z názvu `RegisterCodeGenerator`, starším řádkům ho
+  doplní provisioner doplňku) a jde do datové sady sekcí `posRegisters/`
+  (`Dataset\PosRegistersSection`, #224: kasa se skupinami a tlačítky,
+  pokladna a položky kódem, nahrání cestou dokumentů, kasa se známým kódem
+  se přeskočí; neprodejnou položku pustí na tlačítko jen značka
+  `ButtonDocument::DATASET_KEY`, kterou formulář poslat nemůže). Skupiny a tlačítka nemají
   vlastní stavy a jdou měnit jen u kasy v Konceptu a V opravě (zámky podle
   rodiče). Jestli tlačítko dnes jde prodat a za kolik, říká jen
   `ButtonAvailability` (položka, platnost, daňová skupina plátce, cena) —
@@ -563,6 +569,23 @@ smí názvy nést — tam jsou potřeba k práci.
   selhaný upgrade = `incomplete` → **Dokončit** (`ds-module finish`),
   úspěšný `ds-upgrade` nedokončené změny uzavře. Viz `docs/modules.md` §9,
   `docs/rest-api.md` (`/_ui/addons…`), `docs/frontend.md` → Stránka Doplňky
+- **Datová sada z modulů** (#224 U2–U5, `tasks/dataset-pos-registers.md`):
+  manifest sady smí polem `addons` říct, které doplňky potřebuje —
+  kontrolu dělá `Dataset\DatasetAddons` pravidly `DataSourceAddons`
+  (kanál `Console`, věty `Core\Module\AddonRuleMessages` sdílené
+  s `ds-module`): zdroji dat třídy `free` je `dataset-seed` zapne sám
+  (`ds-module enable --no-upgrade` před resetem, pak nová
+  `DataSourceConfig`), `realCopy` bez doplňku je chyba preflightu a nic se
+  nemění. **Sekci sady přidá modul** polem `datasetSections` (`{id,
+  class}`, id = složka v sadě) a třídou s rozhraním
+  `Dataset\DatasetSection` (schéma, exportér, seeder) — registr
+  `DatasetSections` se čte z definic modulů, ne z cfgItem, sekce modulů
+  jdou za všemi sekcemi jádra a pravidla hlídá `DatasetSectionRules` nad
+  stromem. Soubor sekce `setup/`, který odkazuje na záznam sady (platební
+  terminály → osoba číslem), má v `SetupExporter::TABLES` příznak
+  `afterRecords` a nahrává ho druhý průchod `SetupSeeder` za osobami.
+  Viz `docs/datasets.md` § 1 a § 3, `docs/modules.md` kap. 5 → Pole
+  `datasetSections`
 - **Kontroly před vypnutím modulu** (#178 D10): co by vypnutím zůstalo
   viset, říká modul sám — pole `disableChecks` v `module.jsonc`
   (`{class, order?}`) a třída s rozhraním `Core\Module\ModuleDisableCheck`
