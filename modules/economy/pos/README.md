@@ -187,6 +187,58 @@ jiná kasa mimo koš s aspoň jednou skupinou.
   kolik a proč („Nepřevzatých tlačítek: 2 — bez ceny (1×), položka je
   v archivu (1×)“). Skupina vznikne i bez tlačítek.
 
+## Kasy v datové sadě (`Dataset\`)
+
+Doplněk přidává do datové sady sekci **`posRegisters/`** (#224 U6–U9) —
+bod rozšíření `datasetSections`, třída `Dataset\PosRegistersSection`.
+Jádro sekci nezná: `dataset-seed` a `dataset-dump` ji berou z registru
+sekcí modulů aktivních ve zdroji dat a sada si o doplněk říká polem
+`addons` v manifestu (`docs/datasets.md`).
+
+Jeden soubor = jedna kasa i se skupinami a tlačítky, formát
+`shpd.dataset.posRegister.v1` (schéma v `schemas/`, ručně psané `.jsonc`
+a z něj generované `.json`; názvy polí drží `Dataset\RegisterEnvelope`):
+
+```jsonc
+{
+  "format": "shpd.dataset.posRegister.v1",
+  "register": {
+    "code": "hlavni-kasa", "name": "Hlavní kasa", "cashDesk": "POK",
+    "state": "confirmed", "payCash": true, "payCard": true
+  },
+  "groups": [
+    { "name": "Nápoje", "buttons": [
+      { "item": "KAVA", "color": "blue" },
+      { "item": "CAJ", "label": "Čaj velký", "ask": "quantity" }
+    ] }
+  ]
+}
+```
+
+- **Pokladna a položka kódem** (přirozený klíč tabulky), kasa svým kódem.
+  Pořadí skupin a tlačítek je pořadí v souboru.
+- **Stav** `draft` / `confirmed` / `archived`; V opravě se přenáší jako
+  `confirmed`, kasa v koši vůbec. Chybějící pole kasy = výchozí hodnota
+  sloupce, u tlačítka výchozí barva a dotaz.
+- **Export** (`RegisterExporter`) píše kasu celou, tlačítko bez výchozích
+  hodnot. Kasa bez kódu, kasa s pokladnou bez kódu a tlačítko s položkou
+  bez kódu se nepřenášejí a export varuje.
+- **Nahrání** (`RegisterSeeder`) jde cestou dokumentů: kasa v Konceptu →
+  skupiny → tlačítka → cílový stav, **soubor v jedné transakci**
+  (`NestedTransaction` + gateway bez vlastní transakce). Zámky se
+  neobcházejí a kasa s kartou bez výchozího terminálu pokladny do
+  V pořádku nejde — chyba souboru, nic nezůstane.
+- Neznámá pokladna nebo položka je chyba souboru ještě před zápisem.
+  **Kasa s kódem, který zdroj dat už má (i v koši), se přeskočí** — sada
+  kasu nepřepisuje.
+- **Neprodejná položka tlačítku nebrání** (U8): tlačítko vznikne a nahrání
+  varuje důvodem z `ButtonAvailability`. Dokument tlačítka k tomu čte
+  značku `ButtonDocument::DATASET_KEY` (`_dataset`) — přeskočí jen kontrolu
+  prodejnosti a do databáze ji nepustí; formulář ji poslat nemůže.
+
+Platební terminály a brány nese sekce `setup/` jádra (soubor
+`payment_terminals.jsonc`, nahrává se až po osobách).
+
 ## Texty
 
 | Katalog | Co nese | Čte |
@@ -489,8 +541,9 @@ s prázdným prodejem a jen když ji neurčilo zařízení.
 - Vynucení kasy zařízení na serveru — `deviceId` je nápověda (výše).
 - Rozdělená úhrada, QR platba, propojení s platebním terminálem, slevy
   a zákazník na prodejce.
-- Datové sady a převod nastavení kasy ze starého Shipardu — kasa nemá
-  přirozený klíč ani původ záznamu.
+- Převod nastavení kasy ze starého Shipardu — kasa nemá původ záznamu.
+- Datová sada nenese kasu zařízení ani rozpracované a dokončené prodeje;
+  kasu, která ve zdroji dat už je, nepřepíše.
 
 ## Testy
 
@@ -499,14 +552,17 @@ s prázdným prodejem a jen když ji neurčilo zařízení.
   a úklid; `Sale/` — řádky prodeje, uložení a souběh, otevření kasy, zápis,
   hledání položek, částky k úhradě, pokyn prodejky, úhrada (`SalePaymentTest`
   — opakování, souběh, odmítnutí, selhání uprostřed) a dnešní prodeje; `Device/` — čtení kasy a pokladny zařízení, kontrola
-  při uložení zařízení, záložka Kasa.
+  při uložení zařízení, záložka Kasa; `Dataset/` — export kas do sady
+  a co nahrání rozhodne před zápisem.
 - `tests/Integration/Pos/` — smazání skupiny s tlačítky, pořadí a přesun,
   zámek potvrzené kasy, převzetí tlačítek, prodej přes runner miniaplikací
   (`SalesTest`), úhrada se skutečným applierem a handlery dokladů
   (`PaymentTest` — vlastní pokladna s řadou, druhé spojení pro souběh,
   dnešní prodeje s hranicí dne, stornem a košem; test
   obsazeného zámku čeká 10 s), kasa na zařízení přes formulář zařízení a operaci
-  `registers` (`DeviceRegisterTest`). Zapisují, proto jen nad zdrojem dat
+  `registers` (`DeviceRegisterTest`), kasy v datové sadě — nahrání, export
+  a opakované nahrání (`DatasetRegistersTest`), kasa ze sady otevřená
+  a zaplacená hotově i kartou (`PaymentTest`). Zapisují, proto jen nad zdrojem dat
   třídy `free` se zapnutým doplňkem; jinak se přeskočí.
 - `frontend/tests/Unit/pos/` — čisté funkce obrazovky (částky, řádky,
   ukládání a souběh, úhrada a výpadek v každém jejím okamžiku, tisk

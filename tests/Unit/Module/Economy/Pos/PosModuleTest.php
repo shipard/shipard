@@ -389,6 +389,50 @@ class PosModuleTest extends TestCase
         $this->assertFalse($columns['open_drawer']->nullable);
     }
 
+    public function testRegistersAreADatasetSectionWithItsOwnSchema(): void
+    {
+        // #224 U6: sekce `posRegisters/` — deklarace, schéma ve dvou kopiích
+        // a pole obálky, která odpovídají sloupcům tabulek.
+        $this->assertSame(
+            [['id' => 'posRegisters', 'class' => \Shipard\Module\Economy\Pos\Dataset\PosRegistersSection::class]],
+            self::module()['datasetSections'],
+        );
+        $section = new \Shipard\Module\Economy\Pos\Dataset\PosRegistersSection();
+        $this->assertSame('posRegisters', $section::ID);
+        $this->assertSame(realpath(self::MODULE . '/schemas'), realpath($section->schemasDir()));
+
+        $base = self::MODULE . '/schemas/' . $section->formatId() . '.v1';
+        $schema = JsoncParser::parseFile($base . '.jsonc');
+        $this->assertSame($schema, json_decode((string) file_get_contents($base . '.json'), true), 'schéma má dvě shodné kopie');
+        $envelope = \Shipard\Module\Economy\Pos\Dataset\RegisterEnvelope::class;
+        $this->assertSame($envelope::FORMAT, $schema['properties']['format']['const']);
+
+        $registerFields = array_keys($schema['properties']['register']['properties']);
+        $this->assertEqualsCanonicalizing(
+            [...array_keys($envelope::REGISTER_FIELDS), 'cashDesk', 'state'],
+            $registerFields,
+        );
+        $this->assertSame(array_keys($envelope::STATES), $schema['properties']['register']['properties']['state']['enum']);
+        $registerColumns = self::columns('economy_pos_registers');
+        foreach ($envelope::REGISTER_FIELDS as $field => $column) {
+            $this->assertArrayHasKey($column, $registerColumns, $field);
+        }
+        // Obálka nese všechny sloupce kasy kromě systémových — nový sloupec patří i do sady.
+        $carried = [...array_values($envelope::REGISTER_FIELDS), 'cash_desk', 'docState'];
+        $this->assertEqualsCanonicalizing(
+            array_values(array_diff(array_keys($registerColumns), ['id', 'docStateMain'])),
+            $carried,
+        );
+
+        $buttonSchema = $schema['properties']['groups']['items']['properties']['buttons']['items']['properties'];
+        $this->assertEqualsCanonicalizing([...array_keys($envelope::BUTTON_FIELDS), 'item'], array_keys($buttonSchema));
+        $this->assertEqualsCanonicalizing(
+            array_values(array_diff(array_keys(self::columns('economy_pos_buttons')), ['id', 'button_group', 'order_pos'])),
+            [...array_values($envelope::BUTTON_FIELDS), 'item'],
+        );
+        $this->assertSame(['name', 'buttons'], array_keys($schema['properties']['groups']['items']['properties']));
+    }
+
     public function testGroupsAndButtonsFollowTheRegisterAndCascade(): void
     {
         $groups = TableDefinition::fromArray(self::table('economy_pos_groups'));

@@ -104,6 +104,32 @@ class ButtonDocumentTest extends TestCase
         $this->assertSame([], $this->codes($doc, ['button_group' => 2, 'item' => 7, 'ask' => 'price']));
     }
 
+    public function testDatasetMayPutAnUnsellableItemOnAButton(): void
+    {
+        // #224 U8: nahrání datové sady tlačítko založí, i když položku dnes
+        // prodat nejde; značka se do databáze nedostane. Ostatní pravidla platí.
+        $doc = $this->doc([
+            7 => self::item(['vat_group' => null]),
+            8 => self::item(['sales_price_with_vat' => null]),
+            9 => self::item(['docState' => 70]),
+        ]);
+        $this->assertSame('_dataset', ButtonDocument::DATASET_KEY);
+
+        foreach ([7, 8, 9, 99] as $item) {
+            $this->assertNotSame([], $this->codes($doc, ['button_group' => 2, 'item' => $item]), "položka {$item} ve formuláři neprojde");
+            $this->assertSame([], $this->codes($doc, ['button_group' => 2, 'item' => $item, '_dataset' => true]), "položka {$item} ze sady");
+        }
+        $this->assertSame(['item:item_noVatGroup'], $this->codes($doc, ['button_group' => 2, 'item' => 7, '_dataset' => false]));
+
+        $this->assertSame(['item:required'], $this->codes($doc, ['button_group' => 2, '_dataset' => true]));
+        $this->assertSame(['color:invalid'], $this->codes($doc, ['button_group' => 2, 'item' => 7, 'color' => 'neon', '_dataset' => true]));
+        $this->assertSame(['ask:invalid'], $this->codes($doc, ['button_group' => 2, 'item' => 7, 'ask' => 'vše', '_dataset' => true]));
+
+        $saved = $doc->saved(['button_group' => 2, 'item' => 7, '_dataset' => true]);
+        $this->assertArrayNotHasKey('_dataset', $saved, 'značka není sloupec');
+        $this->assertSame(5, $saved['order_pos']);
+    }
+
     public function testNewItemMustBeSellable(): void
     {
         $doc = $this->doc([

@@ -1,0 +1,77 @@
+{
+    // shpd.dataset.posRegister.v1 — sekce `posRegisters/` datové sady
+    // (#224 U6–U9, tasks/dataset-pos-registers.md).
+    //
+    // Jedna kasa = jeden soubor `NNNN-<kód>.jsonc`: kasa, její skupiny
+    // a tlačítka skupin. Pořadí skupin a tlačítek je pořadí v poli. Pole
+    // odpovídají sloupcům tabulek; hodnoty barev, dotazů, tisku a šířky
+    // účtenky hlídají dokumenty při nahrání, ne schéma. Chybějící pole =
+    // výchozí hodnota sloupce.
+    //
+    // Pokladna (`register.cashDesk`) a položka tlačítka (`item`) kódem.
+    // Stav `draft` / `confirmed` / `archived`; V opravě se přenáší jako
+    // `confirmed`. Prodeje kasy, kasa přiřazená zařízení ani nastavení
+    // zařízení se nepřenášejí.
+
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://shipard.cz/schemas/shpd.dataset.posRegister.v1.json",
+    "title": "Shipard dataset point-of-sale register v1",
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["format", "register"],
+    "properties": {
+        "format": { "const": "shpd.dataset.posRegister.v1" },
+        "register": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["code", "name", "cashDesk"],
+            "properties": {
+                // Přirozený klíč kasy; kasa s kódem, který zdroj dat už má, se přeskočí.
+                "code":               { "type": "string", "minLength": 1, "maxLength": 40 },
+                "name":               { "type": "string", "minLength": 1 },
+                "notice":             { "type": ["string", "null"] },
+                // Kód pokladny (`economy_codebooks_cash_desks.code`).
+                "cashDesk":           { "type": "string", "minLength": 1 },
+                "state":              { "enum": ["draft", "confirmed", "archived"] },
+                "sortOrder":          { "type": "integer" },
+                "payCash":            { "type": "boolean" },
+                "payCard":            { "type": "boolean" },
+                "showPaymentButtons": { "type": "boolean" },
+                "allowItemSearch":    { "type": "boolean" },
+                "allowPriceChange":   { "type": "boolean" },
+                // `economy.pos.receiptPrintModes` / `economy.pos.receiptWidths`.
+                "receiptPrint":       { "type": "string" },
+                "receiptWidth":       { "type": "integer" },
+                "openDrawer":         { "type": "boolean" }
+            }
+        },
+        "groups": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["name"],
+                "properties": {
+                    "name": { "type": "string", "minLength": 1 },
+                    "buttons": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": ["item"],
+                            "properties": {
+                                // Kód položky (`economy_items.code`).
+                                "item":  { "type": "string", "minLength": 1 },
+                                // Vlastní text; chybí = název položky.
+                                "label": { "type": ["string", "null"] },
+                                // `economy.pos.buttonColors` / `economy.pos.buttonAsks`.
+                                "color": { "type": "string" },
+                                "ask":   { "type": "string" }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

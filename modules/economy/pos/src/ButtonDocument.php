@@ -22,6 +22,12 @@ use Shipard\Core\Document\ValidationResult;
  * cena při změně dotazu. Položka, která přestala být prodejná až potom,
  * tlačítku v ničem nebrání (U9) — úprava barvy nebo textu projde dál.
  *
+ * **Nahrání datové sady prodejnost nehlídá** (#224 U8): na skutečné kase
+ * taková tlačítka jsou a sada se nahrává i po letech, kdy daňová skupina
+ * kód mít nemusí. Seeder kasy posílá značku {@see self::DATASET_KEY}
+ * a důvod vypíše jako varování; formulář ji poslat neumí (klíč s podtržítkem
+ * pustí jen jako virtuální pole, které formulář tlačítka nemá).
+ *
  * Vlastní stavy tlačítko nemá: že ho jde měnit jen u kasy v Konceptu
  * a V opravě, drží {@see ButtonLockProvider}.
  */
@@ -35,6 +41,9 @@ class ButtonDocument extends Document
     public const string ASK_NONE = 'none';
     public const string COLOR_DEFAULT = 'gray';
     public const int LABEL_MAX_LENGTH = 40;
+
+    /** Značka v datech: tlačítko zakládá nahrání datové sady (#224 U8). */
+    public const string DATASET_KEY = '_dataset';
 
     public function validate(array &$data): ValidationResult
     {
@@ -82,6 +91,11 @@ class ButtonDocument extends Document
             return $result;
         }
 
+        // Sada tlačítko zakládá, i když položku dnes prodat nejde (#224 U8).
+        if (!empty($data[self::DATASET_KEY])) {
+            return $result;
+        }
+
         $itemChanged = $original === null || $itemId !== (int) ($original['item'] ?? 0);
         $askChanged = $original !== null && $ask !== (string) ($original['ask'] ?? self::ASK_NONE);
         $state = $itemChanged || $askChanged ? $this->availability()?->of($itemId, $ask) : null;
@@ -105,6 +119,9 @@ class ButtonDocument extends Document
 
     public function beforeSave(array &$data, ?array $originalData = null): void
     {
+        // Značka sady není sloupec — do databáze nesmí.
+        unset($data[self::DATASET_KEY]);
+
         if (array_key_exists('label', $data)) {
             $label = trim((string) ($data['label'] ?? ''));
             $data['label'] = $label !== '' ? $label : null;

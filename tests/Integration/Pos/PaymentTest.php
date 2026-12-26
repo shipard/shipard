@@ -24,7 +24,15 @@ use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Module\ModuleResolver;
 use Shipard\Core\Prints\PrintRunnerFactory;
 use Shipard\Core\Settings\SettingsStore;
+use Shipard\Module\Core\Attachments\AttachmentService;
 use Shipard\Module\Core\Exchange\Common\ApplyResult;
+use Shipard\Module\Core\Exchange\Dataset\DatasetManifest;
+use Shipard\Module\Core\Exchange\Dataset\DatasetPreflight;
+use Shipard\Module\Core\Exchange\Dataset\DatasetReader;
+use Shipard\Module\Core\Exchange\Dataset\DatasetSections;
+use Shipard\Module\Core\Exchange\Dataset\DatasetSeeder;
+use Shipard\Module\Core\Exchange\Dataset\DatasetWriter;
+use Shipard\Module\Core\Exchange\Dataset\SeedContext;
 use Shipard\Module\Core\Exchange\Document\DocumentApplier;
 use Shipard\Module\Docs\Core\BoundNumberSeriesProvisioner;
 use Shipard\Module\Economy\Pos\ButtonAvailability;
@@ -229,6 +237,90 @@ class PaymentTest extends IntegrationTestCase
         $this->assertSame(Payables::METHOD_CODES[Payables::CARD], (int) $head['payment_method']);
         $this->assertSame(45.5, (float) $head['total_amount']);
         $this->assertNotNull($head['payment_terminal'], 'výchozí terminál pokladny');
+    }
+
+    /**
+     * Kasa z datové sady (#224 U6, U7) je kasa jako každá jiná: nahraný
+     * soubor sekce `posRegisters/` dá kasu V pořádku s kartou, obrazovka ji
+     * otevře s tlačítky a prodej hotově i kartou skončí prodejkou.
+     */
+    public function testRegisterSeededFromADatasetOpensAndSellsForCashAndCard(): void
+    {
+        $dir = $this->dsPath . '/set-pos';
+        $writer = DatasetWriter::create($dir);
+        $writer->writeJsonc('posRegisters/0001-it-posp-sada.jsonc', [
+            'format' => 'shpd.dataset.posRegister.v1',
+            'register' => [
+                'code' => 'it-posp-sada', 'name' => self::PREFIX . ' sada', 'cashDesk' => self::PREFIX,
+                'state' => 'confirmed', 'payCash' => true, 'payCard' => true,
+            ],
+            'groups' => [
+                ['name' => 'Nápoje', 'buttons' => [['item' => self::PREFIX . '-káva', 'label' => 'Lungo', 'color' => 'blue']]],
+            ],
+        ]);
+        $writer->writeManifest(new DatasetManifest(
+            'it-posp', 'Integration — seeded register', null, 'fixed', '2026-12-26T10:00:00Z', ['posRegisters' => 1],
+            addons: ['economy.pos'],
+        ));
+        $dibi = $this->db->getDibiConnection();
+        $ctx = new SeedContext(
+            reader: DatasetReader::open($dir),
+            db: $dibi,
+            dsConnection: $this->db,
+            config: $this->config,
+            dsConfig: $this->dsConfig,
+            registry: $this->documents,
+            tables: $this->tables,
+            dsDir: $this->dsPath,
+            attachments: new AttachmentService($this->db, $this->dsPath, $this->tables),
+            dispatcher: $this->dispatcher,
+            merge: true,
+        );
+        $sections = DatasetSections::forDataSource($this->dsConfig, self::modulePaths());
+        $this->assertSame([], (new DatasetPreflight())->check($ctx->reader, null, $sections)['errors']);
+
+        $report = (new DatasetSeeder())->seed($ctx, [$sections->seeder('posRegisters', $ctx)]);
+        $this->assertSame([], $report->errors(), implode("\n", $report->errors()));
+        $this->assertSame([], $report->warnings(), implode("\n", $report->warnings()));
+
+        $seeded = $this->db->fetchRow('SELECT [id], [docState] FROM %n WHERE [code] = %s', self::REGISTERS, 'it-posp-sada');
+        $this->assertNotNull($seeded);
+        $this->assertSame(40, (int) $seeded['docState'], 'kasa s kartou jde do V pořádku — pokladna má výchozí terminál');
+
+        // Obrazovka kasu nabídne a otevře s tlačítkem ze sady.
+        $this->register = (int) $seeded['id'];
+        $this->assertContains($this->register, array_column($this->ok('registers', 'GET', [])['registers'], 'id'));
+        $opened = $this->ok('open', 'GET', ['register' => (string) $this->register]);
+        $this->assertNull($opened['register']['cardRefusal']);
+        $this->assertSame(['Nápoje'], array_column($opened['groups'], 'name'));
+        $button = $opened['groups'][0]['buttons'][0];
+        $this->assertSame([$this->itemId, 'Lungo', 'blue'], [$button['item'], $button['text'], $button['color']]);
+        $this->button = (int) $button['id'];
+
+        // Hotově i kartou vznikne prodejka V pořádku.
+        $cash = $this->sale(self::UUID . '7', 2);
+        $paid = $this->ok('pay', 'POST', [
+            'sale' => self::UUID . '7', 'register' => $this->register, 'revision' => 1, 'method' => 'cash', 'amount' => $cash['cash']['amount'],
+        ]);
+        $this->assertSame('paid', $paid['status']);
+        $this->assertSame([40, 'cashreg', $this->cashDesk], [
+            (int) $this->head(self::UUID . '7')['docState'], (string) $this->head(self::UUID . '7')['doc_type'], (int) $this->head(self::UUID . '7')['cash_desk'],
+        ]);
+
+        $card = $this->sale(self::UUID . '8', 1);
+        $this->assertTrue($card['card']['enabled']);
+        $paidByCard = $this->ok('pay', 'POST', [
+            'sale' => self::UUID . '8', 'register' => $this->register, 'revision' => 1, 'method' => 'card', 'amount' => $card['card']['amount'],
+        ]);
+        $this->assertSame('paid', $paidByCard['status']);
+        $head = $this->head(self::UUID . '8');
+        $this->assertSame(40, (int) $head['docState']);
+        $this->assertNotNull($head['payment_terminal'], 'výchozí terminál pokladny');
+        $this->assertSame('Lungo', (string) $this->db->fetchSingle(
+            'SELECT [description] FROM [docs_core_rows] WHERE [doc_head] = %i AND [item] = %i',
+            (int) $head['id'],
+            $this->itemId,
+        ));
     }
 
     public function testSaleIsQueuedForSalesRegistrationWhenItIsOn(): void

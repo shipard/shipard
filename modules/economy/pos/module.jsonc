@@ -116,6 +116,12 @@
         { "class": "Shipard\\Module\\Economy\\Pos\\RegisterCodeProvisioner" }
     ],
 
+    // Kasy v datové sadě (#224 U6–U9): sekce `posRegisters/` — kasa se
+    // skupinami a tlačítky jako jeden soubor.
+    "datasetSections": [
+        { "id": "posRegisters", "class": "Shipard\\Module\\Economy\\Pos\\Dataset\\PosRegistersSection" }
+    ],
+
     "documentClasses": [
         { "table": "economy_pos_registers", "class": "Shipard\\Module\\Economy\\Pos\\RegisterDocument" },
         { "table": "economy_pos_groups", "class": "Shipard\\Module\\Economy\\Pos\\GroupDocument" },
