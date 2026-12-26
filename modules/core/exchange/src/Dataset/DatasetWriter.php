@@ -31,8 +31,12 @@ final class DatasetWriter
      * Připraví cílovou složku. Existující neprázdná složka je chyba, pokud
      * `$overwrite` nepovolí smazání předchozího obsahu sady (manifest a
      * známé sekce — cizí soubory se nemažou).
+     *
+     * @param list<string> $moduleSections sekce modulů (`datasetSections`,
+     *        #224) — při přepisu se uklidí jako sekce jádra, i když je
+     *        zdroj dat aktivní nemá (jinak by v sadě zůstala stará data)
      */
-    public static function create(string $dir, bool $overwrite = false): self
+    public static function create(string $dir, bool $overwrite = false, array $moduleSections = []): self
     {
         $root = rtrim($dir, '/');
         if ($root === '') {
@@ -45,7 +49,7 @@ final class DatasetWriter
                 if (!$overwrite) {
                     throw DatasetException::targetNotEmpty($root);
                 }
-                foreach (DatasetManifest::SECTIONS as $section) {
+                foreach ([...DatasetManifest::SECTIONS, ...$moduleSections] as $section) {
                     DatasetReader::removeTree($root . '/' . $section);
                 }
                 if (is_file($root . '/' . DatasetReader::MANIFEST_FILE)) {

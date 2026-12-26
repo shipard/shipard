@@ -101,6 +101,24 @@ final class DataSourceAddons
         );
     }
 
+    /**
+     * Tatáž služba nad jiným seznamem přímých modulů — plán několika zapnutí
+     * po sobě ({@see AddonPlan::$modules} jednoho je výchozí stav dalšího;
+     * kontrola doplňků datové sady, #224 U2). Nic nezapisuje.
+     *
+     * @param list<string> $direct
+     */
+    public function withDirect(array $direct): self
+    {
+        return new self(array_values($this->definitions), $direct, $this->resolver, $this->policy, $this->dsId);
+    }
+
+    /** @return list<string> ID aktivních modulů v pořadí resolveru (závislost před závislým) */
+    public function activeIds(): array
+    {
+        return array_keys($this->current()[0]);
+    }
+
     /** @return list<string> přímé moduly zdroje dat, bez opakování */
     public function direct(): array
     {

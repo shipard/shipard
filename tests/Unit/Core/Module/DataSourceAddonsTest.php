@@ -103,6 +103,32 @@ class DataSourceAddonsTest extends TestCase
         );
     }
 
+    public function testSeveralEnablesArePlannedOneAfterAnother(): void
+    {
+        // #224 U2: seznam po jednom zapnutí je výchozí stav dalšího — nic se nezapisuje.
+        $addons = $this->addons();
+        $this->assertEqualsCanonicalizing(['install.base', 'core.system'], $addons->activeIds());
+
+        $first = $addons->planEnable('facility.rooms', AddonChannel::Console);
+        $next = $addons->withDirect($first->modules);
+
+        $this->assertContains('facility.core', $next->activeIds(), 'závislost přišla s doplňkem');
+        $this->assertLessThan(
+            array_search('facility.rooms', $next->activeIds(), true),
+            array_search('facility.core', $next->activeIds(), true),
+            'pořadí resolveru: závislost před závislým',
+        );
+        $this->assertSame(AddonRuleException::ALREADY_ACTIVE, $this->rule(
+            static fn () => $next->planEnable('facility.core', AddonChannel::Console),
+        )->rule);
+        $this->assertSame(
+            ['install.base', 'facility.rooms', 'facility.shared'],
+            $next->planEnable('facility.shared', AddonChannel::Console)->modules,
+        );
+        // Původní služba se nezměnila.
+        $this->assertSame(['install.base'], $addons->direct());
+    }
+
     private function rule(callable $call): AddonRuleException
     {
         try {

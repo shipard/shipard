@@ -23,8 +23,11 @@ final class DatasetDumper
 
     /**
      * @param list<RecordExporter> $exporters v pořadí sekcí sady
+     * @param array<string, string> $sectionAddons sekce modulu → id doplňku,
+     *        který ji přidává (#224 U4): manifest uvede v `addons` jen
+     *        doplňky, jejichž sekce má aspoň jeden záznam
      */
-    public function dump(DatasetManifest $manifest, ?SetupExporter $setup, array $exporters): DumpResult
+    public function dump(DatasetManifest $manifest, ?SetupExporter $setup, array $exporters, array $sectionAddons = []): DumpResult
     {
         $counts = [];
         $warnings = [];
@@ -62,7 +65,13 @@ final class DatasetDumper
             }
         }
 
-        $final = $manifest->withCounts($counts);
+        $addons = [];
+        foreach ($sectionAddons as $section => $addon) {
+            if (($counts[$section] ?? 0) > 0 && !in_array($addon, $addons, true)) {
+                $addons[] = $addon;
+            }
+        }
+        $final = $manifest->withCounts($counts)->withAddons($addons);
         $this->writer->writeManifest($final);
 
         return new DumpResult($final, $counts, $warnings);

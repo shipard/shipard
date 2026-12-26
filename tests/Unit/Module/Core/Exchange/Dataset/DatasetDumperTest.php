@@ -95,6 +95,34 @@ class DatasetDumperTest extends TestCase
         $this->assertSame('demo', $reader->getManifest()->name);
     }
 
+    public function testManifestNamesOnlyAddonsWhoseSectionCarriesARecord(): void
+    {
+        // #224 U4: zapnutý doplněk bez dat v sadě se neuvádí.
+        $writer = DatasetWriter::create($this->tmp . '/set');
+        $exporters = [
+            $this->fakeExporter('persons', [new ExportedRecord(7, 'Acme', ['format' => 'shpd.persons.person'])]),
+            $this->fakeExporter('shopRegisters', [new ExportedRecord(1, 'hlavni', ['format' => 'x'])]),
+            $this->fakeExporter('shopCards', []),
+            $this->fakeExporter('shopPrices', [new ExportedRecord(1, 'a', ['format' => 'x']), new ExportedRecord(2, 'b', ['format' => 'x'])]),
+        ];
+
+        $result = (new DatasetDumper($writer))->dump($this->manifest(), null, $exporters, [
+            'shopRegisters' => 'shop.pos',
+            'shopCards' => 'shop.loyalty',
+            'shopPrices' => 'shop.pos',
+        ]);
+
+        $this->assertSame(['shop.pos'], $result->manifest->addons);
+        $this->assertSame(['persons' => 1, 'shopRegisters' => 1, 'shopCards' => 0, 'shopPrices' => 2], $result->counts);
+        $this->assertFileExists($this->tmp . '/set/shopRegisters/0001-hlavni.jsonc');
+        $this->assertSame(['shop.pos'], DatasetReader::open($this->tmp . '/set')->getManifest()->addons);
+
+        // Bez sekcí modulů manifest klíč nenese.
+        $plain = (new DatasetDumper(DatasetWriter::create($this->tmp . '/plain')))->dump($this->manifest(), null, [$exporters[0]]);
+        $this->assertSame([], $plain->manifest->addons);
+        $this->assertStringNotContainsString('addons', (string) file_get_contents($this->tmp . '/plain/manifest.jsonc'));
+    }
+
     public function testMissingAttachmentSourceIsWarningNotFailure(): void
     {
         $writer = DatasetWriter::create($this->tmp . '/set');

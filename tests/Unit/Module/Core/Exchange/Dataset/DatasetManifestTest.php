@@ -217,6 +217,53 @@ class DatasetManifestTest extends TestCase
         $this->assertSame(['mail' => 20], $m->counts);
     }
 
+    // ── doplňky (#224 U2) ───────────────────────────────────────────────────
+
+    public function testAddonsAreParsedAndSerializedBeforeProvision(): void
+    {
+        $m = DatasetManifest::fromArray($this->corpus() + ['addons' => ['economy.pos', 'facility.buildings']]);
+
+        $this->assertSame(['economy.pos', 'facility.buildings'], $m->addons);
+        $this->assertSame(
+            ['format', 'name', 'title', 'description', 'dateMode', 'created', 'country', 'profile', 'addons', 'provision', 'counts'],
+            array_keys($m->toArray()),
+        );
+        // Sada bez doplňků klíč nenese — dnešní sady se zapisují beze změny.
+        $this->assertSame([], DatasetManifest::fromArray($this->valid())->addons);
+        $this->assertArrayNotHasKey('addons', DatasetManifest::fromArray($this->valid() + ['addons' => []])->toArray());
+    }
+
+    public function testCopiesKeepOrReplaceAddons(): void
+    {
+        $m = DatasetManifest::fromArray($this->valid() + ['addons' => ['economy.pos']]);
+
+        $this->assertSame(['economy.pos'], $m->withCounts(['mail' => 2])->addons);
+        $replaced = $m->withAddons([]);
+        $this->assertSame([], $replaced->addons);
+        $this->assertSame($m->counts, $replaced->counts);
+        $this->assertSame($m->name, $replaced->name);
+    }
+
+    /** @return iterable<string, array{mixed, string}> */
+    public static function invalidAddons(): iterable
+    {
+        yield 'string' => ['economy.pos', 'addons must be a list of module ids'];
+        yield 'map' => [['pos' => 'economy.pos'], 'addons must be a list of module ids'];
+        yield 'number' => [[5], 'addons[0] must be a module id'];
+        yield 'bare word' => [['pos'], 'addons[0] must be a module id'];
+        yield 'upper-case group' => [['economy.pos', 'Economy.pos'], 'addons[1] must be a module id'];
+        yield 'object' => [[['id' => 'economy.pos']], 'addons[0] must be a module id'];
+        yield 'repeated' => [['economy.pos', 'economy.pos'], 'addons must not repeat a module id'];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('invalidAddons')]
+    public function testInvalidAddonsAreRejected(mixed $addons, string $message): void
+    {
+        $this->expectException(DatasetException::class);
+        $this->expectExceptionMessage($message);
+        DatasetManifest::fromArray($this->valid() + ['addons' => $addons]);
+    }
+
     public function testServerAiProvisionIsNoLongerAKnownAction(): void
     {
         // #126 D9: serverové AI připojení plyne z třídy dat, kterou seed nastaví po resetu.

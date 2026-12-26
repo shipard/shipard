@@ -1,0 +1,14 @@
+// Fixture pro testy bodu rozšíření `datasetSections` (#224 U3): doplněk,
+// který přidává do datové sady vlastní sekci `testThings/`.
+{
+    "id": "test.datasetSection",
+    "name": "Test dataset section",
+    "description": "Fixture add-on: a data set section declared in module.jsonc.",
+    "kind": "addon",
+
+    "dependencies": [],
+
+    "datasetSections": [
+        {"id": "testThings", "class": "Shipard\\Module\\Test\\DatasetSection\\ThingsSection"}
+    ]
+}

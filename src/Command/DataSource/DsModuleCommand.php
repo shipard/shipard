@@ -14,6 +14,7 @@ use Shipard\Core\Module\AddonChannel;
 use Shipard\Core\Module\AddonOffer;
 use Shipard\Core\Module\AddonPlan;
 use Shipard\Core\Module\AddonRuleException;
+use Shipard\Core\Module\AddonRuleMessages;
 use Shipard\Core\Module\DataSourceAddons;
 use Shipard\Core\Module\ModuleChange;
 use Shipard\Core\Module\ModuleChangeLog;
@@ -520,7 +521,7 @@ class DsModuleCommand extends Command
                 $this->endChange(ModuleChange::STATE_FAILED, 'The module list would not resolve: ' . implode('; ', $e->messages), $output);
                 return Command::FAILURE;
             }
-            return $this->refuse($output, self::ruleMessage(AddonPlan::ENABLE, $e));
+            return $this->refuse($output, AddonRuleMessages::of(AddonPlan::ENABLE, $e));
         }
 
         // Co resolver hlásí už nad současným seznamem, zapnutí nebrání.
@@ -559,7 +560,7 @@ class DsModuleCommand extends Command
         try {
             $plan = $addons->planDisable($id, $channel);
         } catch (AddonRuleException $e) {
-            return $this->refuse($output, self::ruleMessage(AddonPlan::DISABLE, $e));
+            return $this->refuse($output, AddonRuleMessages::of(AddonPlan::DISABLE, $e));
         }
 
         // Kontroly modulů, které vypnutím přestanou být aktivní (#178 D10).
@@ -629,38 +630,6 @@ class DsModuleCommand extends Command
         return ModuleDisableChecks::run($withChecks, $context);
     }
 
-    /** Anglická věta CLI ke kódu pravidla ({@see AddonRuleException}). */
-    private static function ruleMessage(string $action, AddonRuleException $e): string
-    {
-        $id = $e->moduleId;
-        return match ($e->rule) {
-            AddonRuleException::NOT_FOUND => "Module '{$id}' not found in any module root.",
-            AddonRuleException::NOT_OFFERED => "Module '{$id}' is managed by the server operator — it cannot be changed from the application. Use the console: shpd-ds ds-module.",
-            AddonRuleException::INSTALL_MODULE => $action === AddonPlan::ENABLE
-                ? "'{$id}' is an install module — it defines the data source and cannot be enabled as an add-on."
-                : "'{$id}' is an install module — it defines the data source and cannot be disabled.",
-            AddonRuleException::CORE_MODULE => "'{$id}' is a core module — core modules come with the install module and are not enabled separately. Only add-ons (kind: addon) and modules from extra roots can be enabled.",
-            AddonRuleException::NOT_ALLOWED => "Module '{$id}' is not allowed for this data source by the server module policy — ask the server administrator (shpd-server module-policy allow).",
-            AddonRuleException::MISSING_PREREQUISITE => sprintf(
-                "Module '%s' requires modules that this data source does not have: %s — add-ons cannot bring core modules in.",
-                $id,
-                implode(', ', $e->prerequisites),
-            ),
-            AddonRuleException::NOT_DIRECT => sprintf(
-                "Module '%s' is not enabled directly — it is active as a dependency of %s and cannot be disabled.",
-                $id,
-                implode(', ', $e->requiredBy),
-            ),
-            AddonRuleException::NOT_ENABLED => "Module '{$id}' is not enabled in this data source (not listed in config/main.json modules).",
-            AddonRuleException::REQUIRED_BY => sprintf(
-                "Module '%s' cannot be disabled — it would stay active, it is required by: %s.",
-                $id,
-                implode(', ', $e->requiredBy),
-            ),
-            default => $e->getMessage(),
-        };
-    }
-
     private function upgrade(string $id, bool $noUpgrade, OutputInterface $output): int
     {
         if ($noUpgrade) {
@@ -698,7 +667,7 @@ class DsModuleCommand extends Command
         try {
             $addons->planFinish($id, $channel);
         } catch (AddonRuleException $e) {
-            return $this->refuse($output, self::ruleMessage(AddonPlan::FINISH, $e));
+            return $this->refuse($output, AddonRuleMessages::of(AddonPlan::FINISH, $e));
         }
 
         // Zámek držíme my — běžící řádek jiné změny je buď přerušený, nebo

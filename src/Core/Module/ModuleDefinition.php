@@ -141,6 +141,8 @@ class ModuleDefinition
         public readonly array $hostingAddressKeyOwners = [],
         /** @var list<array{id: string, class: class-string}> zdroje záznamů lookupu mail-routeru (#191 D30) */
         public readonly array $hostingMailLookupSources = [],
+        /** @var list<array{id: string, class: class-string}> sekce datové sady, které modul přidává (#224 U3) */
+        public readonly array $datasetSections = [],
         /** @var list<array{prefix: string, class: class-string}> posluchači výsledku transportu odchozí pošty podle prefixu `origin_ref` */
         public readonly array $mailOutboxListeners = [],
         /** @var array<string, string> jazyk → název z `name:<jazyk>` (#178 U13); čte {@see self::localizedName()} */
@@ -829,6 +831,12 @@ class ModuleDefinition
         $hostingAddressKeyOwners = self::parseIdClassList($data, 'hostingAddressKeyOwners');
         $hostingMailLookupSources = self::parseIdClassList($data, 'hostingMailLookupSources');
 
+        // datasetSections — sekce datové sady, které modul přidává (#224 U3):
+        // {id, class}, id = název složky v sadě. Nekompilují se do cfgItem —
+        // kontrola sady je čte z definic modulů dřív, než je doplněk zapnutý;
+        // rozhraní třídy a registr patří modulu core.exchange (DatasetSections).
+        $datasetSections = self::parseIdClassList($data, 'datasetSections');
+
         // mailOutboxListeners — posluchači výsledku transportu odchozí pošty:
         // {prefix, class}. Fronta zavolá třídu pro zprávy, jejichž
         // `origin_ref` začíná prefixem (`Core\Mail\OutboxListeners`).
@@ -1337,6 +1345,7 @@ class ModuleDefinition
             importTransports: $importTransports,
             hostingAddressKeyOwners: $hostingAddressKeyOwners,
             hostingMailLookupSources: $hostingMailLookupSources,
+            datasetSections: $datasetSections,
             mailOutboxListeners: $mailOutboxListeners,
             importPlanSteps: $importPlanSteps,
             importRecordFormats: $importRecordFormats,

@@ -1,0 +1,13 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://shipard.cz/schemas/shpd.dataset.testThing.v1.json",
+    "title": "Fixture data set section v1",
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["format", "code"],
+    "properties": {
+        "format": {"const": "shpd.dataset.testThing.v1"},
+        "code": {"type": "string", "minLength": 1},
+        "name": {"type": "string"}
+    }
+}

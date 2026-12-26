@@ -11,7 +11,9 @@ use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Document\DocumentRegistry;
+use Shipard\Core\Module\ModuleClassLoader;
 use Shipard\Core\Module\ModulePathResolver;
+use Shipard\Core\Module\ModulePolicy;
 use Shipard\Module\Core\Attachments\AttachmentService;
 use Shipard\Module\Core\Exchange\Dataset\DatasetManifest;
 use Shipard\Module\Core\Exchange\Dataset\DatasetReader;
@@ -19,6 +21,7 @@ use Shipard\Module\Core\Exchange\Dataset\DatasetWriter;
 use Shipard\Module\Core\Exchange\Dataset\SectionSeeder;
 use Shipard\Module\Core\Exchange\Dataset\SeedContext;
 use Shipard\Module\Core\Exchange\Dataset\SeedReport;
+use Shipard\Module\Test\DatasetSection\ThingsSection;
 use Shipard\Tests\Unit\Module\Core\Exchange\Dataset\DatasetPreflightTest;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Helper\HelperSet;
@@ -63,9 +66,36 @@ class TestableDatasetSeedCommand extends DatasetSeedCommand
         return $this->dsDir;
     }
 
+    /** Kořeny modulů testu; výchozí prázdný strom = žádné sekce modulů ani doplňky. */
+    public ?ModulePathResolver $resolver = null;
+    /** @var list<array{string, bool}> volání enableAddon: id, noUpgrade */
+    public array $enabled = [];
+    public int $enableResult = Command::SUCCESS;
+    /** Konfigurace zdroje dat po zapnutí doplňku (reloadConfig). */
+    public ?DataSourceConfig $reloaded = null;
+    public ?DataSourceConfig $contextConfig = null;
+
     protected function buildResolver(): ModulePathResolver
     {
-        return new ModulePathResolver([]);
+        return $this->resolver ?? new ModulePathResolver([]);
+    }
+
+    protected function getModulePolicy(): ModulePolicy
+    {
+        return ModulePolicy::none();
+    }
+
+    protected function enableAddon(string $id, bool $noUpgrade, OutputInterface $output): int
+    {
+        $this->enabled[] = [$id, $noUpgrade];
+        $this->order[] = 'enable';
+        return $this->enableResult;
+    }
+
+    protected function reloadConfig(string $dsDir): DataSourceConfig
+    {
+        $this->order[] = 'reload';
+        return $this->reloaded ?? throw new \LogicException('test nenastavil konfiguraci po zapnutí doplňku');
     }
 
     protected function hasSettingsTable(DataSourceConnection $dsConnection): bool
@@ -133,6 +163,7 @@ class TestableDatasetSeedCommand extends DatasetSeedCommand
         bool $merge,
     ): SeedContext {
         $this->lastMerge = $merge;
+        $this->contextConfig = $dsConfig;
         return ($this->contextFactory)($reader, $dsConfig, $dsConnection, $dsDir, $merge);
     }
 
@@ -327,15 +358,24 @@ class DatasetSeedCommandTest extends TestCase
         $this->assertStringNotContainsString('REAL COPY', $display);
     }
 
-    private function command(string $dsCountry = 'cz', bool $free = false, ?string $purpose = null): TestableDatasetSeedCommand
+    /** @param list<string> $modules přímé moduly zdroje dat */
+    private function dsConfig(string $dsCountry = 'cz', bool $free = false, ?string $purpose = null, array $modules = []): DataSourceConfig
     {
         $dsConfig = $this->createMock(DataSourceConfig::class);
         $dsConfig->method('getName')->willReturn('Test DS');
+        $dsConfig->method('getId')->willReturn('abcd-efgh-ijkl-mnop');
         $dsConfig->method('getDefaultLanguage')->willReturn('cs');
         $dsConfig->method('getCountry')->willReturn($dsCountry);
         $dsConfig->method('hasCountry')->willReturn(true);
         $dsConfig->method('isFree')->willReturn($free);
         $dsConfig->method('getPurpose')->willReturn($purpose);
+        $dsConfig->method('getModules')->willReturn($modules);
+        return $dsConfig;
+    }
+
+    private function command(string $dsCountry = 'cz', bool $free = false, ?string $purpose = null): TestableDatasetSeedCommand
+    {
+        $dsConfig = $this->dsConfig($dsCountry, $free, $purpose);
         $dsConnection = $this->createMock(DataSourceConnection::class);
 
         $cmd = new TestableDatasetSeedCommand($dsConfig, $dsConnection, $this->dsDir);
@@ -388,6 +428,203 @@ class DatasetSeedCommandTest extends TestCase
         $this->assertStringContainsString('Seed complete.', $display);
         $this->assertSame(0, $cmd->upgradeRuns, 'existing schema → no ds-upgrade before settings');
         $this->assertSame(['settings', 'reset', 'markFree', 'markDataset'], $cmd->order);
+    }
+
+    // ── doplňky a sekce modulů (#224 U2, U3) ─────────────────────────────────
+
+    private const string ADDON = 'test.datasetSection';
+
+    /** Sada se sekcí fixturového doplňku; `$addons` = co uvádí manifest. */
+    private function writeAddonSet(array $addons = [self::ADDON]): string
+    {
+        $dir = $this->tmp . '/set-addon-' . bin2hex(random_bytes(3));
+        $w = DatasetWriter::create($dir);
+        $w->writeJsonc('persons/0001-acme.jsonc', DatasetPreflightTest::person());
+        $w->writeJsonc('testThings/0001-a.jsonc', ['format' => 'shpd.dataset.testThing.v1', 'code' => 'a']);
+        $w->writeManifest(new DatasetManifest(
+            'demo', 'Demo', null, 'fixed', '2026-08-26T10:00:00Z', ['persons' => 1, 'testThings' => 1],
+            addons: $addons,
+        ));
+        return $dir;
+    }
+
+    /** Příkaz nad stromem fixtur; po zapnutí doplňku má zdroj dat modul v konfiguraci. */
+    private function addonCommand(bool $free = true): TestableDatasetSeedCommand
+    {
+        $fixtures = dirname(__DIR__, 3) . '/Fixtures/modules';
+        ModuleClassLoader::register(new ModulePathResolver([dirname(__DIR__, 4) . '/modules', $fixtures]));
+        ThingsSection::$seeded = [];
+
+        $cmd = $this->command(free: $free);
+        $cmd->resolver = new ModulePathResolver([$fixtures]);
+        $cmd->reloaded = $this->dsConfig(free: $free, modules: [self::ADDON]);
+        return $cmd;
+    }
+
+    private function restoreClassLoader(): void
+    {
+        ModuleClassLoader::register(new ModulePathResolver([dirname(__DIR__, 4) . '/modules']));
+    }
+
+    public function testFreeDataSourceGetsTheAddonEnabledBeforeTheResetAndItsSectionSeeded(): void
+    {
+        $cmd = $this->addonCommand();
+        try {
+            $tester = new CommandTester($cmd);
+            $exit = $tester->execute(['path' => $this->writeAddonSet(), '--yes' => true]);
+        } finally {
+            $this->restoreClassLoader();
+        }
+
+        $display = $tester->getDisplay();
+        $this->assertSame(Command::SUCCESS, $exit, $display);
+        // Jen zápis main.json — schéma doplňku založí ds-upgrade uvnitř resetu.
+        $this->assertSame([[self::ADDON, true]], $cmd->enabled);
+        $this->assertSame(['enable', 'settings', 'reset', 'markFree', 'reload', 'markDataset'], $cmd->order);
+        // Seedery dostaly konfiguraci načtenou po zapnutí — stará doplněk nezná.
+        $this->assertSame($cmd->reloaded, $cmd->contextConfig);
+        $this->assertSame(['testThings/0001-a.jsonc'], ThingsSection::$seeded);
+        $this->assertStringContainsString('Add-ons to enable: ' . self::ADDON, $display);
+        $this->assertStringContainsString('testThings:       ok 1', $display);
+        $this->assertLessThan(
+            strpos($display, 'testThings:'),
+            strpos($display, 'persons:'),
+            'sekce modulu se nahrává za sekcemi jádra',
+        );
+    }
+
+    public function testFreshDataSourceIsUpgradedBeforeTheAddonIsEnabled(): void
+    {
+        $cmd = $this->addonCommand();
+        $cmd->settingsTable = false;
+        try {
+            $tester = new CommandTester($cmd);
+            $exit = $tester->execute(['path' => $this->writeAddonSet(), '--yes' => true]);
+        } finally {
+            $this->restoreClassLoader();
+        }
+
+        $this->assertSame(Command::SUCCESS, $exit, $tester->getDisplay());
+        $this->assertSame(['upgrade', 'enable', 'settings', 'reset', 'markFree', 'reload', 'markDataset'], $cmd->order);
+    }
+
+    public function testNoResetEnablesTheAddonWithTheUpgrade(): void
+    {
+        $cmd = $this->addonCommand();
+        try {
+            $tester = new CommandTester($cmd);
+            $exit = $tester->execute(['path' => $this->writeAddonSet(), '--yes' => true, '--no-reset' => true]);
+        } finally {
+            $this->restoreClassLoader();
+        }
+
+        $this->assertSame(Command::SUCCESS, $exit, $tester->getDisplay());
+        $this->assertSame([[self::ADDON, false]], $cmd->enabled);
+        $this->assertSame(['enable', 'reload', 'markDataset'], $cmd->order);
+        $this->assertSame(['testThings/0001-a.jsonc'], ThingsSection::$seeded);
+    }
+
+    public function testActiveAddonIsNotEnabledAgainAndTheConfigIsNotReloaded(): void
+    {
+        $cmd = $this->addonCommand(free: false);
+        $active = new TestableDatasetSeedCommand(
+            $this->dsConfig(modules: [self::ADDON]),
+            $this->createMock(DataSourceConnection::class),
+            $this->dsDir,
+        );
+        $active->setHelperSet(new HelperSet([new QuestionHelper()]));
+        $active->resolver = $cmd->resolver;
+        $active->contextFactory = $cmd->contextFactory;
+        try {
+            $tester = new CommandTester($active);
+            $exit = $tester->execute(['path' => $this->writeAddonSet(), '--yes' => true]);
+        } finally {
+            $this->restoreClassLoader();
+        }
+
+        $this->assertSame(Command::SUCCESS, $exit, $tester->getDisplay());
+        $this->assertSame([], $active->enabled);
+        $this->assertSame(['settings', 'reset', 'markFree', 'markDataset'], $active->order);
+        $this->assertSame(['testThings/0001-a.jsonc'], ThingsSection::$seeded);
+    }
+
+    public function testRealCopyWithoutTheAddonIsRefusedBeforeAnyChange(): void
+    {
+        $cmd = $this->addonCommand(free: false);
+        try {
+            $tester = new CommandTester($cmd);
+            $exit = $tester->execute(['path' => $this->writeAddonSet(), '--yes' => true]);
+        } finally {
+            $this->restoreClassLoader();
+        }
+
+        $display = $tester->getDisplay();
+        $this->assertSame(Command::FAILURE, $exit);
+        $this->assertSame([], $cmd->order, 'nic se nezmění');
+        $this->assertStringContainsString('Dataset preflight failed — nothing was changed', $display);
+        $this->assertStringContainsString('shpd-ds ds-module enable ' . self::ADDON, $display);
+    }
+
+    public function testProductionServerThatWouldRefuseTheResetDoesNotEnableTheAddon(): void
+    {
+        $cmd = $this->addonCommand();
+        $cmd->serverMode = 'production';
+        try {
+            $tester = new CommandTester($cmd);
+            $exit = $tester->execute(['path' => $this->writeAddonSet(), '--yes' => true]);
+            // Bez resetu se doplněk zapnout smí.
+            $merge = $this->addonCommand();
+            $merge->serverMode = 'production';
+            $mergeExit = (new CommandTester($merge))->execute(['path' => $this->writeAddonSet(), '--yes' => true, '--no-reset' => true]);
+        } finally {
+            $this->restoreClassLoader();
+        }
+
+        $this->assertSame(Command::FAILURE, $exit);
+        $this->assertSame([], $cmd->order);
+        $this->assertStringContainsString('reset tohoto zdroje dat server v režimu production odmítne', $tester->getDisplay());
+        $this->assertSame(Command::SUCCESS, $mergeExit);
+        $this->assertSame([[self::ADDON, false]], $merge->enabled);
+    }
+
+    public function testUnknownAddonAndSectionWithoutAddonFailInPreflight(): void
+    {
+        $cmd = $this->addonCommand();
+        try {
+            $unknown = new CommandTester($cmd);
+            $unknownExit = $unknown->execute(['path' => $this->writeAddonSet(['test.nope']), '--yes' => true]);
+            $section = new CommandTester($cmd);
+            $sectionExit = $section->execute(['path' => $this->writeAddonSet([]), '--yes' => true]);
+        } finally {
+            $this->restoreClassLoader();
+        }
+
+        $this->assertSame(Command::FAILURE, $unknownExit);
+        $this->assertStringContainsString("manifest addons: Module 'test.nope' not found in any module root.", $unknown->getDisplay());
+        $this->assertSame(Command::FAILURE, $sectionExit);
+        $this->assertStringContainsString("sekce 'testThings/' patří modulu " . self::ADDON, $section->getDisplay());
+        $this->assertSame([], $cmd->order);
+    }
+
+    public function testDeclinedConfirmationAndFailedEnableChangeNothingFurther(): void
+    {
+        $declined = $this->addonCommand();
+        $failing = $this->addonCommand();
+        $failing->enableResult = Command::FAILURE;
+        try {
+            $tester = new CommandTester($declined);
+            $tester->setInputs(['n']);
+            $tester->execute(['path' => $this->writeAddonSet()]);
+            $failed = new CommandTester($failing);
+            $failedExit = $failed->execute(['path' => $this->writeAddonSet(), '--yes' => true]);
+        } finally {
+            $this->restoreClassLoader();
+        }
+
+        $this->assertSame([], $declined->enabled, 'doplněk se zapíná až po potvrzení');
+        $this->assertSame(Command::FAILURE, $failedExit);
+        $this->assertSame(['enable'], $failing->order, 'po selhaném zapnutí žádné nastavení ani reset');
+        $this->assertStringContainsString('Add-on ' . self::ADDON . ' could not be enabled — dataset not seeded.', $failed->getDisplay());
     }
 
     public function testFreshDataSourceGetsSchemaBeforeSettings(): void

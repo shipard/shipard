@@ -15,15 +15,20 @@ use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Config\DataSourceState;
 use Shipard\Core\Config\ServerConfig;
 use Shipard\Core\Database\DataSourceConnection;
+use Shipard\Core\Module\DataSourceAddons;
+use Shipard\Core\Module\ModuleLoader;
 use Shipard\Core\Module\ModulePathResolver;
+use Shipard\Core\Module\ModulePolicy;
 use Shipard\Core\Server\MainConfigFile;
 use Shipard\Core\Server\MainConfigPatcher;
 use Shipard\Module\Base\Registry\Dataset\RegistrySeeder;
 use Shipard\Module\Base\Registry\RegistryApplier;
 use Shipard\Module\Core\Attachments\AttachmentService;
+use Shipard\Module\Core\Exchange\Dataset\DatasetAddons;
 use Shipard\Module\Core\Exchange\Dataset\DatasetException;
 use Shipard\Module\Core\Exchange\Dataset\DatasetPreflight;
 use Shipard\Module\Core\Exchange\Dataset\DatasetReader;
+use Shipard\Module\Core\Exchange\Dataset\DatasetSections;
 use Shipard\Module\Core\Exchange\Dataset\DatasetSeeder;
 use Shipard\Module\Core\Exchange\Dataset\SectionSeeder;
 use Shipard\Module\Core\Exchange\Dataset\Seed\DocumentSeeder;
@@ -67,16 +72,28 @@ use Symfony\Component\Console\Question\ConfirmationQuestion;
  * (tasks/dataset-phase1.md, #40).
  *
  * Průběh: otevření sady → preflight (schémata, validátory, přílohy, země
- * sady vs. DS — nic se ještě nemění) → potvrzení → na čerstvém DS bez
- * schématu `ds-upgrade` → nastavení ze sady → `ds-reset` (delegace,
- * respektuje `enableReset`; `--no-reset` přeskočí a doplňuje do
- * existujícího DS) → setup → fiskální roky → účetní položky → persons →
- * items → zakázky → karty majetku → docs → evidence období → události
- * majetku → banka → registry → mail. Nenulový exit code při jakékoli chybě
- * záznamu. Testovatelné přes podtřídu (seamy getDataSourceDir /
- * buildResolver / runReset / runUpgrade / hasSettingsTable /
- * applySettingsBeforeReset / createContext / createSeeders / createPreflight /
- * getServerMode / serverOffersAi / markFree / now).
+ * sady vs. DS, doplňky z manifestu — nic se ještě nemění) → potvrzení → na
+ * čerstvém DS bez schématu `ds-upgrade` → zapnutí chybějících doplňků →
+ * nastavení ze sady → `ds-reset` (delegace, respektuje `enableReset`;
+ * `--no-reset` přeskočí a doplňuje do existujícího DS) → setup → fiskální
+ * roky → účetní položky → persons → items → zakázky → karty majetku → docs →
+ * evidence období → události majetku → banka → registry → mail → sekce
+ * modulů. Nenulový exit code při jakékoli chybě záznamu. Testovatelné přes
+ * podtřídu (seamy getDataSourceDir / buildResolver / runReset / runUpgrade /
+ * hasSettingsTable / applySettingsBeforeReset / createContext /
+ * createSeeders / createPreflight / createSections / activeSections /
+ * createAddons / enableAddon / reloadConfig / getServerMode /
+ * serverOffersAi / markFree / now).
+ *
+ * Doplňky a sekce modulů (#224 U2, U3): manifest jmenuje doplňky v `addons`.
+ * Chybějící doplněk zapne nahrání jen zdroji dat s třídou `free` — přes
+ * `ds-module enable` ve stejném procesu (pravidla, zámek i evidence změn
+ * jako z konzole): před resetem s `--no-upgrade` (schéma dokončí
+ * `ds-upgrade` uvnitř resetu), s `--no-reset` běžně s upgradem. Jinde je to
+ * chyba kontroly a nezmění se nic. Po zápisu `main.json` se konfigurace
+ * zdroje dat načte znovu — jinak by seedery tabulky doplňku neviděly. Sekce
+ * modulů (`datasetSections`) se nahrávají za všemi sekcemi jádra v pořadí
+ * modulů; jádro žádnou nejmenuje. Nahrání doplněk nikdy nevypíná.
  *
  * Třída dat (#126 D7, U2, U4): po **úspěšném** resetu je zdroj dat `free`
  * s původem `dataset-seed <sada>` — reset reálná data odstranil dřív, než
@@ -128,6 +145,95 @@ class DatasetSeedCommand extends Command
     protected function createPreflight(): DatasetPreflight
     {
         return new DatasetPreflight();
+    }
+
+    /** Sekce modulů všech kořenů (`datasetSections`) — kontrola před nahráním. */
+    protected function createSections(): DatasetSections
+    {
+        return DatasetSections::forTree($this->buildResolver());
+    }
+
+    /** Sekce modulů aktivních ve zdroji dat, v pořadí resolveru. */
+    protected function activeSections(DataSourceConfig $dsConfig): DatasetSections
+    {
+        return DatasetSections::forDataSource($dsConfig, $this->buildResolver());
+    }
+
+    /** Politika modulů serveru; bez server.json nic povoleno (jako `ds-module`). */
+    protected function getModulePolicy(): ModulePolicy
+    {
+        try {
+            $sc = new ServerConfig();
+            $sc->load();
+        } catch (\Throwable) {
+            return ModulePolicy::none();
+        }
+        return ModulePolicy::fromServerConfig($sc);
+    }
+
+    /**
+     * Kontrola doplňků sady proti zdroji dat (#224 U2). Doplněk se zapíná
+     * jen zdroji dat `free`; kde by následný reset server odmítl
+     * (produkce bez `enableReset` a režimu převodu), nezapíná se ani tam —
+     * jinak by nahrání skončilo se změněným `main.json` a bez dat.
+     */
+    protected function createAddons(string $dsDir, DataSourceConfig $dsConfig, DatasetSections $sections, bool $merge): DatasetAddons
+    {
+        $blocker = !$merge && $this->getServerMode() === 'production' && $dsConfig->productionResetReason() === null
+            ? 'reset tohoto zdroje dat server v režimu production odmítne, nahrání je proto nezapne'
+            : null;
+        $resolver = $this->buildResolver();
+        return new DatasetAddons(
+            new DataSourceAddons(
+                ModuleLoader::loadAllModules($resolver),
+                $dsConfig->getModules(),
+                $resolver,
+                $this->getModulePolicy(),
+                $dsConfig->getId(),
+            ),
+            $sections,
+            $dsConfig->isFree(),
+            $blocker,
+        );
+    }
+
+    /**
+     * `ds-module enable <id>` ve stejném procesu — pravidla, zámek zdroje
+     * dat i evidence změn jako z konzole. `$noUpgrade`: jen zápis
+     * `main.json`, schéma dokončí `ds-upgrade` uvnitř resetu.
+     */
+    protected function enableAddon(string $id, bool $noUpgrade, OutputInterface $output): int
+    {
+        $app = $this->getApplication();
+        if ($app === null) {
+            $output->writeln('<error>Cannot run ds-module: no application context</error>');
+            return Command::FAILURE;
+        }
+        $arguments = ['action' => 'enable', 'id' => $id];
+        if ($noUpgrade) {
+            $arguments['--no-upgrade'] = true;
+        }
+        return $app->find('ds-module')->run(new ArrayInput($arguments), $output);
+    }
+
+    /** `main.json` po zapnutí doplňku — `DataSourceConfig` se sám znovu nenačte. */
+    protected function reloadConfig(string $dsDir): DataSourceConfig
+    {
+        return new DataSourceConfig($dsDir);
+    }
+
+    /**
+     * Seedery sekcí modulů aktivních ve zdroji dat — za všemi sekcemi jádra.
+     *
+     * @return list<SectionSeeder>
+     */
+    protected function createSectionSeeders(SeedContext $ctx): array
+    {
+        $sections = $this->activeSections($ctx->dsConfig);
+        return array_map(
+            static fn (string $id): SectionSeeder => $sections->seeder($id, $ctx),
+            $sections->ids(),
+        );
     }
 
     /** Režim serveru; `development` bez server.json (produkce ho má vždy). */
@@ -353,6 +459,23 @@ class DatasetSeedCommand extends Command
         return $seeders;
     }
 
+    /**
+     * Zapne doplňky sady v pořadí manifestu; první selhání nahrání ukončí.
+     *
+     * @param list<string> $ids
+     */
+    private function enableAddons(array $ids, bool $noUpgrade, OutputInterface $output): bool
+    {
+        foreach ($ids as $id) {
+            $output->writeln("<info>Enabling add-on {$id}…</info>");
+            if ($this->enableAddon($id, $noUpgrade, $output) !== Command::SUCCESS) {
+                $output->writeln("<error>Add-on {$id} could not be enabled — dataset not seeded.</error>");
+                return false;
+            }
+        }
+        return true;
+    }
+
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $dsDir = $this->getDataSourceDir();
@@ -373,7 +496,21 @@ class DatasetSeedCommand extends Command
         }
 
         $dsConfig = $this->dsConfig ?? new DataSourceConfig($dsDir);
-        $check = $this->createPreflight()->check($reader, $dsConfig->getCountry());
+        try {
+            $sections = $this->createSections();
+            $check = $this->createPreflight()->check(
+                $reader,
+                $dsConfig->getCountry(),
+                $sections,
+                $this->createAddons($dsDir, $dsConfig, $sections, $merge),
+            );
+        } catch (\Throwable $e) {
+            // Definice modulů nejdou načíst, sekci deklarují dva moduly…
+            $output->writeln("<error>Dataset preflight failed — nothing was changed: {$e->getMessage()}</error>");
+            $reader->close();
+            return Command::FAILURE;
+        }
+        $enableAddons = $check['enableAddons'];
         foreach ($check['warnings'] as $w) {
             $output->writeln("  <comment>warning:</comment> {$w}");
         }
@@ -403,6 +540,9 @@ class DatasetSeedCommand extends Command
             $manifest->title,
             $counts !== [] ? implode(', ', $counts) : 'bez counts',
         ));
+        if ($enableAddons !== []) {
+            $output->writeln('Add-ons to enable: <info>' . implode(', ', $enableAddons) . '</info>');
+        }
 
         // 2. Třída dat v dotazu (#126 D11) a potvrzení. Řádek se vypíše
         // i s --yes — delegovaný ds-reset ho zopakuje, nevadí.
@@ -436,6 +576,12 @@ class DatasetSeedCommand extends Command
                     $reader->close();
                     return Command::FAILURE;
                 }
+            }
+            // Doplňky sady před resetem, jen zápis main.json: schéma a výchozí
+            // data doplňku založí ds-upgrade uvnitř resetu (U2).
+            if (!$this->enableAddons($enableAddons, true, $output)) {
+                $reader->close();
+                return Command::FAILURE;
             }
             try {
                 $n = $this->applySettingsBeforeReset($reader, $dsConfig);
@@ -480,10 +626,19 @@ class DatasetSeedCommand extends Command
             }
         }
 
-        // 4. Seed.
+        if ($merge && !$this->enableAddons($enableAddons, false, $output)) {
+            $reader->close();
+            return Command::FAILURE;
+        }
+
+        // 4. Seed. Po zapnutí doplňku nová konfigurace zdroje dat — stará
+        // instance jeho moduly (tabulky, dokumenty, sekce) nezná.
         try {
+            if ($enableAddons !== []) {
+                $dsConfig = $this->reloadConfig($dsDir);
+            }
             $ctx = $this->createContext($reader, $dsConfig, $dsConnection, $dsDir, $merge);
-            $report = (new DatasetSeeder())->seed($ctx, $this->createSeeders($ctx));
+            $report = (new DatasetSeeder())->seed($ctx, [...$this->createSeeders($ctx), ...$this->createSectionSeeders($ctx)]);
         } catch (\Throwable $e) {
             $output->writeln("<error>Seed failed: {$e->getMessage()}</error>");
             $reader->close();

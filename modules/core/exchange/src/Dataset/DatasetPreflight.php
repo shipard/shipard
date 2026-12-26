@@ -16,6 +16,11 @@ use Shipard\Module\Core\Exchange\Schema\SchemaValidator;
  * složkách, soulad `counts` s počtem souborů.
  *
  * Chyby blokují seed (nic se nesmaže ani nezapíše), varování se jen vypíší.
+ *
+ * Sekce modulů (`datasetSections`, #224 U3) a doplňky z manifestu (U2) se
+ * kontrolují, jen když volající předá registr sekcí celého stromu a kontrolu
+ * doplňků — `dataset-seed`. Soubory sekce modulu jdou proti schématu, které
+ * dává třída sekce; co nahrání zapne, vrací klíč `enableAddons`.
  */
 final class DatasetPreflight
 {
@@ -35,17 +40,25 @@ final class DatasetPreflight
      * @param string|null $dsCountry země cílového DS (`DataSourceConfig::getCountry()`);
      *        null / '' = neověřovat. Sada s `country` jiné země je chyba —
      *        nic se nezmění (#103 D24).
-     * @return array{errors: list<string>, warnings: list<string>}
+     * @param DatasetSections|null $moduleSections sekce všech modulů stromu;
+     *        null = sekce modulů se nekontrolují
+     * @param DatasetAddons|null $addons kontrola doplňků proti zdroji dat
+     * @return array{errors: list<string>, warnings: list<string>, enableAddons: list<string>}
      */
-    public function check(DatasetReader $reader, ?string $dsCountry = null): array
-    {
+    public function check(
+        DatasetReader $reader,
+        ?string $dsCountry = null,
+        ?DatasetSections $moduleSections = null,
+        ?DatasetAddons $addons = null,
+    ): array {
         $errors = [];
         $warnings = [];
+        $addonsCheck = null;
 
         try {
             $manifest = $reader->getManifest();
         } catch (DatasetException $e) {
-            return ['errors' => [$e->getMessage()], 'warnings' => []];
+            return ['errors' => [$e->getMessage()], 'warnings' => [], 'enableAddons' => []];
         }
 
         if ($manifest->country !== null && $dsCountry !== null && $dsCountry !== ''
@@ -73,6 +86,38 @@ final class DatasetPreflight
             'registry' => [$this->registry, 'shpd.dataset.registryDocument', null],
             'mail'     => [$this->mail, 'shpd.mail.incomingMessage', null],
         ];
+
+        // Sekce modulů: schéma dává třída sekce, sémantiku hlídá seeder.
+        $moduleSectionsInSet = [];
+        foreach ($moduleSections?->ids() ?? [] as $sectionId) {
+            if (isset($sections[$sectionId])) {
+                $errors[] = "sekce modulu '{$sectionId}' koliduje se sekcí jádra";
+                continue;
+            }
+            if ($reader->listFiles($sectionId) === []) {
+                $expected = $manifest->counts[$sectionId] ?? 0;
+                if ($expected > 0) {
+                    $warnings[] = "manifest counts.{$sectionId} = {$expected}, v sadě je souborů 0";
+                }
+                continue;
+            }
+            $moduleSectionsInSet[] = $sectionId;
+            try {
+                $section = $moduleSections->section($sectionId);
+            } catch (DatasetException $e) {
+                $errors[] = $e->getMessage();
+                continue;
+            }
+            $sections[$sectionId] = [
+                new SchemaValidator(new SchemaLoader($section->schemasDir())),
+                $section->formatId(),
+                null,
+            ];
+        }
+        if ($addons !== null) {
+            $addonsCheck = $addons->check($manifest, $moduleSectionsInSet);
+            array_push($errors, ...$addonsCheck->errors);
+        }
 
         foreach ($sections as $section => [$validator, $formatId, $semantic]) {
             $files = $reader->listFiles($section);
@@ -112,7 +157,12 @@ final class DatasetPreflight
             }
         }
 
-        return ['errors' => $errors, 'warnings' => $warnings];
+        return [
+            'errors' => $errors,
+            'warnings' => $warnings,
+            // Zapíná se jen po kontrole bez chyby — jinak se nezmění nic.
+            'enableAddons' => $errors === [] ? ($addonsCheck->enable ?? []) : [],
+        ];
     }
 
     /**

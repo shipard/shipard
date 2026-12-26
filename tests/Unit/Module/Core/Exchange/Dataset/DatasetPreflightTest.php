@@ -379,6 +379,137 @@ class DatasetPreflightTest extends TestCase
         $this->assertSame([], (new DatasetPreflight())->check(DatasetReader::open($set), '')['errors']);
     }
 
+    // ── sekce modulů a doplňky (#224 U2, U3) ────────────────────────────────
+
+    /** Registr se sekcí fixturového doplňku `test.datasetSection`. */
+    private function moduleSections(): \Shipard\Module\Core\Exchange\Dataset\DatasetSections
+    {
+        $fixtures = dirname(__DIR__, 5) . '/Fixtures/modules';
+        \Shipard\Core\Module\ModuleClassLoader::register(new \Shipard\Core\Module\ModulePathResolver([
+            dirname(__DIR__, 6) . '/modules', $fixtures,
+        ]));
+        return \Shipard\Module\Core\Exchange\Dataset\DatasetSections::forTree(
+            new \Shipard\Core\Module\ModulePathResolver([$fixtures]),
+        );
+    }
+
+    private function restoreClassLoader(): void
+    {
+        \Shipard\Core\Module\ModuleClassLoader::register(new \Shipard\Core\Module\ModulePathResolver([
+            dirname(__DIR__, 6) . '/modules',
+        ]));
+    }
+
+    public function testModuleSectionFilesAreValidatedAgainstTheSchemaOfTheSection(): void
+    {
+        $counts = ['setup' => 1, 'persons' => 1, 'items' => 1, 'docs' => 1, 'registry' => 1, 'mail' => 1, 'testThings' => 2];
+        $dir = $this->writeSet(static function (DatasetWriter $w): void {
+            $w->writeJsonc('testThings/0001-a.jsonc', ['format' => 'shpd.dataset.testThing.v1', 'code' => 'a']);
+            $w->writeJsonc('testThings/0002-b.jsonc', ['format' => 'shpd.dataset.testThing.v1', 'name' => 'bez kódu']);
+        }, $counts);
+        try {
+            $sections = $this->moduleSections();
+            $result = (new DatasetPreflight())->check(DatasetReader::open($dir), null, $sections);
+            // Bez registru se sekce modulů nekontrolují (dataset-verify, evaluace).
+            $plain = (new DatasetPreflight())->check(DatasetReader::open($dir));
+        } finally {
+            $this->restoreClassLoader();
+        }
+
+        $this->assertCount(1, $result['errors']);
+        $this->assertStringStartsWith('testThings/0002-b.jsonc: ', $result['errors'][0]);
+        $this->assertSame([], $result['warnings']);
+        $this->assertSame([], $result['enableAddons']);
+        $this->assertSame([], $plain['errors']);
+        $this->assertSame([], $plain['enableAddons']);
+    }
+
+    public function testModuleSectionCountsAreCheckedLikeCoreSections(): void
+    {
+        $counts = ['setup' => 1, 'persons' => 1, 'items' => 1, 'docs' => 1, 'registry' => 1, 'mail' => 1, 'testThings' => 3];
+        $dir = $this->writeSet(static function (DatasetWriter $w): void {
+            $w->writeJsonc('testThings/0001-a.jsonc', ['format' => 'shpd.dataset.testThing.v1', 'code' => 'a']);
+        }, $counts);
+        try {
+            $result = (new DatasetPreflight())->check(DatasetReader::open($dir), null, $this->moduleSections());
+        } finally {
+            $this->restoreClassLoader();
+        }
+
+        $this->assertSame([], $result['errors']);
+        $this->assertSame(['manifest counts.testThings = 3, v sadě je souborů 1'], $result['warnings']);
+    }
+
+    public function testAddonsCheckGetsTheModuleSectionsOfTheSetAndItsErrorsBlock(): void
+    {
+        $dir = $this->writeSet(static function (DatasetWriter $w): void {
+            $w->writeJsonc('testThings/0001-a.jsonc', ['format' => 'shpd.dataset.testThing.v1', 'code' => 'a']);
+        });
+        $fixtures = dirname(__DIR__, 5) . '/Fixtures/modules';
+        try {
+            $sections = $this->moduleSections();
+            $resolver = new \Shipard\Core\Module\ModulePathResolver([$fixtures]);
+            $addons = static fn (bool $free): \Shipard\Module\Core\Exchange\Dataset\DatasetAddons
+                => new \Shipard\Module\Core\Exchange\Dataset\DatasetAddons(
+                    new \Shipard\Core\Module\DataSourceAddons(
+                        \Shipard\Core\Module\ModuleLoader::loadAllModules($resolver),
+                        [],
+                        $resolver,
+                        \Shipard\Core\Module\ModulePolicy::none(),
+                        'abcd-efgh-ijkl-mnop',
+                    ),
+                    $sections,
+                    $free,
+                );
+            // Manifest doplněk neuvádí → sekce bez doplňku.
+            $missing = (new DatasetPreflight())->check(DatasetReader::open($dir), null, $sections, $addons(true));
+        } finally {
+            $this->restoreClassLoader();
+        }
+
+        $this->assertSame(
+            ["sekce 'testThings/' patří modulu test.datasetSection, který manifest neuvádí v addons a zdroj dat ho nemá zapnutý"],
+            $missing['errors'],
+        );
+        $this->assertSame([], $missing['enableAddons']);
+    }
+
+    public function testAddonToEnableIsReturnedOnlyWhenTheWholeCheckPasses(): void
+    {
+        $fixtures = dirname(__DIR__, 5) . '/Fixtures/modules';
+        $write = function (bool $validPerson): string {
+            DatasetReader::removeTree($this->tmp . '/set');
+            $w = DatasetWriter::create($this->tmp . '/set');
+            $w->writeJsonc('persons/0001-acme.jsonc', $validPerson ? self::person() : ['format' => 'shpd.persons.person']);
+            $w->writeJsonc('testThings/0001-a.jsonc', ['format' => 'shpd.dataset.testThing.v1', 'code' => 'a']);
+            $w->writeManifest(new DatasetManifest('demo', 'Demo', null, 'fixed', '2026-08-26T10:00:00Z',
+                ['persons' => 1, 'testThings' => 1], addons: ['test.datasetSection']));
+            return $this->tmp . '/set';
+        };
+        try {
+            $sections = $this->moduleSections();
+            $resolver = new \Shipard\Core\Module\ModulePathResolver([$fixtures]);
+            $addons = new \Shipard\Module\Core\Exchange\Dataset\DatasetAddons(
+                new \Shipard\Core\Module\DataSourceAddons(
+                    \Shipard\Core\Module\ModuleLoader::loadAllModules($resolver), [], $resolver,
+                    \Shipard\Core\Module\ModulePolicy::none(), 'abcd-efgh-ijkl-mnop',
+                ),
+                $sections,
+                true,
+            );
+            $ok = (new DatasetPreflight())->check(DatasetReader::open($write(true)), null, $sections, $addons);
+            $broken = (new DatasetPreflight())->check(DatasetReader::open($write(false)), null, $sections, $addons);
+        } finally {
+            $this->restoreClassLoader();
+        }
+
+        $this->assertSame([], $ok['errors']);
+        $this->assertSame(['test.datasetSection'], $ok['enableAddons']);
+        // Chyba jinde v sadě = nezapne se nic.
+        $this->assertNotSame([], $broken['errors']);
+        $this->assertSame([], $broken['enableAddons']);
+    }
+
     public function testValidSetPassesWithoutErrorsOrWarnings(): void
     {
         $result = (new DatasetPreflight())->check(DatasetReader::open($this->writeSet()));

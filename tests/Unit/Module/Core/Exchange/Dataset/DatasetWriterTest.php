@@ -96,6 +96,21 @@ class DatasetWriterTest extends TestCase
         $this->assertFileExists($this->tmp . '/README.md');
     }
 
+    public function testOverwriteRemovesModuleSectionsToo(): void
+    {
+        // #224: sekce doplňku se uklidí, i když ji zdroj dat už nemá aktivní —
+        // jinak by v sadě zůstala stará data.
+        mkdir($this->tmp . '/posRegisters', 0755, true);
+        file_put_contents($this->tmp . '/posRegisters/0001-stale.jsonc', '{}');
+        mkdir($this->tmp . '/notes', 0755, true);
+        file_put_contents($this->tmp . '/notes/keep.txt', 'keep me');
+
+        DatasetWriter::create($this->tmp, overwrite: true, moduleSections: ['posRegisters']);
+
+        $this->assertDirectoryDoesNotExist($this->tmp . '/posRegisters');
+        $this->assertFileExists($this->tmp . '/notes/keep.txt');
+    }
+
     public function testCopyFileAndPathTraversalGuard(): void
     {
         $w = DatasetWriter::create($this->tmp);

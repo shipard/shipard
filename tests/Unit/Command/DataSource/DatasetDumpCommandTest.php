@@ -42,9 +42,12 @@ class TestableDatasetDumpCommand extends DatasetDumpCommand
         return $this->dsDir;
     }
 
+    /** Kořeny modulů testu; výchozí prázdný strom = žádné sekce modulů. */
+    public ?ModulePathResolver $resolver = null;
+
     protected function buildResolver(): ModulePathResolver
     {
-        return new ModulePathResolver([]);
+        return $this->resolver ?? new ModulePathResolver([]);
     }
 
     protected function loadTables(DataSourceConfig $dsConfig, ModulePathResolver $resolver, string $lang): array
@@ -135,6 +138,59 @@ class DatasetDumpCommandTest extends TestCase
         $this->assertSame('Popis', $m->description);
         $this->assertSame(['persons' => 1], $m->counts);
         $this->assertSame(['persons/0001-acme.jsonc'], $reader->listFiles('persons'));
+    }
+
+    public function testSectionsOfActiveModulesFollowCoreSectionsAndNameTheirAddon(): void
+    {
+        // #224 U3, U4: sekce doplňku aktivního ve zdroji dat za sekcemi jádra,
+        // manifest uvede doplněk jen s aspoň jedním záznamem.
+        $fixtures = dirname(__DIR__, 3) . '/Fixtures/modules';
+        $main = dirname(__DIR__, 4) . '/modules';
+        \Shipard\Core\Module\ModuleClassLoader::register(new ModulePathResolver([$main, $fixtures]));
+        try {
+            $dump = function (array $modules, array $records, string $dir): array {
+                $dsConfig = $this->createMock(DataSourceConfig::class);
+                $dsConfig->method('getName')->willReturn('Demo');
+                $dsConfig->method('getDefaultLanguage')->willReturn('cs');
+                $dsConfig->method('getModules')->willReturn($modules);
+                $dsConnection = $this->createMock(DataSourceConnection::class);
+                $dsConnection->method('getDibiConnection')->willReturn($this->createMock(Connection::class));
+                $cmd = new TestableDatasetDumpCommand($dsConfig, $dsConnection, $this->dsDir);
+                $cmd->resolver = new ModulePathResolver([dirname(__DIR__, 3) . '/Fixtures/modules']);
+                \Shipard\Module\Test\DatasetSection\ThingsSection::$records = $records;
+                $tester = new CommandTester($cmd);
+                $exit = $tester->execute(['dir' => $dir, '--force' => true]);
+                return [$exit, $tester->getDisplay()];
+            };
+
+            mkdir($this->tmp . '/set/testThings', 0755, true);
+            file_put_contents($this->tmp . '/set/testThings/0009-stale.jsonc', '{}');
+
+            [$exit, $display] = $dump(['test.datasetSection'], [['code' => 'a', 'name' => 'A']], $this->tmp . '/set');
+            $this->assertSame(Command::SUCCESS, $exit, $display);
+            $reader = DatasetReader::open($this->tmp . '/set');
+            $this->assertSame(['testThings/0001-a.jsonc'], $reader->listFiles('testThings'), 'stará data sekce jsou pryč');
+            $this->assertSame(['test.datasetSection'], $reader->getManifest()->addons);
+            $this->assertSame(['testThings' => 1], $reader->getManifest()->counts);
+            $this->assertStringContainsString('addons:    test.datasetSection', $display);
+
+            // Zapnutý doplněk bez dat: sekce prázdná, manifest ho neuvádí.
+            [$exit, $display] = $dump(['test.datasetSection'], [], $this->tmp . '/set');
+            $this->assertSame(Command::SUCCESS, $exit, $display);
+            $this->assertSame([], DatasetReader::open($this->tmp . '/set')->getManifest()->addons);
+            $this->assertStringNotContainsString('addons:', $display);
+
+            // Zdroj dat bez doplňku: sekce se neexportuje, stará složka se uklidí.
+            mkdir($this->tmp . '/set/testThings', 0755, true);
+            file_put_contents($this->tmp . '/set/testThings/0009-stale.jsonc', '{}');
+            [$exit, $display] = $dump([], [['code' => 'a', 'name' => 'A']], $this->tmp . '/set');
+            $this->assertSame(Command::SUCCESS, $exit, $display);
+            $this->assertDirectoryDoesNotExist($this->tmp . '/set/testThings');
+            $this->assertSame([], DatasetReader::open($this->tmp . '/set')->getManifest()->counts);
+        } finally {
+            \Shipard\Core\Module\ModuleClassLoader::register(new ModulePathResolver([$main]));
+            \Shipard\Module\Test\DatasetSection\ThingsSection::$records = [];
+        }
     }
 
     public function testZipOptionWithoutValueUsesDirNameAndNameOverride(): void

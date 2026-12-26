@@ -20,6 +20,12 @@ namespace Shipard\Module\Core\Exchange\Dataset;
  * `accountingItems` = `"all"` | seznam kódů nabídky osnovy). Dřívější
  * `provision.serverAi` zaniklo (#126 D9) — serverové AI připojení plyne
  * z třídy dat, kterou seed po resetu nastaví na `free`.
+ *
+ * `addons` (#224 U2): doplňky, které sada potřebuje zapnuté — seznam id
+ * modulů. Zdroji dat s třídou `free` je `dataset-seed` zapne, jinde je
+ * chybějící doplněk chyba kontroly před nahráním. Tvar hlídá manifest,
+ * existenci a pravidla zapnutí až kontrola nad zdrojem dat
+ * ({@see DatasetAddons}).
  */
 final class DatasetManifest
 {
@@ -45,9 +51,13 @@ final class DatasetManifest
     /** `provision.accountingItems = "all"` = všechny položky nabídky podle osnovy DS. */
     public const PROVISION_ALL = 'all';
 
+    /** Id modulu v `addons` — `skupina.modul` jako v `module.jsonc`. */
+    private const ADDON_PATTERN = '/^[a-z][a-z0-9]*\.[a-z][a-zA-Z0-9]*$/';
+
     /**
      * @param array<string, int> $counts informativní počty záznamů per sekce
      * @param array<string, mixed> $provision jen klíče z PROVISION_KEYS
+     * @param list<string> $addons id doplňků, které sada potřebuje zapnuté
      */
     public function __construct(
         public readonly string $name,
@@ -59,6 +69,7 @@ final class DatasetManifest
         public readonly ?string $country = null,
         public readonly ?string $profile = null,
         public readonly array $provision = [],
+        public readonly array $addons = [],
     ) {
         if (preg_match(self::NAME_PATTERN, $name) !== 1) {
             throw DatasetException::invalidManifest(
@@ -115,6 +126,19 @@ final class DatasetManifest
                 );
             }
         }
+        if (!array_is_list($addons)) {
+            throw DatasetException::invalidManifest('addons must be a list of module ids');
+        }
+        foreach ($addons as $index => $addon) {
+            if (!is_string($addon) || preg_match(self::ADDON_PATTERN, $addon) !== 1) {
+                throw DatasetException::invalidManifest(
+                    "addons[{$index}] must be a module id (group.module)",
+                );
+            }
+        }
+        if (count(array_unique($addons)) !== count($addons)) {
+            throw DatasetException::invalidManifest('addons must not repeat a module id');
+        }
     }
 
     /**
@@ -168,6 +192,11 @@ final class DatasetManifest
             throw DatasetException::invalidManifest('provision must be an object');
         }
 
+        $addons = $data['addons'] ?? [];
+        if (!is_array($addons)) {
+            throw DatasetException::invalidManifest('addons must be a list of module ids');
+        }
+
         /** @var array<string, int> $counts */
         return new self(
             name: $data['name'],
@@ -179,6 +208,7 @@ final class DatasetManifest
             country: $data['country'] ?? null,
             profile: $data['profile'] ?? null,
             provision: $provision,
+            addons: $addons,
         );
     }
 
@@ -202,6 +232,9 @@ final class DatasetManifest
         }
         if ($this->profile !== null) {
             $out['profile'] = $this->profile;
+        }
+        if ($this->addons !== []) {
+            $out['addons'] = $this->addons;
         }
         if ($this->provision !== []) {
             $out['provision'] = $this->provision;
@@ -228,6 +261,29 @@ final class DatasetManifest
             country: $this->country,
             profile: $this->profile,
             provision: $this->provision,
+            addons: $this->addons,
+        );
+    }
+
+    /**
+     * Kopie manifestu s jinými doplňky (dump je zná až po exportu — uvádí
+     * jen doplňky, jejichž sekce nese aspoň jeden záznam, #224 U4).
+     *
+     * @param list<string> $addons
+     */
+    public function withAddons(array $addons): self
+    {
+        return new self(
+            name: $this->name,
+            title: $this->title,
+            description: $this->description,
+            dateMode: $this->dateMode,
+            created: $this->created,
+            counts: $this->counts,
+            country: $this->country,
+            profile: $this->profile,
+            provision: $this->provision,
+            addons: $addons,
         );
     }
 }

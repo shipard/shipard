@@ -11,13 +11,17 @@ use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Config\ServerConfig;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Database\TableDefinition;
+use Shipard\Core\Module\ModuleKind;
+use Shipard\Core\Module\ModuleLoader;
 use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Module\Base\Registry\RegistryExporter;
 use Shipard\Module\Core\Exchange\Dataset\DatasetDumper;
 use Shipard\Module\Core\Exchange\Dataset\DatasetException;
 use Shipard\Module\Core\Exchange\Dataset\DatasetManifest;
+use Shipard\Module\Core\Exchange\Dataset\DatasetSections;
 use Shipard\Module\Core\Exchange\Dataset\DatasetWriter;
 use Shipard\Module\Core\Exchange\Dataset\RecordExporter;
+use Shipard\Module\Core\Exchange\Dataset\SectionExportContext;
 use Shipard\Module\Core\Exchange\Export\DocumentExporter;
 use Shipard\Module\Core\Exchange\Export\ItemExporter;
 use Shipard\Module\Core\Exchange\Export\PersonExporter;
@@ -49,9 +53,12 @@ use Symfony\Component\Console\Output\OutputInterface;
  * nejsou aktivní, se vynechají. Nezměněné účetní položky z nabídky osnovy
  * do `items/` nejdou — manifest je nese jako `provision.accountingItems`
  * a `country` zdroje dat, aby dump naseedované sady vrátil tytéž soubory
- * ({@see ProvisionedItemsDetector}, #131 krok 0c). Testovatelné přes
- * podtřídu (seamy getDataSourceDir / buildResolver / loadTables /
- * createDetector / createExporters).
+ * ({@see ProvisionedItemsDetector}, #131 krok 0c). Za sekcemi jádra jdou
+ * sekce modulů aktivních ve zdroji dat (`datasetSections`, #224 U3)
+ * a manifest uvede v `addons` doplňky, jejichž sekce nese aspoň jeden
+ * záznam (U4). Testovatelné přes podtřídu (seamy getDataSourceDir /
+ * buildResolver / loadTables / createDetector / createExporters /
+ * createSections / activeSections / sectionAddons).
  */
 class DatasetDumpCommand extends Command
 {
@@ -193,6 +200,41 @@ class DatasetDumpCommand extends Command
         return ['setup' => new SetupExporter($db, $tables), 'records' => $records];
     }
 
+    /** Sekce modulů všech kořenů (`datasetSections`, #224) — úklid složky při přepisu. */
+    protected function createSections(ModulePathResolver $resolver): DatasetSections
+    {
+        return DatasetSections::forTree($resolver);
+    }
+
+    /** Sekce modulů aktivních ve zdroji dat, v pořadí resolveru. */
+    protected function activeSections(DataSourceConfig $dsConfig, ModulePathResolver $resolver): DatasetSections
+    {
+        return DatasetSections::forDataSource($dsConfig, $resolver);
+    }
+
+    /**
+     * Sekce → doplněk, který musí sada uvést v `addons` (#224 U4): jen moduly,
+     * které jde ve zdroji dat zapnout — doplněk nebo modul z dalšího kořene.
+     * Sekce modulu jádra doplněk nepotřebuje.
+     *
+     * @return array<string, string>
+     */
+    protected function sectionAddons(DatasetSections $sections, ModulePathResolver $resolver): array
+    {
+        $kinds = [];
+        foreach (ModuleLoader::loadAllModules($resolver) as $definition) {
+            $kinds[$definition->id] = $definition->kind;
+        }
+        $addons = [];
+        foreach ($sections->ids() as $id) {
+            $module = (string) $sections->moduleOf($id);
+            if (($kinds[$module] ?? null) === ModuleKind::Addon || !$resolver->isInMainRoot($module)) {
+                $addons[$id] = $module;
+            }
+        }
+        return $addons;
+    }
+
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $dsDir = $this->getDataSourceDir();
@@ -236,7 +278,11 @@ class DatasetDumpCommand extends Command
                 provision: $provisioned->manifestProvision(),
             );
 
-            $writer = DatasetWriter::create($targetDir, overwrite: (bool) $input->getOption('force'));
+            $writer = DatasetWriter::create(
+                $targetDir,
+                overwrite: (bool) $input->getOption('force'),
+                moduleSections: $this->createSections($resolver)->ids(),
+            );
             // Kompilovaná konfigurace kvůli dimenzím deníku na dokladech; DS
             // bez ní (před ds-upgrade) se dumpne bez dimenzí.
             $config = is_file($dsDir . '/config/configuration/compiled.' . $lang . '.json')
@@ -244,8 +290,21 @@ class DatasetDumpCommand extends Command
                 : null;
             $exporters = $this->createExporters($db, $tables, $dsConfig, $dsDir, $config, $provisioned->itemIds);
 
+            // Sekce modulů aktivních ve zdroji dat za sekcemi jádra (#224 U3).
+            $sections = $this->activeSections($dsConfig, $resolver);
+            $exportContext = new SectionExportContext($db, $tables, $config, $dsConfig, $dsDir);
+            $records = $exporters['records'];
+            foreach ($sections->ids() as $sectionId) {
+                $records[] = $sections->exporter($sectionId, $exportContext);
+            }
+
             $output->writeln("<info>Dataset dump</info> → {$writer->getRootDir()}");
-            $result = (new DatasetDumper($writer))->dump($manifest, $exporters['setup'], $exporters['records']);
+            $result = (new DatasetDumper($writer))->dump(
+                $manifest,
+                $exporters['setup'],
+                $records,
+                $this->sectionAddons($sections, $resolver),
+            );
 
             foreach ($result->counts as $section => $count) {
                 $output->writeln(sprintf('  %-10s %d', $section . ':', $count));
@@ -257,6 +316,9 @@ class DatasetDumpCommand extends Command
                     $provisioned->isAll() ? 'all' : count($provisioned->accountingItems) . ' codes',
                     count($provisioned->itemIds),
                 ));
+            }
+            if ($result->manifest->addons !== []) {
+                $output->writeln(sprintf('  %-10s %s', 'addons:', implode(', ', $result->manifest->addons)));
             }
             foreach ($result->warnings as $w) {
                 $output->writeln("  <comment>warning:</comment> {$w}");

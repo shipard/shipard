@@ -886,11 +886,12 @@ class ModuleDefinitionTest extends TestCase
         }
     }
 
-    // ── hostingAddressKeyOwners / hostingMailLookupSources (#191 D29, D30) ──
+    // ── hostingAddressKeyOwners / hostingMailLookupSources (#191 D29, D30),
+    //    datasetSections (#224 U3) — seznamy {id, class} ──
 
     public function testHostingExtensionPointsParsed(): void
     {
-        foreach (['hostingAddressKeyOwners', 'hostingMailLookupSources'] as $field) {
+        foreach (['hostingAddressKeyOwners', 'hostingMailLookupSources', 'datasetSections'] as $field) {
             $def = ModuleDefinition::fromArray([
                 'id'   => 'hosting.legacy',
                 'name' => 'Legacy',
@@ -906,7 +907,7 @@ class ModuleDefinitionTest extends TestCase
 
     public function testHostingExtensionPointsValidation(): void
     {
-        foreach (['hostingAddressKeyOwners', 'hostingMailLookupSources'] as $field) {
+        foreach (['hostingAddressKeyOwners', 'hostingMailLookupSources', 'datasetSections'] as $field) {
             foreach ([
                 ['not a list', 'must be a JSON array'],
                 [['x'], 'must be an object'],
