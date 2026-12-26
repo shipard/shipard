@@ -57,7 +57,7 @@ dashboardu.
 | D17 | **Můstek bankovních účtů je zaškrtávací seznam**, ne návrh jednoho účtu k potvrzení — uživatel překlopí víc účtů naráz. Účty se `source = 2` (Registr DPH API) jsou předvybrané, protože jsou oficiálně zveřejněné. |
 | D18 | **Nabídky jsou jednorázové akce z panelu, ne provisionery.** Provisionery jsou idempotentní a dorovnávají — smazané položky by `ds-upgrade` uživateli vracel. Druhý volající téže akce je `dataset-seed` (`provision.accountingItems` v manifestu sady, #103 D22) — sdílená orchestrace `AccountingItemsGenerator`, pořád jednorázově. |
 | D19 | **Nabídky nejsou alerty.** Nesplněná nabídka není problém a nemá nic rozsvítit — žádný check, žádná položka v `SetupChecklist::ORDER`, žádná karta ve feedu. V panelu žijí jako samostatná sekce „Volitelné“. |
-| D6 | Provisioning fiskálních roků se **odkládá** za rozhodnutí o prvním měsíci **a o domácí měně** (Task 04 — měna je součástí zakládaného záznamu, seedovat s odhadnutou by obcházelo D2). Čerstvý DS chvíli nemá fiskální roky — nevadí, doklad se stejně nepotvrdí bez vlastní Osoby. |
+| D6 | Provisioning fiskálních roků se **odkládá** za rozhodnutí o prvním měsíci **a o domácí měně** (Task 04 — měna je součástí zakládaného záznamu, seedovat s odhadnutou by obcházelo D2). Čerstvý DS chvíli nemá fiskální roky — nevadí, doklad se stejně nepotvrdí bez vlastní Osoby. Podmínka je na jednom místě (`FiscalYearsProvisioning`), které čte `ds-upgrade`, průvodce i denní úloha `fiscal-years-ensure`; po rozhodnutí vzniká běžný i následující rok a další roky zakládá denní úloha. |
 | D7 | Hosting přispívá **výhradně vrstvou A** — dva sloupce na `hosting_core_data_sources`, pole ve formuláři, položky v queue payloadu, předání v `HostingSyncRunner`. Žádný ARES v provisioning agentovi, žádné business řádky. |
 | D8 | Setup alerty se ve feedu dashboardu agregují **podle tagu** (ne podle `check_id`) do jedné karty; její primární akce otevírá panel průvodce — nový druh akce `open_panel`. |
 | D9 | **Bez backfillu existujících DS.** Zdroje dat se přeimportují ze starého Shipardu a import si parametry vrstvy C zapisuje sám (§7.2). |
@@ -270,8 +270,8 @@ stavu“ je součást existujícího API.
 |---|---|---|---|
 | `economy.accountChart` | `default` \| `npo` | **druh** účtové osnovy (podnikatelé / neziskové organizace) | `AccountingRules` (přepisy pravidel, #122), `AccountingItemsOffer` (nabídka účetních položek), `AccountChartProvisioner::forKind()` (která výchozí osnova) |
 | `economy.accountChartSeed` | bool | doplňovat výchozí osnovu zvoleného druhu | `DsUpgradeCommand::provisionAccountChart()`, `SetupController::runProvisioners()` |
-| `economy.homeCurrency` | string, ISO 4217 lower | domácí měna dokladů | `DocsHeadsFormBase`, `DocDocument`, `JournalLedgerHandler` → `LedgerGenerator`, `FiscalYearsForm`, `DsUpgradeCommand` (gate fiskálních roků) |
-| `economy.fiscalYearStartMonth` | int 1–12 | první měsíc fiskálního roku | `FiscalYearsProvisioner` |
+| `economy.homeCurrency` | string, ISO 4217 lower | domácí měna dokladů | `DocsHeadsFormBase`, `DocDocument`, `JournalLedgerHandler` → `LedgerGenerator`, `FiscalYearsForm`, `FiscalYearsProvisioning` (podmínka zakládání fiskálních roků) |
+| `economy.fiscalYearStartMonth` | int 1–12 | první měsíc fiskálního roku | `FiscalYearsProvisioning` → `FiscalYearsProvisioner` |
 | `economy.vatAgenda` | bool | plátcovství DPH | formuláře dokladů (výchozí `vat_mode`), viditelnost DPH v UI |
 | `economy.vat.filingAccountingSeries` | int, id řady `cmnbkp` | řada účetního dokladu přiznání DPH (#55 F4b); **volitelný** — mimo průvodce i `[TODO]` výpis, bez něj se použije jediná aktivní řada typu, při více řadách zaúčtování skončí s pokynem klíč nastavit | `VatReturnAccountingService` |
 
@@ -331,8 +331,8 @@ dokladu, `doc_currency` se odvozuje z `home_currency`),
 `TableGateway`em — sdílená instance per gateway, žádný dotaz per doklad),
 `JournalLedgerHandler` (předává měnu `LedgerGenerator`u jako string),
 `FiscalYearsForm` (default měny nového fiskálního roku) a
-`DsUpgradeCommand::provisionFiscalYears()` (gate + předání
-`FiscalYearsProvisioner`u). Defenzivní fallbacky `?? 'czk'` při čtení
+`FiscalYearsProvisioning` (podmínka zakládání fiskálních roků a předání
+`FiscalYearsProvisioner`u — `ds-upgrade`, průvodce, `fiscal-years-ensure`). Defenzivní fallbacky `?? 'czk'` při čtení
 `$data` ve formulářích zůstaly — hodnotu vždy plní `applyDefaults()`.
 
 **Editovatelnost mimo průvodce.** Parametry jsou vidět a měnitelné v panelu

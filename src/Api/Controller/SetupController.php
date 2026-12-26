@@ -30,7 +30,7 @@ use Shipard\Module\Economy\Items\AccountingItemMaterializer;
 use Shipard\Module\Economy\Items\AccountingItemsGenerator;
 use Shipard\Module\Economy\Items\AccountingItemsOffer;
 use Shipard\Module\Economy\Items\AccountingItemsUnavailableException;
-use Shipard\Module\Economy\Codebooks\FiscalYearsProvisioner;
+use Shipard\Module\Economy\Codebooks\FiscalYearsProvisioning;
 use Shipard\Module\World\Validations\BankAccountKey;
 
 /**
@@ -1002,15 +1002,18 @@ class SetupController
     /** @return list<string> */
     private function provisionFiscalYears(SettingsStore $settings): array
     {
-        // Gate na OBA klíče — stejná logika jako DsUpgradeCommand (D6).
-        $startMonth = $settings->get('economy.fiscalYearStartMonth');
-        $currency   = $settings->get('economy.homeCurrency');
-        if ($startMonth === null || !is_string($currency) || $currency === '') {
+        // Podmínka je na jednom místě, které čte i ds-upgrade a denní úloha
+        // fiscal-years-ensure (D6: rozhodnuté musí být oba klíče).
+        $decision = FiscalYearsProvisioning::decide(
+            $this->dsConfig?->provisioningMode() ?? ProvisioningMode::Standard,
+            $settings,
+        );
+        if (!$decision->allowed()) {
             return [];
         }
 
         try {
-            (new FiscalYearsProvisioner($this->db, $this->config, (int) $startMonth, $currency))->provision();
+            $decision->provisioner($this->db, $this->config)->provision();
         } catch (\Throwable $e) {
             ErrorLogger::error('SetupController: fiscal years provisioning failed', [
                 'exception' => $e::class,

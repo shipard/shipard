@@ -10,13 +10,22 @@ use Shipard\Core\Database\DataSourceConnection;
 /**
  * Idempotentní seed fiskálních roků.
  *
- * Při každém běhu zajistí, že existuje fiskální rok pokrývající dnešní datum,
- * a pokud existuje, zajistí i následující rok. Každý nový rok se vytvoří jako
+ * Při každém běhu zajistí fiskální rok pokrývající dnešní datum i rok
+ * následující — oba v jednom běhu (denní úloha `fiscal-years-ensure`,
+ * `ds-upgrade`, průvodce nastavením). Každý nový rok se vytvoří jako
  * V pořádku (docState=40, docStateMain=3) a doprovází jej 14 měsíců:
  * 1× Otevření (jednodenní) + 12× Běžné + 1× Uzavření (jednodenní).
+ *
+ * Existující rok se pozná podle začátku bez ohledu na stav — rok v koši
+ * ani zamčený se nevrací, neodemyká ani nezakládá znovu. Rok, jehož rozsah
+ * se kryje s jiným rokem mimo koš (roky vedené s jinými hranicemi, než
+ * říká nastavený první měsíc), se nezaloží a běh tím končí: hranice let
+ * musí srovnat člověk.
  */
 class FiscalYearsProvisioner
 {
+    private const int DOC_STATE_DELETED = 90;
+
     /**
      * $yearStartMonth = rozhodnutí per DS (settings klíč
      * `economy.fiscalYearStartMonth`, docs/ds-setup.md §5.2). Null padá na
@@ -36,7 +45,10 @@ class FiscalYearsProvisioner
     ) {}
 
     /**
-     * @return array{fiscalYears: array{created: int, existing: int}}
+     * @return array{
+     *     fiscalYears: array{created: int, existing: int},
+     *     overlapping: list<array{name: string, dateBegin: string, dateEnd: string}>,
+     * }
      */
     public function provision(?\DateTimeImmutable $referenceDate = null): array
     {
@@ -45,26 +57,34 @@ class FiscalYearsProvisioner
 
         $created = 0;
         $existing = 0;
+        $overlapping = [];
 
         $current = $this->computeFiscalYear($referenceDate, $yearStartMonth);
-        if ($this->yearExistsForBegin($current['date_begin'])) {
-            $existing++;
-            $next = $this->computeFiscalYear(
-                $current['date_begin']->modify('+1 year'),
-                $yearStartMonth,
-            );
-            if ($this->yearExistsForBegin($next['date_begin'])) {
+        $next = $this->computeFiscalYear($current['date_begin']->modify('+1 year'), $yearStartMonth);
+
+        foreach ([$current, $next] as $year) {
+            if ($this->yearExistsForBegin($year['date_begin'])) {
                 $existing++;
-            } else {
-                $this->createYearWithMonths($next);
-                $created++;
+                continue;
             }
-        } else {
-            $this->createYearWithMonths($current);
+            if ($this->overlapsOtherYear($year)) {
+                // Hranice let nesedí s nastaveným prvním měsícem — další rok
+                // by vznikl za mezerou nebo přes cizí rok, proto konec běhu.
+                $overlapping[] = [
+                    'name'      => $year['name'],
+                    'dateBegin' => $year['date_begin']->format('Y-m-d'),
+                    'dateEnd'   => $year['date_end']->format('Y-m-d'),
+                ];
+                break;
+            }
+            $this->createYearWithMonths($year);
             $created++;
         }
 
-        return ['fiscalYears' => ['created' => $created, 'existing' => $existing]];
+        return [
+            'fiscalYears' => ['created' => $created, 'existing' => $existing],
+            'overlapping' => $overlapping,
+        ];
     }
 
     /**
@@ -137,6 +157,24 @@ class FiscalYearsProvisioner
         $row = $this->db->fetchRow(
             'SELECT id FROM economy_codebooks_fiscal_years WHERE date_begin = %d',
             $dateBegin->format('Y-m-d'),
+        );
+        return $row !== null;
+    }
+
+    /**
+     * Kryje se rozsah roku s jiným rokem mimo koš? Volá se jen pro rok,
+     * který podle začátku neexistuje — shoda je tedy vždy cizí rok.
+     *
+     * @param array{date_begin: \DateTimeImmutable, date_end: \DateTimeImmutable, name: string, doc_number_prefix: string} $year
+     */
+    private function overlapsOtherYear(array $year): bool
+    {
+        $row = $this->db->fetchRow(
+            'SELECT id FROM economy_codebooks_fiscal_years'
+            . ' WHERE date_begin <= %d AND date_end >= %d AND docState != %i LIMIT 1',
+            $year['date_end']->format('Y-m-d'),
+            $year['date_begin']->format('Y-m-d'),
+            self::DOC_STATE_DELETED,
         );
         return $row !== null;
     }

@@ -333,7 +333,8 @@ přežije cyklus reset → reimport.
 (`cronJobs` modulů) včetně úklidových: fronta odchozí pošty
 (`mail-outbox-run`), reaper a sweepy analýzy pošty, stahování kurzovních
 lístků (`exchange-rates-download`), upozornění
-(`alerts-run`, `alerts-prune`), úklid idempotence pošty, instance tvrzení
+(`alerts-run`, `alerts-prune`), úklid idempotence pošty, fiskální roky
+(`fiscal-years-ensure`), instance tvrzení
 DPH (`vat-periods-ensure`), periodická fakturace
 (`periodic-invoicing-run`). Server-level joby (`hosting-sync`,
 `ds-state-check`) se přepínačem neřídí.

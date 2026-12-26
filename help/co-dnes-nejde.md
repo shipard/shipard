@@ -626,8 +626,14 @@ chybí:
 
 ## Kde ještě nemusí souhlasit čísla
 
-Správnost čísel je pro nás priorita číslo jedna. Známý případ, kdy
+Správnost čísel je pro nás priorita číslo jedna. Známé případy, kdy
 výsledek zatím sám nesedí:
+
+- **Doklad uložený dřív, než vznikl jeho fiskální rok** — zůstane
+  nezaúčtovaný i poté, co rok založíš, a **Přeúčtovat** mu nepomůže.
+  Musíš ho dát do opravy a vrátit do **V pořádku**; postup je na stránce
+  [Když se doklad nezaúčtuje](uctarna/kdyz-se-doklad-nezauctuje.md).
+  Shipard na něj upozorní kartou chyby účtování.
 
 - **Vratka dobropisu z bankovního výpisu** — dobropis vydané faktury vede
   Shipard v saldokontu jako závazek a přijatý dobropis jako pohledávku.

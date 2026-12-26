@@ -1482,7 +1482,8 @@ class DsUpgradeCommandTest extends TestCase
 
         $this->assertSame(Command::SUCCESS, $exitCode);
         $this->assertStringNotContainsString('fiskální roky se neseedují', $tester->getDisplay());
-        $this->assertNotSame([], $insertedYears->rows);
+        // Čerstvý zdroj dat dostane běžný i následující rok hned prvním během.
+        $this->assertCount(2, $insertedYears->rows);
         foreach ($insertedYears->rows as $row) {
             $this->assertSame('eur', $row['currency']);
         }

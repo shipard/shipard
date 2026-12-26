@@ -1,8 +1,9 @@
 # Tabulka: economy_codebooks_fiscal_years
 
 Fiskální (účetní) rok se stavy dokumentů (`core.system.docStatesArchive`).
-Záznamy vznikají buď automaticky z `FiscalYearsProvisioner` při
-`ds-upgrade`, nebo ručně přes UI.
+Záznamy vznikají buď automaticky z `FiscalYearsProvisioner` (`ds-upgrade`,
+průvodce nastavením a denní úloha `fiscal-years-ensure` — běžný rok
+i následující), nebo ručně přes UI.
 
 ## Sloupce
 

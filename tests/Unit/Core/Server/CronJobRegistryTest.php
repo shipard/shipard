@@ -52,6 +52,9 @@ class CronJobRegistryTest extends TestCase
             // úklid tiskových úloh (#177 U39) — v režimu jen pro čtení
             // úlohy nevznikají, není co uklízet
             ['print-jobs-prune', 'core.prints', ['active']],
+            // fiskální rok k dnešku i rok následující — před úlohami, které
+            // zakládají doklady
+            ['fiscal-years-ensure', 'economy.codebooks', ['active']],
             // úklid opuštěných prodejů kasy (#222 U18)
             ['pos-sales-prune', 'economy.pos', ['active']],
             ['vat-periods-ensure', 'economy.vat', ['active']],

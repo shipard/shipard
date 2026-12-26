@@ -57,6 +57,8 @@ při ručním pořízení.
 | [FiscalYearsForm.php](src/FiscalYearsForm.php) | Formulář roku se sub-tabulkou Měsíce |
 | [FiscalYearsViewer.php](src/FiscalYearsViewer.php) | Viewer roků s tabem seznamu měsíců |
 | [FiscalYearsProvisioner.php](src/FiscalYearsProvisioner.php) | Idempotentní seed aktuálního a následujícího roku |
+| [FiscalYearsProvisioning.php](src/FiscalYearsProvisioning.php) | Podmínka zakládání fiskálních roků na jednom místě — režim zdroje dat, rozhodnutý první měsíc a domácí měna |
+| [Command/FiscalYearsEnsureCommand.php](src/Command/FiscalYearsEnsureCommand.php) | `shpd-ds fiscal-years-ensure` — denní úloha cronu |
 | [VatRegistrationDocument.php](src/VatRegistrationDocument.php) | Validace registrace DPH (povinná pole, range platnosti, enum kontroly) |
 | [VatRegistrationsForm.php](src/VatRegistrationsForm.php) | Formulář registrace (identifikace, periodicity = defaulty generátoru instancí, platnost) |
 | [VatRegistrationsViewer.php](src/VatRegistrationsViewer.php) | Viewer registrací |
@@ -71,27 +73,45 @@ při ručním pořízení.
 | Klíč | Soubor | Popis |
 |---|---|---|
 | `economy.codebooks.fiscalPeriodTypes` | [config/fiscalPeriodTypes.jsonc](config/fiscalPeriodTypes.jsonc) | Typ měsíce — Otevření (0) / Běžné (1) / Uzavření (2) |
-| `economy.codebooks.fiscalConfig` | [config/fiscalConfig.jsonc](config/fiscalConfig.jsonc) | `yearStartMonth` — výchozí 1 (leden); per-DS override zatím není |
+| `economy.codebooks.fiscalConfig` | [config/fiscalConfig.jsonc](config/fiscalConfig.jsonc) | `yearStartMonth` — záložní hodnota 1 (leden); zdroj dat rozhoduje nastavením `economy.fiscalYearStartMonth` |
 | `economy.codebooks.vatTaxpayerKinds` | [config/vatTaxpayerKinds.jsonc](config/vatTaxpayerKinds.jsonc) | Druh plátce — Klasický (0) / OSS (1) |
 | `economy.codebooks.vatPeriodKinds` | [config/vatPeriodKinds.jsonc](config/vatPeriodKinds.jsonc) | Frekvence DPH přiznání i kontrolního hlášení — Měsíční (1) / Čtvrtletní (2) |
 | `economy.codebooks.paymentTerminalKinds` | [config/paymentTerminalKinds.jsonc](config/paymentTerminalKinds.jsonc) | Druh prostředníka — Platební terminál (0) / Platební brána (1) |
 
 ## Auto-generování fiskálních období
 
-Při každém běhu `bin/shpd-ds ds-upgrade` se spustí
-`FiscalYearsProvisioner::provision()` s touto logikou:
+Fiskální roky zakládá `FiscalYearsProvisioner::provision()`. Volají ho
+`ds-upgrade`, průvodce nastavením (hned po rozhodnutí parametrů) a denní
+úloha cronu `shpd-ds fiscal-years-ensure` — bez ní by zdroj dat, který
+vznikl po posledním nasazení, měl jen běžný rok a první doklad v novém
+roce by se nezaúčtoval (`fiscal_period_missing`).
 
-1. Načte `yearStartMonth` z cfgItem `economy.codebooks.fiscalConfig`
-   (default 1).
-2. Spočte rozsah aktuálního fiskálního roku podle dnešního data.
-3. **Existuje-li v DB rok pokrývající dnešek?**
-   - **Ne** → vygeneruje aktuální rok + 14 měsíců. Hotovo.
-   - **Ano** → spočte rozsah následujícího roku; pokud neexistuje,
-     vygeneruje ho.
+**Kdy se zakládá**, říká jen `FiscalYearsProvisioning::decide()`: ne
+v režimu převodu, ne s vypnutým zakládáním výchozích dat
+(`skipProvisioning`) a ne, dokud není rozhodnutý první měsíc fiskálního
+roku (`economy.fiscalYearStartMonth`) a domácí měna
+(`economy.homeCurrency`). Denní úloha v těch případech končí úspěchem
+a nic nezapíše.
 
-Idempotence: lookup před insertem podle vypočítaného `date_begin`.
-Druhý běh `ds-upgrade` na DS s aktuálním rokem typicky vygeneruje
-rok následující; třetí běh je no-op (`existing: 2`).
+**Co se zakládá:**
+
+1. Spočte rozsah běžného fiskálního roku podle dnešního data a prvního
+   měsíce, a rozsah roku následujícího.
+2. Každý z obou roků, který podle začátku (`date_begin`) neexistuje,
+   založí i se 14 měsíci — oba v jednom běhu.
+
+Idempotence: lookup před insertem podle vypočítaného `date_begin`, bez
+ohledu na stav. Rok v koši ani zamčený se proto nevrací, neodemyká ani
+nezakládá znovu; druhý běh nic nezapíše.
+
+**Pojistka překryvu:** rok, jehož rozsah se kryje s jiným rokem mimo koš
+(roky vedené s jinými hranicemi, než říká nastavený první měsíc), se
+nezaloží a běh tím končí — výsledek ho nese v `overlapping`, příkaz
+i `ds-upgrade` ho vypíšou. Hranice let srovná člověk.
+
+**Doklad uložený dřív, než rok vznikl, se sám nepřeúčtuje** — fiskální
+rok a měsíc dostává doklad při uložení (`DocDocument`), přeúčtování je
+znovu neurčuje. Spraví ho nové uložení (V opravě → V pořádku).
 
 Generovaný rok dostává `docState=40, docStateMain=3` (V pořádku).
 Manuálně přes UI vznikající rok je `Koncept` (10) — uživatel ho
@@ -104,8 +124,9 @@ Pro názvy roků a prefixy:
 - jinak: `name = "YYYY-YYYY"` (rok začátku—rok konce, např.
   `"2026-2027"`), prefix = poslední dvě číslice **konce** (`"27"`)
 
-Per-DS override `yearStartMonth` zatím není implementovaný — když
-bude potřeba, doplní se mechanismus per-DS cfgItem override.
+První měsíc je rozhodnutí zdroje dat (`economy.fiscalYearStartMonth`);
+cfgItem `economy.codebooks.fiscalConfig` je jen záložní hodnota pro
+volající, kteří provisioneru měsíc nepředají.
 
 ## Typy fiskálních měsíců
 

@@ -282,10 +282,12 @@ druhého období nese varování o změně skupiny.
 
 **Po 1. 1. 2027** kasa prodává dál a ceny s DPH se nemění — položka
 vlastní skupiny drží cenu s DPH, mění se jen kód a rozpad na základ a daň
-(hlídá `tests/test_prodejna.py`). Zdroj dat nahraný ještě v roce 2026 ale
-nemá fiskální rok 2027: prodejka pak vznikne V pořádku **bez zaúčtování**.
-Rok založí další `ds-upgrade` (zakládá i rok následující po běžném), nebo
-člověk v Nastavení.
+(hlídá `tests/test_prodejna.py`). Fiskální rok 2027 zakládá `ds-upgrade`
+(běžný rok i následující) a každý den úloha cronu `fiscal-years-ensure`.
+Zdroj dat s vypnutými periodickými úlohami, který od nahrání v roce 2026
+neviděl `ds-upgrade`, ho mít nemusí: prodejka pak vznikne V pořádku **bez
+zaúčtování**, dokud rok nezaloží `shpd-ds fiscal-years-ensure`,
+`ds-upgrade` nebo člověk v Nastavení.
 
 **Meze sady:** nenese žádné prodejky ani jiné doklady (historii prodejů
 kasa ukazuje až po vlastním prodeji) ani vratku obalu; schránka `demo-prodejna@shipard.email` je pevná ze stejného

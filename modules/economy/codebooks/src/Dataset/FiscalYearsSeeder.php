@@ -14,7 +14,7 @@ use Shipard\Module\Economy\Codebooks\FiscalYearsProvisioner;
 
 /**
  * Fiskální roky pro roky, do kterých spadají data sady (#103 D23). Po
- * `ds-reset` založí provisioner v `ds-upgrade` jen rok aktuální; doklady
+ * `ds-reset` založí provisioner v `ds-upgrade` jen rok běžný a následující; doklady
  * a návrhy z jiných let by se uložily s `fiscal_year = null` — tiše.
  *
  * Data: `docs/*.jsonc` `dates.{issueDate, accountingDate, taxPointDate,

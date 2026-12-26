@@ -10,6 +10,18 @@
     // core.devices kvůli extension `cash_desk` na zařízení (#177 U16).
     "dependencies": ["core.system", "core.devices", "world.base", "world.trade", "world.validations", "base.persons"],
 
+    // Příkazy shpd-ds, které patří jen tomuto modulu (#172 D2) — třídy
+    // v src/Command/.
+    "commands": [
+        "Shipard\\Module\\Economy\\Codebooks\\Command\\FiscalYearsEnsureCommand"
+    ],
+
+    // Úloha cronu (#172 D6): fiskální rok k dnešku i rok následující — bez
+    // ní by se první doklad v novém roce nezaúčtoval.
+    "cronJobs": [
+        {"command": "fiscal-years-ensure", "slot": "daily"}
+    ],
+
     "tables": [
         "economy_codebooks_warehouses",
         "economy_codebooks_cost_centers",

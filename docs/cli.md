@@ -480,7 +480,7 @@ podle stavu DS** (`config/state.json`, [ds-state.md](ds-state.md)):
 | `minute` | každou minutu | `mail-outbox-run` (fronta odchozí pošty — první ve slotu, i na zdroji dat hostingu), `mail-analysis-reap`, `mail-preprocess --sweep`, `mail-analyze --sweep`, `sales-registration-run` (fronta evidence tržeb — jen zdroj dat se zapnutým doplňkem) | `active` | `core.mailOutbound`, `core.mail`, `economy.salesRegistration` |
 | `two-minutes` | à 2 min | server-level: `hosting-sync` | vždy (server-level) | — |
 | `five-minutes` | à 5 min | `device-challenges-prune` (úklid výzev zařízení — i v `read_only`), `exchange-rates-download` (síť jen při chybějícím lístku: nejvýš 6 dotazů, pauza 1 h), `sales-registration-reconcile` (záchranná síť evidence tržeb — jen se zapnutým doplňkem), `alerts-run` (self-throttling přes `next_run_at`) | `active` | `core.devices`, `economy.exchangeRates`, `economy.salesRegistration`, `core.alerts` |
-| `daily` | denně 03:17 | `mail-idempotency-prune` (`active`, `read_only`), `print-jobs-prune` (`active` — úklid tiskových úloh starších než 30 dní), `pos-sales-prune` (`active` — úklid opuštěných prodejů kasy), `vat-periods-ensure` (`active`), `periodic-invoicing-run` (`active`); server-level: `ds-state-check` | viz příkazy (server-level vždy) | `core.mail`, `core.prints`, `economy.pos`, `economy.vat`, `economy.periodicInvoicing`; server-level — |
+| `daily` | denně 03:17 | `mail-idempotency-prune` (`active`, `read_only`), `print-jobs-prune` (`active` — úklid tiskových úloh starších než 30 dní), `fiscal-years-ensure` (`active` — fiskální rok k dnešku i následující), `pos-sales-prune` (`active` — úklid opuštěných prodejů kasy), `vat-periods-ensure` (`active`), `periodic-invoicing-run` (`active`); server-level: `ds-state-check` | viz příkazy (server-level vždy) | `core.mail`, `core.prints`, `economy.codebooks`, `economy.pos`, `economy.vat`, `economy.periodicInvoicing`; server-level — |
 | `weekly` | neděle 04:43 | `alerts-prune` | `active`, `read_only` | `core.alerts` |
 
 **Odkud se úlohy berou** (#172 D6): per-DS úlohy deklarují moduly polem
@@ -2485,6 +2485,34 @@ Smaže tiskové úlohy účtenkových tiskáren starší než 30 dní i s jejich
 stavu `active` (v režimu jen pro čtení úlohy nevznikají). `--days` mění
 stáří; hodnota mimo kladné celé číslo je chyba a nic se nesmaže. Když není
 co mazat, nic nevypíše (`-v` vypíše i nulu).
+
+#### `fiscal-years-ensure [--date=YYYY-MM-DD]`
+
+Modul: `economy.codebooks`
+
+Zajistí fiskální rok k dnešku **i rok následující** — úloha cronu `daily`,
+jen ve stavu `active`. Bez ní by zdroj dat, který vznikl po posledním
+nasazení, měl jen běžný rok a první doklad v novém roce by se uložil
+V pořádku, ale nezaúčtoval (`fiscal_period_missing`). Pravidlo i podmínky
+jsou tytéž jako u `ds-upgrade` (`FiscalYearsProvisioner`, podmínka
+`FiscalYearsProvisioning`): chybí-li běžný rok, založí oba v jednom běhu;
+druhý běh nic nezapíše.
+
+- **Nic nezakládá a končí úspěchem**, když není rozhodnutý první měsíc
+  fiskálního roku nebo domácí měna (hlásí to upozornění nastavení zdroje
+  dat), v režimu převodu a s vypnutým zakládáním výchozích dat
+  (`skipProvisioning`).
+- **Rok v koši ani zamčený nevrací a neodemyká** — existující rok pozná
+  podle začátku bez ohledu na stav.
+- **Rok, který by se kryl s jiným rokem** (roky vedené s jinými hranicemi,
+  než říká nastavený první měsíc), nezaloží, vypíše ho a dál nepokračuje —
+  hranice let srovná člověk. I to je úspěch příkazu.
+- **Doklad uložený dřív, než rok vznikl, se sám nepřeúčtuje**: fiskální
+  rok dostává doklad při uložení, takže ho spraví až nové uložení
+  (V opravě → V pořádku).
+
+`--date` bere jiný den než dnešek (ověření přelomu roku); neplatné datum
+je chyba (exit 2) a nic se nezapíše.
 
 #### `pos-sales-prune [--days=7]`
 

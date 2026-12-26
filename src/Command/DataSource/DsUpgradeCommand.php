@@ -57,7 +57,7 @@ use Shipard\Module\Economy\Accounting\TransitAccountsProvisioner;
 use Shipard\Module\Economy\Assets\AccountingGroupsProvisioner;
 use Shipard\Module\Economy\Assets\Posting\AssetPostingSeries;
 use Shipard\Module\Economy\Assets\Posting\AssetPostingSeriesProvisioner;
-use Shipard\Module\Economy\Codebooks\FiscalYearsProvisioner;
+use Shipard\Module\Economy\Codebooks\FiscalYearsProvisioning;
 use Shipard\Module\Economy\Codebooks\VatRegistrationCodeBackfill;
 use Shipard\Module\Economy\Items\ItemKindCodeBackfill;
 use Shipard\Module\Economy\Items\ItemKindsProvisioner;
@@ -553,7 +553,7 @@ class DsUpgradeCommand extends Command
             $this->provisionAccountChart($resolvedModules, $settings, $dsConnection, $output);
             $this->provisionAssetAccountingGroups($resolvedModules, $dsConnection, $output);
             $this->provisionAccbalBalances($resolvedModules, $dsConnection, $output);
-            $this->provisionFiscalYears($resolvedModules, $dsDir, $settings, $dsConnection, $output);
+            $this->provisionFiscalYears($resolvedModules, $dsDir, $dsConfig, $settings, $dsConnection, $output);
             $this->provisionVatPeriods($resolvedModules, $dsDir, $dsConnection, $output);
             $this->provisionDocCoreNumberSeries($resolvedModules, $dsDir, $dsConnection, $output);
             // Až po výchozích řadách: NumberSeriesProvisioner zakládá řadu
@@ -1444,6 +1444,7 @@ class DsUpgradeCommand extends Command
     private function provisionFiscalYears(
         array $resolvedModules,
         string $dsDir,
+        DataSourceConfig $dsConfig,
         SettingsStore $settings,
         DataSourceConnection $dsConnection,
         OutputInterface $output,
@@ -1462,29 +1463,32 @@ class DsUpgradeCommand extends Command
             return;
         }
 
-        // Absence klíče = nerozhodnuto (D2) — fiskální roky se odkládají za
-        // rozhodnutí o prvním měsíci (D6) I o domácí měně: měna je součástí
-        // zakládaného záznamu, seedovat s odhadnutou by D2 obcházelo.
-        // Vypisuje se vždy (ne jen verbose).
-        $startMonth = $settings->get('economy.fiscalYearStartMonth');
-        $homeCurrency = $settings->get('economy.homeCurrency');
-        $missing = [];
-        if ($startMonth === null) {
-            $missing[] = 'economy.fiscalYearStartMonth';
-        }
-        if (!is_string($homeCurrency) || $homeCurrency === '') {
-            $missing[] = 'economy.homeCurrency';
-        }
-        if ($missing !== []) {
-            $output->writeln('  <comment>[SKIP] ' . implode(', ', $missing) . ' není rozhodnuto '
-                . '— fiskální roky se neseedují (docs/ds-setup.md D6).</comment>');
+        // Podmínka je na jednom místě (FiscalYearsProvisioning) — čte ji i
+        // průvodce nastavením a denní úloha fiscal-years-ensure. Sem se běh
+        // dostane jen v běžném režimu; nerozhodnutý první měsíc nebo domácí
+        // měna (D2, D6) se vypisuje vždy, ne jen verbose.
+        $decision = FiscalYearsProvisioning::decide($dsConfig->provisioningMode(), $settings);
+        if (!$decision->allowed()) {
+            $reason = $decision->skip === FiscalYearsProvisioning::SKIP_UNDECIDED
+                ? implode(', ', $decision->missingKeys) . ' není rozhodnuto'
+                : 'zakládání výchozích dat je vypnuté';
+            $output->writeln('  <comment>[SKIP] ' . $reason
+                . ' — fiskální roky se neseedují (docs/ds-setup.md D6).</comment>');
             return;
         }
 
         $config = ConfigRuntime::load($dsDir, 'cs');
-        $provisioner = new FiscalYearsProvisioner($dsConnection, $config, (int) $startMonth, $homeCurrency);
-        $result = $provisioner->provision();
+        $result = $decision->provisioner($dsConnection, $config)->provision();
 
+        foreach ($result['overlapping'] as $year) {
+            $output->writeln(sprintf(
+                '  <comment>[WARN] fiscal year %s (%s – %s) not created — it overlaps an existing '
+                . 'fiscal year with different boundaries.</comment>',
+                $year['name'],
+                $year['dateBegin'],
+                $year['dateEnd'],
+            ));
+        }
         $this->logProvisioningResult($output, 'fiscal years', $result['fiscalYears']);
     }
 
