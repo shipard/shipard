@@ -179,6 +179,35 @@ class RegisterRulesTest extends IntegrationTestCase
         $this->assertSame(['card_terminal_missing'], array_column($confirm->getValidation()?->toArray() ?? [], 'code'));
     }
 
+    /** Kód kasy (#224 U1): z názvu při založení, přejmenování ho nemění. */
+    public function testRegisterGetsACodeThatSurvivesRenaming(): void
+    {
+        $first = $this->register('Bar', 10);
+        $code = (string) $this->db->fetchSingle('SELECT [code] FROM %n WHERE [id] = %i', self::REGISTERS, $first);
+        $this->assertSame('it-pos-bar', $code);
+
+        // Přejmenování kód nechává; uvolněný název dostane nová kasa s dalším kódem.
+        $rename = $this->gateway(self::REGISTERS)->saveDocument(['id' => $first, 'name' => self::PREFIX . ' Výčep']);
+        $this->assertTrue($rename->isSuccess(), (string) $rename->getErrorMessage());
+        $this->assertSame($code, $this->db->fetchSingle('SELECT [code] FROM %n WHERE [id] = %i', self::REGISTERS, $first));
+        $second = $this->register('Bar', 10);
+        $this->assertSame('it-pos-bar-2', $this->db->fetchSingle('SELECT [code] FROM %n WHERE [id] = %i', self::REGISTERS, $second));
+
+        // Kód jiné kasy, vymazání a tvar mimo pravidlo kódu.
+        $codes = fn (array $data): array => array_map(
+            static fn (array $e): string => $e['column'] . ':' . $e['code'],
+            $this->gateway(self::REGISTERS)->saveDocument($data)->getValidation()?->toArray() ?? [],
+        );
+        $this->assertSame(['code:duplicate'], $codes(['id' => $second, 'code' => 'IT-POS-BAR']));
+        $this->assertSame(['code:required'], $codes(['id' => $second, 'code' => '']));
+        $this->assertSame(['code:invalid_value'], $codes(['id' => $second, 'code' => 'bar 2']));
+
+        // Kód drží i kasa v koši.
+        $trash = $this->gateway(self::REGISTERS)->saveDocument(['id' => $first, 'docState' => 90]);
+        $this->assertTrue($trash->isSuccess(), (string) $trash->getErrorMessage());
+        $this->assertSame(['code:duplicate'], $codes(['id' => $second, 'code' => $code]));
+    }
+
     private function gateway(string $table): TableGateway
     {
         $dibi = $this->db->getDibiConnection();

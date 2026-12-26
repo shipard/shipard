@@ -48,7 +48,10 @@ aplikace** objeví sekce **Maloobchodní kasa** a v menu **Prodej** položka
 1. Otevři **Nastavení aplikace → Maloobchodní kasa → Kasy** a dej
    **Přidat**.
 2. Na záložce **Základní údaje** vyplň **Název** (obsluha podle něj kasu
-   vybírá) a **Pokladnu**. **Poznámka** a **Pořadí** jsou nepovinné.
+   vybírá) a **Pokladnu**. **Kód** se navrhne z názvu — můžeš ho přepsat,
+   nebo nechat prázdný a doplní se při uložení. Kód je jedinečný, pozdější
+   přejmenování kasy ho nemění a odkazují jím na kasu datové sady.
+   **Poznámka** a **Pořadí** jsou nepovinné.
 3. V části **Úhrady** zaškrtni, čím se na kase platí: **Hotově**,
    **Kartou**, nebo obojí. **Zobrazit tlačítka úhrady** dá na prodejní
    obrazovku rovnou tlačítka **Hotově** a **Kartou**; bez nich je tam

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Shipard\Module\Economy\Pos;
 
+use Shipard\Core\Database\RecordCode;
 use Shipard\Core\Document\Document;
 use Shipard\Core\Document\ValidationResult;
 use Shipard\Module\Docs\Core\PartnerBalanceResolver;
@@ -11,8 +12,11 @@ use Shipard\Module\Docs\Core\PartnerBalanceResolver;
 /**
  * Kasa (economy_pos_registers, #222 D2, U3, U4, U12).
  *
- *  - název je povinný a mezi nesmazanými kasami jedinečný — kasa kód nemá,
- *    rozlišuje ji název (U12);
+ *  - název je povinný a mezi nesmazanými kasami jedinečný — obsluha kasu
+ *    rozlišuje názvem (U12);
+ *  - kód je přirozený klíč kasy (#224 U1): jedinečný i proti koši, prázdný
+ *    se složí z názvu ({@see RegisterCodeGenerator}). Vyplněný kód se nikdy
+ *    nepřepisuje — přejmenování kasy ho nemění — a nejde vymazat;
  *  - kasa má právě jednu pokladnu: živou a v domácí měně, protože ceny
  *    položek měnu nemají a berou se v domácí (U3). Jedna pokladna smí mít
  *    víc kas;
@@ -68,6 +72,9 @@ class RegisterDocument extends Document
         } elseif ($state !== self::STATE_TRASH && $this->countRegistersNamed($name, $id) > 0) {
             $result->addError('name', 'Kasa s tímto názvem už existuje — kasy rozlišuje název.', 'duplicate');
         }
+
+        // Kód platí i pro kasu v archivu a koši — unikátní index stav nečte.
+        $this->validateCode($data, $original, $result);
 
         // Odchod do archivu a koše nic dalšího nehlídá.
         if (!in_array($state, self::LIVE_STATES, true)) {
@@ -147,9 +154,72 @@ class RegisterDocument extends Document
             $notice = trim((string) ($data['notice'] ?? ''));
             $data['notice'] = $notice !== '' ? $notice : null;
         }
+
+        // Kasa bez kódu ho dostane z názvu: nová vždy, existující jen když ho
+        // ještě nemá. Vyplněný kód se nepřepisuje (přejmenování ho nemění).
+        $effective = array_merge($originalData ?? [], $data);
+        if (trim((string) ($effective['code'] ?? '')) === '') {
+            $generator = $this->codeGenerator();
+            if ($generator !== null) {
+                $data['code'] = $generator->generate($effective);
+            }
+        }
+    }
+
+    /**
+     * Kód kasy — přirozený klíč záznamu. Prázdný kód není chyba: doplní ho
+     * `beforeSave`. Chyba je tvar mimo {@see RecordCode}, kód, který už má
+     * jiná kasa (i v koši — unikátní index platí pro všechny řádky),
+     * a vymazání kódu, který kasa už má.
+     *
+     * @param array<string, mixed>      $data
+     * @param array<string, mixed>|null $current uložený řádek, null = nová kasa
+     */
+    private function validateCode(array &$data, ?array $current, ValidationResult $result): void
+    {
+        if (!array_key_exists('code', $data)) {
+            return;
+        }
+        $code = trim((string) ($data['code'] ?? ''));
+        // Prázdný řetězec do sloupce nesmí — druhý by porušil unikátní index.
+        $data['code'] = $code === '' ? null : $code;
+
+        if ($code === '') {
+            if ($current !== null && trim((string) ($current['code'] ?? '')) !== '') {
+                $result->addError('code', 'Kód kasy nejde vymazat', 'required');
+            }
+            return;
+        }
+        if (!RecordCode::isValid($code)) {
+            $result->addError('code', 'Kód kasy ' . RecordCode::SHAPE_HINT, 'invalid_value');
+            return;
+        }
+        if (strlen($code) > RegisterCodeGenerator::MAX_LENGTH) {
+            $result->addError(
+                'code',
+                'Kód kasy smí mít nejvýš ' . RegisterCodeGenerator::MAX_LENGTH . ' znaků',
+                'invalid_value',
+            );
+            return;
+        }
+
+        $holder = $this->codeGenerator()?->holder($code, (int) ($data['id'] ?? 0));
+        if ($holder !== null) {
+            $result->addError(
+                'code',
+                "Kód „{$code}“ už má kasa „{$holder['name']}“" . ($holder['deleted'] ? ' (v koši)' : ''),
+                'duplicate',
+            );
+        }
     }
 
     // ── DB a nastavení (přepsatelné v testech) ──────────────────────────────
+
+    /** Bez DB (unit test bez seamu) se kód negeneruje ani nehlídá unikátnost. */
+    protected function codeGenerator(): ?RegisterCodeGenerator
+    {
+        return $this->db !== null ? new RegisterCodeGenerator($this->db) : null;
+    }
 
     /** Domácí měna zdroje dat (nastavení `economy.homeCurrency`, jako u dokladů). */
     protected function homeCurrency(): string

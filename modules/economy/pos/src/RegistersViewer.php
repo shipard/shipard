@@ -53,7 +53,7 @@ class RegistersViewer extends TableViewer
         }
 
         if ($search !== null && $search !== '') {
-            [$searchSql, $searchParams] = SearchCondition::anyContains(['r.`name`', 'cd.`name`', 'cd.`code`'], $search);
+            [$searchSql, $searchParams] = SearchCondition::anyContains(['r.`name`', 'r.`code`', 'cd.`name`', 'cd.`code`'], $search);
             $conditions[] = $searchSql;
             $params = array_merge($params, $searchParams);
         }
@@ -90,7 +90,7 @@ class RegistersViewer extends TableViewer
         return [
             'id'         => (int) $rowData['id'],
             't1'         => (string) ($rowData['name'] ?? ''),
-            'i1'         => null,
+            'i1'         => ($rowData['code'] ?? '') !== '' ? (string) $rowData['code'] : null,
             't2'         => $t2 !== [] ? $t2 : null,
             't3'         => $this->text('rowButtons', 'Buttons: {count}', ['count' => (int) ($rowData['button_count'] ?? 0)]),
             'stateStyle' => $this->resolveStateStyle($docState),
@@ -105,6 +105,7 @@ class RegistersViewer extends TableViewer
     protected function detailTabs(array $record): array
     {
         $register = [];
+        $this->addItem($register, $this->columnLabel('code', 'Code'), trim((string) ($record['code'] ?? '')));
         $this->addItem($register, $this->columnLabel('cash_desk', 'Cash desk'), $this->cashDeskText($record));
         $this->addItem($register, $this->columnLabel('notice', 'Note'), trim((string) ($record['notice'] ?? '')));
         $this->addItem($register, $this->columnLabel('sort_order', 'Order'), (string) (int) ($record['sort_order'] ?? 0));

@@ -7,6 +7,7 @@ namespace Shipard\Module\Economy\Pos;
 use Shipard\Core\Form\EnumOptionsHelper;
 use Shipard\Core\Form\FormDefinition;
 use Shipard\Core\Form\FormTab;
+use Shipard\Core\Form\RecalculateResult;
 use Shipard\Core\Form\TableForm;
 
 /**
@@ -27,7 +28,13 @@ class RegistersForm extends TableForm
         $basic = $this->tab('basic', 'Základní údaje')
             ->section()
                 ->col()
-                    ->input('name', required: true)
+                    // Kód nové kasy se navrhuje z názvu (recalculate).
+                    ->input('name', required: true, triggers: $isNew ? 'reload' : null)
+                    ->input('code', hint: $this->formText(
+                        'economy.pos.formTexts',
+                        'register.codeHint',
+                        'Unique code of the register — data sets refer to the register by it. Left empty, it is filled in from the name on save; renaming the register does not change it.',
+                    ))
                     ->lookup(
                         'cash_desk',
                         table: 'economy_codebooks_cash_desks',
@@ -85,6 +92,25 @@ class RegistersForm extends TableForm
             titleNew: 'Nová kasa',
             tabs: [$basic, $groups],
         );
+    }
+
+    /**
+     * Nová kasa dostane návrh kódu, jakmile má název — dokud je kód prázdný.
+     * Vyplněný kód se nepřepisuje; prázdný při uložení doplní
+     * `RegisterDocument`.
+     */
+    public function recalculate(string $changedColumn, array $data): RecalculateResult
+    {
+        $isNew = empty($data['id']);
+        if ($isNew && $changedColumn === 'name'
+            && trim((string) ($data['code'] ?? '')) === ''
+            && trim((string) ($data['name'] ?? '')) !== ''
+            && $this->db !== null
+        ) {
+            $data['code'] = new RegisterCodeGenerator($this->db->getDibiConnection())
+                ->generate(['id' => null] + $data);
+        }
+        return new RecalculateResult($this->buildFormDefinition($data, $isNew), $data);
     }
 
     /** Skupiny kasy: název a počet tlačítek — počty jedním dotazem. */

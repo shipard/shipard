@@ -5,16 +5,20 @@ declare(strict_types=1);
 namespace Shipard\Tests\Unit\Module\Economy\Pos;
 
 use PHPUnit\Framework\TestCase;
+use Shipard\Module\Economy\Pos\RegisterCodeGenerator;
 use Shipard\Module\Economy\Pos\RegisterDocument;
+use Shipard\Tests\Fixtures\Core\Database\RecordCodeDb;
 
 /**
  * Kasa (#222 U3, U4, U12): pokladna živá a v domácí měně, aspoň jedna
  * úhrada, karta jen s výchozím terminálem pokladny V pořádku a s osobou
- * pro saldokonto, název jedinečný mezi nesmazanými.
+ * pro saldokonto, název jedinečný mezi nesmazanými. Kód kasy (#224 U1):
+ * přirozený klíč, z názvu jen když chybí.
  */
 class RegisterDocumentTest extends TestCase
 {
     use PosTestSupport;
+    use RecordCodeDb;
 
     private const array VALID = ['name' => 'Bar', 'cash_desk' => 3, 'pay_cash' => 1, 'pay_card' => 0, 'receipt_print' => 'onRequest'];
 
@@ -23,15 +27,28 @@ class RegisterDocumentTest extends TestCase
      * @param array<int, array{currency: string, docState: int}> $cashDesks
      * @param array<int, array{partner: ?int}> $terminals pokladna → výchozí terminál V pořádku
      * @param list<string> $names názvy jiných kas mimo koš
+     * @param list<array<string, mixed>>|null $registers řádky tabulky kas pro
+     *        generátor kódu; null = dokument bez databáze (kód se nehlídá)
      */
-    private function doc(?array $stored = null, ?array $cashDesks = null, array $terminals = [], array $names = []): RegisterDocument
-    {
+    private function doc(
+        ?array $stored = null,
+        ?array $cashDesks = null,
+        array $terminals = [],
+        array $names = [],
+        ?array $registers = null,
+    ): RegisterDocument {
         $doc = new class extends RegisterDocument {
             public ?array $stored = null;
             public array $cashDesks = [];
             public array $terminals = [];
             public array $names = [];
             public int $terminalQueries = 0;
+            public ?RegisterCodeGenerator $generator = null;
+
+            protected function codeGenerator(): ?RegisterCodeGenerator
+            {
+                return $this->generator;
+            }
 
             protected function homeCurrency(): string
             {
@@ -83,6 +100,11 @@ class RegisterDocumentTest extends TestCase
         ];
         $doc->terminals = $terminals;
         $doc->names = $names;
+        if ($registers !== null) {
+            $doc->generator = new RegisterCodeGenerator(
+                $this->recordCodeDb(new \ArrayObject(['rows' => $registers]), 'cash_desk'),
+            );
+        }
         $doc->setConfig($this->posConfig());
         return $doc;
     }
@@ -164,6 +186,77 @@ class RegisterDocumentTest extends TestCase
             ['pay_cash:no_payment'],
             $this->codes($this->doc(['id' => 7, 'docState' => 10] + self::VALID), ['id' => 7, 'pay_cash' => 0]),
         );
+    }
+
+    public function testCodeHasRecordCodeShapeAndIsUniqueIncludingTrash(): void
+    {
+        $others = [
+            ['id' => 1, 'name' => 'Prodejna', 'code' => 'prodejna', 'docState' => 40],
+            ['id' => 2, 'name' => 'Stará kasa', 'code' => 'stara', 'docState' => 90],
+        ];
+
+        $this->assertSame([], $this->codes($this->doc(registers: $others), ['code' => 'bar-1'] + self::VALID));
+        $this->assertSame(['code:invalid_value'], $this->codes($this->doc(registers: $others), ['code' => 'bar 1'] + self::VALID));
+        $this->assertSame(['code:invalid_value'], $this->codes($this->doc(registers: $others), ['code' => '@bar'] + self::VALID));
+        $this->assertSame(
+            ['code:invalid_value'],
+            $this->codes($this->doc(registers: $others), ['code' => str_repeat('a', RegisterCodeGenerator::MAX_LENGTH + 1)] + self::VALID),
+        );
+        // Databáze velikost písmen nerozlišuje; kód drží i kasa v koši.
+        $this->assertSame(['code:duplicate'], $this->codes($this->doc(registers: $others), ['code' => 'Prodejna'] + self::VALID));
+        $this->assertSame(['code:duplicate'], $this->codes($this->doc(registers: $others), ['code' => 'stara'] + self::VALID));
+        // Vlastní kód kasy kolize není.
+        $stored = ['id' => 1, 'docState' => 10, 'code' => 'prodejna'] + self::VALID;
+        $this->assertSame([], $this->codes($this->doc($stored, registers: $others), ['id' => 1, 'code' => 'prodejna']));
+    }
+
+    public function testEmptyCodeIsFineForANewRegisterButStoredCodeCannotBeCleared(): void
+    {
+        $data = ['code' => '  '] + self::VALID;
+        $this->assertSame([], $this->codes($this->doc(), $data));
+
+        $stored = ['id' => 7, 'docState' => 10, 'code' => 'bar'] + self::VALID;
+        $this->assertSame(['code:required'], $this->codes($this->doc($stored), ['id' => 7, 'code' => '']));
+        // Kasa z doby před sloupcem kód nemá — prázdné pole chyba není.
+        $legacy = ['id' => 7, 'docState' => 10, 'code' => null] + self::VALID;
+        $this->assertSame([], $this->codes($this->doc($legacy), ['id' => 7, 'code' => '']));
+    }
+
+    public function testCodeIsCheckedEvenOnTheWayToArchiveAndTrash(): void
+    {
+        $others = [['id' => 1, 'name' => 'Prodejna', 'code' => 'prodejna', 'docState' => 40]];
+        $stored = ['id' => 7, 'docState' => 40, 'code' => 'bar'] + self::VALID;
+
+        $this->assertSame(
+            ['code:duplicate'],
+            $this->codes($this->doc($stored, registers: $others), ['id' => 7, 'docState' => 70, 'code' => 'prodejna']),
+        );
+        $this->assertSame(
+            ['code:required'],
+            $this->codes($this->doc($stored, registers: $others), ['id' => 7, 'docState' => 90, 'code' => null]),
+        );
+    }
+
+    public function testBeforeSaveComposesTheCodeOnlyWhenTheRegisterHasNone(): void
+    {
+        $others = [['id' => 1, 'name' => 'Bar', 'code' => 'bar', 'docState' => 90]];
+
+        // Nová kasa: kód z názvu, obsazený (i košem) dostane příponu.
+        $this->assertSame('bar-2', $this->doc(registers: $others)->saved(['name' => 'Bar'])['code']);
+        $this->assertSame('kasa-u-vychodu', $this->doc(registers: $others)->saved(['name' => 'Kasa u východu', 'code' => null])['code']);
+        // Vyplněný kód zůstává.
+        $this->assertSame('K1', $this->doc(registers: $others)->saved(['name' => 'Bar', 'code' => 'K1'])['code']);
+
+        // Přejmenování uložený kód nemění — klíč se do dat ani nepřidá.
+        $stored = ['id' => 7, 'docState' => 10, 'code' => 'bar-2'] + self::VALID;
+        $this->assertArrayNotHasKey('code', $this->doc($stored, registers: $others)->saved(['id' => 7, 'name' => 'Výčep'], $stored));
+
+        // Kasa z doby před sloupcem dostane kód při prvním uložení.
+        $legacy = ['id' => 7, 'docState' => 10, 'code' => null] + self::VALID;
+        $this->assertSame('bar-2', $this->doc($legacy, registers: $others)->saved(['id' => 7, 'notice' => 'x'], $legacy)['code']);
+
+        // Bez databáze (jiné unit testy) se kód neskládá.
+        $this->assertArrayNotHasKey('code', $this->doc()->saved(['name' => 'Bar']));
     }
 
     public function testArchiveAndTrashCheckNothingButTheName(): void

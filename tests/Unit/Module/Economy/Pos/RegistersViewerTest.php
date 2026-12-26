@@ -22,7 +22,7 @@ class RegistersViewerTest extends TestCase
     private const string TABLE = 'economy_pos_registers';
 
     private const array RECORD = [
-        'id' => 4, 'name' => 'Bar', 'notice' => 'u vchodu', 'cash_desk' => 3, 'sort_order' => 2,
+        'id' => 4, 'name' => 'Bar', 'code' => 'bar', 'notice' => 'u vchodu', 'cash_desk' => 3, 'sort_order' => 2,
         'pay_cash' => 1, 'pay_card' => 1, 'show_payment_buttons' => 1, 'allow_item_search' => 1,
         'allow_price_change' => 0, 'receipt_print' => 'onRequest', 'docState' => 40, 'docStateMain' => 2,
         'cash_desk_code' => 'P1', 'cash_desk_name' => 'Hlavní pokladna', 'button_count' => 12,
@@ -81,6 +81,7 @@ class RegistersViewerTest extends TestCase
         $this->assertStringContainsString('AS button_count', $sql);
         $this->assertStringContainsString('ORDER BY r.`docStateMain` ASC, r.`sort_order` ASC, r.`name` ASC', $sql);
         $this->assertStringContainsString('utf8mb4_uca1400_ai_ci', $sql, 'hledání bez diakritiky');
+        $this->assertStringContainsString('r.`code`', $sql, 'kasu jde najít i kódem (#224 U1)');
     }
 
     public function testRowShowsCashDeskPaymentsAndButtonCount(): void
@@ -90,6 +91,8 @@ class RegistersViewerTest extends TestCase
 
         $this->assertSame(4, $row['id']);
         $this->assertSame('Bar', $row['t1']);
+        $this->assertSame('bar', $row['i1']);
+        $this->assertNull($this->viewer($calls)->renderRow(['code' => null] + self::RECORD)['i1'], 'kasa z doby před kódem');
         $this->assertSame(['P1 — Hlavní pokladna', 'hotově, kartou'], array_column($row['t2'], 'text'), 'stav V pořádku štítek nemá');
         $this->assertSame('Tlačítek: 12', $row['t3']);
         $this->assertSame('done', $row['stateStyle']);
@@ -109,6 +112,7 @@ class RegistersViewerTest extends TestCase
         $this->assertSame('Kasa', $register['title']);
         $this->assertSame(
             [
+                ['label' => 'Kód', 'value' => 'bar'],
                 ['label' => 'Pokladna', 'value' => 'P1 — Hlavní pokladna'],
                 ['label' => 'Poznámka', 'value' => 'u vchodu'],
                 ['label' => 'Pořadí', 'value' => '2'],

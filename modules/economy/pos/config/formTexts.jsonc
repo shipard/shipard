@@ -12,6 +12,11 @@
             "name:cs": "Do této pokladny jdou prodeje kasy. Musí být v domácí měně; jedna pokladna smí mít víc kas.",
             "name:en": "Sales of the register go to this cash desk. It must be in the home currency; one cash desk may serve several registers."
         },
+        "register.codeHint": {
+            "name": "Unique code of the register — data sets refer to the register by it. Left empty, it is filled in from the name on save; renaming the register does not change it.",
+            "name:cs": "Jedinečný kód kasy — odkazují jím na kasu datové sady. Prázdné pole se při uložení doplní z názvu; přejmenování kasy kód nemění.",
+            "name:en": "Unique code of the register — data sets refer to the register by it. Left empty, it is filled in from the name on save; renaming the register does not change it."
+        },
         "register.payCardHint": {
             "name": "Card payment needs the default payment terminal of the cash desk — confirmed and with a balance partner.",
             "name:cs": "Úhrada kartou chce výchozí platební terminál pokladny — ve stavu V pořádku a s osobou pro saldokonto.",

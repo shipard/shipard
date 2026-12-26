@@ -111,6 +111,11 @@
         }
     ],
 
+    // Kód kasy (#224 U1): kasám bez kódu ho při `ds-upgrade` doplní z názvu.
+    "provisioners": [
+        { "class": "Shipard\\Module\\Economy\\Pos\\RegisterCodeProvisioner" }
+    ],
+
     "documentClasses": [
         { "table": "economy_pos_registers", "class": "Shipard\\Module\\Economy\\Pos\\RegisterDocument" },
         { "table": "economy_pos_groups", "class": "Shipard\\Module\\Economy\\Pos\\GroupDocument" },

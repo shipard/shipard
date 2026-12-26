@@ -6,10 +6,11 @@
 
     // Kasa (#222 D2): prodejní místo nad jednou pokladnou — co smí obsluha
     // a jak se platí. Jedna pokladna smí mít víc kas (dva tablety u jedné
-    // zásuvky, U3). Kód kasa nemá, rozlišuje ji název (U12), proto bez
-    // přirozeného klíče.
+    // zásuvky, U3). Obsluha kasu rozlišuje názvem (U12); mimo zdroj dat ji
+    // určuje kód (#224 U1) — přirozený klíč pro datové sady.
 
     "displayPattern": "{name}",
+    "exchangeKey": "code",
 
     "docStates": {
         "stateColumn": "docState",
@@ -64,6 +65,20 @@
             "type": "varchar",
             "length": 100,
             "nullable": false,
+            "group": "identity"
+        },
+        {
+            // Přirozený klíč kasy (#224 U1): jedinečný i proti koši. Prázdný
+            // doplní dokument z názvu (`Hlavní kasa` → `hlavni-kasa`),
+            // přejmenování kasy ho nemění. Nullable kvůli kasám z doby před
+            // sloupcem — těm ho doplní `ds-upgrade` (RegisterCodeProvisioner).
+            "id": "code",
+            "name": "Code",
+            "name:cs": "Kód",
+            "name:en": "Code",
+            "type": "varchar",
+            "length": 40,
+            "nullable": true,
             "group": "identity"
         },
         {
@@ -216,6 +231,13 @@
     ],
 
     "indexes": [
+        {
+            "id": "unq_code",
+            "type": "unique",
+            "columns": [
+                {"column": "code"}
+            ]
+        },
         {
             "id": "idx_cash_desk",
             "type": "index",

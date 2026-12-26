@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Shipard\Tests\Unit\Module\Economy\Pos;
 
 use PHPUnit\Framework\TestCase;
+use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Database\TableDefinition;
 use Shipard\Core\Form\FormDefinition;
 use Shipard\Core\Form\FormElement;
@@ -13,6 +14,7 @@ use Shipard\Module\Economy\Pos\ButtonAvailability;
 use Shipard\Module\Economy\Pos\ButtonsForm;
 use Shipard\Module\Economy\Pos\GroupsForm;
 use Shipard\Module\Economy\Pos\RegistersForm;
+use Shipard\Tests\Fixtures\Core\Database\RecordCodeDb;
 
 /**
  * Formuláře kasy (#222 D2, D3): kasa se záložkou Tlačítka = sub-tabulka
@@ -22,6 +24,7 @@ use Shipard\Module\Economy\Pos\RegistersForm;
 class FormsTest extends TestCase
 {
     use PosTestSupport;
+    use RecordCodeDb;
 
     /**
      * @template T of TableForm
@@ -72,13 +75,24 @@ class FormsTest extends TestCase
 
         $this->assertSame(['basic', 'groups'], array_column($def->tabs, 'id'));
         $this->assertSame(
-            ['name', 'cash_desk', 'notice', 'sort_order', 'pay_cash', 'pay_card', 'show_payment_buttons', 'allow_item_search', 'allow_price_change', 'receipt_print', 'receipt_width', 'open_drawer'],
+            ['name', 'code', 'cash_desk', 'notice', 'sort_order', 'pay_cash', 'pay_card', 'show_payment_buttons', 'allow_item_search', 'allow_price_change', 'receipt_print', 'receipt_width', 'open_drawer'],
             array_values(array_filter(array_map(static fn(FormElement $el): ?string => $el->column, $this->elements($def)))),
         );
         $hints = array_values(array_filter($this->elements($def), static fn(FormElement $el): bool => $el->type === 'content'));
         $this->assertSame(
             'Úhrada kartou chce výchozí platební terminál pokladny — ve stavu V pořádku a s osobou pro saldokonto.',
             $hints[0]->toArray()['blocks'][0]['text'],
+        );
+        // Kód kasy (#224 U1): u nové kasy se navrhuje z názvu, proto název přepočítává.
+        $this->assertSame(
+            'Jedinečný kód kasy — odkazují jím na kasu datové sady. Prázdné pole se při uložení doplní z názvu; přejmenování kasy kód nemění.',
+            $this->element($def, 'code')->toArray()['hint'],
+        );
+        $this->assertSame('reload', $this->element($def, 'name')->toArray()['triggers']);
+        $this->assertArrayNotHasKey(
+            'triggers',
+            array_filter($this->element($form->buildFormDefinition(['id' => 4], false), 'name')->toArray(), static fn(mixed $v): bool => $v !== null),
+            'přejmenování existující kasy kód nenavrhuje',
         );
         $cashDesk = $this->element($def, 'cash_desk')->toArray();
         $this->assertSame('lookup', $cashDesk['type']);
@@ -103,6 +117,21 @@ class FormsTest extends TestCase
         $this->assertSame('register', $groups['subtable']['foreign_key']);
         $this->assertSame('economy.pos.groups', $groups['subtable']['form_id']);
         $this->assertSame('order_pos', $groups['subtable']['order_column']);
+    }
+
+    public function testNewRegisterGetsTheCodeSuggestedFromTheName(): void
+    {
+        $store = new \ArrayObject(['rows' => [['id' => 1, 'name' => 'Bar', 'code' => 'bar', 'docState' => 40]]]);
+        $db = $this->createMock(DataSourceConnection::class);
+        $db->method('getDibiConnection')->willReturn($this->recordCodeDb($store, 'cash_desk'));
+        $form = $this->prepared(new RegistersForm('economy_pos_registers'), 'economy_pos_registers');
+        $form->setDb($db);
+
+        $this->assertSame('bar-2', $form->recalculate('name', ['name' => 'Bar'])->data['code']);
+        // Vyplněný kód se nepřepisuje, jiné pole kód nenavrhuje, existující kasa taky ne.
+        $this->assertSame('k1', $form->recalculate('name', ['name' => 'Bar', 'code' => 'k1'])->data['code']);
+        $this->assertArrayNotHasKey('code', $form->recalculate('notice', ['name' => 'Bar'])->data);
+        $this->assertArrayNotHasKey('code', $form->recalculate('name', ['id' => 4, 'name' => 'Bar'])->data);
     }
 
     public function testGroupsSubtableShowsButtonCountsFromOneQuery(): void

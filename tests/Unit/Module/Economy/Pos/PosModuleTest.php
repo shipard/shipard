@@ -19,6 +19,8 @@ use Shipard\Module\Economy\Pos\Command\PosSalesPruneCommand;
 use Shipard\Module\Economy\Pos\Device\DeviceRegisterFormTab;
 use Shipard\Module\Economy\Pos\Device\DeviceRegisterHandler;
 use Shipard\Module\Economy\Pos\PosApi;
+use Shipard\Module\Economy\Pos\RegisterCodeGenerator;
+use Shipard\Module\Economy\Pos\RegisterCodeProvisioner;
 use Shipard\Module\Economy\Pos\RegisterDocument;
 use Shipard\Module\Economy\Pos\Sale\Payables;
 use Shipard\Module\Economy\Pos\Sale\SaleDocumentBuilder;
@@ -340,16 +342,30 @@ class PosModuleTest extends TestCase
         $this->assertTrue(self::table('economy_pos_buttons')['hideFromNavigation']);
     }
 
-    public function testRegisterHasCodebookStatesAndNoNaturalKey(): void
+    public function testRegisterHasCodebookStatesAndCodeAsNaturalKey(): void
     {
         $table = TableDefinition::fromArray(self::table('economy_pos_registers'));
 
         $this->assertSame('core.system.docStatesArchive', $table->docStates?->cfgItem);
         $this->assertTrue($table->stateTransitionsRunDocumentHooks, 'přechod do V pořádku musí projít kontrolou terminálu (U4)');
-        $this->assertNull($table->exchangeKey, 'kód kasy se nezavádí (U12)');
+        // Přirozený klíč kasy je kód (#224 U1) — obsluha ji dál rozlišuje názvem (U12).
+        $this->assertSame('code', $table->exchangeKey);
 
         $columns = self::columns('economy_pos_registers');
-        $this->assertArrayNotHasKey('code', $columns);
+        $this->assertSame('varchar', $columns['code']->type);
+        $this->assertSame(RegisterCodeGenerator::MAX_LENGTH, $columns['code']->length);
+        $this->assertTrue($columns['code']->nullable, 'kasy z doby před sloupcem kód dostanou až při ds-upgrade');
+        $unique = array_values(array_filter(
+            self::table('economy_pos_registers')['indexes'],
+            static fn (array $index): bool => ($index['type'] ?? '') === 'unique'
+                && array_column($index['columns'], 'column') === ['code'],
+        ));
+        $this->assertCount(1, $unique, 'kód kasy drží unikátní index');
+        // Kód doplňuje provisioner modulu, ne ds-upgrade jádra.
+        $this->assertContains(
+            RegisterCodeProvisioner::class,
+            array_column(self::module()['provisioners'] ?? [], 'class'),
+        );
         $this->assertSame('economy_codebooks_cash_desks', $columns['cash_desk']->reference);
         $this->assertFalse($columns['cash_desk']->nullable);
         $this->assertSame(

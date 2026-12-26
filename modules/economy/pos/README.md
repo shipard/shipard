@@ -91,16 +91,24 @@ se na zařízení otevře ([Kasa na zařízení](#kasa-na-zařízení)).
 ## Pravidla kasy (`RegisterDocument`)
 
 Platí pro kasu v Konceptu, V opravě a V pořádku; odchod do archivu a koše
-hlídá jen název.
+hlídá jen název a kód.
 
 | Pravidlo | Kód chyby |
 |---|---|
 | Název je povinný a jedinečný mezi nesmazanými kasami (U12) | `required`, `duplicate` |
+| Kód je přirozený klíč kasy (`exchangeKey`, #224 U1): tvar `RecordCode`, nejvýš 40 znaků, jedinečný i proti koši; uložený kód nejde vymazat | `invalid_value`, `duplicate`, `required` |
 | Pokladna je povinná, existuje a není v archivu ani v koši | `required`, `invalid`, `cash_desk_not_live` |
 | Pokladna je v domácí měně — ceny položek jinou měnu nemají (U3) | `cash_desk_currency` |
 | Aspoň jedna úhrada: hotově nebo kartou (U4) | `no_payment` |
 | Šířka účtenky je z číselníku `economy.pos.receiptWidths` — 80 nebo 58 mm (U49) | `invalid` |
 | Kartou jen s výchozím terminálem pokladny V pořádku, který má osobu pro saldokonto — hlídá se **až při přechodu do V pořádku** (U4) | `card_terminal_missing`, `card_terminal_partner` |
+
+Kód kasy bez hodnoty složí při uložení `RegisterCodeGenerator` z názvu
+(`Prodejna` → `prodejna`, obsazený → `prodejna-2`); **vyplněný kód se
+nepřepisuje**, takže přejmenování kasy ho nemění. Kasám založeným před
+zavedením kódu ho při `ds-upgrade` doplní `RegisterCodeProvisioner`
+(`provisioners` modulu nad `RegisterCodeBackfill`) — druhý běh nic nemění.
+Obsluha kasu dál rozlišuje názvem; kód slouží datovým sadám.
 
 Výchozí terminál čte `PartnerBalanceResolver::defaultCashDeskTerminal()`
 (`docs.core`) — totéž pravidlo, podle kterého se úhrada kartou účtuje; kasa

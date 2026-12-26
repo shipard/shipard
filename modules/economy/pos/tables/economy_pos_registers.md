@@ -12,7 +12,8 @@ potvrzení prošlo kontrolou platebního terminálu.
 
 | Sloupec | Typ | Popis |
 |---|---|---|
-| `name` | varchar(100), NOT NULL | Název kasy — jedinečný mezi nesmazanými, kasu rozlišuje (kód se nezavádí) |
+| `name` | varchar(100), NOT NULL | Název kasy — jedinečný mezi nesmazanými, kasu rozlišuje pro obsluhu |
+| `code` | varchar(40), nullable | Kód kasy — přirozený klíč (`exchangeKey`, #224 U1), jedinečný i proti koši. Prázdný doplní dokument z názvu (`Hlavní kasa` → `hlavni-kasa`, obsazený dostane `-2`); přejmenování kasy ho nemění. Kasám z doby před sloupcem ho doplní `ds-upgrade` (`RegisterCodeProvisioner`) |
 | `notice` | varchar(250), nullable | Poznámka |
 | `cash_desk` | int, NOT NULL | Pokladna (`economy_codebooks_cash_desks`) — právě jedna, v domácí měně |
 | `sort_order` | smallint, default 0 | Pořadí v seznamu kas |
@@ -33,6 +34,7 @@ aplikaci se šířkou kasy neřídí, tu určuje její profil.
 
 ## Indexy
 
+- `unq_code` (`code`, unikátní) — kód platí pro všechny řádky včetně koše
 - `idx_cash_desk` (`cash_desk`)
 - `idx_doc_state` (`docStateMain`, `sort_order`, `name`) — řazení seznamu
 
