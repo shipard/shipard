@@ -65,14 +65,14 @@
       <ul class="shpd-pos-today__list" data-testid="pos-today-list">
         {#each state.sales as sale (sale.uuid)}
           {@const badge = receiptBadge(sale)}
-          <li class="shpd-pos-today__item" data-testid="pos-today-sale" data-receipt={sale.receipt} data-doc={sale.docId ?? ''}>
+          <li class="shpd-pos-today__item" data-testid="pos-today-sale" data-receipt={sale.receipt} data-doc={sale.docId ?? ''} data-method={sale.method}>
             <div class="shpd-pos-today__main">
               <span class="shpd-pos-today__time">{sale.time}</span>
-              <span class="shpd-pos-today__number">{sale.docNumber ?? '—'}</span>
+              <span class="shpd-pos-today__number" data-testid="pos-today-number">{sale.docNumber ?? '—'}</span>
               {#if badge !== null}
                 <Badge style={badge} label={t(`posApp.today.receipt.${sale.receipt}`)} />
               {/if}
-              <span class="shpd-pos-today__amount" class:shpd-pos-today__amount--void={sale.receipt !== 'ok'}>
+              <span class="shpd-pos-today__amount" class:shpd-pos-today__amount--void={sale.receipt !== 'ok'} data-testid="pos-today-amount">
                 {formatTotal(sale.amountMinor, currency)}
               </span>
             </div>

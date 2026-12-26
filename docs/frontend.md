@@ -1256,12 +1256,14 @@ Všechno žije v `frontend/src/miniApps/pos/`, texty pod klíči `posApp.*`.
   `data-register` = id kasy a `data-layout` = `columns` / `stacked`),
   `pos-loading`,
   `pos-failed`, `pos-retry`, `pos-session-expired`, `pos-register-choice`,
-  `pos-pick-register-<id>`, `pos-no-register`,
+  `pos-pick-register-<id>` (`pos-pick-register-name`), `pos-no-register`,
   `pos-device-register-unavailable`, `pos-device-cash-desk`,
   `pos-register-name`, `pos-switch-register`, `pos-tiles`,
-  `pos-group-<id>`, `pos-tile-<id>`, `pos-no-buttons`, `pos-rows`,
+  `pos-group-<id>`, `pos-tile-<id>` (`pos-tile-text`, `pos-tile-price`),
+  `pos-no-buttons`, `pos-rows`,
   `pos-rows-empty`, `pos-row` (`pos-row-minus`, `pos-row-plus`,
-  `pos-row-edit`, `pos-row-amount`), `pos-total`, `pos-total-amount`,
+  `pos-row-edit`, `pos-row-text`, `pos-row-detail`, `pos-row-amount`),
+  `pos-total`, `pos-total-amount`,
   `pos-save-status`, `pos-sale-notice`, `pos-notice-dismiss`,
   `pos-rejected`, `pos-read-only`, `pos-cancel-sale`, `pos-cancel-dialog`,
   `pos-pay` (kasa s tlačítky úhrady `pos-pay-cash` / `pos-pay-card`),
@@ -1273,12 +1275,16 @@ Všechno žije v `frontend/src/miniApps/pos/`, texty pod klíči `posApp.*`.
   `pos-result-received`, `pos-result-change`, `pos-result-number`,
   `pos-result-print`, `pos-result-next`, `pos-result-loading`),
   `pos-today-open-list`, `pos-today-dialog` (`pos-today-list`,
-  `pos-today-sale` s `data-receipt` a `data-doc`, `pos-today-print`,
+  `pos-today-sale` s `data-receipt`, `data-doc` a `data-method`,
+  `pos-today-number`, `pos-today-amount`, `pos-today-print`,
   `pos-today-open`, `pos-today-empty`, `pos-today-more`,
   `pos-today-failed`, `pos-today-retry`, `pos-today-close`),
   `pos-ask-dialog`, `pos-row-dialog`, `pos-search-open`,
   `pos-search-dialog`, `pos-search-input`, `pos-search-results`,
-  `pos-search-item`, `pos-search-empty`, `pos-search-more`.
+  `pos-search-item` (`pos-search-item-name`), `pos-search-empty`,
+  `pos-search-more`. Názvy tlačítek, řádků, kas a položek hledá průchod
+  kasy (`tests/e2e/pos-walkthrough.spec.mjs`) přes vnořené testidy
+  `…-text` / `…-name` a porovnává je s daty sady, ne s texty rozhraní.
 
 ### Účtenka v prohlížeči
 

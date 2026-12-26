@@ -41,8 +41,8 @@
         data-testid="pos-row"
       >
         <button type="button" class="shpd-pos-row__main" onclick={() => onEdit?.(row.key)} aria-label={t('posApp.rows.edit', { text: row.text })} data-testid="pos-row-edit">
-          <span class="shpd-pos-row__text">{row.text}</span>
-          <span class="shpd-pos-row__detail">{formatQuantityUnit(row.quantity, row.unit)} × {formatPrice(row.price)}</span>
+          <span class="shpd-pos-row__text" data-testid="pos-row-text">{row.text}</span>
+          <span class="shpd-pos-row__detail" data-testid="pos-row-detail">{formatQuantityUnit(row.quantity, row.unit)} × {formatPrice(row.price)}</span>
         </button>
         <span class="shpd-pos-row__amount" data-testid="pos-row-amount">{formatPrice(rowAmount(row))}</span>
         <span class="shpd-pos-row__steps">

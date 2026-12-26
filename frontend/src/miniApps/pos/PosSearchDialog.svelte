@@ -138,7 +138,7 @@
                 data-item={item.id}
               >
                 <span class="shpd-pos-search__main">
-                  <span class="shpd-pos-search__name">{item.name}</span>
+                  <span class="shpd-pos-search__name" data-testid="pos-search-item-name">{item.name}</span>
                   <span class="shpd-pos-search__code">
                     {item.code}{#if !item.available && item.reason}<span class="shpd-pos-search__reason" data-testid="pos-search-reason"> · {item.reason}</span>{/if}
                   </span>

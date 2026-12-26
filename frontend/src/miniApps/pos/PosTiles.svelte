@@ -54,8 +54,8 @@
         onclick={() => onPick?.(button)}
         data-testid="pos-tile-{button.id}"
       >
-        <span class="shpd-pos-tile__text">{button.text}</span>
-        <span class="shpd-pos-tile__price">{priceLine(button)}</span>
+        <span class="shpd-pos-tile__text" data-testid="pos-tile-text">{button.text}</span>
+        <span class="shpd-pos-tile__price" data-testid="pos-tile-price">{priceLine(button)}</span>
       </button>
     {/each}
   </div>

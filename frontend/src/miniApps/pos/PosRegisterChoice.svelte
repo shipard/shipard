@@ -36,7 +36,7 @@
     {#each registers as register (register.id)}
       <li>
         <button type="button" class="shpd-pos-choice__item" onclick={() => onPick?.(register.id)} data-testid="pos-pick-register-{register.id}">
-          <span class="shpd-pos-choice__name">{register.name}</span>
+          <span class="shpd-pos-choice__name" data-testid="pos-pick-register-name">{register.name}</span>
           {#if register.cashDesk}
             <span class="shpd-pos-choice__desk">{t('posApp.choice.cashDesk', { name: register.cashDesk })}</span>
           {/if}
