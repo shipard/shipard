@@ -121,6 +121,18 @@ class E2ePreflight
         return $this->repoRoot . '/' . self::E2E_DIR;
     }
 
+    /**
+     * Scénář průchodu v `tests/e2e/` ({@see Walkthrough}); null = je na místě.
+     * Jméno mimo tvar se neskládá do cesty.
+     */
+    public function specProblem(string $spec): ?string
+    {
+        if (!Walkthrough::isValidSpec($spec) || !is_file($this->e2eDir() . '/' . $spec)) {
+            return 'Scénář průchodu chybí (' . self::E2E_DIR . '/' . $spec . ') — checkout je neúplný';
+        }
+        return null;
+    }
+
     /** Instalace Playwrightu projektu `tests/e2e` (revize Chromia, adresář prohlížeče). */
     public function install(): PlaywrightInstall
     {

@@ -21,6 +21,11 @@ use Symfony\Component\Console\Output\OutputInterface;
  * přeseedování, Playwright ukončený signálem nebo s neznámým kódem,
  * odmítnutý nebo neproběhlý `dataset-verify`. Zrušení (SIGTERM) má přednost
  * před vším: stav `cancelled`, exit 130.
+ *
+ * **Průchod sekce modulu** (#224 U18, `meta.walkthrough.kind = section`) má
+ * stejný tvar: místo karet nese `cards` kroky scénáře (`cardId` = id kroku)
+ * a `verify` kontroly třídy sekce místo `dataset-verify`. Liší se jen slova
+ * ve větách (krok × karta, ověření sekce × dataset-verify).
  */
 final class E2eReport
 {
@@ -38,7 +43,7 @@ final class E2eReport
     private readonly array $problems;
 
     /**
-     * @param array{dataset: array{name: string, profile: ?string, country: ?string}, dataSource: string, appUrl: string, outputDir: string, expected: ?int} $meta
+     * @param array{dataset: array{name: string, profile: ?string, country: ?string}, dataSource: string, appUrl: string, outputDir: string, expected: ?int, walkthrough?: array{kind: string, id: string, spec: string}} $meta
      * @param array<string, mixed>|null $walkthrough obsah `walkthrough.json`
      * @param array<string, mixed>|null $playwright obsah `report.json` (JSON reportér Playwrightu)
      * @param array<string, mixed>|null $verify JSON `dataset-verify`
@@ -56,7 +61,7 @@ final class E2eReport
     }
 
     /**
-     * @param array{dataset: array{name: string, profile: ?string, country: ?string}, dataSource: string, appUrl: string, outputDir: string, expected: ?int} $meta
+     * @param array{dataset: array{name: string, profile: ?string, country: ?string}, dataSource: string, appUrl: string, outputDir: string, expected: ?int, walkthrough?: array{kind: string, id: string, spec: string}} $meta
      * @param array<string, mixed>|null $walkthrough
      * @param array<string, mixed>|null $playwright
      * @param array<string, mixed>|null $verify
@@ -94,6 +99,29 @@ final class E2eReport
             ],
         ];
         return new self($meta, $walkthrough, $playwright, $verify, $normalized, $cancelled);
+    }
+
+    /**
+     * Který průchod report popisuje; bez údaje průchod karet (reporty z doby
+     * před průchody sekcí).
+     *
+     * @return array{kind: string, id: string, spec: string}
+     */
+    public function walkthroughInfo(): array
+    {
+        $info = $this->meta['walkthrough'] ?? null;
+        return is_array($info) ? $info : Walkthrough::cards()->toArray();
+    }
+
+    private function isCards(): bool
+    {
+        return $this->walkthroughInfo()['kind'] === Walkthrough::KIND_CARDS;
+    }
+
+    /** Jméno ověření ve větách: `dataset-verify`, nebo ověření sekce. */
+    private function verifyName(): string
+    {
+        return $this->isCards() ? 'dataset-verify' : 'ověření sekce ' . $this->walkthroughInfo()['id'];
     }
 
     public function status(): string
@@ -192,6 +220,7 @@ final class E2eReport
             'dataSource'    => $this->meta['dataSource'],
             'appUrl'        => $this->meta['appUrl'],
             'outputDir'     => $this->meta['outputDir'],
+            'walkthrough'   => $this->walkthroughInfo(),
             'steps'         => $this->steps,
             'cards'         => [
                 'expected' => $this->expected(),
@@ -229,13 +258,15 @@ final class E2eReport
 
         $expected = $this->expected();
         $output->writeln(sprintf(
-            '<comment>Karty:</comment> použito %d z %s očekávaných, selhalo %d',
+            $this->isCards()
+                ? '<comment>Karty:</comment> použito %d z %s očekávaných, selhalo %d'
+                : '<comment>Kroky scénáře:</comment> prošlo %d z %s očekávaných, selhalo %d',
             count($this->applied()),
             $expected === null ? '?' : (string) $expected,
             count($this->failed()),
         ));
         foreach ($this->failed() as $failure) {
-            $output->writeln('   <error>' . self::failureText($failure) . '</error>'
+            $output->writeln('   <error>' . $this->failureText($failure) . '</error>'
                 . (is_string($failure['trace'] ?? null) ? ' [trace ' . $failure['trace'] . ']' : ''));
         }
         $errors = $this->browserErrors();
@@ -251,17 +282,19 @@ final class E2eReport
         }
         $output->writeln('');
 
+        $verifyName = $this->verifyName();
         if ($ver['refused'] !== null) {
-            $output->writeln('<comment>dataset-verify:</comment> <error>odmítnuto</error>');
+            $output->writeln("<comment>{$verifyName}:</comment> <error>odmítnuto</error>");
             foreach (explode("\n", $ver['refused']) as $line) {
                 $output->writeln('   ' . $line);
             }
         } elseif ($this->verify === null) {
-            $output->writeln('<comment>dataset-verify:</comment> neběžel');
+            $output->writeln("<comment>{$verifyName}:</comment> neběželo");
         } else {
             $summary = is_array($this->verify['summary'] ?? null) ? $this->verify['summary'] : [];
             $output->writeln(sprintf(
-                '<comment>dataset-verify:</comment> ok %d, rozdíl %d, přeskočeno %d',
+                '<comment>%s:</comment> ok %d, rozdíl %d, přeskočeno %d',
+                $verifyName,
                 (int) ($summary['ok'] ?? 0),
                 (int) ($summary['diff'] ?? 0),
                 (int) ($summary['skipped'] ?? 0),
@@ -347,14 +380,16 @@ final class E2eReport
         $expected = $this->expected();
         $applied = count($this->applied());
         if ($expected !== null && $applied !== $expected) {
-            $problems[] = "použito {$applied} karet z {$expected} očekávaných";
+            $problems[] = $this->isCards()
+                ? "použito {$applied} karet z {$expected} očekávaných"
+                : "prošlo {$applied} kroků scénáře z {$expected} očekávaných";
         }
         $remaining = self::intOrNull($w['remainingCards'] ?? null);
         if ($remaining !== null && $remaining > 0) {
             $problems[] = "na dashboardu zbylo {$remaining} karet návrhů";
         }
         foreach ($this->failed() as $failure) {
-            $problems[] = self::failureText($failure);
+            $problems[] = $this->failureText($failure);
         }
         foreach ($this->browserErrors() as $error) {
             $problems[] = 'prohlížeč: ' . self::browserErrorText($error);
@@ -396,13 +431,14 @@ final class E2eReport
     private function verifyFindings(): array
     {
         $ver = $this->steps['verify'];
+        $name = $this->verifyName();
         if ($ver['refused'] !== null) {
             $text = (string) preg_replace('/^dataset-verify odmítnuto:\s*/u', '', $ver['refused']);
             $lines = array_values(array_filter(array_map(static fn (string $l): string => ltrim(trim($l), "- \t"), explode("\n", $text)), static fn (string $l): bool => $l !== ''));
-            return ['dataset-verify odmítnuto: ' . ($lines === [] ? '(bez důvodu)' : implode('; ', $lines))];
+            return [$name . ' odmítnuto: ' . ($lines === [] ? '(bez důvodu)' : implode('; ', $lines))];
         }
         if (!$ver['ran'] || $this->verify === null) {
-            return ['dataset-verify neběžel'];
+            return [$this->isCards() ? 'dataset-verify neběžel' : $name . ' neběželo'];
         }
         $problems = [];
         foreach (self::listOf($this->verify['apply']['failed'] ?? null) as $failure) {
@@ -421,7 +457,7 @@ final class E2eReport
             };
         }
         if ($problems === [] && ($ver['exitCode'] ?? 0) !== 0) {
-            $problems[] = 'dataset-verify skončil s kódem ' . ($ver['exitCode'] ?? 'bez kódu');
+            $problems[] = ($this->isCards() ? 'dataset-verify skončil' : $name . ' skončilo') . ' s kódem ' . ($ver['exitCode'] ?? 'bez kódu');
         }
         return $problems;
     }
@@ -429,9 +465,9 @@ final class E2eReport
     // ── Texty ──────────────────────────────────────────────────────────────
 
     /** @param array<string, mixed> $failure */
-    private static function failureText(array $failure): string
+    private function failureText(array $failure): string
     {
-        $text = 'karta ' . (string) ($failure['cardId'] ?? '?') . ': ' . (string) ($failure['step'] ?? '?') . '/' . (string) ($failure['reason'] ?? '?');
+        $text = ($this->isCards() ? 'karta ' : 'krok ') . (string) ($failure['cardId'] ?? '?') . ': ' . (string) ($failure['step'] ?? '?') . '/' . (string) ($failure['reason'] ?? '?');
         if (is_string($failure['path'] ?? null) && $failure['path'] !== '') {
             $text .= ' (' . $failure['path'] . ')';
         }

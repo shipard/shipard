@@ -13,6 +13,7 @@ use Shipard\Module\Core\Exchange\Dataset\DatasetException;
 use Shipard\Module\Core\Exchange\Dataset\DatasetSectionRules;
 use Shipard\Module\Core\Exchange\Dataset\DatasetSections;
 use Shipard\Module\Test\DatasetSection\ThingsSection;
+use Shipard\Module\Test\DatasetSection\WalkedSection;
 
 /**
  * Bod rozšíření `datasetSections` (#224 U3): registr sekcí modulů a pravidla
@@ -62,7 +63,34 @@ class DatasetSectionsTest extends TestCase
     public function testRealModuleTreeHasNoViolations(): void
     {
         $definitions = ModuleLoader::loadAllModules(new ModulePathResolver([self::mainModulesPath()]));
-        $this->assertSame([], DatasetSectionRules::violations($definitions));
+        // S adresářem scénářů: sekce s průchodem musí mít svůj soubor v tests/e2e/.
+        $this->assertSame([], DatasetSectionRules::violations($definitions, dirname(__DIR__, 6) . '/tests/e2e'));
+    }
+
+    public function testWalkthroughSpecMustBeAFileNameAndExist(): void
+    {
+        $e2eDir = sys_get_temp_dir() . '/shpd_section_rules_' . bin2hex(random_bytes(6));
+        mkdir($e2eDir, 0700, true);
+        $module = $this->module('test.datasetSection', [['id' => WalkedSection::ID, 'class' => WalkedSection::class]]);
+        try {
+            WalkedSection::reset();
+            $this->assertSame([], DatasetSectionRules::violations([$module]), 'bez adresáře se existence nehlídá');
+            $this->assertSame(
+                ["Module 'test.datasetSection': datasetSections 'testWalked' walkthrough spec 'test-walked.spec.mjs' does not exist in {$e2eDir}"],
+                DatasetSectionRules::violations([$module], $e2eDir),
+            );
+            file_put_contents($e2eDir . '/' . WalkedSection::SPEC, '');
+            $this->assertSame([], DatasetSectionRules::violations([$module], $e2eDir));
+
+            WalkedSection::$spec = '../x.spec.mjs';
+            $this->assertSame(
+                ["Module 'test.datasetSection': datasetSections 'testWalked' walkthrough spec '../x.spec.mjs' is not a *.spec.mjs file name"],
+                DatasetSectionRules::violations([$module], $e2eDir),
+            );
+        } finally {
+            WalkedSection::reset();
+            \Shipard\Module\Core\Exchange\Dataset\DatasetReader::removeTree($e2eDir);
+        }
     }
 
     public function testCoreModulesDeclareNoSections(): void

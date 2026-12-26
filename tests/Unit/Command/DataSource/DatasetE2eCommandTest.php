@@ -10,17 +10,24 @@ use Shipard\Command\DataSource\DatasetE2eCommand;
 use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\DevUpdate\UpdateEnvironment;
+use Shipard\Core\Module\ModuleClassLoader;
+use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Module\Core\Exchange\Dataset\DatasetManifest;
 use Shipard\Module\Core\Exchange\Dataset\DatasetReader;
+use Shipard\Module\Core\Exchange\Dataset\DatasetSections;
 use Shipard\Module\Core\Exchange\Dataset\DatasetWriter;
 use Shipard\Module\Core\Exchange\Dataset\E2e\E2ePreflight;
 use Shipard\Module\Core\Exchange\Dataset\E2e\E2eSession;
 use Shipard\Module\Core\Exchange\Dataset\E2e\LocalBaseUrl;
 use Shipard\Module\Core\Exchange\Dataset\E2e\PinnedBaseUrl;
 use Shipard\Module\Core\Exchange\Dataset\E2e\PlaywrightRunner;
+use Shipard\Module\Core\Exchange\Dataset\E2e\Walkthrough;
+use Shipard\Module\Core\Exchange\Dataset\Verify\CheckResult;
+use Shipard\Module\Test\DatasetSection\WalkedSection;
 use Shipard\Tests\Unit\Module\Core\Exchange\Dataset\DatasetPreflightTest;
 use Shipard\Tests\Unit\Module\Core\Exchange\Dataset\E2e\E2eFakeConnection;
 use Shipard\Tests\Unit\Module\Core\Exchange\Dataset\E2e\E2eReportTest;
+use Shipard\Tests\Unit\Module\Core\Exchange\Dataset\E2e\WalkthroughSelectorTest;
 use Symfony\Component\Console\Application;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -124,6 +131,10 @@ class TestableDatasetE2eCommand extends DatasetE2eCommand
     public array $localAddresses = ['127.0.0.1', '::1'];
     /** Podvržený SessionService (null = skutečný nad falešným spojením). */
     public ?SessionService $sessions = null;
+    /** Sekce modulů (null = žádná — sada jde jen průchodem karet). */
+    public ?DatasetSections $sections = null;
+    /** Kolikrát se po přeseedování načetla konfigurace znovu. */
+    public int $reloads = 0;
 
     public function __construct(
         DataSourceConfig $dsConfig,
@@ -149,6 +160,17 @@ class TestableDatasetE2eCommand extends DatasetE2eCommand
     protected function repoRoot(): string
     {
         return $this->repo;
+    }
+
+    protected function datasetSections(): DatasetSections
+    {
+        return $this->sections ?? DatasetSections::none();
+    }
+
+    protected function reloadConfig(string $dsDir): DataSourceConfig
+    {
+        $this->reloads++;
+        return parent::reloadConfig($dsDir);
     }
 
     protected function createPreflight(): E2ePreflight
@@ -219,9 +241,14 @@ final class DatasetE2eCommandTest extends TestCase
     private const DS_ID = 'abcd-abcd-abcd-abcd';
     private string $tmp;
     private string $setDir;
+    private string $demoDir;
 
     protected function setUp(): void
     {
+        // Fixtura sekce s průchodem žije v modulu testů — autoloader modulů dřív než první použití.
+        ModuleClassLoader::register(new ModulePathResolver([dirname(__DIR__, 4) . '/modules', dirname(__DIR__, 3) . '/Fixtures/modules']));
+        WalkedSection::reset();
+
         $this->tmp = sys_get_temp_dir() . '/shpd_e2e_cmd_' . bin2hex(random_bytes(6));
         $repo = $this->tmp . '/repo';
         mkdir($repo . '/tests/datasets/cz', 0700, true);
@@ -237,6 +264,8 @@ final class DatasetE2eCommandTest extends TestCase
         file_put_contents($repo . '/tests/e2e/node_modules/@playwright/test/cli.js', '');
         file_put_contents($repo . '/tests/e2e/node_modules/playwright-core/browsers.json', '{"browsers":[{"name":"chromium","revision":"1234"}]}');
         file_put_contents($repo . '/tests/e2e/playwright.config.mjs', '');
+        file_put_contents($repo . '/tests/e2e/' . Walkthrough::CARDS_SPEC, '');
+        file_put_contents($repo . '/tests/e2e/' . WalkedSection::SPEC, '');
         file_put_contents($this->tmp . '/browsers/chromium-1234/INSTALLATION_COMPLETE', '');
 
         $this->setDir = $repo . '/tests/datasets/cz/test';
@@ -249,11 +278,19 @@ final class DatasetE2eCommandTest extends TestCase
         $w->writeRaw('mail/0002-msg-20260601-0002.files/faktura.pdf', '%PDF');
         $w->writeManifest(new DatasetManifest('cz-test', 'Test', null, 'fixed', '2026-10-14T00:00:00Z', ['mail' => 2], country: 'cz', profile: 'vat-payer'));
 
+        // Demo sada bez pošty se sekcí, která nabízí vlastní průchod (#224 U18).
+        $this->demoDir = $repo . '/demo/datasets/walked';
+        $w = DatasetWriter::create($this->demoDir);
+        $w->writeJsonc(WalkedSection::ID . '/0001-a.jsonc', ['format' => 'shpd.dataset.testThing.v1']);
+        $w->writeManifest(new DatasetManifest('demo-walked', 'Demo', null, 'fixed', '2026-12-26T00:00:00Z', [], country: 'cz'));
+
         $this->writeMainJson(['dataClass' => 'free', 'dataset' => ['name' => 'cz-test', 'hash' => 'h', 'seededAt' => '2026-10-23T07:00:00Z']]);
     }
 
     protected function tearDown(): void
     {
+        ModuleClassLoader::register(new ModulePathResolver([dirname(__DIR__, 4) . '/modules']));
+        WalkedSection::reset();
         DatasetReader::removeTree($this->tmp);
     }
 
@@ -465,9 +502,13 @@ final class DatasetE2eCommandTest extends TestCase
             'SHPD_E2E_APP_URL' => 'http://127.0.0.1/' . self::DS_ID . '/app/',
             'SHPD_E2E_STORAGE_STATE' => $this->tmp . '/out/storage-state.json',
             'SHPD_E2E_OUTPUT_DIR' => $this->tmp . '/out',
+            'SHPD_E2E_SPEC' => 'dataset-walkthrough.spec.mjs',
+            'SHPD_E2E_DATASET_DIR' => $this->setDir,
             'SHPD_E2E_EXPECTED_CARDS' => '2',
             'SHPD_E2E_PROGRESS_FILE' => $progress,
         ], $e2eVars);
+        $this->assertSame(['kind' => 'cards', 'id' => 'cards', 'spec' => 'dataset-walkthrough.spec.mjs'], $report['walkthrough']);
+        $this->assertSame(1, $command->reloads, 'konfigurace se po přeseedování načte znovu');
         $this->assertSame('1', $runner->env['CI']);
         $this->assertSame(UpdateEnvironment::DEFAULT_PATH, $runner->env['PATH']);
         $this->assertArrayHasKey('HOME', $runner->env);
@@ -694,6 +735,175 @@ final class DatasetE2eCommandTest extends TestCase
     }
 
     // ── --no-reseed ────────────────────────────────────────────────────────
+
+    // ── Průchod sekce modulu (#224 U18) ────────────────────────────────────
+
+    /**
+     * Zápis scénáře sekce: kroky ve tvaru karet a seznam toho, co provedl.
+     *
+     * @param list<string> $failedSteps
+     * @return \Closure(FakePlaywrightRunner, array<string, string>): array<string, mixed>
+     */
+    private static function sectionRun(array $failedSteps = []): \Closure
+    {
+        return static function (FakePlaywrightRunner $runner, array $env) use ($failedSteps): array {
+            $steps = ['walked:open', 'walked:sell'];
+            file_put_contents($env['SHPD_E2E_OUTPUT_DIR'] . '/walkthrough.json', json_encode([
+                'expected' => count($steps),
+                'applied' => array_map(static fn (string $id): array => ['cardId' => $id], array_values(array_diff($steps, $failedSteps))),
+                'failed' => array_map(static fn (string $id): array => ['cardId' => $id, 'step' => 'sell', 'reason' => 'amount_mismatch', 'message' => 'čekáno 25,00, je 24,90'], $failedSteps),
+                'browserErrors' => [],
+                'apiResponses' => [],
+                'performed' => ['sales' => [['register' => 'HLAVNI', 'amount' => 24.9, 'method' => 'cash']]],
+                'complete' => true,
+            ]));
+            return ['exitCode' => $failedSteps === [] ? 0 : 1, 'termSignal' => null, 'cancelled' => false, 'durationMs' => 4000];
+        };
+    }
+
+    private function sectionCommand(E2eFakeConnection $db): TestableDatasetE2eCommand
+    {
+        $command = $this->command($db, held: null);
+        $command->sections = WalkthroughSelectorTest::sections();
+        $command->runnerBehaviour = self::sectionRun();
+        WalkedSection::$checks = [CheckResult::ok('sales.count', 'Počet prodejek'), CheckResult::ok('sales.journal', 'Deník')];
+        return $command;
+    }
+
+    public function testSectionWalkthroughRunsItsSpecAndVerifiesWithTheSection(): void
+    {
+        $db = E2eFakeConnection::create();
+        $command = $this->sectionCommand($db);
+        $progress = $this->tmp . '/progress.jsonl';
+        $tester = $this->execute($command, ['path' => $this->demoDir, '--json' => true, '--progress-file' => $progress], separateStderr: true);
+
+        $stderr = $tester->getErrorOutput();
+        $this->assertSame(Command::SUCCESS, $tester->getStatusCode(), $stderr);
+        $report = json_decode($tester->getDisplay(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame('ok', $report['status']);
+        $this->assertSame('demo-walked', $report['dataset']['name']);
+        $this->assertSame(['kind' => 'section', 'id' => WalkedSection::ID, 'spec' => WalkedSection::SPEC], $report['walkthrough']);
+        $this->assertSame(2, $report['cards']['expected'], 'počet kroků říká scénář');
+        $this->assertCount(2, $report['cards']['applied']);
+        $this->assertSame(['ran' => true, 'exitCode' => 0, 'refused' => null], $report['steps']['verify']);
+        $this->assertSame(WalkedSection::ID, $report['verify']['section']);
+        $this->assertSame(['ok' => 2, 'diff' => 0, 'skipped' => 0], $report['verify']['summary']);
+        $this->assertSame(['sales.count', 'sales.journal'], array_column($report['verify']['checks'], 'id'));
+
+        // Ověřuje třída sekce nad tím, co scénář zapsal — dataset-verify neběží.
+        $this->assertSame([['dataset-seed', ['path' => $this->demoDir, '--yes' => true]]], $command->subCalls);
+        $this->assertSame([['sales' => [['register' => 'HLAVNI', 'amount' => 24.9, 'method' => 'cash']]]], WalkedSection::$verified);
+        $this->assertSame(1, $command->reloads);
+        $this->assertSame([], $command->messageIdsAsked, 'karty se nepočítají');
+
+        // Scénář sekce: jméno souboru a složka sady, žádný počet karet.
+        $e2eVars = array_filter($command->runner->env, static fn (string $k): bool => str_starts_with($k, 'SHPD_E2E_'), ARRAY_FILTER_USE_KEY);
+        $this->assertSame([
+            'SHPD_E2E_APP_URL' => 'http://127.0.0.1/' . self::DS_ID . '/app/',
+            'SHPD_E2E_STORAGE_STATE' => $this->tmp . '/out/storage-state.json',
+            'SHPD_E2E_OUTPUT_DIR' => $this->tmp . '/out',
+            'SHPD_E2E_SPEC' => WalkedSection::SPEC,
+            'SHPD_E2E_DATASET_DIR' => $this->demoDir,
+            'SHPD_E2E_PROGRESS_FILE' => $progress,
+        ], $e2eVars);
+        $this->assertEqualsWithDelta(time() + 3600, strtotime((string) $db->inserted[1]['data']['expires']), 5);
+        $this->assertCount(2, $db->sessionDeletes());
+
+        $this->assertStringContainsString('Průchod sekce testWalked (test-walked.spec.mjs)', $stderr);
+        $this->assertStringNotContainsString('Karet návrhů k proklikání', $stderr);
+        $this->assertStringContainsString('Kroky scénáře: prošlo 2 z 2 očekávaných, selhalo 0', $stderr);
+        $this->assertStringContainsString('ověření sekce testWalked: ok 2, rozdíl 0, přeskočeno 0', $stderr);
+        $events = $this->progressEvents($progress);
+        $this->assertSame(WalkedSection::ID, $events[3]['walkthrough']);
+        $this->assertNull($events[3]['expected']);
+    }
+
+    public function testSectionWalkthroughFindingsGiveExitOne(): void
+    {
+        // Rozdíl v ověření sekce.
+        $db = E2eFakeConnection::create();
+        $command = $this->sectionCommand($db);
+        WalkedSection::$checks = [CheckResult::fromDifferences('sales.count', 'Počet prodejek', ['scénář provedl 1 prodej, v databázi jsou 2 prodejky'])];
+        $tester = $this->execute($command, ['path' => $this->demoDir, '--json' => true], separateStderr: true);
+        $this->assertSame(Command::FAILURE, $tester->getStatusCode());
+        $report = json_decode($tester->getDisplay(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame(['kontrola Počet prodejek: rozdíl (1)'], $report['problems']);
+        $this->assertSame(1, $report['steps']['verify']['exitCode']);
+
+        // Selhaný krok scénáře — ověření běží dál nad tím, co scénář stihl.
+        $command = $this->sectionCommand($db);
+        $command->runnerBehaviour = self::sectionRun(['walked:sell']);
+        $tester = $this->execute($command, ['path' => $this->demoDir, '--json' => true], separateStderr: true);
+        $this->assertSame(Command::FAILURE, $tester->getStatusCode());
+        $report = json_decode($tester->getDisplay(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame([
+            'prošlo 1 kroků scénáře z 2 očekávaných',
+            'krok walked:sell: sell/amount_mismatch — čekáno 25,00, je 24,90',
+        ], $report['problems']);
+
+        // Výjimka ověření je odmítnutí s důvodem, ne pád příkazu.
+        $command = $this->sectionCommand($db);
+        WalkedSection::$checks = null;
+        $tester = $this->execute($command, ['path' => $this->demoDir, '--json' => true], separateStderr: true);
+        $this->assertSame(Command::FAILURE, $tester->getStatusCode());
+        $report = json_decode($tester->getDisplay(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame('failed', $report['status']);
+        $this->assertSame(['ověření sekce testWalked odmítnuto: ověření sekce testWalked selhalo: tabulka prodejů nejde přečíst'], $report['problems']);
+        $this->assertNull($report['verify']);
+
+        // Scénář, který nic nezapsal: není co ověřit.
+        $command = $this->sectionCommand($db);
+        $command->runnerBehaviour = static fn (): array => ['exitCode' => 1, 'termSignal' => null, 'cancelled' => false, 'durationMs' => 10];
+        WalkedSection::reset();
+        $tester = $this->execute($command, ['path' => $this->demoDir, '--json' => true], separateStderr: true);
+        $this->assertSame(Command::FAILURE, $tester->getStatusCode());
+        $report = json_decode($tester->getDisplay(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertContains('ověření sekce testWalked odmítnuto: scénář nezapsal walkthrough.json — není co ověřit', $report['problems']);
+        $this->assertSame([], WalkedSection::$verified);
+    }
+
+    public function testSetWithoutAWalkthroughOrOutsideFreeIsRefused(): void
+    {
+        $db = E2eFakeConnection::create();
+
+        // Demo sada, jejíž sekci žádný modul s průchodem nenabízí (registr bez sekcí).
+        $command = $this->command($db, held: null);
+        $tester = $this->execute($command, ['path' => $this->demoDir]);
+        $this->assertSame(Command::INVALID, $tester->getStatusCode());
+        $this->assertStringContainsString('sada nemá žádnou zprávu v mail/ ani sekci s vlastním průchodem — není co proklikat', $tester->getDisplay());
+        $this->assertSame([], $command->subCalls);
+        $this->assertNull($command->runner);
+
+        // Sada s poštou i se sekcí s průchodem: jeden běh = jeden průchod.
+        $both = $this->tmp . '/repo/demo/datasets/both';
+        $w = DatasetWriter::create($both);
+        $w->writeJsonc('mail/0001-msg-x.jsonc', DatasetPreflightTest::mail());
+        $w->writeRaw('mail/0001-msg-x.files/faktura.pdf', '%PDF');
+        $w->writeJsonc(WalkedSection::ID . '/0001-a.jsonc', ['format' => 'shpd.dataset.testThing.v1']);
+        $w->writeManifest(new DatasetManifest('demo-both', 'Both', null, 'fixed', '2026-12-26T00:00:00Z', ['mail' => 1], country: 'cz'));
+        $command = $this->sectionCommand($db);
+        $tester = $this->execute($command, ['path' => $both]);
+        $this->assertSame(Command::INVALID, $tester->getStatusCode());
+        $this->assertStringContainsString('sada má víc průchodů (karty návrhů (mail/), testWalked/)', $tester->getDisplay());
+
+        // Mimo free zdroj dat se průchod sekce odmítne stejně jako průchod karet.
+        $this->writeMainJson(['dataClass' => 'realCopy']);
+        $command = $this->sectionCommand($db);
+        $tester = $this->execute($command, ['path' => $this->demoDir]);
+        $this->assertSame(Command::INVALID, $tester->getStatusCode());
+        $this->assertStringContainsString('not a free data source', $tester->getDisplay());
+        $this->assertSame([], $command->subCalls);
+        $this->assertSame([], $db->inserted);
+        $this->writeMainJson(['dataClass' => 'free']);
+
+        // Scénář sekce v checkoutu chybí.
+        unlink($this->tmp . '/repo/tests/e2e/' . WalkedSection::SPEC);
+        $command = $this->sectionCommand($db);
+        $tester = $this->execute($command, ['path' => $this->demoDir]);
+        $this->assertSame(Command::INVALID, $tester->getStatusCode());
+        $this->assertStringContainsString('Scénář průchodu chybí (tests/e2e/test-walked.spec.mjs)', $tester->getDisplay());
+        $this->assertSame([], $command->subCalls);
+    }
 
     public function testNoReseedSkipsSeedingAndRequiresTheHeldDataset(): void
     {

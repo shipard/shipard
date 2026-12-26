@@ -8,10 +8,13 @@ use Shipard\Api\SessionService;
 use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Config\ServerConfig;
 use Shipard\Core\Database\DataSourceConnection;
+use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Server\DataSourceInfo;
 use Shipard\Core\Server\DataSourceInventory;
+use Shipard\Module\Core\Exchange\Dataset\DatasetCatalog;
 use Shipard\Module\Core\Exchange\Dataset\DatasetException;
 use Shipard\Module\Core\Exchange\Dataset\DatasetReader;
+use Shipard\Module\Core\Exchange\Dataset\DatasetSections;
 use Shipard\Module\Core\Exchange\Dataset\E2e\E2eException;
 use Shipard\Module\Core\Exchange\Dataset\E2e\E2eExpectedCards;
 use Shipard\Module\Core\Exchange\Dataset\E2e\E2ePreflight;
@@ -21,7 +24,10 @@ use Shipard\Module\Core\Exchange\Dataset\E2e\E2eSession;
 use Shipard\Module\Core\Exchange\Dataset\E2e\LocalBaseUrl;
 use Shipard\Module\Core\Exchange\Dataset\E2e\PinnedBaseUrl;
 use Shipard\Module\Core\Exchange\Dataset\E2e\PlaywrightRunner;
-use Shipard\Module\Core\Mail\Eval\Browse\EvalCatalog;
+use Shipard\Module\Core\Exchange\Dataset\E2e\Walkthrough;
+use Shipard\Module\Core\Exchange\Dataset\E2e\WalkthroughSelector;
+use Shipard\Module\Core\Exchange\Dataset\E2e\WalkthroughVerifyContext;
+use Shipard\Module\Core\Exchange\Dataset\Verify\CheckResult;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Command\SignalableCommandInterface;
 use Symfony\Component\Console\Input\ArrayInput;
@@ -41,6 +47,15 @@ use Symfony\Component\Console\Output\OutputInterface;
  * Playwright Test jako podproces (`tests/e2e/`, env `SHPD_E2E_*`),
  * zneplatnění session a smazání souboru i při chybě a při SIGTERM,
  * `dataset-verify --no-apply --json` ve stejném procesu a report.
+ *
+ * **Průchod podle sady** (#224 U18, {@see WalkthroughSelector}): sada se
+ * zprávami v `mail/` jde průchodem karet návrhů, sada se soubory sekce
+ * modulu, která průchod nabízí ({@see \Shipard\Module\Core\Exchange\Dataset\E2e\DatasetWalkthrough}),
+ * jde scénářem té sekce a místo `dataset-verify` ji ověří třída sekce —
+ * kontroly mají stejný tvar. Sada bez průchodu i sada s více průchody se
+ * odmítne. Sada se bere ze seznamu testovacích **i demo** sad
+ * ({@see DatasetCatalog}). Po přeseedování se konfigurace zdroje dat načte
+ * znovu: nahrání sady mohlo zapnout doplněk.
  *
  * Preflight (exit 2, nic se nemění): režim serveru přesně `development`
  * (nejde-li určit → odmítnout), zdroj dat třídy `free`, sada ze seznamu sad
@@ -152,10 +167,39 @@ class DatasetE2eCommand extends Command implements SignalableCommandInterface
         return new E2ePreflight($this->repoRoot());
     }
 
-    /** @return list<string> názvy sad v checkoutu (pojistka D60) */
+    /** @return list<string> názvy testovacích i demo sad v checkoutu (pojistka D60) */
     protected function knownDatasets(): array
     {
-        return (new EvalCatalog($this->repoRoot()))->datasetNames();
+        return (new DatasetCatalog($this->repoRoot()))->datasetNames();
+    }
+
+    /**
+     * Sekce datové sady z modulů všech kořenů — průchod sekce se hledá
+     * dřív, než je doplněk sady ve zdroji dat zapnutý.
+     */
+    protected function datasetSections(): DatasetSections
+    {
+        try {
+            $cfg = $this->serverConfig;
+            if ($cfg === null) {
+                $cfg = new ServerConfig();
+                $cfg->load();
+            }
+            $resolver = ModulePathResolver::fromServerConfig($cfg, $this->repoRoot() . '/modules');
+        } catch (\Throwable) {
+            $resolver = new ModulePathResolver([$this->repoRoot() . '/modules']);
+        }
+        return DatasetSections::forTree($resolver);
+    }
+
+    /**
+     * Konfigurace zdroje dat po přeseedování: `dataset-seed` mohl zapnout
+     * doplněk sady a přepsat `main.json`, instance z doby před ním to neví.
+     * Podvržená konfigurace (testy) se nenačítá.
+     */
+    protected function reloadConfig(string $dsDir): DataSourceConfig
+    {
+        return $this->dsConfig ?? new DataSourceConfig($dsDir);
     }
 
     protected function dataSourceInfo(string $dsDir): ?DataSourceInfo
@@ -265,6 +309,15 @@ class DatasetE2eCommand extends Command implements SignalableCommandInterface
             }
         }
 
+        // Průchod podle sady (U18): karty návrhů, nebo scénář sekce modulu.
+        $walkthrough = null;
+        $selectionProblem = null;
+        try {
+            $walkthrough = WalkthroughSelector::select($reader, $this->datasetSections(), $setMessageIds !== []);
+        } catch (E2eException | DatasetException $e) {
+            $selectionProblem = $e->getMessage();
+        }
+
         // 2. Preflight (exit 2). Lokální host (D97) před dosažitelností
         // i před session — ověřená adresa se připíchne curl i Chromiu.
         $preflight = $this->createPreflight();
@@ -277,8 +330,10 @@ class DatasetE2eCommand extends Command implements SignalableCommandInterface
         } catch (E2eException $e) {
             $problems[] = $e->getMessage();
         }
-        if ($setMessageIds === []) {
-            $problems[] = 'sada nemá žádnou zprávu v mail/ — není co proklikat';
+        if ($selectionProblem !== null) {
+            $problems[] = $selectionProblem;
+        } elseif ($walkthrough !== null && ($missing = $preflight->specProblem($walkthrough->spec)) !== null) {
+            $problems[] = $missing;
         }
         if ($noReseed) {
             $held = $dsConfig->getDataset()['name'] ?? null;
@@ -297,7 +352,7 @@ class DatasetE2eCommand extends Command implements SignalableCommandInterface
                 $problems[] = $reach;
             }
         }
-        if ($problems !== [] || !$pinned instanceof PinnedBaseUrl) {
+        if ($problems !== [] || !$pinned instanceof PinnedBaseUrl || !$walkthrough instanceof Walkthrough) {
             $reader->close();
             return $this->refuse($err, $problems);
         }
@@ -316,8 +371,12 @@ class DatasetE2eCommand extends Command implements SignalableCommandInterface
             'appUrl' => $appUrl,
             'outputDir' => $outputDir,
             'expected' => null,
+            'walkthrough' => $walkthrough->toArray(),
         ];
         $human->writeln(sprintf('<info>Sada</info> %s → zdroj dat %s, aplikace %s', $manifest->name, $dsConfig->getId(), $appUrl));
+        if (!$walkthrough->isCards()) {
+            $human->writeln(sprintf('Průchod sekce %s (%s)', $walkthrough->id, $walkthrough->spec));
+        }
         $human->writeln("Adresář běhu: {$outputDir}");
         $progress->started([
             'pid' => getmypid() ?: null,
@@ -336,7 +395,7 @@ class DatasetE2eCommand extends Command implements SignalableCommandInterface
         $cancelled = false;
         $verify = null;
         $verifyRefusal = null;
-        $walkthrough = null;
+        $walkthroughData = null;
         $playwright = null;
 
         try {
@@ -352,6 +411,8 @@ class DatasetE2eCommand extends Command implements SignalableCommandInterface
                 $progress->step(E2eProgress::STEP_RESEED, $exit === Command::SUCCESS ? E2eProgress::STATUS_FINISHED : E2eProgress::STATUS_FAILED, $exit);
                 if ($exit !== Command::SUCCESS) {
                     $human->writeln("<error>Přeseedování selhalo (exit {$exit}) — proklikání ani ověření neběží.</error>");
+                } else {
+                    $dsConfig = $this->reloadConfig($dsDir);
                 }
             }
 
@@ -374,19 +435,36 @@ class DatasetE2eCommand extends Command implements SignalableCommandInterface
                     if ($stale > 0) {
                         $human->writeln("<comment>warning:</comment> zneplatněno {$stale} session uživatele '{$user['login']}' z minulého běhu");
                     }
-                    $expected = $this->expectedCards($db, $setMessageIds);
-                    $meta['expected'] = $expected;
-                    $human->writeln("Karet návrhů k proklikání: {$expected}");
+                    // Počet karet zná server; kroky scénáře sekce si počítá scénář sám.
+                    $expected = null;
+                    if ($walkthrough->isCards()) {
+                        $expected = $this->expectedCards($db, $setMessageIds);
+                        $meta['expected'] = $expected;
+                        $human->writeln("Karet návrhů k proklikání: {$expected}");
+                    }
 
-                    $ttl = max(self::SESSION_MIN_SECONDS, self::SESSION_SECONDS_PER_CARD * $expected);
+                    // Zápis z dřívějšího běhu ve stejném adresáři nesmí vydávat za
+                    // výsledek tohoto: scénář, který spadne před prvním zápisem,
+                    // by jinak nechal ověřit cizí průchod.
+                    foreach ([E2eReport::WALKTHROUGH_FILE, E2eReport::PLAYWRIGHT_REPORT_FILE] as $stale) {
+                        if (is_file($outputDir . '/' . $stale)) {
+                            @unlink($outputDir . '/' . $stale);
+                        }
+                    }
+
+                    $ttl = max(self::SESSION_MIN_SECONDS, self::SESSION_SECONDS_PER_CARD * ($expected ?? 0));
                     $storageState = $session->open($origin, $outputDir, $ttl);
 
                     $e2eEnv = [
                         'SHPD_E2E_APP_URL' => $appUrl,
                         'SHPD_E2E_STORAGE_STATE' => $storageState,
                         'SHPD_E2E_OUTPUT_DIR' => $outputDir,
-                        'SHPD_E2E_EXPECTED_CARDS' => (string) $expected,
+                        'SHPD_E2E_SPEC' => $walkthrough->spec,
+                        'SHPD_E2E_DATASET_DIR' => $setDir,
                     ];
+                    if ($expected !== null) {
+                        $e2eEnv['SHPD_E2E_EXPECTED_CARDS'] = (string) $expected;
+                    }
                     if ($progress->path() !== null) {
                         $e2eEnv['SHPD_E2E_PROGRESS_FILE'] = $progress->path();
                     }
@@ -402,7 +480,7 @@ class DatasetE2eCommand extends Command implements SignalableCommandInterface
                     $env = PlaywrightRunner::environment($e2eEnv, $preflight->home());
 
                     $human->writeln('<info>Proklikání (Playwright Test)…</info>');
-                    $progress->step(E2eProgress::STEP_WALKTHROUGH, E2eProgress::STATUS_STARTED, null, ['expected' => $expected]);
+                    $progress->step(E2eProgress::STEP_WALKTHROUGH, E2eProgress::STATUS_STARTED, null, ['expected' => $expected, 'walkthrough' => $walkthrough->id]);
                     $runner = $this->createRunner($preflight, fn (): bool => $this->cancelRequested);
                     $result = $runner->run($env, $err);
                     $steps['walkthrough'] = [
@@ -423,11 +501,18 @@ class DatasetE2eCommand extends Command implements SignalableCommandInterface
                     $session->close();
                 }
 
-                $walkthrough = self::readJsonFile($outputDir . '/' . E2eReport::WALKTHROUGH_FILE);
+                $walkthroughData = self::readJsonFile($outputDir . '/' . E2eReport::WALKTHROUGH_FILE);
                 $playwright = self::readJsonFile($outputDir . '/' . E2eReport::PLAYWRIGHT_REPORT_FILE);
 
-                // 5. Ověření jako F3 — dataset-verify --no-apply --json ve stejném procesu.
-                if (!$cancelled) {
+                // 5. Ověření: průchod sekce ověří její třída (U19), karty dataset-verify.
+                if (!$cancelled && !$walkthrough->isCards()) {
+                    $human->writeln("<info>Ověření (sekce {$walkthrough->id})…</info>");
+                    $progress->step(E2eProgress::STEP_VERIFY, E2eProgress::STATUS_STARTED);
+                    [$verify, $verifyRefusal, $exit] = $this->verifySection($walkthrough, $walkthroughData, $db, $dsConfig, $reader);
+                    $steps['verify'] = ['ran' => true, 'exitCode' => $exit];
+                    $progress->step(E2eProgress::STEP_VERIFY, $verify !== null && $exit === Command::SUCCESS ? E2eProgress::STATUS_FINISHED : E2eProgress::STATUS_FAILED, $exit);
+                } elseif (!$cancelled) {
+                    // Jako F3 — dataset-verify --no-apply --json ve stejném procesu.
                     $human->writeln('<info>Ověření (dataset-verify --no-apply)…</info>');
                     $progress->step(E2eProgress::STEP_VERIFY, E2eProgress::STATUS_STARTED);
                     $buffer = new BufferedOutput(OutputInterface::VERBOSITY_NORMAL, false);
@@ -454,13 +539,49 @@ class DatasetE2eCommand extends Command implements SignalableCommandInterface
         $reader->close();
 
         // 6. Report.
-        $report = E2eReport::build($meta, $walkthrough, $playwright, $verify, $verifyRefusal, $steps, $cancelled);
+        $report = E2eReport::build($meta, $walkthroughData, $playwright, $verify, $verifyRefusal, $steps, $cancelled);
         if ($json) {
             $output->writeln((string) json_encode($report->toArray(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT | JSON_PRESERVE_ZERO_FRACTION));
         }
         $report->writeText($human);
         $progress->finished($report->status(), count($report->applied()), count($report->failed()), $report->exitCode());
         return $report->exitCode();
+    }
+
+    /**
+     * Ověření průchodu sekce její třídou: kontroly ve tvaru `dataset-verify`
+     * (`checks`, `summary`), exit 0 jen bez rozdílu. Bez zápisu průchodu není
+     * co ověřit; výjimka třídy je odmítnutí s důvodem, ne pád příkazu.
+     *
+     * @param array<string, mixed>|null $walkthroughData obsah `walkthrough.json`
+     * @return array{0: array<string, mixed>|null, 1: ?string, 2: int} JSON ověření, důvod odmítnutí, exit
+     */
+    private function verifySection(Walkthrough $walkthrough, ?array $walkthroughData, DataSourceConnection $db, DataSourceConfig $dsConfig, DatasetReader $reader): array
+    {
+        $section = $walkthrough->section;
+        if ($section === null) {
+            return [null, "průchod {$walkthrough->id} nemá ověření", Command::INVALID];
+        }
+        if ($walkthroughData === null) {
+            return [null, 'scénář nezapsal ' . E2eReport::WALKTHROUGH_FILE . ' — není co ověřit', Command::INVALID];
+        }
+        $performed = is_array($walkthroughData['performed'] ?? null) ? $walkthroughData['performed'] : [];
+        try {
+            $results = $section->verify(new WalkthroughVerifyContext($db, $dsConfig, $reader, $this->now()), $performed);
+        } catch (\Throwable $e) {
+            return [null, "ověření sekce {$walkthrough->id} selhalo: " . $e->getMessage(), Command::FAILURE];
+        }
+        $summary = ['ok' => 0, 'diff' => 0, 'skipped' => 0];
+        $checks = [];
+        foreach ($results as $result) {
+            if (!$result instanceof CheckResult) {
+                return [null, "ověření sekce {$walkthrough->id} vrátilo něco jiného než kontroly", Command::FAILURE];
+            }
+            $summary[$result->status->value]++;
+            $checks[] = $result->toArray();
+        }
+        $exit = $summary['diff'] > 0 ? Command::FAILURE : Command::SUCCESS;
+        return [['section' => $walkthrough->id, 'checks' => $checks, 'summary' => $summary, 'exitCode' => $exit], null, $exit];
     }
 
     /** @return array<string, mixed>|null */

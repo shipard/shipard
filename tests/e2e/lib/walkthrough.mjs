@@ -8,6 +8,15 @@ import path from 'node:path';
 export const PER_CARD_TIMEOUT_MS = 120_000;
 export const BASE_TIMEOUT_MS = 60_000;
 
+/** Rozpočet jednoho testu scénáře sekce modulu (#224) — scénář si ho smí přepsat. */
+export const SECTION_TIMEOUT_MS = 300_000;
+
+/** Scénář průchodu karet návrhů — výchozí, když `SHPD_E2E_SPEC` chybí. */
+export const CARDS_SPEC = 'dataset-walkthrough.spec.mjs';
+
+/** Tvar jména scénáře: jen jméno souboru v `tests/e2e/` (jako `Walkthrough::SPEC_PATTERN`). */
+export const SPEC_PATTERN = /^[a-z0-9][a-z0-9-]*\.spec\.mjs$/;
+
 /** Prefix id karet návrhů zpráv (`MailSuggestionsSource`). */
 export const CARD_ID_PREFIX = 'mail_suggestion:';
 
@@ -32,10 +41,21 @@ export function readEnv(env, options = {}) {
   if (!/^https?:\/\//.test(appUrl)) {
     throw new Error('SHPD_E2E_APP_URL musí být absolutní http(s) adresa aplikace zdroje dat.');
   }
-  const expectedRaw = required('SHPD_E2E_EXPECTED_CARDS');
-  if (!/^\d+$/.test(expectedRaw)) {
-    throw new Error('SHPD_E2E_EXPECTED_CARDS musí být celé nezáporné číslo.');
+  // Který scénář běží (#224 U18): průchod karet, nebo scénář sekce modulu.
+  const spec = (env.SHPD_E2E_SPEC ?? '').trim() || CARDS_SPEC;
+  if (!SPEC_PATTERN.test(spec)) {
+    throw new Error('SHPD_E2E_SPEC musí být jméno souboru scénáře *.spec.mjs v tests/e2e/.');
   }
+  // Počet karet zná jen průchod karet; scénář sekce si kroky počítá sám.
+  let expectedCards = null;
+  if (spec === CARDS_SPEC) {
+    const expectedRaw = required('SHPD_E2E_EXPECTED_CARDS');
+    if (!/^\d+$/.test(expectedRaw)) {
+      throw new Error('SHPD_E2E_EXPECTED_CARDS musí být celé nezáporné číslo.');
+    }
+    expectedCards = Number(expectedRaw);
+  }
+  const datasetDir = (env.SHPD_E2E_DATASET_DIR ?? '').trim();
   const outputDir = (env.SHPD_E2E_OUTPUT_DIR ?? '').trim() || options.defaultOutputDir;
   if (!outputDir) {
     throw new Error('Chybí proměnná prostředí SHPD_E2E_OUTPUT_DIR.');
@@ -51,11 +71,23 @@ export function readEnv(env, options = {}) {
     appUrl: appUrl.endsWith('/') ? appUrl : `${appUrl}/`,
     storageState: required('SHPD_E2E_STORAGE_STATE'),
     outputDir,
-    expectedCards: Number(expectedRaw),
+    spec,
+    datasetDir: datasetDir === '' ? null : datasetDir,
+    expectedCards,
     progressFile: progressFile === '' ? null : progressFile,
     hostResolverRules: hostResolverRules === '' ? null : hostResolverRules,
     ignoreHttpsErrors,
   };
+}
+
+/** Timeout jednoho testu: karty podle počtu, scénář sekce pevný rozpočet. */
+export function testTimeoutMs(env) {
+  return env.expectedCards === null ? SECTION_TIMEOUT_MS : BASE_TIMEOUT_MS + env.expectedCards * PER_CARD_TIMEOUT_MS;
+}
+
+/** Výraz pro `testMatch`: právě soubor scénáře, ne všechny `*.spec.mjs` v adresáři. */
+export function specMatcher(spec) {
+  return new RegExp(`(^|[\\\\/])${spec.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`);
 }
 
 /** `mail_suggestion:17` → 17; jiný tvar → null. */

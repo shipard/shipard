@@ -88,9 +88,10 @@ final class E2eReportTest extends TestCase
 
         $array = $report->toArray();
         $this->assertSame(
-            ['status', 'exitCode', 'problems', 'dataset', 'dataSource', 'appUrl', 'outputDir', 'steps', 'cards', 'browserErrors', 'apiResponses', 'verify', 'artifacts'],
+            ['status', 'exitCode', 'problems', 'dataset', 'dataSource', 'appUrl', 'outputDir', 'walkthrough', 'steps', 'cards', 'browserErrors', 'apiResponses', 'verify', 'artifacts'],
             array_keys($array),
         );
+        $this->assertSame(['kind' => 'cards', 'id' => 'cards', 'spec' => 'dataset-walkthrough.spec.mjs'], $array['walkthrough'], 'bez údaje průchod karet');
         $this->assertSame(['name' => 'cz-test', 'profile' => 'vat-payer', 'country' => 'cz'], $array['dataset']);
         $this->assertSame(['reseed', 'walkthrough', 'verify'], array_keys($array['steps']));
         $this->assertSame(['ran' => true, 'exitCode' => 0, 'durationMs' => 1500], $array['steps']['reseed']);
@@ -290,6 +291,39 @@ final class E2eReportTest extends TestCase
         $this->assertSame('ok', $report->status(), '--no-reseed není nález');
         $this->assertStringContainsString('přeseedování … vynecháno (--no-reseed)', $this->text($report));
         $this->assertSame(['ran' => false, 'exitCode' => null, 'durationMs' => null], $report->toArray()['steps']['reseed']);
+    }
+
+    public function testSectionWalkthroughSpeaksOfStepsAndItsOwnVerification(): void
+    {
+        $meta = $this->meta() + ['walkthrough' => ['kind' => 'section', 'id' => 'posRegisters', 'spec' => 'pos-walkthrough.spec.mjs']];
+        $walkthrough = [
+            'expected' => 3,
+            'applied' => [['cardId' => 'pos:choose'], ['cardId' => 'pos:tiles']],
+            'failed' => [['cardId' => 'pos:cash', 'step' => 'pay', 'reason' => 'amount_mismatch']],
+            'browserErrors' => [],
+            'apiResponses' => [],
+            'complete' => true,
+        ];
+        $verify = ['section' => 'posRegisters', 'checks' => [['id' => 'sales.count', 'label' => 'Počet prodejek', 'status' => 'diff', 'differences' => ['chybí prodejka']]], 'summary' => ['ok' => 0, 'diff' => 1, 'skipped' => 0]];
+
+        $report = E2eReport::build($meta, $walkthrough, null, $verify, null, self::steps(1, 1), false);
+        $this->assertSame('failed', $report->status());
+        $this->assertSame([
+            'prošlo 2 kroků scénáře z 3 očekávaných',
+            'krok pos:cash: pay/amount_mismatch',
+            'kontrola Počet prodejek: rozdíl (1)',
+        ], $report->problems());
+        $this->assertSame(['kind' => 'section', 'id' => 'posRegisters', 'spec' => 'pos-walkthrough.spec.mjs'], $report->toArray()['walkthrough']);
+        $text = $this->text($report);
+        $this->assertStringContainsString('Kroky scénáře: prošlo 2 z 3 očekávaných, selhalo 1', $text);
+        $this->assertStringContainsString('ověření sekce posRegisters: ok 0, rozdíl 1, přeskočeno 0', $text);
+        $this->assertStringNotContainsString('dataset-verify', $text);
+
+        // Ověření, které neběželo nebo bylo odmítnuto, se jmenuje stejně.
+        $notRun = E2eReport::build($meta, $walkthrough, null, null, null, ['verify' => ['ran' => false]] + self::steps(1), false);
+        $this->assertContains('ověření sekce posRegisters neběželo', $notRun->problems());
+        $refused = E2eReport::build($meta, $walkthrough, null, null, 'není co ověřit', self::steps(1, 2), false);
+        $this->assertContains('ověření sekce posRegisters odmítnuto: není co ověřit', $refused->problems());
     }
 
     private function text(E2eReport $report): string

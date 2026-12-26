@@ -4,7 +4,10 @@
 //   SHPD_E2E_STORAGE_STATE  soubor Playwright storageState se session (0600)
 //   SHPD_E2E_OUTPUT_DIR     adresář běhu (report.json, playwright-report/, traces/,
 //                           walkthrough.json); ručně výchozí tests/e2e/.out
-//   SHPD_E2E_EXPECTED_CARDS počet zpráv sady s otevřeným návrhem
+//   SHPD_E2E_SPEC           soubor scénáře v tomto adresáři (#224 U18); bez něj
+//                           průchod karet návrhů (dataset-walkthrough.spec.mjs)
+//   SHPD_E2E_DATASET_DIR    složka sady — scénář sekce z ní čte názvy a kódy
+//   SHPD_E2E_EXPECTED_CARDS počet zpráv sady s otevřeným návrhem (jen průchod karet)
 //   SHPD_E2E_PROGRESS_FILE  volitelně JSON řádky průběhu (`card` události)
 //   SHPD_E2E_HOST_RESOLVER_RULES  volitelně připíchnutá adresa hostu
 //                           (`MAP <host> <ip>`, D97) → Chromium --host-resolver-rules
@@ -16,14 +19,15 @@
 import { defineConfig } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { readEnv, PER_CARD_TIMEOUT_MS, BASE_TIMEOUT_MS } from './lib/walkthrough.mjs';
+import { readEnv, testTimeoutMs, specMatcher } from './lib/walkthrough.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const env = readEnv(process.env, { defaultOutputDir: path.join(here, '.out') });
 
 export default defineConfig({
   testDir: here,
-  testMatch: /.*\.spec\.mjs$/,
+  // Jeden běh = jeden scénář: druhý soubor v adresáři se nesbírá.
+  testMatch: specMatcher(env.spec),
   outputDir: path.join(env.outputDir, 'test-results'),
   // Jeden projekt, jeden worker, žádné opakování: selhání je nález, ne
   // nestabilita (D89). Trace řídí spec sám po kartách (I2) — zde vypnutý.
@@ -32,7 +36,7 @@ export default defineConfig({
   retries: 0,
   forbidOnly: true,
   reportSlowTests: null,
-  timeout: BASE_TIMEOUT_MS + env.expectedCards * PER_CARD_TIMEOUT_MS,
+  timeout: testTimeoutMs(env),
   expect: { timeout: 15_000 },
   reporter: [
     ['list'],

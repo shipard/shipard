@@ -103,6 +103,18 @@ final class E2ePreflightTest extends TestCase
         $this->assertSame($this->dir . '/repo', $explicit->repoRoot());
     }
 
+    public function testSpecProblemNamesAMissingScenarioAndNeverBuildsAPathFromABadName(): void
+    {
+        $p = $this->preflight();
+        $this->assertSame('Scénář průchodu chybí (tests/e2e/pos-walkthrough.spec.mjs) — checkout je neúplný', $p->specProblem('pos-walkthrough.spec.mjs'));
+        file_put_contents($this->dir . '/repo/tests/e2e/pos-walkthrough.spec.mjs', '');
+        $this->assertNull($p->specProblem('pos-walkthrough.spec.mjs'));
+
+        // Jméno mimo tvar je problém, i když by cesta vedla na existující soubor.
+        file_put_contents($this->dir . '/repo/tests/outside.spec.mjs', '');
+        $this->assertNotNull($p->specProblem('../outside.spec.mjs'));
+    }
+
     public function testBrowsersPathHonoursPlaywrightEnvironmentVariable(): void
     {
         $previous = getenv('PLAYWRIGHT_BROWSERS_PATH');

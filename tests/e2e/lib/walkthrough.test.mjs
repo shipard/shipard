@@ -6,6 +6,7 @@ import path from 'node:path';
 import {
   readEnv, messageNdxFromCardId, traceFileName, parsePendingPaths, isUndecided,
   refPathFromTestId, CardFailure, WalkthroughState, summarize,
+  testTimeoutMs, specMatcher, CARDS_SPEC, SECTION_TIMEOUT_MS, BASE_TIMEOUT_MS, PER_CARD_TIMEOUT_MS,
 } from './walkthrough.mjs';
 
 const okEnv = {
@@ -30,6 +31,36 @@ test('readEnv: povinné proměnné a lomítko na konci adresy', () => {
   assert.equal(readEnv({ ...okEnv, SHPD_E2E_IGNORE_HTTPS_ERRORS: ' 1 ' }).ignoreHttpsErrors, true);
   assert.equal(readEnv({ ...okEnv, SHPD_E2E_IGNORE_HTTPS_ERRORS: 'true' }).ignoreHttpsErrors, false);
   assert.equal(readEnv({ ...okEnv, SHPD_E2E_IGNORE_HTTPS_ERRORS: '0' }).ignoreHttpsErrors, false);
+});
+
+test('readEnv: scénář z prostředí, počet karet jen pro průchod karet', () => {
+  const cards = readEnv(okEnv);
+  assert.equal(cards.spec, CARDS_SPEC);
+  assert.equal(cards.datasetDir, null);
+  assert.equal(testTimeoutMs(cards), BASE_TIMEOUT_MS + 16 * PER_CARD_TIMEOUT_MS);
+
+  const { SHPD_E2E_EXPECTED_CARDS: _cards, ...noCards } = okEnv;
+  const section = readEnv({ ...noCards, SHPD_E2E_SPEC: ' pos-walkthrough.spec.mjs ', SHPD_E2E_DATASET_DIR: ' /repo/demo/datasets/prodejna ' });
+  assert.equal(section.spec, 'pos-walkthrough.spec.mjs');
+  assert.equal(section.datasetDir, '/repo/demo/datasets/prodejna');
+  assert.equal(section.expectedCards, null);
+  assert.equal(testTimeoutMs(section), SECTION_TIMEOUT_MS);
+
+  // Výslovně jmenovaný průchod karet počet karet dál vyžaduje.
+  assert.throws(() => readEnv({ ...noCards, SHPD_E2E_SPEC: CARDS_SPEC }), /EXPECTED_CARDS/);
+  // Jméno scénáře je jméno souboru, ne cesta.
+  for (const bad of ['../x.spec.mjs', 'dir/x.spec.mjs', 'x.spec.js', 'X.spec.mjs', '.spec.mjs']) {
+    assert.throws(() => readEnv({ ...okEnv, SHPD_E2E_SPEC: bad }), /SHPD_E2E_SPEC/, bad);
+  }
+});
+
+test('specMatcher: právě jeden soubor scénáře', () => {
+  const match = specMatcher('pos-walkthrough.spec.mjs');
+  assert.ok(match.test('/repo/tests/e2e/pos-walkthrough.spec.mjs'));
+  assert.ok(match.test('pos-walkthrough.spec.mjs'));
+  assert.ok(!match.test('/repo/tests/e2e/dataset-walkthrough.spec.mjs'));
+  assert.ok(!match.test('/repo/tests/e2e/xpos-walkthrough.spec.mjs'));
+  assert.ok(!match.test('/repo/tests/e2e/pos-walkthroughXspecXmjs'));
 });
 
 test('readEnv: chybějící proměnná jmenuje, co chybí', () => {
