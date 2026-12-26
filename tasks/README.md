@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 598 tasků: **naplánováno** 4 · **částečně** 37 · **zrušeno** 1 · **hotovo** 556.
+Celkem 599 tasků: **naplánováno** 5 · **částečně** 37 · **zrušeno** 1 · **hotovo** 556.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -28,6 +28,7 @@ nevypisují — níže je jen to, co není dokončené.
 | `ai-profile-sync-in-ds-upgrade.md` | naplánováno | sync není v `DsUpgradeCommand` |
 | `auth-phase0a-hardening.md` | naplánováno | rate limiting a evidence neúspěšných přihlášení chybí |
 | `dashboard-alert-grouping.md` | naplánováno | design schválen 2026-07-16, neimplementováno |
+| `demo-dataset-prodejna.md` | naplánováno | upřesnění U10–U17 schválená 2026-12-26, připraveno k implementaci |
 | `migration-check.md` | naplánováno | návrh, čeká na schválení rozhodnutí M1–M7, pak implementace |
 | `accbal-operation-first.md` | částečně | kód, testy a docs hotové 2026-09-22 (5 commitů); ověřeno na `btpg-p` po resetu + reimportu 2026-09-22 (rok 2026: 104 dluhů, přeplatky 0, uzávěrkové řádky 0, nastavení `legacy`; zbývajících 8 párů proti starému = proformy → #69 D21); zbývá `ds-upgrade` + reset/reimport a srovnání `e8w1-i` |
 | `accbal-payment-side.md` | částečně | generátor, viewer, testy a docs hotové 2026-09-22 (3 commity, bez změny schématu); zbývá `btpg-p` po `old_shipard` task 41 + reimportu: `accbal-regenerate --all`, kontrola Přijaté zálohy 2026 (bankovní 324 jako předpisy, `bal_side` 0, +) a Poskytnuté zálohy ≈ starý 17 / 178 078, výsledek do #69 |
@@ -707,6 +708,7 @@ zaúčtování a evaluace AI.
 | `demo-dataset-phase2a-bank.md` | — | Demo sada „IT servis“, fáze 2a: sekce bankovních výpisů v sadě (exportér, seeder, účet kódem, partner a párování dopočítá aplikace), platby v příběhu, vyrovnání mezd a odvodů interním dokladem, eurový účet (#131 D16–D18, D21, D22) |
 | `demo-dataset-economy.md` | — | Demo sada „IT servis“: ekonomika příběhu (zisk, podíl zahraničí, marže hardwaru), oprava přepočtu ceny položky na faktuře v EUR, převody EUR → CZK mezi vlastními účty, dodavatel v EUR (#131 D25–D28) |
 | `dataset-pos-registers.md` | — | Datová sada: zapnutí doplňků (`addons`), sekce doplňků (`datasetSections`), platební terminály, kasy se skupinami a tlačítky; kód kasy (#224 D4) |
+| `demo-dataset-prodejna.md` | — | Demo sada „Prodejna“: malý obchod se dvěma kasami, 40 položkami a čárovými kódy; druh příběhu `register` v generátoru, stránka s čárovými kódy k tisku (#224 D1–D3) |
 | `integration-tests-stale-expectations.md` | Dva integrační testy se zastaralým očekáváním: snímek kontraktu tisku Kontace bez `web` a ID datové schránky (#162), zaúčtování přiznání DPH s variabilním symbolem natvrdo podle DIČ jednoho zdroje dat (#167) |
 
 ## Drobné
