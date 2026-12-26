@@ -116,6 +116,11 @@ class DatasetRoundTripTest extends IntegrationTestCase
     private const VAT_GROUP_CODE = 'it-ds-knihy';
     private const VAT_ITEM_CUSTOM = 'IT-DS-VG1';
     private const VAT_ITEM_BASE = 'IT-DS-VG2';
+    /** Platební terminály (#224 U5): osoba s číslem, terminál pokladny, brána a koncept bez osoby. */
+    private const TERMINAL_PERSON = 'ITDSP1';
+    private const TERMINAL = 'ITDST1';
+    private const TERMINAL_DRAFT = 'ITDST2';
+    private const GATEWAY = 'ITDSGW';
 
     private string $setDir;
     private ConfigRuntime $config;
@@ -1149,6 +1154,122 @@ class DatasetRoundTripTest extends IntegrationTestCase
             + ($this->hasBank ? ['bank' => 1] : []) + ['registry' => 1, 'mail' => 1]));
     }
 
+    // ── platební terminály ──────────────────────────────────────────────────
+
+    /**
+     * #224 U5: terminály jdou v `setup/`, ale odkazují na osobu sady —
+     * nahrávají se druhým průchodem za osobami. Pokladna kódem, osoba
+     * číslem osoby; druhý seed nic nezdvojí a dump vrátí totéž. Neznámá
+     * osoba je chyba souboru.
+     */
+    public function testPaymentTerminalsAreSeededAfterPersonsAndSurviveTheRoundTrip(): void
+    {
+        if (!isset($this->tables['economy_codebooks_payment_terminals'])) {
+            $this->markTestSkipped('Zdroj dat nemá číselník platebních terminálů.');
+        }
+        $dibi = $this->ctx->db;
+        $rows = [
+            ['code' => self::GATEWAY, 'name' => self::P . ' Brána', 'kind' => 1, 'cash_desk' => null,
+                'partner' => self::TERMINAL_PERSON, 'is_default' => false, 'docState' => 40],
+            ['code' => self::TERMINAL, 'name' => self::P . ' Terminál', 'kind' => 0, 'cash_desk' => self::CASH_DESK_CODE,
+                'partner' => self::TERMINAL_PERSON, 'is_default' => true, 'docState' => 40],
+            ['code' => self::TERMINAL_DRAFT, 'name' => self::P . ' Terminál bez osoby', 'kind' => 0, 'cash_desk' => self::CASH_DESK_CODE,
+                'partner' => null, 'is_default' => false, 'docState' => 10],
+        ];
+        $write = function (string $dir, array $rows): DatasetReader {
+            $w = DatasetWriter::create($dir);
+            $w->writeJsonc('persons/0001-it-ds-banka.jsonc', [
+                'format' => 'shpd.persons.person', 'formatVersion' => '1.0', 'personType' => 'company', 'country' => 'cz',
+                'personId' => self::TERMINAL_PERSON, 'companyId' => self::COMPANY_ID,
+                'name' => ['fullName' => self::P . ' Banka a.s.'],
+                'status' => ['docState' => 40],
+                'applyOptions' => ['mergeStrategy' => 'createOnly', 'matchStrategy' => 'identifiersOnly', 'targetDocState' => 40],
+            ]);
+            $w->writeJsonc('setup/payment_terminals.jsonc', ['format' => 'shpd.dataset.setup.v1', 'table' => 'payment_terminals', 'rows' => $rows]);
+            $w->writeManifest(new DatasetManifest('it-ds-terminals', 'Integration round-trip — payment terminals', null, 'fixed', '2026-12-26T10:00:00Z', ['setup' => 1, 'persons' => 1]));
+            return DatasetReader::open($dir);
+        };
+        $context = fn(DatasetReader $reader): SeedContext => new SeedContext(
+            reader: $reader,
+            db: $dibi,
+            dsConnection: $this->db,
+            config: $this->config,
+            dsConfig: $this->dsConfig,
+            registry: $this->ctx->registry,
+            tables: $this->tables,
+            dsDir: $this->dsPath,
+            attachments: $this->ctx->attachments,
+            dispatcher: $this->ctx->dispatcher,
+            merge: true,
+        );
+        $seed = fn(SeedContext $ctx): SeedReport => (new DatasetSeeder())->seed($ctx, [
+            new SetupSeeder(),
+            new PersonSeeder(PersonApplier::create($dibi, $this->config, $this->dsConfig, $ctx->registry, $this->tables)),
+            new SetupSeeder(afterRecords: true),
+        ]);
+        $state = static fn(): array => array_map(
+            static fn($r): array => [$r['code'], (int) $r['kind'], $r['desk'], $r['person'], (int) $r['is_default'], (int) $r['docState']],
+            $dibi->fetchAll(
+                'SELECT t.code, t.kind, d.code AS desk, p.person_id AS person, t.is_default, t.docState
+                   FROM economy_codebooks_payment_terminals t
+                   LEFT JOIN economy_codebooks_cash_desks d ON d.id = t.cash_desk
+                   LEFT JOIN base_persons_persons p ON p.id = t.partner
+                  WHERE t.code IN %in ORDER BY t.code',
+                [self::TERMINAL, self::TERMINAL_DRAFT, self::GATEWAY],
+            ),
+        );
+
+        $ctx = $context($write($this->dsPath . '/set-terminals', $rows));
+        $preflight = (new DatasetPreflight())->check($ctx->reader);
+        $this->assertSame([], $preflight['errors'], implode("\n", $preflight['errors']));
+
+        $report = $seed($ctx);
+        $this->assertSame([], $report->errors(), implode("\n", [...$report->errors(), ...$report->warnings()]));
+        $this->assertSame([1, 1], [$report->counts()['setup']['ok'], $report->counts()['persons']['ok']]);
+        $this->assertSame([], $report->warnings(), 'counts.setup počítá soubor jednou i se dvěma průchody');
+        $seeded = $state();
+        $this->assertSame(
+            [
+                [self::GATEWAY, 1, null, self::TERMINAL_PERSON, 0, 40],
+                [self::TERMINAL, 0, self::CASH_DESK_CODE, self::TERMINAL_PERSON, 1, 40],
+                [self::TERMINAL_DRAFT, 0, self::CASH_DESK_CODE, null, 0, 10],
+            ],
+            $seeded,
+        );
+
+        // Druhý seed: upsert podle kódu.
+        $again = $seed($ctx);
+        $this->assertSame([], $again->errors(), implode("\n", $again->errors()));
+        $this->assertSame($seeded, $state());
+
+        // Dump vrátí řádky, jak přišly.
+        $exporter = new SetupExporter($dibi, $this->tables);
+        $out = [];
+        foreach ($exporter->exportAll() as $record) {
+            if ($record->slug === 'payment_terminals') {
+                $out = array_values(array_filter(
+                    $record->data['rows'],
+                    static fn(array $r): bool => in_array($r['code'], [self::TERMINAL, self::TERMINAL_DRAFT, self::GATEWAY], true),
+                ));
+            }
+        }
+        $this->assertSame($rows, array_map(static fn(array $r): array => array_intersect_key($r, $rows[0]), $out));
+        $this->assertSame([], array_values(array_filter($exporter->getWarnings(), static fn(string $w): bool => str_contains($w, 'payment_terminals'))));
+
+        // Neznámá osoba: řádek se neuloží, soubor je chyba.
+        $this->cleanupTerminals();
+        $bad = $rows;
+        $bad[1]['partner'] = 'ITDS-NENI';
+        $failed = $seed($context($write($this->dsPath . '/set-terminals-bad', $bad)));
+        $this->assertCount(1, $failed->errors());
+        $this->assertStringContainsString('setup/payment_terminals.jsonc: 1 řádků se nepodařilo uložit', $failed->errors()[0]);
+        $this->assertStringContainsString(
+            "base_persons_persons person_id 'ITDS-NENI': na tomto zdroji dat není",
+            implode("\n", $failed->warnings()),
+        );
+        $this->assertSame([self::GATEWAY, self::TERMINAL_DRAFT], array_column($state(), 0), 'ostatní řádky souboru se uložily');
+    }
+
     // ── daňové skupiny ──────────────────────────────────────────────────────
 
     /**
@@ -1292,6 +1413,17 @@ class DatasetRoundTripTest extends IntegrationTestCase
 
     // ── úklid ───────────────────────────────────────────────────────────────
 
+    /** Platební terminály testu (#224 U5) — před pokladnou, na kterou odkazují. */
+    private function cleanupTerminals(): void
+    {
+        if (isset($this->tables['economy_codebooks_payment_terminals'])) {
+            $this->db->getDibiConnection()->query(
+                'DELETE FROM economy_codebooks_payment_terminals WHERE code IN %in',
+                [self::TERMINAL, self::TERMINAL_DRAFT, self::GATEWAY],
+            );
+        }
+    }
+
     private function cleanup(): void
     {
         $dibi = $this->db->getDibiConnection();
@@ -1345,6 +1477,7 @@ class DatasetRoundTripTest extends IntegrationTestCase
             $dibi->query('DELETE FROM economy_assets_types WHERE name = %s', self::ASSET_TYPE);
             $dibi->query('DELETE FROM economy_assets_type_groups WHERE name = %s', self::ASSET_TYPE_GROUP);
         }
+        $this->cleanupTerminals();
         // Doklady podle čísla i podle testovací pokladny (pád s jiným číslem).
         $deskIds = array_map('intval', $dibi->fetchPairs('SELECT id, id FROM economy_codebooks_cash_desks WHERE code = %s', self::CASH_DESK_CODE));
         $docs = $dibi->fetchAll(

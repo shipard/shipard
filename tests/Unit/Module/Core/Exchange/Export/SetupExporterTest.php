@@ -129,6 +129,102 @@ class SetupExporterTest extends TestCase
         $this->assertSame([], $exporter->getWarnings());
     }
 
+    public function testPaymentTerminalsCarryTheCashDeskByCodeAndThePersonByNumber(): void
+    {
+        // #224 U5: soubor druhého průchodu — pokladna kódem, osoba pro
+        // saldokonto číslem osoby. Osoba bez čísla: terminál jde bez ní
+        // jako Koncept a export varuje. Brána pokladnu nemá.
+        $this->assertSame(
+            ['table' => 'economy_codebooks_payment_terminals', 'afterRecords' => true, 'draftWithout' => ['partner']],
+            SetupExporter::TABLES['payment_terminals'],
+        );
+        $this->assertTrue(SetupExporter::isAfterRecords(SetupExporter::TABLES['payment_terminals']));
+        $this->assertSame(
+            ['payment_terminals'],
+            array_keys(array_filter(SetupExporter::TABLES, SetupExporter::isAfterRecords(...))),
+            'druhým průchodem se nahrávají jen platební terminály',
+        );
+
+        $tables = [
+            'economy_codebooks_payment_terminals' => $this->tableDef('economy/codebooks/tables/economy_codebooks_payment_terminals.jsonc'),
+            'economy_codebooks_cash_desks'        => $this->tableDef('economy/codebooks/tables/economy_codebooks_cash_desks.jsonc'),
+            'base_persons_persons'                => $this->tableDef('base/persons/tables/base_persons_persons.jsonc'),
+        ];
+        $terminal = static fn(array $over): Row => new Row($over + [
+            'notice' => null, 'kind' => 0, 'cash_desk' => 3, 'partner' => 5, 'is_default' => 1,
+            'valid_from' => null, 'valid_to' => null, 'sort_order' => 0, 'docState' => 40, 'docStateMain' => 2,
+        ]);
+        $db = $this->createMock(Connection::class);
+        $db->method('fetchAll')->willReturnCallback(function (string $sql) use ($terminal): array {
+            if (str_contains($sql, 'FROM [economy_codebooks_cash_desks]')) {
+                return [];
+            }
+            $this->assertStringContainsString(
+                'FROM [economy_codebooks_payment_terminals] WHERE [docState] <> 90 ORDER BY [code], [id]',
+                $sql,
+            );
+            return [
+                $terminal(['id' => 11, 'code' => 'BRANA', 'name' => 'Brána', 'kind' => 1, 'cash_desk' => null, 'is_default' => 0]),
+                $terminal(['id' => 12, 'code' => 'T1', 'name' => 'Terminál 1']),
+                $terminal(['id' => 13, 'code' => 'T2', 'name' => 'Terminál 2', 'partner' => 6, 'is_default' => 0]),
+                $terminal(['id' => 14, 'code' => 'T3', 'name' => 'Terminál 3', 'partner' => 6, 'docState' => 70]),
+                $terminal(['id' => 15, 'code' => 'T4', 'name' => 'Terminál 4', 'partner' => null, 'docState' => 10]),
+            ];
+        });
+        $db->method('fetch')->willReturnCallback(static fn(string $sql, int $id): ?Row => match (true) {
+            str_contains($sql, '[economy_codebooks_cash_desks]') => $id === 3 ? new Row(['code' => 'POK']) : null,
+            // Osoba 6 číslo nemá.
+            str_contains($sql, '[base_persons_persons]') => new Row(['person_id' => $id === 5 ? 'F00005' : '']),
+            default => null,
+        });
+
+        $exporter = new SetupExporter($db, $tables);
+        $records = $exporter->exportAll();
+
+        $this->assertSame(['cash_desks', 'payment_terminals'], array_map(static fn($r) => $r->slug, $records));
+        $rows = [];
+        foreach ($records[1]->data['rows'] as $row) {
+            $rows[$row['code']] = [$row['kind'], $row['cash_desk'], $row['partner'], $row['is_default'], $row['docState']];
+            $this->assertArrayNotHasKey('id', $row);
+            $this->assertArrayNotHasKey('docStateMain', $row);
+        }
+        $this->assertSame(
+            [
+                'BRANA' => [1, null, 'F00005', false, 40],
+                'T1'    => [0, 'POK', 'F00005', true, 40],
+                'T2'    => [0, 'POK', null, false, 10],
+                'T3'    => [0, 'POK', null, true, 70],
+                'T4'    => [0, 'POK', null, true, 10],
+            ],
+            $rows,
+        );
+        $this->assertSame(
+            [
+                "setup economy_codebooks_payment_terminals [T2]: 'partner' míří na záznam base_persons_persons #6 bez přirozeného klíče — přenáší se bez něj jako Koncept",
+                "setup economy_codebooks_payment_terminals [T3]: 'partner' míří na záznam base_persons_persons #6 bez přirozeného klíče — přenáší se bez něj",
+            ],
+            $exporter->getWarnings(),
+            'sloupec s osobou se nehlásí jako nepřenosný; archivovaný terminál stav nemění',
+        );
+    }
+
+    public function testPersonStaysOutOfReachForTablesOfTheFirstPass(): void
+    {
+        // Registrace DPH nese osobu správce daně — tabulka prvního průchodu
+        // ji dál nepřenáší (soubory dnešních sad se nemění).
+        $tables = [
+            'economy_codebooks_vat_registrations' => $this->tableDef('economy/codebooks/tables/economy_codebooks_vat_registrations.jsonc'),
+            'base_persons_persons'                => $this->tableDef('base/persons/tables/base_persons_persons.jsonc'),
+        ];
+        $db = $this->createMock(Connection::class);
+        $db->method('fetchAll')->willReturn([new Row(['id' => 1, 'code' => 'cz', 'tax_office_person' => 5, 'docState' => 40])]);
+        $db->method('fetch')->willReturn(new Row(['person_id' => 'F00005']));
+
+        $records = (new SetupExporter($db, $tables))->exportAll();
+
+        $this->assertArrayNotHasKey('tax_office_person', $records[0]->data['rows'][0]);
+    }
+
     public function testAccountsCarryOnlyNonSystemRows(): void
     {
         // #131 fáze 2a: analytiky založené nad seedem (221xxx pro účet v cizí

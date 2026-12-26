@@ -58,6 +58,8 @@ class ExchangeKeyDefinitionsTest extends TestCase
         'economy_assets_types'              => 'name',
         // #223 U32: vlastní daňová skupina položek kódem.
         'economy_items_vat_groups'          => 'code',
+        // #224 U5: platební terminál a brána kódem.
+        'economy_codebooks_payment_terminals' => 'code',
     ];
 
     /**

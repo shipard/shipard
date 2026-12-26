@@ -415,6 +415,10 @@ class DatasetSeedCommand extends Command
         if (isset($ctx->tables['economy_items'])) {
             $seeders[] = new ItemSeeder(ItemApplier::create($db, $ctx->config, $ctx->dsConfig, $ctx->registry, $ctx->tables, $personApplier));
         }
+        // Druhý průchod sekce setup (#224 U5): tabulky, které odkazují na
+        // osobu sady (platební terminály) — za osobami a položkami, před
+        // doklady, které terminál pokladny potřebují při úhradě kartou.
+        $seeders[] = new SetupSeeder(afterRecords: true);
         // Zakázky (#131 fáze 2b) za osobami a položkami, před doklady — doklady
         // je odkazují číslem (dimenze); evidence období až za doklady.
         $hasWorkOrders = isset($ctx->tables[WorkOrderDocument::TABLE], $ctx->tables[WorkOrderDocument::ROWS_TABLE]);

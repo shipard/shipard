@@ -11,9 +11,12 @@
     // (asset_accounting_groups, asset_type_groups, asset_types — #131
     // fáze 2c, D39), vlastní daňové skupiny položek a jejich řádky
     // (vat_groups, vat_groups_rows — #223 U32, U33; řádek nese skupinu
-    // kódem). Jeden soubor per tabulka, řádky = sloupce tabulky bez
-    // interních id a auditních sloupců; FK sloupce nesou přirozený klíč
-    // cílové tabulky, pokud ho sada umí přeložit (SetupReferences: účet
+    // kódem), platební terminály a brány (payment_terminals — #224 U5;
+    // pokladna kódem, osoba pro saldokonto číslem osoby, soubor se nahrává
+    // druhým průchodem za osobami sady). Jeden soubor per tabulka, řádky
+    // = sloupce tabulky bez interních id a auditních sloupců; FK sloupce
+    // nesou přirozený klíč cílové tabulky, pokud ho sada umí přeložit
+    // (SetupReferences: účet
     // z rozvrhu číslem, druh zakázky názvem, bankovní účet kódem, řada
     // dokladů kódem — #166 D17), ostatní se nepřenáší. Klíče
     // řádků jsou sloupce tabulky, proto `additionalProperties: true` —
@@ -28,7 +31,7 @@
     "properties": {
         "format": { "const": "shpd.dataset.setup.v1" },
         // settings = klíč/hodnota z core_system_settings (rows: [{key, value}]), aplikuje se před resetem
-        "table":  { "enum": ["settings", "accounts", "bank_accounts", "cash_desks", "cost_centers", "doc_kinds", "vat_registrations", "binders", "mailboxes", "work_order_kinds", "work_order_series", "asset_accounting_groups", "asset_type_groups", "asset_types", "vat_groups", "vat_groups_rows"] },
+        "table":  { "enum": ["settings", "accounts", "bank_accounts", "cash_desks", "cost_centers", "doc_kinds", "vat_registrations", "binders", "mailboxes", "work_order_kinds", "work_order_series", "asset_accounting_groups", "asset_type_groups", "asset_types", "vat_groups", "vat_groups_rows", "payment_terminals"] },
         "rows": {
             "type": "array",
             "items": { "type": "object", "additionalProperties": true }

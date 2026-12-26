@@ -18,7 +18,7 @@ use Shipard\Module\Core\Exchange\Dataset\ValueNormalizer as V;
  * dokladů, #110), registrace DPH, šanony spisovny, mailboxy, druhy
  * a číselné řady zakázek (#131 fáze 2b, D29), účetní skupiny, skupiny typů
  * a typy majetku (#131 fáze 2c, D39), vlastní daňové skupiny položek
- * a jejich řádky (#223 U32, U33).
+ * a jejich řádky (#223 U32, U33), platební terminály a brány (#224 U5).
  *
  * Jeden soubor per tabulka (`shpd.dataset.setup.v1`), řádky s přirozeným
  * klíčem, bez interních id a auditních sloupců. Hodnoty se typují podle
@@ -27,6 +27,10 @@ use Shipard\Module\Core\Exchange\Dataset\ValueNormalizer as V;
  * definici), pokud ho sada umí přeložit zpět (`SetupReferences`: účet
  * číslem, druh názvem, účet kódem, řada dokladů kódem — #166 D17);
  * ostatní se s varováním vynechají. Tabulky modulů, které na DS nejsou aktivní, se přeskočí.
+ *
+ * Tabulka s příznakem `afterRecords` se nahrává **druhým průchodem** — až
+ * za osobami a položkami sady — a smí proto odkazovat i na osobu (číslem
+ * osoby); ostatním tabulkám sekce zůstává osoba nepřenosná.
  */
 final class SetupExporter
 {
@@ -71,9 +75,18 @@ final class SetupExporter
      * platnou hodnotou klíče (řádek skupiny bez platnosti od, U33). Jinak
      * je řádek bez hodnoty klíče bez identity a nepřenáší se.
      *
+     * `afterRecords` = soubor se nahrává druhým průchodem sekce, za osobami
+     * a položkami ({@see self::isAfterRecords()}); jen taková tabulka smí
+     * odkazovat na záznam sady (`SetupReferences::RECORD_TABLES`).
+     *
+     * `draftWithout` = odkazy, bez kterých záznam nesmí být potvrzený:
+     * když odkazovaný záznam nemá přirozený klíč (osoba bez čísla), řádek
+     * se přenese bez odkazu jako Koncept a export varuje.
+     *
      * @var array<string, array{
      *     table: string, key?: list<string>, where?: array<string, int|null>,
-     *     within?: array<string, string>, nullableKey?: list<string>
+     *     within?: array<string, string>, nullableKey?: list<string>,
+     *     afterRecords?: bool, draftWithout?: list<string>
      * }>
      */
     public const TABLES = [
@@ -125,7 +138,18 @@ final class SetupExporter
             'nullableKey' => ['valid_from'],
             'within'      => ['vat_group' => 'vat_groups'],
         ],
+        // Platební terminály a brány (#224 U5): pokladna kódem, osoba pro
+        // saldokonto číslem osoby. Osoby sekce setup nenese, proto druhý
+        // průchod za osobami. Terminál bez osoby smí být jen Koncept.
+        'payment_terminals' => [
+            'table'        => 'economy_codebooks_payment_terminals',
+            'afterRecords' => true,
+            'draftWithout' => ['partner'],
+        ],
     ];
+
+    /** Stavy, ve kterých záznam musí mít odkazy z `draftWithout` (V pořádku, V opravě). */
+    private const CONFIRMED_STATES = [40, 80];
 
     private const SKIP_COLUMNS = ['id', 'docStateMain', 'created', 'modified', 'created_by'];
 
@@ -142,6 +166,9 @@ final class SetupExporter
 
     private readonly SetupReferences $references;
 
+    /** Reference tabulek druhého průchodu — umí i záznamy sady (osoby). */
+    private readonly SetupReferences $recordReferences;
+
     /**
      * @param array<string, TableDefinition> $tables aktivní tabulky DS (TableLoader::load)
      */
@@ -150,6 +177,7 @@ final class SetupExporter
         private readonly array $tables,
     ) {
         $this->references = new SetupReferences($db, $tables);
+        $this->recordReferences = new SetupReferences($db, $tables, withRecords: true);
     }
 
     /**
@@ -191,6 +219,17 @@ final class SetupExporter
             throw new \LogicException("setup {$spec['table']}: tabulka nemá exchangeKey ani výslovný klíč upsertu");
         }
         return [$def->exchangeKey];
+    }
+
+    /**
+     * Nahrává se soubor tabulky druhým průchodem sekce — za osobami
+     * a položkami sady (`afterRecords` položky `TABLES`)?
+     *
+     * @param array{afterRecords?: bool} $spec položka `TABLES`
+     */
+    public static function isAfterRecords(array $spec): bool
+    {
+        return ($spec['afterRecords'] ?? false) === true;
     }
 
     /**
@@ -252,8 +291,11 @@ final class SetupExporter
      */
     private function exportTable(string $section, TableDefinition $def, array $keyColumns): array
     {
-        $tableName = self::TABLES[$section]['table'];
-        $nullableKey = self::nullableKeyColumns(self::TABLES[$section]);
+        $spec = self::TABLES[$section];
+        $tableName = $spec['table'];
+        $nullableKey = self::nullableKeyColumns($spec);
+        $references = self::isAfterRecords($spec) ? $this->recordReferences : $this->references;
+        $draftWithout = $spec['draftWithout'] ?? [];
         /** @var array<string, ColumnDefinition> $columns */
         $columns = [];
         foreach ($def->columns as $col) {
@@ -265,7 +307,7 @@ final class SetupExporter
         // ostatní se vynechají.
         foreach ($columns as $colId => $col) {
             if ($col->reference !== null && !in_array($colId, self::SKIP_COLUMNS, true)
-                && !$this->references->isPortable($col->reference)) {
+                && !$references->isPortable($col->reference)) {
                 if (!in_array($colId, self::SILENT_FK_COLUMNS, true)) {
                     $this->warnings[] = "setup {$tableName}: sloupec '{$colId}' (FK na {$col->reference}) se nepřenáší";
                 }
@@ -287,8 +329,24 @@ final class SetupExporter
                     continue;
                 }
                 $record[$colId] = $col->reference !== null
-                    ? $this->references->export($col->reference, $row[$colId])
+                    ? $references->export($col->reference, $row[$colId])
                     : self::typedValue($col, $row[$colId]);
+            }
+            // Odkaz, bez kterého záznam nesmí být potvrzený, míří na záznam
+            // bez přirozeného klíče → řádek jde bez odkazu a jako Koncept.
+            foreach ($draftWithout as $colId) {
+                if (!array_key_exists($colId, $record) || $record[$colId] !== null || empty($row[$colId])) {
+                    continue;
+                }
+                $label = implode('/', array_map(static fn(string $k): string => (string) ($record[$k] ?? '?'), $keyColumns));
+                $reference = $columns[$colId]->reference;
+                $draft = in_array((int) ($record['docState'] ?? 0), self::CONFIRMED_STATES, true);
+                if ($draft) {
+                    $record['docState'] = 10;
+                }
+                $this->warnings[] = "setup {$tableName} [{$label}]: '{$colId}' míří na záznam {$reference} #"
+                    . (int) $row[$colId] . ' bez přirozeného klíče — přenáší se bez něj'
+                    . ($draft ? ' jako Koncept' : '');
             }
             // Řádek bez přirozeného klíče (řada zakázek bez kódu) nemá v sadě
             // identitu — nepřenáší se.

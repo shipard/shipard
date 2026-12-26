@@ -23,9 +23,13 @@ use Shipard\Module\Core\Exchange\Resolve\ReferenceResolver;
  *  - tabulka, kterou sada nenese, ale její záznamy zakládají provisionery
  *    se známým kódem ({@see self::PROVISIONED_TABLES}) → hodnota klíče:
  *    řada dokladů kódem (`"invno"`, `"cash-POK"`; #166 D16, D17);
+ *  - záznam sady ({@see self::RECORD_TABLES}: osoba číslem osoby) — **jen**
+ *    pro tabulky sekce setup nahrávané druhým průchodem, tedy až za
+ *    osobami sady (`afterRecords`, #224 U5); instance pro první průchod ho
+ *    nezná, protože osoba při něm na cílovém zdroji dat ještě není;
  *  - ostatní reference sada nepřenáší — ani na tabulku, která přirozený
- *    klíč má (osoby, položky, doklady): sekce setup je nenese, odkaz by
- *    na cílovém zdroji dat neměl kam ukázat.
+ *    klíč má (položky, doklady): odkaz by na cílovém zdroji dat neměl kam
+ *    ukázat.
  *
  * Seed hledá přísně: nenalezený nebo nejednoznačný klíč je
  * `DatasetException` — nikdy tiché vynechání ani první nalezený. Záznam
@@ -47,6 +51,13 @@ final class SetupReferences
      */
     public const PROVISIONED_TABLES = [self::DOC_SERIES_TABLE];
 
+    /**
+     * Tabulky záznamů sady, na které smí odkázat tabulka sekce setup
+     * nahrávaná druhým průchodem (`SetupExporter::isAfterRecords()`): osoby
+     * číslem osoby. Platí jen pro instanci s `$withRecords`.
+     */
+    public const RECORD_TABLES = ['base_persons_persons'];
+
     private readonly ReferenceResolver $resolver;
 
     /** @var array<string, array<int, mixed>> tabulka → id → hodnota pro sadu */
@@ -58,8 +69,10 @@ final class SetupReferences
     /**
      * @param array<string, TableDefinition> $tables aktivní tabulky DS —
      *        přirozený klíč cílové tabulky a to, zda má `docState`
+     * @param bool $withRecords reference druhého průchodu sekce setup —
+     *        přenosné jsou i záznamy sady ({@see self::RECORD_TABLES})
      */
-    public function __construct(Connection $db, array $tables = [])
+    public function __construct(Connection $db, array $tables = [], private readonly bool $withRecords = false)
     {
         $this->resolver = new ReferenceResolver($db, $tables);
     }
@@ -72,12 +85,14 @@ final class SetupReferences
 
     /**
      * Přirozený klíč (`exchangeKey`) tabulky, na kterou sada umí odkázat —
-     * tabulka sekce setup nebo tabulka z {@see self::PROVISIONED_TABLES};
+     * tabulka sekce setup, tabulka z {@see self::PROVISIONED_TABLES} nebo,
+     * u referencí druhého průchodu, tabulka z {@see self::RECORD_TABLES};
      * null = tabulka klíč nemá, není aktivní, nebo na ni sada neodkazuje.
      */
     public function keyColumn(string $table): ?string
     {
-        if (in_array($table, self::PROVISIONED_TABLES, true)) {
+        if (in_array($table, self::PROVISIONED_TABLES, true)
+            || ($this->withRecords && in_array($table, self::RECORD_TABLES, true))) {
             return $this->resolver->keyColumn($table);
         }
         foreach (SetupExporter::TABLES as $key => $spec) {

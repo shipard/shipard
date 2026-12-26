@@ -28,9 +28,24 @@ use Shipard\Module\Core\Exchange\Export\SetupExporter;
  * #166 D17) přísně: nenalezená nebo nejednoznačná = chyba řádku. Sloupec
  * klíče s `nullableKey` se páruje i prázdný (řádek daňové skupiny bez
  * platnosti od, #223 U33).
+ *
+ * Dva průchody (#224 U5): tabulka s `afterRecords`
+ * (`SetupExporter::isAfterRecords()` — platební terminály) odkazuje na
+ * osobu, kterou sekce setup nenese. První průchod její soubor přeskočí
+ * **bez zápisu do reportu**, druhý — zařazený za osoby a položky —
+ * zpracuje jen takové soubory a osobu dohledá číslem osoby. Oba hlásí do
+ * sekce `setup`, takže `counts.setup` dál počítá soubory.
  */
 final class SetupSeeder implements SectionSeeder
 {
+    /**
+     * @param bool $afterRecords druhý průchod sekce — jen soubory tabulek
+     *        s `afterRecords`; výchozí první průchod bere všechny ostatní
+     */
+    public function __construct(private readonly bool $afterRecords = false)
+    {
+    }
+
     public function section(): string
     {
         return 'setup';
@@ -38,19 +53,28 @@ final class SetupSeeder implements SectionSeeder
 
     public function seed(SeedContext $ctx, SeedReport $report): void
     {
-        $references = new SetupReferences($ctx->db, $ctx->tables);
+        $references = new SetupReferences($ctx->db, $ctx->tables, withRecords: $this->afterRecords);
         foreach ($ctx->reader->listFiles('setup') as $rel) {
             try {
                 $file = $ctx->reader->readJsonc($rel);
             } catch (DatasetException $e) {
-                $report->failed('setup', $e->getMessage());
+                // Soubor, který nejde přečíst, ani neznámou tabulku druhý
+                // průchod nehlásí podruhé — počítá je první.
+                if (!$this->afterRecords) {
+                    $report->failed('setup', $e->getMessage());
+                }
                 continue;
             }
             $key = (string) ($file['table'] ?? '');
             $spec = SetupExporter::TABLES[$key] ?? null;
             if ($spec === null) {
-                $report->failed('setup', "{$rel}: neznámá tabulka '{$key}'");
+                if (!$this->afterRecords) {
+                    $report->failed('setup', "{$rel}: neznámá tabulka '{$key}'");
+                }
                 continue;
+            }
+            if (SetupExporter::isAfterRecords($spec) !== $this->afterRecords) {
+                continue; // soubor patří druhému z průchodů
             }
             if ($key === SetupExporter::SETTINGS_TABLE) {
                 // Už aplikováno před resetem (DatasetSeedCommand); tady idempotentně znovu,

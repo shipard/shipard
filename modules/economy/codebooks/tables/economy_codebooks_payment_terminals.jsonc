@@ -6,6 +6,10 @@
 
     "displayPattern": "{code} — {name}",
 
+    // Přirozený klíč (#166 D8): kód je povinný a unikátní; datová sada jím
+    // terminály páruje a kasa na ně nepřímo stojí (#224 U5).
+    "exchangeKey": "code",
+
     "docStates": {
         "stateColumn": "docState",
         "mainColumn": "docStateMain",

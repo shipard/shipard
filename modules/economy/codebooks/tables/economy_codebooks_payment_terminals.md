@@ -20,7 +20,7 @@ nezávisí.
 
 | Sloupec | Typ | Popis |
 |---|---|---|
-| `code` | varchar(10), UNIQUE | Krátký kód (`T-HP1`, `GOPAY`) |
+| `code` | varchar(10), UNIQUE | Krátký kód (`T-HP1`, `GOPAY`). **Přirozený klíč** záznamu (`exchangeKey`) — datová sada jím terminály páruje (`setup/payment_terminals.jsonc`, #224 U5) |
 | `name` | varchar(150) | Název terminálu / brány |
 | `notice` | varchar(250) NULL | Poznámka (číslo smlouvy, kontakt na provozovatele) |
 

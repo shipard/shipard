@@ -83,6 +83,39 @@ class SetupReferencesTest extends TestCase
         $this->assertNull($refs->keyColumn('base_persons_persons'));
     }
 
+    public function testRecordOfTheSetIsPortableOnlyForTheSecondPass(): void
+    {
+        // #224 U5: tabulka sekce setup nahrávaná za osobami (platební
+        // terminály) smí odkázat na osobu číslem osoby; pro první průchod
+        // osoba přenosná není — na cílovém zdroji dat při něm ještě není.
+        $this->assertSame(['base_persons_persons'], SetupReferences::RECORD_TABLES);
+        $db = $this->createMock(Connection::class);
+        $db->method('fetch')->willReturnCallback(static fn(string $sql, int $id): ?Row
+            => str_contains($sql, '[base_persons_persons]') && $id === 5 ? new Row(['person_id' => 'F00005']) : null);
+        $db->method('fetchAll')->willReturnCallback(static fn(string $sql, mixed ...$args): array
+            => str_contains($sql, '[base_persons_persons]') && in_array('F00005', $args, true) ? [new Row(['id' => 5])] : []);
+
+        $second = new SetupReferences($db, $this->tables(), withRecords: true);
+        $this->assertTrue($second->isPortable('base_persons_persons'));
+        $this->assertSame('person_id', $second->keyColumn('base_persons_persons'));
+        $this->assertSame('F00005', $second->export('base_persons_persons', 5));
+        $this->assertNull($second->export('base_persons_persons', 6), 'osoba bez čísla nemá čím odkázat');
+        $this->assertSame(5, $second->resolve('base_persons_persons', 'F00005'));
+        try {
+            $second->resolve('base_persons_persons', 'F00009');
+            $this->fail('neznámá osoba');
+        } catch (DatasetException $e) {
+            $this->assertStringContainsString("base_persons_persons person_id 'F00009': na tomto zdroji dat není", $e->getMessage());
+        }
+        // Ostatní přenosné tabulky druhý průchod zná stejně jako první.
+        $this->assertSame('code', $second->keyColumn('economy_codebooks_bank_accounts'));
+        $this->assertFalse($second->isPortable('core_system_settings'));
+
+        $first = new SetupReferences($db, $this->tables());
+        $this->assertFalse($first->isPortable('base_persons_persons'));
+        $this->assertNull($first->export('base_persons_persons', 5));
+    }
+
     public function testInactiveTableIsNotPortable(): void
     {
         $refs = new SetupReferences($this->createMock(Connection::class), []);

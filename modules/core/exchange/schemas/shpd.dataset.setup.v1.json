@@ -30,7 +30,8 @@
                 "asset_type_groups",
                 "asset_types",
                 "vat_groups",
-                "vat_groups_rows"
+                "vat_groups_rows",
+                "payment_terminals"
             ]
         },
         "rows": {
