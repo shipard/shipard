@@ -805,6 +805,7 @@ export default {
   'testing.round.scenarios': 'Scénáře (nic nevybráno = všechny)',
   'testing.round.dsCreate': 'zdroj dat kola založí kolo',
   'testing.round.dsExisting': 'zdroj dat {id}',
+  'testing.round.walkthroughOnly': 'jen průchod v prohlížeči, bez evaluace',
   'testing.round.toolsMissing': 'Na serveru chybí nástroje — tyto kroky skončí jako selhané:',
   'testing.round.eval': 'Evaluace AI (stojí peníze)',
   'testing.round.evalEnabled': 'Spustit i evaluaci nad vybranými sadami',

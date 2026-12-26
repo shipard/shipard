@@ -7,24 +7,29 @@ namespace Shipard\Tests\Unit\Module\Core\Exchange\Dataset\Round;
 use PHPUnit\Framework\TestCase;
 use Shipard\Core\Server\DataSourceInventory;
 use Shipard\Module\Core\Exchange\Dataset\DatasetCatalog;
+use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Module\Core\Exchange\Dataset\DatasetReader;
+use Shipard\Module\Core\Exchange\Dataset\DatasetSections;
 use Shipard\Module\Core\Exchange\Dataset\Round\CodeSteps;
 use Shipard\Module\Core\Exchange\Dataset\Round\RoundException;
 use Shipard\Module\Core\Exchange\Dataset\Round\RoundPlanner;
 use Shipard\Module\Core\Exchange\Dataset\Round\RoundSelection;
+use Shipard\Module\Core\Exchange\Dataset\Round\RoundWalkthroughs;
 use Shipard\Module\Core\Exchange\Dataset\Video\VideoScenarioCatalog;
 use Shipard\Module\Core\Mail\Eval\Browse\EvalCatalog;
 
 /**
- * Rozvrh kola: vrstva sad = jen tests/datasets (demo ne), kopie sady podle
- * adresáře, zdroje dat kola a videí nebo založení, scénáře s problémem,
- * neznámý filtr = RoundException.
+ * Rozvrh kola: vrstva sad = tests/datasets a za nimi demo sady s vlastním
+ * průchodem sekce modulu (ostatní demo sady ne), kopie sady podle adresáře,
+ * zdroje dat kola a videí nebo založení, scénáře s problémem, neznámý filtr
+ * = RoundException.
  */
 final class RoundPlannerTest extends TestCase
 {
     private string $dir;
     private string $repo;
     private string $dsDir;
+    private int $sectionsLoaded = 0;
 
     protected function setUp(): void
     {
@@ -55,8 +60,32 @@ final class RoundPlannerTest extends TestCase
         file_put_contents($this->dsDir . '/' . $id . '/config/main.json', json_encode(['id' => $id, 'name' => 'DS ' . $id, 'database_name' => 'x', 'country' => 'cz'] + $config));
     }
 
+    /** Zkopíruje do repa testu demo sadu Prodejna: manifest a kasy (sekce s vlastním průchodem). */
+    private function addWalkthroughDemoSet(?string $dir = null): string
+    {
+        $real = dirname(__DIR__, 7) . '/demo/datasets/prodejna';
+        $dir ??= $this->repo . '/demo/datasets/prodejna';
+        mkdir($dir . '/posRegisters', 0700, true);
+        copy($real . '/manifest.jsonc', $dir . '/manifest.jsonc');
+        foreach ((array) glob($real . '/posRegisters/*.jsonc') as $file) {
+            copy((string) $file, $dir . '/posRegisters/' . basename((string) $file));
+        }
+        return $dir;
+    }
+
     /** @param list<string> $e2e @param list<string> $video */
     private function planner(array $e2e = [], array $video = []): RoundPlanner
+    {
+        $this->sectionsLoaded = 0;
+        $walkthroughs = new RoundWalkthroughs(function (): DatasetSections {
+            $this->sectionsLoaded++;
+            return DatasetSections::forTree(new ModulePathResolver([dirname(__DIR__, 7) . '/modules']));
+        });
+        return $this->plannerWith($walkthroughs, $e2e, $video);
+    }
+
+    /** @param list<string> $e2e @param list<string> $video */
+    private function plannerWith(RoundWalkthroughs $walkthroughs, array $e2e = [], array $video = []): RoundPlanner
     {
         return new RoundPlanner(
             new DataSourceInventory($this->dsDir),
@@ -66,7 +95,81 @@ final class RoundPlannerTest extends TestCase
             new CodeSteps($this->repo, $this->dir . '/nobin', '/usr/bin/php'),
             static fn (): array => $e2e,
             static fn (): array => $video,
+            $walkthroughs,
         );
+    }
+
+    public function testDemoSetWithASectionWalkthroughFollowsTheTestSets(): void
+    {
+        $this->addWalkthroughDemoSet();
+        // Ručně založený zdroj dat se sadou se nepoužije — kolo má vlastní, podle účelu.
+        $this->ds('mmmm-0000-0000-0000', ['dataClass' => 'free', 'purpose' => 'testování maloobchodní kasy', 'dataset' => ['name' => 'prodejna', 'hash' => 'h']]);
+
+        $plan = $this->planner()->plan(RoundSelection::fromArray(['layers' => ['datasets']]));
+
+        $this->assertSame(['cz-non-payer', 'cz-vat-payer', 'prodejna'], array_map(static fn ($d) => $d->name, $plan->datasets), 'it-servis průchod nemá, do vrstvy sad nepatří');
+        $this->assertSame([null, null, 'posRegisters'], array_map(static fn ($d) => $d->walkthrough, $plan->datasets));
+        $walked = $plan->datasets[2];
+        $this->assertTrue($walked->isSectionWalkthrough());
+        $this->assertSame($this->repo . '/demo/datasets/prodejna', $walked->dir);
+        $this->assertTrue($walked->needsCreate(), 'zdroj dat založený ručně se nedotkne');
+        $this->assertSame(['cz-non-payer', 'cz-vat-payer'], array_map(static fn ($d) => $d->name, $plan->evalDatasets()));
+        $this->assertSame('posRegisters', $walked->toArray()['walkthrough']);
+        $this->assertNull($plan->datasets[0]->toArray()['walkthrough']);
+        $this->assertSame(1, $this->sectionsLoaded, 'sekce modulů se načtou jednou');
+
+        $this->ds('pppp-0000-0000-0000', ['dataClass' => 'free', 'purpose' => 'testovací kolo — prodejna']);
+        $plan = $this->planner()->plan(RoundSelection::fromArray(['layers' => ['datasets']]));
+        $this->assertSame('pppp-0000-0000-0000', $plan->datasets[2]->dataSourceId);
+        $this->assertFalse($plan->datasets[2]->needsCreate());
+    }
+
+    public function testWalkthroughSetCanBeSelectedByNameOrDirectory(): void
+    {
+        $this->addWalkthroughDemoSet();
+
+        $plan = $this->planner()->plan(RoundSelection::fromArray(['layers' => ['datasets'], 'datasets' => ['prodejna']]));
+        $this->assertSame(['prodejna'], array_map(static fn ($d) => $d->name, $plan->datasets));
+        $this->assertSame('posRegisters', $plan->datasets[0]->walkthrough);
+        $this->assertSame([], $plan->evalDatasets());
+
+        $copy = $this->addWalkthroughDemoSet($this->dir . '/copy-of-prodejna');
+        $plan = $this->planner()->plan(RoundSelection::fromArray(['layers' => ['datasets'], 'datasets' => [$copy, 'cz-vat-payer']]));
+        $this->assertSame(['prodejna', 'cz-vat-payer'], array_map(static fn ($d) => $d->name, $plan->datasets));
+        $this->assertSame($copy, $plan->datasets[0]->dir);
+        $this->assertSame(['posRegisters', null], array_map(static fn ($d) => $d->walkthrough, $plan->datasets));
+    }
+
+    public function testDemoSetWithoutAWalkthroughIsNotADatasetOfTheRound(): void
+    {
+        $this->addWalkthroughDemoSet();
+
+        try {
+            $this->planner()->plan(RoundSelection::fromArray(['layers' => ['datasets'], 'datasets' => ['it-servis']]));
+            $this->fail('demo sada bez průchodu do vrstvy sad nepatří');
+        } catch (RoundException $e) {
+            $this->assertStringContainsString("Sada 'it-servis' není veřejná testovací sada (tests/datasets: cz-non-payer, cz-vat-payer)", $e->getMessage());
+            $this->assertStringContainsString('demo sada s vlastním průchodem (prodejna)', $e->getMessage());
+        }
+    }
+
+    public function testSectionsThatCannotBeLoadedLeaveOnlyTheTestSets(): void
+    {
+        $this->addWalkthroughDemoSet();
+        $broken = new RoundWalkthroughs(static fn (): DatasetSections => throw new \RuntimeException('moduly nejdou načíst'));
+
+        $plan = $this->plannerWith($broken)->plan(RoundSelection::fromArray(['layers' => ['datasets']]));
+
+        $this->assertSame(['cz-non-payer', 'cz-vat-payer'], array_map(static fn ($d) => $d->name, $plan->datasets));
+    }
+
+    public function testRoundWithoutTheDatasetLayerDoesNotLoadModuleSections(): void
+    {
+        $this->addWalkthroughDemoSet();
+
+        $this->planner()->plan(RoundSelection::fromArray(['layers' => ['code', 'videos']]));
+
+        $this->assertSame(0, $this->sectionsLoaded);
     }
 
     public function testAllLayersWithExistingAndMissingDataSources(): void

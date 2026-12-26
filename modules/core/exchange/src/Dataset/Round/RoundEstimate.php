@@ -8,7 +8,8 @@ use Shipard\Module\Core\Mail\Eval\EvalEstimateRunner;
 
 /**
  * Odhad ceny evaluací kola před jeho startem (D131): pro každou sadu
- * rozvrhu `ai-eval --estimate --json` nad **existujícím** zdrojem dat kola
+ * rozvrhu s očekávanými doklady ({@see RoundPlan::evalDatasets()})
+ * `ai-eval --estimate --json` nad **existujícím** zdrojem dat kola
  * ({@see EvalEstimateRunner}); součet proti stropu porovnává volající
  * (CLI i dashboard). Chybějící zdroj dat kola = odhad nejde (ai-eval ho
  * potřebuje kvůli profilu a AI připojení) → kolo s `--eval` nezačne, dokud
@@ -32,10 +33,12 @@ final class RoundEstimate
         if ($variantPath === null) {
             return ['total' => 0.0, 'rows' => [], 'problems' => ["Varianta '{$eval->variant}' není v tests/eval/variants"]];
         }
-        if ($plan->datasets === []) {
-            return ['total' => 0.0, 'rows' => [], 'problems' => ['Žádná sada k evaluaci — vrstva sad není vybraná, nebo filtr --dataset nic nevybral']];
+        // Sada s vlastním průchodem (Prodejna) nemá očekávané doklady — evaluace se jí netýká.
+        $datasets = $plan->evalDatasets();
+        if ($datasets === []) {
+            return ['total' => 0.0, 'rows' => [], 'problems' => ['Žádná sada k evaluaci — vrstva sad není vybraná, nebo filtr --dataset nevybral sadu s očekávanými doklady']];
         }
-        foreach ($plan->datasets as $dataset) {
+        foreach ($datasets as $dataset) {
             if ($dataset->needsCreate()) {
                 $problems[] = "Zdroj dat kola pro sadu {$dataset->name} ještě neexistuje — odhad ho potřebuje; spusť nejdřív kolo bez --eval (zdroj dat založí), nebo ho založ z dashboardu";
                 continue;

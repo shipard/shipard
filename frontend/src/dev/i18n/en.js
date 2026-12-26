@@ -805,6 +805,7 @@ export default {
   'testing.round.scenarios': 'Scenarios (none selected = all)',
   'testing.round.dsCreate': 'the round creates its data source',
   'testing.round.dsExisting': 'data source {id}',
+  'testing.round.walkthroughOnly': 'browser walkthrough only, no evaluation',
   'testing.round.toolsMissing': 'Tools are missing on the server — these steps will end as failed:',
   'testing.round.eval': 'AI evaluation (costs money)',
   'testing.round.evalEnabled': 'Also run the evaluation on the selected datasets',

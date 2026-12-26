@@ -53,6 +53,24 @@ final class RoundEstimateTest extends TestCase
         $this->assertSame(['/opt/ds/aaaa', '/opt/ds/bbbb'], $this->cwds);
     }
 
+    public function testSetWithASectionWalkthroughIsNotEvaluated(): void
+    {
+        $this->byCwd['/opt/ds/aaaa'] = ['stdout' => json_encode(['ok' => true, 'calls' => 16, 'model' => 'claude-sonnet-5-5', 'estimate' => ['total' => 1.25, 'basis' => 'catalog']]) . "\n"];
+        $walked = new RoundDatasetPlan('prodejna', 'Demo — Prodejna', 'cz', '/s/prodejna', null, null, 'posRegisters');
+        $eval = new RoundEvalOptions('baseline', 1, 3.0);
+
+        // Vedle sady s očekávanými doklady se jen vynechá — ani chybějící zdroj dat není problém odhadu.
+        $result = $this->estimate()->forPlan($this->plan(new RoundDatasetPlan('cz-non-payer', 'N', 'cz', '/s/non-payer', 'aaaa', 'Kolo N'), $walked), $eval, '/v.jsonc');
+        $this->assertSame([], $result['problems']);
+        $this->assertSame(['cz-non-payer'], array_column($result['rows'], 'dataset'));
+        $this->assertSame(['/opt/ds/aaaa'], $this->cwds);
+
+        // Sama evaluaci nedá.
+        $result = $this->estimate()->forPlan($this->plan($walked), $eval, '/v.jsonc');
+        $this->assertSame(['Žádná sada k evaluaci — vrstva sad není vybraná, nebo filtr --dataset nevybral sadu s očekávanými doklady'], $result['problems']);
+        $this->assertSame(['/opt/ds/aaaa'], $this->cwds, 'nic dalšího se nespouští');
+    }
+
     public function testMissingDataSourceUnknownModelPreflightAndVariantAreProblems(): void
     {
         $this->byCwd['/opt/ds/bbbb'] = ['stdout' => json_encode(['ok' => true, 'calls' => 20, 'estimate' => ['total' => null, 'basis' => 'unknown']]) . "\n"];

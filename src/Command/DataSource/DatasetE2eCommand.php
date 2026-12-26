@@ -297,17 +297,7 @@ class DatasetE2eCommand extends Command implements SignalableCommandInterface
             return $this->refuse($err, [$e->getMessage()]);
         }
         $setDir = $reader->getRootDir();
-        $setMessageIds = [];
-        foreach ($reader->listFiles('mail') as $rel) {
-            try {
-                $messageId = $reader->readJsonc($rel)['messageId'] ?? null;
-            } catch (DatasetException) {
-                $messageId = null;
-            }
-            if (is_string($messageId) && $messageId !== '') {
-                $setMessageIds[] = $messageId;
-            }
-        }
+        $setMessageIds = WalkthroughSelector::mailMessageIds($reader);
 
         // Průchod podle sady (U18): karty návrhů, nebo scénář sekce modulu.
         $walkthrough = null;

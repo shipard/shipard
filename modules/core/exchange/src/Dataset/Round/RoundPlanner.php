@@ -13,9 +13,11 @@ use Shipard\Module\Core\Mail\Eval\Browse\EvalCatalog;
 
 /**
  * Ze výběru sestaví {@see RoundPlan}: vrstva sad = veřejné testovací sady
- * (`tests/datasets`, {@see EvalCatalog} — mají `expected/`; demo sada tam
- * nepatří), nebo adresáře s `manifest.jsonc` (kopie sady mimo repo pro umělé
- * rozbití); vrstva videí = scénáře `demo/scenarios/` a jejich demo sady.
+ * (`tests/datasets`, {@see EvalCatalog} — mají `expected/`) a za nimi demo
+ * sady s **vlastním průchodem sekce modulu** ({@see RoundWalkthroughs},
+ * #224 U25 — Prodejna; ostatní demo sady do vrstvy nepatří), nebo adresáře
+ * s `manifest.jsonc` (kopie sady mimo repo pro umělé rozbití); vrstva videí
+ * = scénáře `demo/scenarios/` a jejich demo sady.
  * Zdroje dat: kola (`testovací kolo — <sada>`, O1) a videí (`videa —
  * <sada>`, D126), chybějící = založit. Neznámá sada nebo scénář ve filtru
  * = {@see RoundException} (kolo nezačne, exit 2); neplatný scénář
@@ -35,6 +37,7 @@ final class RoundPlanner
         private readonly CodeSteps $codeSteps,
         private readonly \Closure $e2eToolProblems,
         private readonly \Closure $videoToolProblems,
+        private readonly RoundWalkthroughs $walkthroughs,
     ) {}
 
     /** @throws RoundException */
@@ -61,6 +64,9 @@ final class RoundPlanner
             foreach ($this->evalCatalog->datasets() as $info) {
                 $plans[] = $this->datasetPlan($info->name, $info->title, $info->country, $info->dir);
             }
+            foreach ($this->walkthroughDatasets() as [$entry, $section]) {
+                $plans[] = $this->datasetPlan($entry->name, $entry->title, $entry->country, $entry->dir, $section);
+            }
             return $plans;
         }
         $known = $this->evalCatalog->datasetNames();
@@ -70,24 +76,57 @@ final class RoundPlanner
                 $plans[] = $this->datasetPlan($info->name, $info->title, $info->country, $info->dir);
                 continue;
             }
+            $entry = $this->datasetCatalog->dataset($token);
+            if ($entry instanceof DatasetCatalogEntry && $entry->kind === DatasetCatalog::KIND_DEMO) {
+                $section = $this->walkthroughs->sectionOf($entry->dir);
+                if ($section !== null) {
+                    $plans[] = $this->datasetPlan($entry->name, $entry->title, $entry->country, $entry->dir, $section);
+                    continue;
+                }
+            }
             if (is_dir($token) && is_file(rtrim($token, '/') . '/manifest.jsonc')) {
                 $scanned = DatasetCatalog::scanManifests(rtrim($token, '/'));
                 if ($scanned === []) {
                     throw new RoundException("Adresář '{$token}' nemá čitelný manifest.jsonc");
                 }
                 [$manifest, $dir] = $scanned[0];
-                $plans[] = $this->datasetPlan($manifest->name, $manifest->title, $manifest->country, $dir);
+                $plans[] = $this->datasetPlan($manifest->name, $manifest->title, $manifest->country, $dir, $this->walkthroughs->sectionOf($dir));
                 continue;
             }
-            throw new RoundException("Sada '{$token}' není veřejná testovací sada (tests/datasets: " . implode(', ', $known) . ') ani adresář s manifest.jsonc');
+            $walked = array_map(static fn (array $pair): string => $pair[0]->name, $this->walkthroughDatasets());
+            throw new RoundException(
+                "Sada '{$token}' není veřejná testovací sada (tests/datasets: " . implode(', ', $known) . ')'
+                . ($walked !== [] ? ', demo sada s vlastním průchodem (' . implode(', ', $walked) . ')' : '')
+                . ' ani adresář s manifest.jsonc',
+            );
         }
         return $plans;
     }
 
-    private function datasetPlan(string $name, string $title, ?string $country, string $dir): RoundDatasetPlan
+    /**
+     * Demo sady, které `dataset-e2e` projde průchodem sekce modulu.
+     *
+     * @return list<array{0: DatasetCatalogEntry, 1: string}>
+     */
+    private function walkthroughDatasets(): array
+    {
+        $found = [];
+        foreach ($this->datasetCatalog->datasets() as $entry) {
+            if ($entry->kind !== DatasetCatalog::KIND_DEMO) {
+                continue;
+            }
+            $section = $this->walkthroughs->sectionOf($entry->dir);
+            if ($section !== null) {
+                $found[] = [$entry, $section];
+            }
+        }
+        return $found;
+    }
+
+    private function datasetPlan(string $name, string $title, ?string $country, string $dir, ?string $walkthrough = null): RoundDatasetPlan
     {
         $ds = RoundDataSources::find($this->inventory, $name);
-        return new RoundDatasetPlan($name, $title, $country, $dir, $ds?->id, $ds?->name);
+        return new RoundDatasetPlan($name, $title, $country, $dir, $ds?->id, $ds?->name, $walkthrough);
     }
 
     /**

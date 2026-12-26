@@ -1560,6 +1560,60 @@ očekávané, žádná neprošlá karta, žádné selhání, chyby prohlížeče
   path?, done, total}`), `started` / `step` / `finished` / `error` příkaz
   (tvar jako `ai-eval`, § 18).
 
+### Průchod sekce modulu (#224 U18–U24)
+
+Sada bez zpráv pošty nemá karty ani `expected/` — průchod karet nad ní
+nemá co dělat. Když ale nese soubory sekce modulu, jejíž třída vedle
+`DatasetSection` implementuje i `E2e\DatasetWalkthrough`, projde ji
+`dataset-e2e` **průchodem té sekce**. Který průchod sada dostane, říká
+jen `E2e\WalkthroughSelector`: sada se zprávami v `mail/` jde vždy
+průchodem karet; sada bez zpráv průchodem první sekce modulu, která
+průchod má a v sadě má soubory; jinak příkaz sadu odmítne v preflightu.
+
+Kontrakt sekce (`tasks/dataset-e2e-pos.md`, `docs/modules.md` kap. 5 →
+Pole `datasetSections`):
+
+- `specFile()` — soubor specu v `tests/e2e/` (jen jméno
+  `*.spec.mjs` bez cesty; tvar a existenci hlídá `DatasetSectionRules`
+  nad stromem). Příkaz ho předá v `SHPD_E2E_SPEC` a config Playwrightu
+  podle něj vybere test (bez proměnné průchod karet). Spec dostává tytéž
+  proměnné `SHPD_E2E_*` a `SHPD_E2E_DATASET_DIR` (adresář sady — čte si
+  z ní, co má na obrazovce být); `SHPD_E2E_EXPECTED_CARDS` se u průchodu
+  sekce neposílá.
+- Kroky místo karet: spec píše do `walkthrough.json` kroky s id
+  `<prefix>:<krok>` (stejný tvar jako karty — `applied` / `failed`
+  s krokem, důvodem a trace), události průběhu `card` a volně tvarovaný
+  objekt `performed` = co v prohlížeči skutečně udělal.
+- `verify(WalkthroughVerifyContext, performed)` — ověření **na serveru**
+  ve stejném procesu místo `dataset-verify`: vrací kontroly `CheckResult`
+  (`ok` / `diff` / `skipped`), report je nese v `verify` jako `{section,
+  checks, summary, exitCode}`. Kontrola jiná než `ok` je nález; výjimka
+  z ověření = „ověření sekce … selhalo“ (také nález). Sekce porovnává
+  databázi s tím, co spec **udělal**, ne s uloženým očekáváním.
+
+**Průchod kasy** (sekce `posRegisters` doplňku `economy.pos`, sada
+`demo/datasets/prodejna`, spec `tests/e2e/pos-walkthrough.spec.mjs`
++ čisté funkce `tests/e2e/lib/pos.mjs`): 15 kroků `pos:<krok>` nad
+miniaplikací `/app/pos/` — výběr kasy, dlaždice a ceny proti sadě,
+hledání, čtečka v režimu klávesnice, obnovení rozpracovaného prodeje po
+načtení stránky, úhrada hotově s účtenkou (dialog tisku zachycený
+přepsáním `window.print`), úhrada kartou, **ztracená odpověď úhrady**
+(odpověď serveru se jednou zahodí — obrazovka musí poslat totéž volání
+a vzniknout smí jedna prodejka), zrušení prodeje, dnešní prodeje, druhá
+kasa (58 mm, tisk na vyžádání), tablet, telefon a návaznost čísel
+prodejek. Částky, které má obrazovka ukázat, jsou ve specu **zapsané
+ručně**, ne dopočtené kódem aplikace; názvy tlačítek a ceny čte ze sady.
+Krok, který stojí na selhaném kroku, končí `skipped/after_failed:<id>`.
+Ověření na serveru (`modules/economy/pos/src/Dataset/E2e/`,
+`WalkthroughChecks`) má šest kontrol: prodejky scénáře (právě ty, které
+spec zaplatil — chybějící i **prodejka navíc** je rozdíl), částka, úhrada
+a řádky, stav a zaúčtování, deník, úhrada kartou s osobou terminálu
+a prodeje kasy (dokončené s prodejkou, zrušený bez ní).
+
+Průchod sekce **vždy přeseedovává**: `--no-reseed` po předchozím běhu
+nechá v databázi jeho prodejky a kontrola Prodejky scénáře je ohlásí jako
+prodejky navíc.
+
 ### Report (D96)
 
 `--json` = jeden objekt na stdout (lidské řádky na stderr), bez něj
@@ -1569,7 +1623,8 @@ a zdroj dat, `appUrl`, `outputDir`, kroky s exit kódy a časy
 (`steps.reseed` / `walkthrough` / `verify`), `cards` (`expected`,
 `applied[]` s id dokladu, `failed[]` s krokem, důvodem, cestou, textem
 a názvem trace), `browserErrors[]`, `apiResponses[]` (≥ 400), `verify`
-(celý JSON `dataset-verify`, nebo důvod odmítnutí) a `artifacts`
+(celý JSON `dataset-verify`, u průchodu sekce kontroly sekce, nebo důvod
+odmítnutí), `walkthrough` (`cards`, nebo id sekce) a `artifacts`
 (`traces[] {cardId, file}`, HTML report, `walkthrough.json`). Exit `0`
 jen při `ok`, `1` nálezy, `2` preflight, `130` zrušeno. Výsledky zůstávají
 v adresáři běhu (výchozí nový adresář v systémovém temp, úloha dashboardu
@@ -1815,8 +1870,9 @@ Po F1–F7 se testování pouštělo po kouskách (v repu není CI); kolo je
 jediné místo, kde se spustí všechno najednou: **kód** (celý PHPUnit, testy
 generátoru korpusu, frontend — `npm test`, `check:i18n`, kontroly CSS —,
 video-runner, unit testy specu proklikání), **sady** (pro každou veřejnou
-sadu z `tests/datasets` `dataset-verify` na čerstvém seedu a `dataset-e2e`)
-a **videa** (`video-run --verb check` všech scénářů), volitelně
+sadu z `tests/datasets` `dataset-verify` na čerstvém seedu a `dataset-e2e`,
+za nimi `dataset-e2e` demo sad s vlastním průchodem sekce modulu — dnes
+Prodejna, #224 U25) a **videa** (`video-run --verb check` všech scénářů), volitelně
 **evaluace** (jen výslovně, se stropem útraty — D131). Výchozí kolo nic
 neutrácí.
 
@@ -1826,6 +1882,7 @@ neutrácí.
 shpd-server test-round                                   # celé kolo, sleduje ho v terminálu
 shpd-server test-round --only code                       # jen vrstva kódu
 shpd-server test-round --only datasets --dataset cz-non-payer --json
+shpd-server test-round --only datasets --dataset prodejna  # jen průchod kasy
 shpd-server test-round --detach                          # jen id úlohy; --follow <id> připojí znovu
 shpd-server test-round --only datasets --dataset cz-non-payer --eval baseline --repeat 1 --max-cost 1
 ```
@@ -1854,8 +1911,20 @@ dashboard kolo vidí.
 ### Co kolo dělá (`RoundRunner`)
 
 Pořadí: **kód** → pro každou sadu `create` nebo `reseed` → `verify` →
-`e2e` → [`reseed` → `eval`] → pro každou demo sadu scénářů `create`
-zdroje videí → `video-run --verb check` per scénář.
+`e2e` → [`reseed` → `eval`] → pro každou sadu s vlastním průchodem
+[`create`] → `e2e` → pro každou demo sadu scénářů `create` zdroje videí →
+`video-run --verb check` per scénář.
+
+- **Sady vrstvy sad** (`RoundPlanner`): bez filtru veřejné testovací sady
+  (`tests/datasets`, mají `expected/`) a **za nimi demo sady, které
+  `dataset-e2e` projde průchodem sekce modulu** (§ 19; `RoundWalkthroughs`
+  se ptá týmž `WalkthroughSelector` jako příkaz — dnes jen `prodejna`).
+  Ostatní demo sady do vrstvy nepatří (nález 4 níže). `--dataset` bere
+  název testovací sady, název demo sady s vlastním průchodem, nebo adresář
+  s `manifest.jsonc`. Sada s vlastním průchodem
+  (`RoundDatasetPlan::$walkthrough` = id sekce) má jen `e2e` — nahraje
+  a ověří si ji `dataset-e2e` sám; `reseed`, `dataset-verify` ani evaluace
+  nad ní nejsou a odhad ceny ji vynechá (`RoundPlan::evalDatasets()`).
 
 - **Vrstva kódu** (`CodeSteps`, `CodeStepProcess`): podprocesy v pevném
   pořadí — `php -d memory_limit=1G vendor/bin/phpunit --colors=never`
@@ -1928,7 +1997,9 @@ Stránka Testování: karta **Testovací kolo** — poslední kolo (stav,
 součty, commit, výběr, odkaz) nebo běžící kolo, tlačítko **Spustit
 testovací kolo** → dialog (vrstvy, filtr sad a scénářů s tím, který zdroj
 dat kolo použije nebo založí, chybějící nástroje, evaluace: varianta,
-opakování, **Odhadnout cenu** → strop předvyplněný 1,5× odhad). Detail
+opakování, **Odhadnout cenu** → strop předvyplněný 1,5× odhad; sada
+s vlastním průchodem je v seznamu s poznámkou „jen průchod v prohlížeči,
+bez evaluace“ — `options.datasets[].walkthrough`). Detail
 úlohy `round`: živá tabulka kroků po vrstvách s odkazy na dílčí úlohy
 (stávající `VerifyResult`, `E2eResult`, výsledek videa, evaluace), po
 skončení táž tabulka jako výsledek; zrušení přes stávající tlačítko
@@ -1953,7 +2024,9 @@ požadavku jako `baseUrl`, 409 při běžícím kole / `update`, 422
    má doklady; kolo odhad potřebuje před přeseedováním. Preflight rozdělen
    na prostředí a čistotu.
 4. **Demo sada není ve vrstvě sad**: nemá `expected/`, `dataset-verify`
-   ani `dataset-e2e` nad ní nejdou — patří jen do vrstvy videí.
+   ani `dataset-e2e` nad ní nejdou — patří jen do vrstvy videí. Od #224
+   výjimka: demo sada s vlastním průchodem sekce modulu (Prodejna), nad
+   kterou `dataset-e2e` jde.
 
 ### Pasti
 
@@ -1966,6 +2039,10 @@ požadavku jako `baseUrl`, 409 při běžícím kole / `update`, 422
   zdroji dat kola = krok `skipped` (nečeká se) — kolo pak končí exit 1.
 - **Evaluace stojí peníze** — jen `--eval` se stropem; bez zdroje dat kola
   odhad nejde, spusť nejdřív kolo bez `--eval`.
+- **Prodejna jde jen na zdroj dat kola** (`testovací kolo — prodejna`,
+  kolo ho založí). Zdroj dat s Prodejnou založený ručně kolo nevybere
+  a nepřeseeduje — průchod kasy v něm přitom všechny prodejky smaže
+  přeseedováním, proto ho ručně pouštěj jen nad zdrojem k tomu určeným.
 - **Kolo nepřepíná větev ani nedělá `git pull`** — testuje checkout, jak
   je; necommitnuté změny jen zapíše do souhrnu (`git.dirty`).
 - **Totéž kolo na čistém serveru** — Multipass VM z hostitele jedním

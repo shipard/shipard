@@ -30,6 +30,12 @@ final readonly class RoundPlan
         public array $videoProblems,
     ) {}
 
+    /** @return list<RoundDatasetPlan> sady s očekávanými doklady — jen nad nimi běží evaluace */
+    public function evalDatasets(): array
+    {
+        return array_values(array_filter($this->datasets, static fn (RoundDatasetPlan $d): bool => !$d->isSectionWalkthrough()));
+    }
+
     /** @return list<RoundDatasetPlan> sady, kterým chybí zdroj dat kola */
     public function datasetsToCreate(): array
     {

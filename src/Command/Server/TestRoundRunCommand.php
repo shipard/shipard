@@ -22,6 +22,7 @@ use Shipard\Module\Core\Exchange\Dataset\Round\CodeSteps;
 use Shipard\Module\Core\Exchange\Dataset\Round\RoundException;
 use Shipard\Module\Core\Exchange\Dataset\Round\RoundPlan;
 use Shipard\Module\Core\Exchange\Dataset\Round\RoundPlanner;
+use Shipard\Module\Core\Exchange\Dataset\Round\RoundWalkthroughs;
 use Shipard\Module\Core\Exchange\Dataset\Round\RoundResult;
 use Shipard\Module\Core\Exchange\Dataset\Round\RoundRunner;
 use Shipard\Module\Core\Exchange\Dataset\Round\RoundSelection;
@@ -135,6 +136,7 @@ class TestRoundRunCommand extends Command implements SignalableCommandInterface
                 }
                 return $problems;
             },
+            RoundWalkthroughs::forRepo($repoRoot, $config),
         );
         try {
             $plan = $planner->plan($selection);

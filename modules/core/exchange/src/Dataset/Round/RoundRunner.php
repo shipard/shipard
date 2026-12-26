@@ -20,6 +20,9 @@ use Symfony\Component\Console\Output\OutputInterface;
  *   `reseed` → `verify` → `e2e` → [`reseed` → `eval` s rozpočtem] → pro každou
  *   demo sadu `create` zdroje videí → `video-run --verb check` per scénář.
  *
+ * Sada s vlastním průchodem sekce modulu (#224 U25) má jen `create`, když
+ * zdroj dat kola chybí, a `e2e` — {@see walkthroughDataset()}.
+ *
  * Kroky na zdrojích dat jsou **dílčí úlohy** ({@see ChildJobGateway},
  * recepty {@see DatasetJobRecipes} s `parent`), kolo na ně čeká pollingem;
  * obsazený zdroj dat ({@see JobConflict}) = krok `skipped` s důvodem, nečeká
@@ -132,6 +135,10 @@ final class RoundRunner
     private function datasetsLayer(): void
     {
         foreach ($this->plan->datasets as $dataset) {
+            if ($dataset->isSectionWalkthrough()) {
+                $this->walkthroughDataset($dataset);
+                continue;
+            }
             $name = $dataset->name;
             $dsId = $dataset->dataSourceId;
             $dsName = $dataset->dataSourceName;
@@ -181,6 +188,46 @@ final class RoundRunner
                 $this->evalSteps($dataset, $dsId, $dsName);
             }
         }
+    }
+
+    /**
+     * Sada s vlastním průchodem sekce modulu (#224 U25): jen proklikání —
+     * `dataset-e2e` si sadu nahraje i ověří sám; `dataset-verify` a evaluace
+     * nad ní nejsou. Chybějící zdroj dat kola se nejdřív založí.
+     */
+    private function walkthroughDataset(RoundDatasetPlan $dataset): void
+    {
+        $name = $dataset->name;
+        $dsId = $dataset->dataSourceId;
+        $dsName = $dataset->dataSourceName;
+        if ($dataset->needsCreate()) {
+            $dsId = ($this->newDataSourceId)();
+            $dsName = RoundDataSources::nameFor($dataset->title);
+            $outcome = $this->child(self::LAYER_DATASETS, 'create', 'ds-create + dataset-seed', $name, null, fn (): JobRecord => $this->recipes->createSeeded(
+                $dsId,
+                $dsName,
+                RoundDataSources::purposeFor($name),
+                $name,
+                $dataset->dir,
+                $dataset->country,
+                ['round' => true],
+            ));
+            $this->result->addDataSource('dataset', $name, $dsId, $dsName, true, $outcome['jobId']);
+            if ($outcome['status'] !== RoundResult::STEP_OK) {
+                $this->record(self::LAYER_DATASETS, 'e2e', 'dataset-e2e', $name, null, RoundResult::STEP_SKIPPED, $this->cancelRequested ? self::REASON_CANCELLED : 'zdroj dat kola se nepodařilo založit');
+                return;
+            }
+        } else {
+            $this->result->addDataSource('dataset', $name, (string) $dsId, (string) $dsName, false);
+        }
+        $dsId = (string) $dsId;
+        $dsName = (string) $dsName;
+
+        if ($this->plan->e2eProblems !== []) {
+            $this->record(self::LAYER_DATASETS, 'e2e', 'dataset-e2e', $name, null, RoundResult::STEP_FAILED, implode(' ', $this->plan->e2eProblems));
+            return;
+        }
+        $this->child(self::LAYER_DATASETS, 'e2e', 'dataset-e2e', $name, null, fn (): JobRecord => $this->recipes->e2e($dsId, $dsName, $name, $dataset->dir, $this->selection->baseUrl));
     }
 
     /** @return list<array{0: string, 1: string}> */

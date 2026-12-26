@@ -260,7 +260,8 @@ také. Starší než 14 dní se při výpisu mažou.
   `--dataset`, `--scenario`, `--eval <varianta> --max-cost <USD>`,
   `--detach` / `--follow <id>`, `--json`; spouštěj pod uživatelem poolu
   php-fpm), `shpd-ds dataset-seed <cesta> -y`, `shpd-ds
-  dataset-verify <cesta> --json`, `shpd-ds dataset-e2e <cesta> --json`,
+  dataset-verify <cesta> --json`, `shpd-ds dataset-e2e <cesta> --json`
+  (nad `demo/datasets/prodejna` průchod kasy),
   `shpd-ds video-run <scénář> --verb build --json`,
   `shpd-ds ai-eval <cesta> --variant <soubor> --estimate --json` /
   `--yes --max-cost <USD>` (`docs/cli.md`).

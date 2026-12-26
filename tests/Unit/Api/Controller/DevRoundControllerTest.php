@@ -12,9 +12,12 @@ use Shipard\Core\DevJobs\JobRecord;
 use Shipard\Core\DevJobs\JobState;
 use Shipard\Core\DevJobs\JobStatus;
 use Shipard\Core\DevJobs\JobStore;
+use Shipard\Core\Module\ModulePathResolver;
+use Shipard\Module\Core\Exchange\Dataset\DatasetSections;
 use Shipard\Module\Core\Exchange\Dataset\E2e\LocalBaseUrl;
 use Shipard\Module\Core\Exchange\Dataset\Round\RoundJobFactory;
 use Shipard\Module\Core\Exchange\Dataset\Round\RoundResult;
+use Shipard\Module\Core\Exchange\Dataset\Round\RoundWalkthroughs;
 
 class TestableDevRoundController extends DevRoundController
 {
@@ -30,6 +33,11 @@ class TestableDevRoundController extends DevRoundController
 	protected function e2eToolProblems(): array
 	{
 		return $this->e2eProblems;
+	}
+
+	protected function walkthroughs(): RoundWalkthroughs
+	{
+		return new RoundWalkthroughs(static fn (): DatasetSections => DatasetSections::forTree(new ModulePathResolver([dirname(__DIR__, 4) . '/modules'])));
 	}
 
 	protected function videoToolProblems(): array
@@ -148,6 +156,34 @@ final class DevRoundControllerTest extends TestCase
 	private function error(Response $r): array
 	{
 		return (array) ($r->getPayload()['error'] ?? []);
+	}
+
+	public function testDemoSetWithItsOwnWalkthroughIsOfferedAndRunsWithoutEvaluation(): void
+	{
+		// #224 U25: Prodejna — demo sada s průchodem sekce kas.
+		$real = dirname(__DIR__, 4) . '/demo/datasets/prodejna';
+		$dir = $this->tmpRoot . '/demo/datasets/prodejna';
+		mkdir($dir . '/posRegisters', 0700, true);
+		copy($real . '/manifest.jsonc', $dir . '/manifest.jsonc');
+		foreach ((array) glob($real . '/posRegisters/*.jsonc') as $file) {
+			copy((string) $file, $dir . '/posRegisters/' . basename((string) $file));
+		}
+		$this->createDs('pppp-pppp-pppp-pppp', ['dataClass' => 'free', 'purpose' => 'testovací kolo — prodejna']);
+
+		$options = $this->data($this->call('GET', ''))['options'];
+		$this->assertSame(['cz-association', 'cz-non-payer', 'cz-vat-payer', 'prodejna'], array_column($options['datasets'], 'name'));
+		$this->assertSame([null, null, null, 'posRegisters'], array_column($options['datasets'], 'walkthrough'));
+		$this->assertNull($options['datasets'][3]['messages']);
+		$this->assertSame(['id' => 'pppp-pppp-pppp-pppp', 'name' => 'DS pppp'], $options['dataSources']['datasets']['prodejna']);
+
+		$r = $this->call('POST', '/estimate', ['datasets' => ['prodejna'], 'variant' => 'baseline', 'repeat' => 1]);
+		$this->assertSame(422, $this->statusOf($r));
+		$this->assertSame('EVAL_PREFLIGHT', $this->error($r)['code']);
+		$this->assertSame([], $this->ctrl->captured, 'nad sadou s vlastním průchodem se odhad nepouští');
+
+		$r = $this->call('POST', '/run', ['layers' => ['datasets'], 'datasets' => ['prodejna']], ['HTTP_HOST' => 'dev.example', 'HTTP_ORIGIN' => 'http://dev.example']);
+		$this->assertSame(201, $this->statusOf($r), json_encode($r->getPayload()));
+		$this->assertSame(['prodejna'], $this->data($r)['job']['params']['datasets']);
 	}
 
 	public function testOverviewListsOptionsDataSourcesAndTheLastRound(): void

@@ -102,7 +102,7 @@
             {@const existing = options?.dataSources?.datasets?.[ds.name]}
             <label>
               <input type="checkbox" bind:checked={datasets[ds.name]} disabled={starting} onchange={invalidate} />
-              <code>{ds.name}</code> <span class="dev-muted dev-small">— {existing ? t('testing.round.dsExisting', { id: existing.id }) : t('testing.round.dsCreate')}</span>
+              <code>{ds.name}</code> <span class="dev-muted dev-small">— {existing ? t('testing.round.dsExisting', { id: existing.id }) : t('testing.round.dsCreate')}{#if ds.walkthrough} · {t('testing.round.walkthroughOnly')}{/if}</span>
             </label>
           {/each}
         </div>

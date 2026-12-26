@@ -1,6 +1,6 @@
 # Automatický průchod kasy v prohlížeči (#224)
 
-**Stav:** naplánováno — upřesnění U18–U25 schválená 2026-12-26, připraveno k implementaci
+**Stav:** hotovo — 2026-12-26 (U18–U25)
 
 > Task pro Claude Code (4 commity). Design: issue #224 (D5). Poslední ze tří
 > tasků, navazuje na `demo-dataset-prodejna.md` (hotový).
@@ -105,8 +105,8 @@ vývojářský dashboard mimo výpis testovacího kola, videa.
 
 ## Hotovo když
 
-- [ ] cílené PHPUnit, celá unit sada, `npm test`
-- [ ] `dataset-e2e demo/datasets/prodejna` projde třikrát po sobě
-- [ ] úmyslné rozbití průchod pozná
-- [ ] `test-round --only=datasets` zahrne Prodejnu
-- [ ] dokumentace, **Stav** a index tasků
+- [x] cílené PHPUnit, celá unit sada, `npm test`
+- [x] `dataset-e2e demo/datasets/prodejna` projde třikrát po sobě
+- [x] úmyslné rozbití průchod pozná
+- [x] `test-round --only=datasets` zahrne Prodejnu
+- [x] dokumentace, **Stav** a index tasků

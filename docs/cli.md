@@ -1096,7 +1096,9 @@ Testovací kolo jedním příkazem (#103 F8a D130–D135, `docs/test-corpus.md`
 unittest` v `tools/invoice-generator`, `npm test` a `npm run check:i18n` ve
 `frontend`, kontroly CSS, `npm test` ve `tools/video-runner`, `npm run
 test:unit` v `tests/e2e`), **sady** (pro každou veřejnou sadu
-z `tests/datasets` přeseedování, `dataset-verify` a `dataset-e2e`) a
+z `tests/datasets` přeseedování, `dataset-verify` a `dataset-e2e`; za nimi
+`dataset-e2e` demo sad s vlastním průchodem sekce modulu — dnes Prodejna
+s průchodem kasy, bez `dataset-verify` a bez evaluace, #224 U25) a
 **videa** (`video-run --verb check` každého scénáře). Kolo **vždy běží
 jako úloha dashboardu** typu `round`: příkaz udělá preflight (jen režim
 `development`; adresář `/opt/shipard/run/dev-jobs` vlastněný uživatelem
@@ -1120,7 +1122,7 @@ existující zdroj dat kola.
 | Opce | Význam |
 |------|--------|
 | `--only=<vrstvy>` | `code`, `datasets`, `videos` čárkami; výchozí všechny. |
-| `--dataset=<název \| adresář>` | Jen tato veřejná sada (název z `tests/datasets`, nebo adresář s `manifest.jsonc` — kopie sady mimo repo); opakovatelné; neznámá = exit 2. Filtruje jen vrstvu sad. |
+| `--dataset=<název \| adresář>` | Jen tato sada: název veřejné sady z `tests/datasets`, název demo sady s vlastním průchodem (`prodejna`), nebo adresář s `manifest.jsonc` — kopie sady mimo repo; opakovatelné; neznámá = exit 2. Filtruje jen vrstvu sad. |
 | `--scenario=<id>` | Jen tento scénář z `demo/scenarios`; opakovatelné; neznámé id = exit 2. |
 | `--eval=<varianta>` | Spustit i evaluaci (varianta z `tests/eval/variants`); vyžaduje `--max-cost`. |
 | `--repeat=<n>` | Opakování evaluace per sada (1–5, výchozí 1). |
@@ -4120,6 +4122,7 @@ shpd-ds dataset-e2e /cesta/k/repu/tests/datasets/cz/non-payer
 shpd-ds dataset-e2e /cesta/k/repu/tests/datasets/cz/non-payer --json
 shpd-ds dataset-e2e /cesta/k/repu/tests/datasets/cz/non-payer --no-reseed --output-dir /tmp/e2e-non-payer
 shpd-ds dataset-e2e /cesta/k/repu/tests/datasets/cz/non-payer --base-url http://10.0.0.5
+shpd-ds dataset-e2e /cesta/k/repu/demo/datasets/prodejna       # průchod kasy (sekce modulu)
 ```
 
 Proklikání datové sady v prohlížeči jako účetní (#103 F7a, D91–D96,
@@ -4132,6 +4135,19 @@ Vytvořit → Vystavit a uzavřít → toast, karty v pořadí serveru), session
 zneplatní a soubor smaže (i při chybě a SIGTERM), spustí `dataset-verify
 --no-apply` a vydá report. Stejný příkaz spouští úloha vývojářského
 dashboardu (**Proklikat** v panelu sady).
+
+**Sada bez zpráv pošty** (#224 U18–U24) jde **průchodem sekce modulu**,
+když nese soubory sekce, která průchod nabízí — dnes demo sada `prodejna`
+a průchod kasy (`tests/e2e/pos-walkthrough.spec.mjs`: 15 kroků nad
+miniaplikací Kasa — dlaždice, hledání, čtečka, úhrada hotově i kartou,
+ztracená odpověď úhrady, zrušení, dnešní prodeje, druhá kasa, tablet
+a telefon). Místo karet report nese kroky `pos:<krok>` a místo
+`dataset-verify` **ověření sekce na serveru** — prodejky, jejich částky,
+řádky, zaúčtování a prodeje kasy proti tomu, co průchod v prohlížeči
+udělal. Sada bez zpráv a bez takové sekce se odmítne v preflightu.
+Zdroj dat musí mít doplněk sady zapnutý (přeseedování ho volnému zdroji
+dat zapne samo). Podrobně `docs/test-corpus.md` § 19 → Průchod sekce
+modulu.
 
 **Preflight** (nic se nemění, exit 2): režim `development`, třída zdroje
 dat `free`, sada ze seznamu sad v checkoutu, `node` v systémovém `PATH`,
@@ -4157,7 +4173,7 @@ zrušeno (SIGTERM: Playwright dostane SIGINT, session se uklidí).
 | Opce | Význam |
 |------|--------|
 | `<path>` | Složka sady (s `expected/`) nebo `.zip` — musí být sada z checkoutu |
-| `--no-reseed` | Bez přeseedování (jen ladění; zdroj dat musí tutéž sadu držet) — druhý běh bez karet skončí nesouladem počtu |
+| `--no-reseed` | Bez přeseedování (jen ladění; zdroj dat musí tutéž sadu držet) — druhý běh bez karet skončí nesouladem počtu; u průchodu kasy ohlásí prodejky z dřívějšího běhu jako prodejky navíc |
 | `--base-url <url>` | Origin aplikace, výchozí `http://127.0.0.1`; jen IP nebo jméno tohoto serveru (D97), jinak exit 2; adresa aplikace = `<url>/<ds-id>/app/` |
 | `--output-dir <adresář>` | Adresář běhu (`walkthrough.json`, `report.json`, `playwright-report/`, `traces/`, `storageState` jen po dobu běhu); výchozí nový adresář v systémovém temp, cesta je ve výstupu |
 | `--json` | Report jako JSON na stdout |

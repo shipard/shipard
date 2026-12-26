@@ -46,6 +46,28 @@ final class WalkthroughSelector
         return $found[0];
     }
 
+    /**
+     * `messageId` zpráv sady v `mail/` — karty, které má průchod karet
+     * projít. Nečitelný soubor a zpráva bez id se nepočítá.
+     *
+     * @return list<string>
+     */
+    public static function mailMessageIds(DatasetReader $reader): array
+    {
+        $ids = [];
+        foreach ($reader->listFiles('mail') as $rel) {
+            try {
+                $messageId = $reader->readJsonc($rel)['messageId'] ?? null;
+            } catch (DatasetException) {
+                $messageId = null;
+            }
+            if (is_string($messageId) && $messageId !== '') {
+                $ids[] = $messageId;
+            }
+        }
+        return $ids;
+    }
+
     /** Sada má průchod sekce modulu (a jen ten) — pro plán testovacího kola. */
     public static function sectionOnly(DatasetReader $reader, DatasetSections $sections, bool $hasMail): ?Walkthrough
     {

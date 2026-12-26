@@ -27,6 +27,7 @@ use Shipard\Module\Core\Exchange\Dataset\Round\RoundJobFactory;
 use Shipard\Module\Core\Exchange\Dataset\Round\RoundPlan;
 use Shipard\Module\Core\Exchange\Dataset\Round\RoundPlanner;
 use Shipard\Module\Core\Exchange\Dataset\Round\RoundSelection;
+use Shipard\Module\Core\Exchange\Dataset\Round\RoundWalkthroughs;
 use Shipard\Module\Core\Exchange\Dataset\Video\VideoDataSources;
 use Shipard\Module\Core\Exchange\Dataset\Video\VideoPreflight;
 use Shipard\Module\Core\Exchange\Dataset\Video\VideoScenarioCatalog;
@@ -172,9 +173,23 @@ class DevRoundController
 		$datasets = [];
 		$roundDataSources = [];
 		foreach ($evalCatalog->datasets() as $dataset) {
-			$datasets[] = ['name' => $dataset->name, 'title' => $dataset->title, 'country' => $dataset->country, 'messages' => $dataset->messages];
+			$datasets[] = ['name' => $dataset->name, 'title' => $dataset->title, 'country' => $dataset->country, 'messages' => $dataset->messages, 'walkthrough' => null];
 			$ds = RoundDataSources::find($inventory, $dataset->name);
 			$roundDataSources[$dataset->name] = $ds === null ? null : ['id' => $ds->id, 'name' => $ds->name];
+		}
+		// Demo sady s vlastním průchodem sekce modulu (#224 U25) — co kolo
+		// bez filtru projde navíc, říká jen plánovač.
+		try {
+			$planned = $this->planner()->plan(new RoundSelection([RoundSelection::LAYER_DATASETS], [], [], null, RoundSelection::DEFAULT_BASE_URL))->datasets;
+		} catch (RoundException) {
+			$planned = [];
+		}
+		foreach ($planned as $dataset) {
+			if (!$dataset->isSectionWalkthrough()) {
+				continue;
+			}
+			$datasets[] = ['name' => $dataset->name, 'title' => $dataset->title, 'country' => $dataset->country, 'messages' => null, 'walkthrough' => $dataset->walkthrough];
+			$roundDataSources[$dataset->name] = $dataset->dataSourceId === null ? null : ['id' => $dataset->dataSourceId, 'name' => $dataset->dataSourceName];
 		}
 		$scenarios = [];
 		$videoDataSources = [];
@@ -296,7 +311,14 @@ class DevRoundController
 			new CodeSteps($this->repoRoot),
 			fn (): array => $this->e2eToolProblems(),
 			fn (): array => $this->videoToolProblems(),
+			$this->walkthroughs(),
 		);
+	}
+
+	/** Které sady mají vlastní průchod sekce modulu — testy ho nahrazují stromem modulů checkoutu. */
+	protected function walkthroughs(): RoundWalkthroughs
+	{
+		return RoundWalkthroughs::forRepo($this->repoRoot);
 	}
 
 	/** @return array{total: float, rows: list<array<string, mixed>>, problems: list<string>} */

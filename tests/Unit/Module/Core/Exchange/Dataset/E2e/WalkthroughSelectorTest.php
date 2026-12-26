@@ -83,6 +83,20 @@ final class WalkthroughSelectorTest extends TestCase
         $this->assertNull(WalkthroughSelector::sectionOnly($this->set(['mail']), self::sections(), true));
     }
 
+    public function testMailMessageIdsCountOnlyMessagesWithAnId(): void
+    {
+        $dir = $this->tmp . '/mail-ids';
+        $w = DatasetWriter::create($dir);
+        $w->writeJsonc('mail/0001-a.jsonc', ['messageId' => '<a@example.test>']);
+        $w->writeJsonc('mail/0002-b.jsonc', ['messageId' => '']);
+        $w->writeJsonc('mail/0003-c.jsonc', ['subject' => 'bez id']);
+        $w->writeJsonc('mail/0004-d.jsonc', ['messageId' => '<d@example.test>']);
+        $w->writeManifest(new DatasetManifest('demo-test', 'Test', null, 'fixed', '2026-12-26T00:00:00Z', [], country: 'cz'));
+
+        $this->assertSame(['<a@example.test>', '<d@example.test>'], WalkthroughSelector::mailMessageIds(DatasetReader::open($dir)));
+        $this->assertSame([], WalkthroughSelector::mailMessageIds($this->set([WalkedSection::ID])), 'sada bez pošty nemá karty');
+    }
+
     public function testSectionWithAWalkthroughGivesItsSpec(): void
     {
         $reader = $this->set([WalkedSection::ID, ThingsSection::ID]);

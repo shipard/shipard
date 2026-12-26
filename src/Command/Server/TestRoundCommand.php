@@ -24,6 +24,7 @@ use Shipard\Module\Core\Exchange\Dataset\Round\RoundException;
 use Shipard\Module\Core\Exchange\Dataset\Round\RoundJobFactory;
 use Shipard\Module\Core\Exchange\Dataset\Round\RoundPlan;
 use Shipard\Module\Core\Exchange\Dataset\Round\RoundPlanner;
+use Shipard\Module\Core\Exchange\Dataset\Round\RoundWalkthroughs;
 use Shipard\Module\Core\Exchange\Dataset\Round\RoundPreflight;
 use Shipard\Module\Core\Exchange\Dataset\Round\RoundReport;
 use Shipard\Module\Core\Exchange\Dataset\Round\RoundResult;
@@ -166,6 +167,7 @@ class TestRoundCommand extends Command implements SignalableCommandInterface
                 }
                 return $problems;
             },
+            RoundWalkthroughs::forRepo($repoRoot),
         ))->plan($selection);
     }
 
@@ -300,7 +302,12 @@ class TestRoundCommand extends Command implements SignalableCommandInterface
             $err->writeln(sprintf('  kód: %d kroků', count($plan->codeSteps)));
         }
         foreach ($plan->datasets as $dataset) {
-            $err->writeln(sprintf('  sada %s → zdroj dat %s', $dataset->name, $dataset->needsCreate() ? 'založí kolo (' . RoundDataSources::nameFor($dataset->title) . ')' : $dataset->dataSourceId . ' (' . $dataset->dataSourceName . ')'));
+            $err->writeln(sprintf(
+                '  sada %s%s → zdroj dat %s',
+                $dataset->name,
+                $dataset->isSectionWalkthrough() ? " (průchod sekce {$dataset->walkthrough})" : '',
+                $dataset->needsCreate() ? 'založí kolo (' . RoundDataSources::nameFor($dataset->title) . ')' : $dataset->dataSourceId . ' (' . $dataset->dataSourceName . ')',
+            ));
         }
         foreach ($plan->videos as $video) {
             $err->writeln(sprintf('  videa %s (%d scénářů) → zdroj dat %s', $video->dataset, count($video->scenarios), $video->needsCreate() ? 'založí kolo' : $video->dataSourceId));

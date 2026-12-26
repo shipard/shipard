@@ -130,6 +130,12 @@ final class RoundRunnerTest extends TestCase
         return new RoundDatasetPlan($name, 'Sada ' . $name, 'cz', '/repo/tests/datasets/cz/' . $name, $dsId, $dsId === null ? null : 'Kolo ' . $name);
     }
 
+    /** Demo sada s vlastním průchodem sekce modulu (Prodejna). */
+    private function walked(?string $dsId = 'pppp-0000-0000-0000'): RoundDatasetPlan
+    {
+        return new RoundDatasetPlan('prodejna', 'Demo — Prodejna', 'cz', '/repo/demo/datasets/prodejna', $dsId, $dsId === null ? null : 'Kolo prodejna', 'posRegisters');
+    }
+
     private function video(?string $dsId = 'vvvv-0000-0000-0000'): RoundVideoPlan
     {
         return new RoundVideoPlan('it-servis', 'Demo — IT servis', 'cz', $dsId, $dsId === null ? null : 'Videa', [new RoundScenarioPlan('s1-prijata-faktura', '/repo/demo/scenarios/s1-prijata-faktura.jsonc', 'it-servis')]);
@@ -296,6 +302,79 @@ final class RoundRunnerTest extends TestCase
         $this->assertSame($create->id, $ds[0]['jobId']);
         $this->assertTrue($ds[1]['created']);
         $this->assertSame(0, $result->exitCode());
+    }
+
+    public function testSectionWalkthroughSetIsOnlyClickedThrough(): void
+    {
+        $plan = new RoundPlan([], [$this->dataset('cz-non-payer'), $this->walked()], [], [], [], []);
+        $selection = RoundSelection::fromArray(['eval' => ['variant' => 'baseline', 'repeat' => 1, 'maxCostUsd' => 5.0], 'baseUrl' => 'http://dev.test']);
+
+        $result = $this->runner($plan, $selection, '/repo/tests/eval/variants/baseline.jsonc')->run();
+
+        // Sada s vlastním průchodem: bez přeseedování, dataset-verify i evaluace — nahraje a ověří ji dataset-e2e.
+        $this->assertSame([
+            'datasets/reseed/cz-non-payer/-=ok',
+            'datasets/verify/cz-non-payer/-=ok',
+            'datasets/e2e/cz-non-payer/-=ok',
+            'datasets/reseed-eval/cz-non-payer/-=ok',
+            'datasets/eval/cz-non-payer/-=ok',
+            'datasets/e2e/prodejna/-=ok',
+        ], $this->steps($result));
+        $e2e = $this->launched[array_key_last($this->launched)];
+        $this->assertSame(JobRecord::TYPE_E2E, $e2e->type);
+        $this->assertSame('pppp-0000-0000-0000', $e2e->dataSourceId);
+        $this->assertSame(self::ROUND_ID, $e2e->parentJobId);
+        $argv = $e2e->steps[0]->argv;
+        $this->assertSame('/repo/demo/datasets/prodejna', $argv[array_search('dataset-e2e', $argv, true) + 1]);
+        $this->assertSame('http://dev.test', $argv[array_search('--base-url', $argv, true) + 1]);
+        $ds = $result->toArray()['dataSources'];
+        $this->assertSame('prodejna', $ds[1]['dataset']);
+        $this->assertFalse($ds[1]['created']);
+        $this->assertSame(0, $result->exitCode());
+    }
+
+    public function testSectionWalkthroughSetGetsItsDataSourceCreatedFirst(): void
+    {
+        $plan = new RoundPlan([], [$this->walked(null)], [], [], [], []);
+
+        $result = $this->runner($plan)->run();
+
+        $this->assertSame(['datasets/create/prodejna/-=ok', 'datasets/e2e/prodejna/-=ok'], $this->steps($result));
+        $create = $this->launched[array_key_first($this->launched)];
+        $this->assertSame('Testovací kolo — Demo — Prodejna', $create->dataSourceName);
+        $argv = $create->steps[0]->argv;
+        $this->assertContains('--no-cron', $argv);
+        $this->assertSame('testovací kolo — prodejna', $argv[array_search('--purpose', $argv, true) + 1]);
+        $this->assertSame('dataset-seed prodejna', $create->steps[1]->label);
+        $e2e = $this->launched[array_key_last($this->launched)];
+        $this->assertSame('eeee-ffff-gggg-hhhh', $e2e->dataSourceId, 'proklikání jde na nový zdroj dat');
+        $this->assertTrue($result->toArray()['dataSources'][0]['created']);
+    }
+
+    public function testSectionWalkthroughSetWithoutDataSourceOrToolsIsNotClickedThrough(): void
+    {
+        $this->outcomes['create:prodejna'] = JobStatus::FAILED;
+        $result = $this->runner(new RoundPlan([], [$this->walked(null)], [], [], [], []))->run();
+        $this->assertSame(['datasets/create/prodejna/-=failed', 'datasets/e2e/prodejna/-=skipped'], $this->steps($result));
+        $this->assertSame('zdroj dat kola se nepodařilo založit', $result->toArray()['steps'][1]['reason']);
+
+        $this->launchOrder = [];
+        $result = $this->runner(new RoundPlan([], [$this->walked()], [], [], ['Node chybí — spusť npm ci'], []))->run();
+        $this->assertSame(['datasets/e2e/prodejna/-=failed'], $this->steps($result));
+        $this->assertSame('Node chybí — spusť npm ci', $result->toArray()['steps'][0]['reason']);
+        $this->assertSame([], $this->launchOrder);
+    }
+
+    public function testFailedWalkthroughFailsTheRoundWithItsFirstFinding(): void
+    {
+        $this->outcomes['e2e:prodejna'] = JobStatus::FAILED;
+        $this->results['e2e:prodejna'] = ['status' => 'failed', 'problems' => ['krok pos:cash: cash/total_mismatch — Celkem: čekáno "437,00 CZK"']];
+
+        $result = $this->runner(new RoundPlan([], [$this->walked()], [], [], [], []))->run();
+
+        $this->assertSame(['datasets/e2e/prodejna/-=failed'], $this->steps($result));
+        $this->assertSame('krok pos:cash: cash/total_mismatch — Celkem: čekáno "437,00 CZK"', $result->toArray()['steps'][0]['reason']);
+        $this->assertSame(1, $result->exitCode());
     }
 
     public function testFailedCreateSkipsTheRestOfTheDataset(): void

@@ -1478,6 +1478,16 @@ sekci přidává, závisí na `core.exchange`.
   s rozhraním a bez argumentů konstruktoru, schéma verze 1 na místě.
 - Seeder zapisuje cestou dokumentů svého modulu a soubor drží v jedné
   transakci; výjimku ze souboru hlásí jako `failed`, ne pádem nahrání.
+- **Průchod sekce v prohlížeči** (nepovinný, #224 U18): třída sekce smí
+  navíc implementovat `Dataset\E2e\DatasetWalkthrough` — `specFile()`
+  (jméno specu `*.spec.mjs` v `tests/e2e/`, bez cesty; tvar a existenci
+  souboru hlídá `DatasetSectionRules`) a `verify(WalkthroughVerifyContext,
+  array $performed)` → kontroly `CheckResult` nad databází po průchodu.
+  `shpd-ds dataset-e2e` pak sadu bez zpráv pošty, která soubory sekce
+  nese, projde tímto specem a ověří touto metodou; `test-round` takovou
+  demo sadu zařadí do vrstvy sad. Ověření porovnává databázi s tím, co
+  spec udělal (`performed` z `walkthrough.json`), výjimka z něj je nález
+  běhu. Viz `docs/test-corpus.md` § 19 → Průchod sekce modulu.
 
 Skutečná sekce: kasy doplňku Maloobchodní kasa
 (`modules/economy/pos/README.md` → Kasy v datové sadě). Fixtura

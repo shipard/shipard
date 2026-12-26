@@ -280,6 +280,17 @@ prodat nejde (bez daňové skupiny). Faktura s položkou „Sirup“ dostane
 k DUZP v roce 2026 kód snížené sazby a v roce 2027 základní; řádek s kódem
 druhého období nese varování o změně skupiny.
 
+**Automatický průchod kasy** (#224 U18–U25): `shpd-ds dataset-e2e
+/cesta/k/repu/demo/datasets/prodejna` z adresáře zdroje dat třídy `free`
+sadu nahraje, projde prodej v prohlížeči (obě kasy, hotově i kartou,
+čtečka, zrušení, tablet a telefon) a na serveru ověří vzniklé prodejky —
+zhruba minuta. Průchod zdroj dat **přeseedovává**, proto ho pouštěj jen
+nad zdrojem k tomu určeným; testovací kolo (`shpd-server test-round`) má
+vlastní s účelem `testovací kolo — prodejna`. Scénář čte názvy tlačítek
+a ceny ze sady, ale částky prodejů v něm jsou zapsané ručně — po změně
+cen nebo tlačítek příběhu je potřeba upravit i
+`tests/e2e/pos-walkthrough.spec.mjs`. Viz `docs/test-corpus.md` § 19.
+
 **Po 1. 1. 2027** kasa prodává dál a ceny s DPH se nemění — položka
 vlastní skupiny drží cenu s DPH, mění se jen kód a rozpad na základ a daň
 (hlídá `tests/test_prodejna.py`). Fiskální rok 2027 zakládá `ds-upgrade`

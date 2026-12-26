@@ -245,6 +245,42 @@ a z něj generované `.json`; názvy polí drží `Dataset\RegisterEnvelope`):
 Platební terminály a brány nese sekce `setup/` jádra (soubor
 `payment_terminals.jsonc`, nahrává se až po osobách).
 
+## Automatický průchod kasy (`Dataset\E2e\`)
+
+Sekce `posRegisters` nabízí **průchod v prohlížeči** (#224 U18–U25,
+`tasks/dataset-e2e-pos.md`): `PosRegistersSection` implementuje
+i `DatasetWalkthrough`, takže `shpd-ds dataset-e2e demo/datasets/prodejna`
+sadu nahraje, projde kasu v Chromiu a výsledek ověří na serveru.
+Obecný kontrakt: `docs/test-corpus.md` § 19 → Průchod sekce modulu.
+
+- **Scénář** `tests/e2e/pos-walkthrough.spec.mjs` (čisté funkce
+  `tests/e2e/lib/pos.mjs`, testy `pos.test.mjs` v `npm run test:unit`):
+  15 kroků `pos:<krok>` — `choose`, `tiles`, `prices`, `search`,
+  `scanner`, `reload`, `cash`, `card`, `lost-response`, `cancel`, `today`,
+  `stand`, `tablet`, `phone`, `numbers`. Názvy tlačítek a ceny čte ze
+  sady; **částky, které má obrazovka a účtenka ukázat, jsou zapsané
+  ručně** (jinak by scénář jen opakoval výpočet aplikace). Tisk zachytí
+  přepsáním `window.print`, čtečku píše klávesnicí, ztracenou odpověď
+  úhrady dělá zahozením jedné odpovědi `pay`. Obrazovku čte jen přes
+  testidy (`docs/frontend.md` → Miniaplikace Kasa).
+- **Co průchod udělal**, zapisuje do `walkthrough.json` jako `performed`:
+  zaplacené prodeje (kasa, úhrada, částka, číslo a id prodejky, řádky)
+  a počet zrušených — tvar čte `PerformedSales::fromArray()`, nečitelný
+  je chyba ověření.
+- **Ověření na serveru** `WalkthroughChecks::run()` nad snímkem
+  `SalesSnapshotReader` (prodejky se zdrojem `pos`, jejich řádky, deník,
+  prodeje kasy, kasy, terminály): šest kontrol — `pos.receipts` (právě
+  prodejky scénáře; chybějící i navíc), `pos.content` (částka, úhrada,
+  řádky), `pos.state` (V pořádku a zaúčtováno), `pos.journal` (deník
+  má řádky, žádný chybový a je vyrovnaný), `pos.card` (úhrada kartou s osobou
+  terminálu), `pos.sales` (dokončené prodeje s prodejkou, zrušené bez).
+  Dvojí úhradu téhož prodeje tak pozná i tehdy, když obrazovka vypadá
+  v pořádku.
+- Průchod **vždy přeseedovává** — pouští se jen nad zdrojem dat k tomu
+  určeným; testovací kolo má vlastní (`testovací kolo — prodejna`,
+  `docs/test-corpus.md` § 21) a `shpd-server test-round --only datasets
+  --dataset prodejna` pustí jen průchod kasy.
+
 ## Texty
 
 | Katalog | Co nese | Čte |
@@ -559,7 +595,8 @@ s prázdným prodejem a jen když ji neurčilo zařízení.
   hledání položek, částky k úhradě, pokyn prodejky, úhrada (`SalePaymentTest`
   — opakování, souběh, odmítnutí, selhání uprostřed) a dnešní prodeje; `Device/` — čtení kasy a pokladny zařízení, kontrola
   při uložení zařízení, záložka Kasa; `Dataset/` — export kas do sady
-  a co nahrání rozhodne před zápisem.
+  a co nahrání rozhodne před zápisem; `Dataset/E2e/` — kontroly průchodu
+  kasy nad snímkem, čtení `performed` a dotazy snímku.
 - `tests/Integration/Pos/` — smazání skupiny s tlačítky, pořadí a přesun,
   zámek potvrzené kasy, převzetí tlačítek, prodej přes runner miniaplikací
   (`SalesTest`), úhrada se skutečným applierem a handlery dokladů
