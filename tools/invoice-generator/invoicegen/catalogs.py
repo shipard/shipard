@@ -1,8 +1,8 @@
 """Číselníky Shipardu, proti kterým se validuje příběh demo sady: účtová
 osnova, nabídka účetních položek, jednotky, druhy dokumentů spisovny,
-účely odeslání kontaktů, dostupné šablony PDF a pravidla daňových odpisů
-země (#131 fáze 2c). Čte se přímo z repozitáře (konfigurace modulů),
-žádná databáze."""
+účely odeslání kontaktů, dostupné šablony PDF, pravidla daňových odpisů
+země (#131 fáze 2c), daňové skupiny položek a číselníky kasy (#224). Čte se
+přímo z repozitáře (konfigurace modulů), žádná databáze."""
 
 from __future__ import annotations
 
@@ -22,6 +22,11 @@ REGISTRY_KINDS_FILE = "modules/base/registry/config/docKinds.jsonc"
 PERSONS_MODULE_FILE = "modules/base/persons/module.jsonc"
 PERIOD_TEXTS_FILE = "modules/economy/periodicInvoicing/config/periodTexts.jsonc"
 ASSET_RULES_FILE = "modules/world/assets/config/assets-cz.jsonc"
+VAT_FILE = "modules/world/vat/config/vat-cz.jsonc"
+POS_MODULE_FILE = "modules/economy/pos/module.jsonc"
+POS_CONFIG_DIR = "modules/economy/pos/config"
+POS_REGISTERS_TABLE = "modules/economy/pos/tables/economy_pos_registers.jsonc"
+POS_BUTTONS_TABLE = "modules/economy/pos/tables/economy_pos_buttons.jsonc"
 INVOICE_TEMPLATES_DIR = "demo/invoices/templates"
 REGISTRY_TEMPLATES_DIR = "demo/datasets/templates"
 
@@ -69,6 +74,22 @@ class AssetRules:
 
 
 @dataclass(frozen=True)
+class PosCatalog:
+    """Číselníky a výchozí hodnoty kasy (doplněk `economy.pos`) — z konfigurace
+    a definic tabulek modulu, ne opsané (#224 U10). `register_defaults` /
+    `button_defaults` = výchozí hodnota sloupce (`pay_cash` → True)."""
+    addon: str                                   # id doplňku, který sekci kas přidává
+    section: str                                 # složka sekce v sadě (posRegisters)
+    button_colors: tuple[str, ...]
+    button_asks: tuple[str, ...]
+    receipt_print_modes: tuple[str, ...]
+    receipt_widths: tuple[int, ...]
+    register_defaults: dict[str, object]
+    button_defaults: dict[str, object]
+    label_length: int                            # délka vlastního textu tlačítka
+
+
+@dataclass(frozen=True)
 class Catalogs:
     chart_accounts: frozenset[str]
     offer: dict[str, OfferItem]
@@ -82,6 +103,9 @@ class Catalogs:
     registry_templates: frozenset[str]
     period_texts: dict[str, dict[str, str]]      # periodicita → jazyk → text {období} (cfgItem periodTexts, #131 fáze 2b)
     asset_rules: AssetRules                      # pravidla daňových odpisů CZ (world.assets, #131 fáze 2c)
+    vat_groups: dict[str, str]                   # základní daňová skupina položek → český název (world.vat, #223)
+    vat_codes: frozenset[str]                    # kódy DPH země (world.vat)
+    pos: PosCatalog                              # číselníky kasy (economy.pos, #224)
 
 
 def _date_or_none(value) -> date | None:
@@ -102,6 +126,36 @@ def load_asset_rules(path: Path) -> AssetRules:
         straight_rates=rates,
         rounding_mode=str(rounding.get("mode") or "ceil"),
         rounding_precision=int(rounding.get("precision") or 0),
+    )
+
+
+def _column_defaults(table_file: Path) -> tuple[dict[str, object], dict[str, dict]]:
+    """Výchozí hodnoty sloupců tabulky (boolean jako bool) a jejich definice."""
+    columns = {str(c["id"]): c for c in load_jsonc(table_file)["columns"]}
+    defaults: dict[str, object] = {}
+    for column_id, column in columns.items():
+        if "default" not in column:
+            continue
+        default = column["default"]
+        defaults[column_id] = bool(default) if column.get("type") == "boolean" else default
+    return defaults, columns
+
+
+def load_pos_catalog(repo_root: Path) -> PosCatalog:
+    module = load_jsonc(repo_root / POS_MODULE_FILE)
+    config = repo_root / POS_CONFIG_DIR
+    register_defaults, _ = _column_defaults(repo_root / POS_REGISTERS_TABLE)
+    button_defaults, button_columns = _column_defaults(repo_root / POS_BUTTONS_TABLE)
+    return PosCatalog(
+        addon=str(module["id"]),
+        section=str(module["datasetSections"][0]["id"]),
+        button_colors=tuple(load_jsonc(config / "buttonColors.jsonc")),
+        button_asks=tuple(load_jsonc(config / "buttonAsks.jsonc")),
+        receipt_print_modes=tuple(load_jsonc(config / "receiptPrintModes.jsonc")),
+        receipt_widths=tuple(int(width) for width in load_jsonc(config / "receiptWidths.jsonc")),
+        register_defaults=register_defaults,
+        button_defaults=button_defaults,
+        label_length=int(button_columns["label"]["length"]),
     )
 
 
@@ -143,6 +197,8 @@ def load_catalogs(repo_root: Path) -> Catalogs:
             texts.setdefault("en", str(spec["text"]))
         period_texts[str(periodicity)] = texts
 
+    vat = load_jsonc(repo_root / VAT_FILE)
+
     return Catalogs(
         chart_accounts=accounts,
         offer=offer,
@@ -156,4 +212,8 @@ def load_catalogs(repo_root: Path) -> Catalogs:
         registry_templates=frozenset(p.stem for p in (repo_root / REGISTRY_TEMPLATES_DIR).glob("*.html")),
         period_texts=period_texts,
         asset_rules=load_asset_rules(repo_root / ASSET_RULES_FILE),
+        vat_groups={str(code): str(spec.get("name:cs") or spec.get("name") or code)
+                    for code, spec in (vat.get("itemVatGroups") or {}).items()},
+        vat_codes=frozenset(str(code) for code in (vat.get("vatCodes") or {})),
+        pos=load_pos_catalog(repo_root),
     )

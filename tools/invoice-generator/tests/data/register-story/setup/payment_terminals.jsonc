@@ -1,0 +1,7 @@
+{
+	"format": "shpd.dataset.setup.v1",
+	"table": "payment_terminals",
+	"rows": [
+		{ "code": "TERM1", "name": "Terminál", "kind": 0, "cash_desk": "POK", "partner": "F00002", "is_default": true, "docState": 40 },
+	],
+}

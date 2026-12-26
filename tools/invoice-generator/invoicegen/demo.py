@@ -3,7 +3,11 @@
 PDF přes cache → záznamy ve tvaru dumpu (`dumpshape`) → zápis jen
 změněných bajtů (`datasetio.sync_tree`). Manifest nese `country`,
 `provision.accountingItems: "all"` a `counts` všech sekcí v pořadí dumpu
-(včetně nul), `created` = kotva o půlnoci UTC (D7)."""
+(včetně nul), `created` = kotva o půlnoci UTC (D7).
+
+Příběh prodejny (druh `register`, #224 U10) nemá období ani doklady:
+`load_register_story` → osoby, položky, kasy a číselníky rovnou do tvaru
+dumpu, bez rozvinutí a bez PDF."""
 
 from __future__ import annotations
 
@@ -13,24 +17,27 @@ from pathlib import Path
 
 from .catalogs import Catalogs, load_catalogs
 from .datasetio import (
-    SECTIONS, SETUP_TABLES, SyncResult, dumps_dataset, file_name, manifest, sync_tree,
+    MODULE_SECTIONS, SECTIONS, SETUP_TABLES, SyncResult, dumps_dataset, file_name, manifest, sync_tree,
 )
 from .dumpshape import (
     asset_record, asset_slug, asset_sort_key, bank_record, bank_slug, bank_sort_key, doc_record, doc_slug, doc_sort_key,
     item_record, item_slug, item_sort_key, mail_record, mail_slug, mail_sort_key, person_record, person_slug,
-    person_sort_key, registry_record, registry_slug, registry_sort_key, work_order_record, work_order_slug,
-    work_order_sort_key,
+    person_sort_key, register_record, register_slug, register_sort_key, registry_record, registry_slug,
+    registry_sort_key, work_order_record, work_order_slug, work_order_sort_key,
 )
 from .economy import EconomySummary, summarize
 from .expand import expand
 from .expected import load_projection
 from .jsonc import load_jsonc
-from .model import Records
+from .model import PersonRec, Records
 from .pdfcache import PdfCache
-from .story import Story, load_story
+from .registerstory import RegisterStory, load_register_story
+from .story import KIND_REGISTER, Story, load_story, story_kind
 from .timeline import manifest_created
 
 MANAGED = ("manifest.jsonc", "setup", "persons", "items", "workOrders", "assets", "docs", "bank", "registry", "mail")
+# Příběh prodejny spravuje navíc sekce modulů (kasy).
+REGISTER_MANAGED = (*MANAGED, *MODULE_SECTIONS)
 DEMO_IDENTITIES = "demo/invoices/suppliers.jsonc"
 CORPUS_IDENTITIES = "tests/corpus/cz/identities.jsonc"
 PROJECTION = "tests/corpus/projection.jsonc"
@@ -40,13 +47,15 @@ REGISTRY_TEMPLATES = "demo/datasets/templates"
 
 @dataclass(frozen=True)
 class DemoSummary:
-    story: Story
+    story: Story | RegisterStory
     counts: dict[str, int]
     rendered: int
     reused: int
     sync: SyncResult
     out_dir: Path
-    economy: EconomySummary    # souhrn ekonomiky příběhu (D25) ze stejných záznamů jako soubory
+    # Souhrn ekonomiky příběhu (D25) ze stejných záznamů jako soubory; příběh
+    # prodejny doklady nemá, takže ani souhrn.
+    economy: EconomySummary | None
 
 
 def _templates(directory: Path) -> dict[str, str]:
@@ -141,9 +150,62 @@ def build_files(story: Story, records: Records, catalogs: Catalogs, *, projectio
     return files, ordered_counts
 
 
+def build_register_files(story: RegisterStory, catalogs: Catalogs) -> tuple[dict[str, bytes], dict[str, int]]:
+    """Sada příběhu prodejny (#224): číselníky včetně prázdných tabulek
+    (U17), osoby, položky a kasy. `counts` nese všechny sekce jádra v pořadí
+    dumpu včetně nul a za nimi sekci kas; manifest uvede doplněk kasy, jen
+    když sada nějakou kasu má — stejně jako dump."""
+    files: dict[str, bytes] = {}
+    counts: dict[str, int] = {section: 0 for section in SECTIONS}
+
+    for table in SETUP_TABLES:
+        files[f"setup/{table}.jsonc"] = _encode(story.setup[table])
+    counts["setup"] = len(SETUP_TABLES)
+
+    persons = sorted((PersonRec(party=party, person_id=party.person_id, is_own=party.kind == "own")
+                      for party in story.parties().values()), key=person_sort_key)
+    for i, rec in enumerate(persons, start=1):
+        files[f"persons/{file_name(i, person_slug(rec))}"] = _encode(person_record(rec))
+    counts["persons"] = len(persons)
+
+    items = sorted(story.items.values(), key=item_sort_key)
+    for i, item in enumerate(items, start=1):
+        files[f"items/{file_name(i, item_slug(item))}"] = _encode(item_record(item, catalogs))
+    counts["items"] = len(items)
+
+    section = catalogs.pos.section
+    registers = sorted(story.registers, key=register_sort_key)
+    for i, register in enumerate(registers, start=1):
+        files[f"{section}/{file_name(i, register_slug(register))}"] = _encode(register_record(register, catalogs))
+    counts[section] = len(registers)
+
+    files["manifest.jsonc"] = _encode(manifest(
+        name=story.name, title=story.title, description=story.description,
+        created=manifest_created(story.anchor), country=story.own.country,
+        addons=[catalogs.pos.addon] if registers else [],
+        provision={"accountingItems": "all"}, counts=counts,
+    ))
+    return files, counts
+
+
+def _build_register_dataset(story_dir: Path, out_dir: Path, catalogs: Catalogs, *, repo_root: Path,
+                            anchor: date | None) -> DemoSummary:
+    story = load_register_story(
+        story_dir, catalogs, anchor=anchor,
+        reserved_demo=load_jsonc(repo_root / DEMO_IDENTITIES),
+        reserved_corpus=load_jsonc(repo_root / CORPUS_IDENTITIES),
+    )
+    files, counts = build_register_files(story, catalogs)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    sync = sync_tree(out_dir, files, managed=REGISTER_MANAGED)
+    return DemoSummary(story=story, counts=counts, rendered=0, reused=0, sync=sync, out_dir=out_dir, economy=None)
+
+
 def build_demo_dataset(story_dir: Path, out_dir: Path, *, repo_root: Path, anchor: date | None = None,
                        state_path: Path | None = None, force: bool = False, render=None) -> DemoSummary:
     catalogs = load_catalogs(repo_root)
+    if story_kind(story_dir) == KIND_REGISTER:
+        return _build_register_dataset(story_dir, out_dir, catalogs, repo_root=repo_root, anchor=anchor)
     story = load_story(
         story_dir, catalogs, anchor=anchor,
         reserved_demo=load_jsonc(repo_root / DEMO_IDENTITIES),

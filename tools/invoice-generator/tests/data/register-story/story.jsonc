@@ -1,0 +1,21 @@
+// Testovací příběh prodejny (druh `register`, #224) — nejmenší příběh, který
+// projde načtením: firma, jeden partner, čtyři položky, dvě kasy. Testy si
+// ho kopírují a kazí (tests/test_registerstory.py). Identity jsou vymyšlené.
+{
+	"kind": "register",
+	"name": "kramek",
+	"title": "Test — Krámek",
+	"description": "Testovací příběh prodejny.",
+	"anchor": "2026-12-01",
+	"own": {
+		"name": "Testovací Krámek Vzorek s.r.o.",
+		"personId": "F00001",
+		"country": "cz",
+		"companyId": "84520710",
+		"taxId": "CZ84520710",
+		"vatId": "CZ84520710",
+		"address": { "street": "Zkušební", "houseNumber": "1", "city": "Brno", "zip": "60200", "country": "cz" },
+		"contact": { "name": null, "email": "kramek@kramek-vzorek.example", "phone": "+420000845207", "web": null },
+		"language": "cs",
+	},
+}

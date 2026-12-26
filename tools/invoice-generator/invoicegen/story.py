@@ -37,6 +37,11 @@ PAYMENT_BEHAVIOURS = ("onTime", "late", "partial", "never")
 SUPPLIER_PAYMENT_BEHAVIOURS = ("onTime", "late")      # jak platíme my (fáze 2a)
 PAYMENT_REFERENCE_FAULTS = ("missing", "typo")        # záměrně nespárovaná platba (D18)
 ITEM_KINDS = ("service", "stock")
+# Druh příběhu (#224 U10): `company` = firma s obdobím a doklady (tento
+# modul), `register` = prodejna s kasami bez období a dokladů (`registerstory.py`).
+KIND_COMPANY = "company"
+KIND_REGISTER = "register"
+STORY_KINDS = (KIND_COMPANY, KIND_REGISTER)
 ITEM_CODE_PATTERN = re.compile(r"^[A-Z0-9][A-Z0-9-]{1,9}$")
 MESSAGE_ID_PATTERN = re.compile(r"^[A-Z0-9][A-Z0-9-]{0,29}$")
 PARTNER_KEY_PATTERN = re.compile(r"^[a-z][a-z0-9]{1,11}$")
@@ -112,9 +117,12 @@ class Item:
     name: str
     kind: str
     unit: str
-    price: Decimal
-    vat_pct: int
-    account: str
+    price: Decimal | None           # cena bez DPH; v příběhu `register` nepovinná (#224)
+    vat_pct: int | None             # sazba pro doklady příběhu `company`; `register` ji nenese
+    account: str | None
+    price_with_vat: Decimal | None = None   # cena s DPH (#223) — položka drží tu, kterou má
+    vat_group: str | None = None            # kód daňové skupiny položky (#223)
+    ean: str | None = None                  # čárový kód EAN-13 z vnitřního rozsahu (#224 U12)
 
 
 @dataclass(frozen=True)
@@ -281,7 +289,11 @@ def _load_file(story_dir: Path, name: str, problems: _Problems):
         return None
 
 
-def _load_setup(story_dir: Path, period: Period, own: dict, problems: _Problems) -> tuple[dict[str, dict], tuple[str, ...]]:
+def _load_setup(story_dir: Path, period_start: date | None, own: dict,
+                problems: _Problems) -> tuple[dict[str, dict], tuple[str, ...]]:
+    """Číselníky příběhu. `period_start` = začátek období, kterým se
+    nahrazuje `@period.start`; příběh bez období (`register`) ho nemá
+    a zástupný text je u něj chyba."""
     setup: dict[str, dict] = {}
     binders: list[str] = []
     setup_dir = story_dir / "setup"
@@ -302,7 +314,9 @@ def _load_setup(story_dir: Path, period: Period, own: dict, problems: _Problems)
         for i, row in enumerate(rows):
             resolved = {}
             for k, v in row.items():
-                resolved[k] = period.start.isoformat() if v == PERIOD_START_PLACEHOLDER else v
+                if v == PERIOD_START_PLACEHOLDER and period_start is None:
+                    problems.add(where, f"rows[{i}].{k}: {PERIOD_START_PLACEHOLDER} jde použít jen v příběhu s obdobím")
+                resolved[k] = period_start.isoformat() if v == PERIOD_START_PLACEHOLDER and period_start is not None else v
             resolved_rows.append(resolved)
             if table == "bank_accounts":
                 account = row.get("account_number")
@@ -1228,22 +1242,24 @@ def _mail(raw, problems: _Problems, parties: dict[str, Party]) -> tuple[dict, ..
     return tuple(raw)
 
 
-def load_story(story_dir: Path, catalogs: Catalogs, *, anchor: date | None = None,
-               reserved_demo: dict | None = None, reserved_corpus: dict | None = None) -> Story:
-    """Načte a zvaliduje příběh; `anchor` přepíše kotvu ze `story.jsonc`
-    (`build.py --anchor`). `reserved_demo` = `demo/invoices/suppliers.jsonc`,
-    `reserved_corpus` = `tests/corpus/cz/identities.jsonc` — identity se
-    nesmí překrývat. Všechny nálezy najednou jako `StoryError`."""
-    problems = _Problems()
-    story_raw = _load_file(story_dir, "story.jsonc", problems)
-    partners_raw = _load_file(story_dir, "partners.jsonc", problems)
-    items_raw = _load_file(story_dir, "items.jsonc", problems)
-    registry_raw = _load_file(story_dir, "registry.jsonc", problems)
-    mail_raw = _load_file(story_dir, "mail.jsonc", problems)
-    if story_raw is None or partners_raw is None or items_raw is None:
-        raise StoryError("; ".join(problems.items))
+def story_kind(story_dir: Path) -> str:
+    """Druh příběhu ze `story.jsonc` (`kind`, výchozí `company`) — podle něj
+    se vybírá načtení a sestavení (#224 U10)."""
+    path = story_dir / "story.jsonc"
+    if not path.is_file():
+        raise StoryError(f"{story_dir.name}: story.jsonc: soubor chybí")
+    try:
+        raw = load_jsonc(path)
+    except Exception as e:  # noqa: BLE001 — chybu JSONC hlásíme jako nález
+        raise StoryError(f"{story_dir.name}: story.jsonc: nejde načíst: {e}") from e
+    kind = raw.get("kind", KIND_COMPANY) if isinstance(raw, dict) else None
+    if kind not in STORY_KINDS:
+        raise StoryError(f"{story_dir.name}: story.kind: musí být jeden z {', '.join(STORY_KINDS)}")
+    return kind
 
-    # ── story.jsonc: hlavička a kotva ──
+
+def _header(story_raw: dict, problems: _Problems) -> tuple[str, str, str | None, date]:
+    """Hlavička příběhu společná všem druhům: název sady, titulek, popis a kotva."""
     name = story_raw.get("name")
     if not isinstance(name, str) or not NAME_PATTERN.fullmatch(name):
         problems.add("story.name", "musí odpovídat [a-z0-9][a-z0-9._-]* (max 64 znaků)")
@@ -1261,6 +1277,28 @@ def load_story(story_dir: Path, catalogs: Catalogs, *, anchor: date | None = Non
     if story_anchor is None:
         problems.add("story.anchor", "musí být datum YYYY-MM-DD")
         story_anchor = date(2026, 10, 20)
+    return name, title, description, story_anchor
+
+
+def load_story(story_dir: Path, catalogs: Catalogs, *, anchor: date | None = None,
+               reserved_demo: dict | None = None, reserved_corpus: dict | None = None) -> Story:
+    """Načte a zvaliduje příběh; `anchor` přepíše kotvu ze `story.jsonc`
+    (`build.py --anchor`). `reserved_demo` = `demo/invoices/suppliers.jsonc`,
+    `reserved_corpus` = `tests/corpus/cz/identities.jsonc` — identity se
+    nesmí překrývat. Všechny nálezy najednou jako `StoryError`."""
+    problems = _Problems()
+    story_raw = _load_file(story_dir, "story.jsonc", problems)
+    partners_raw = _load_file(story_dir, "partners.jsonc", problems)
+    items_raw = _load_file(story_dir, "items.jsonc", problems)
+    registry_raw = _load_file(story_dir, "registry.jsonc", problems)
+    mail_raw = _load_file(story_dir, "mail.jsonc", problems)
+    if story_raw is None or partners_raw is None or items_raw is None:
+        raise StoryError("; ".join(problems.items))
+
+    # ── story.jsonc: hlavička a kotva ──
+    if story_raw.get("kind", KIND_COMPANY) != KIND_COMPANY:
+        problems.add("story.kind", f"příběh druhu {story_raw.get('kind')!r} načítá registerstory.load_register_story")
+    name, title, description, story_anchor = _header(story_raw, problems)
     effective_anchor = anchor or story_anchor
     months_before = story_raw.get("monthsBefore")
     if not _is_int(months_before) or not 1 <= months_before <= 24:
@@ -1277,7 +1315,7 @@ def load_story(story_dir: Path, catalogs: Catalogs, *, anchor: date | None = Non
         problems.add("story.own.cashDeskCode", "musí být kód z setup/")
     if own_raw.get("language") not in LANGUAGES:
         problems.add("story.own.language", f"musí být jeden z {', '.join(LANGUAGES)}")
-    setup, binders = _load_setup(story_dir, period, own_raw, problems)
+    setup, binders = _load_setup(story_dir, period.start, own_raw, problems)
     for table in ("settings", "bank_accounts", "cash_desks", "vat_registrations", "binders"):
         if table not in setup:
             problems.add(f"setup/{table}.jsonc", "chybí")

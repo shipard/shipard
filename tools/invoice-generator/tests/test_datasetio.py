@@ -1,13 +1,15 @@
 from __future__ import annotations
 
 import hashlib
+import re
 import tempfile
 import unittest
 from pathlib import Path
 
 from invoicegen.datasetio import (
-    SECTIONS, DatasetBuildError, attachment_entry, dumps_dataset, file_name, manifest, sync_tree,
+    SECTIONS, SETUP_TABLES, DatasetBuildError, attachment_entry, dumps_dataset, file_name, manifest, sync_tree,
 )
+from tests.fixtures import REPO_ROOT
 
 
 class FileNameTest(unittest.TestCase):
@@ -15,6 +17,15 @@ class FileNameTest(unittest.TestCase):
         self.assertEqual("0001-tvarokov-s-r-o.jsonc", file_name(1, "Tvarokov s.r.o."))
         self.assertEqual("0042-koncept-invno.jsonc", file_name(42, "koncept invno"))
         self.assertEqual("0007-1260001", file_name(7, "1260001", ""))
+
+
+class SetupTablesTest(unittest.TestCase):
+    def test_tables_follow_the_exporter(self) -> None:
+        # Prázdné číselníky příběhu prodejny se píší v pořadí exportu (#224 U17).
+        source = (REPO_ROOT / "modules" / "core" / "exchange" / "src" / "Export" / "SetupExporter.php").read_text(encoding="utf-8")
+        body = source[source.index("public const TABLES = ["):]
+        body = body[:body.index("\n    ];")]
+        self.assertEqual(re.findall(r"^        '([a-z_]+)'\s*=> \[", body, re.MULTILINE), list(SETUP_TABLES))
 
 
 class ManifestTest(unittest.TestCase):
@@ -27,6 +38,16 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual("shpd.dataset.v1", m["format"])
         self.assertEqual("fixed", m["dateMode"])
         self.assertEqual(list(SECTIONS), list(m["counts"]))
+
+    def test_addons_go_between_profile_and_provision(self) -> None:
+        m = manifest(name="prodejna", title="Demo", description="popis", created="2026-12-26T00:00:00Z",
+                     country="cz", profile="vat-payer", addons=["economy.pos"], provision={"accountingItems": "all"},
+                     counts={"setup": 17})
+        self.assertEqual(["format", "name", "title", "description", "dateMode", "created", "country", "profile", "addons",
+                          "provision", "counts"], list(m))
+        self.assertEqual(["economy.pos"], m["addons"])
+        self.assertNotIn("addons", manifest(name="x", title="X", description=None, created="2026-12-26T00:00:00Z",
+                                            addons=[], counts={}), "prázdný seznam doplňků se nepíše")
 
     def test_optional_fields_are_omitted(self) -> None:
         m = manifest(name="x", title="X", description=None, created="2026-10-20T00:00:00Z",

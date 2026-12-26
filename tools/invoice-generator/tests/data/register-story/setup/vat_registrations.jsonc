@@ -1,0 +1,7 @@
+{
+	"format": "shpd.dataset.setup.v1",
+	"table": "vat_registrations",
+	"rows": [
+		{ "code": "cz", "name": "Testovací Krámek Vzorek s.r.o.", "country": "cz", "vat_id": "CZ84520710", "valid_from": "2026-01-01", "docState": 40 },
+	],
+}

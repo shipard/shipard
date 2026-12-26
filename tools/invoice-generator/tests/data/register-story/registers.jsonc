@@ -1,0 +1,34 @@
+[
+	{
+		"code": "HLAVNI",
+		"name": "Hlavní kasa",
+		"cashDesk": "POK",
+		"sortOrder": 1,
+		"payCard": true,
+		"allowPriceChange": true,
+		"receiptPrint": "always",
+		"openDrawer": true,
+		"groups": [
+			{
+				"name": "Pečivo",
+				"color": "yellow",
+				"buttons": [
+					{ "item": "ROHLIK", "ask": "quantity" },
+					{ "item": "KAVA", "label": "Espresso", "color": "blue" },
+				],
+			},
+			{ "name": "Různé", "buttons": ["OBAL"] },
+		],
+	},
+	{
+		"code": "STANEK",
+		"name": "Stánek",
+		"notice": "Jen v sezóně",
+		"cashDesk": "STANEK",
+		"sortOrder": 2,
+		"allowItemSearch": false,
+		"receiptWidth": 58,
+		"state": "draft",
+		"groups": [],
+	},
+]

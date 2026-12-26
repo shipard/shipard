@@ -1,0 +1,16 @@
+{
+	"verifiedAt": "2026-12-26",
+	"suppliers": {
+		"terminal": {
+			"vatPayer": true,
+			"name": "Terminály Zkouška a.s.",
+			"personId": "F00002",
+			"country": "cz",
+			"companyId": "84731958",
+			"taxId": "CZ84731958",
+			"vatId": "CZ84731958",
+			"address": { "street": "Karetní", "houseNumber": "2", "city": "Praha 1", "zip": "11000", "country": "cz" },
+			"contact": { "name": null, "email": "podpora@terminaly-zkouska.example", "phone": "+420000847319", "web": null },
+		},
+	},
+}

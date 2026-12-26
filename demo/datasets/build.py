@@ -2,13 +2,16 @@
 """Generátor demo datových sad z příběhu firmy (tasks/demo-dataset-phase1.md).
 
     python3 demo/datasets/build.py                       # stories/it-servis → it-servis/
+    python3 demo/datasets/build.py --story prodejna      # stories/prodejna → prodejna/
     python3 demo/datasets/build.py --anchor 2027-03-15 --out /tmp/it-servis-posun
     python3 demo/datasets/build.py --verify-identities   # ARES / VIES (síť), zapíše verifiedAt
 
 Příběh (`stories/<název>/`) jsou ručně psaná pravidla; výstup
-(`<název>/`) se needituje — druhý běh nic nezmění. PDF se renderují přes
-Gotenberg (env GOTENBERG_URL) jen při změně obsahu; stav drží
-`stories/<název>/build-state.json` (pro `--out` soubor vedle výstupu).
+(`<název>/`) se needituje — druhý běh nic nezmění. Druh příběhu říká
+`kind` ve `story.jsonc`: `company` (firma s obdobím a doklady) nebo
+`register` (prodejna s kasami, bez dokladů a bez PDF — #224). PDF se
+renderují přes Gotenberg (env GOTENBERG_URL) jen při změně obsahu; stav
+drží `stories/<název>/build-state.json` (pro `--out` soubor vedle výstupu).
 Exit 1 = chyba příběhu nebo sestavení, 2 = registr nedostupný.
 """
 
@@ -35,7 +38,8 @@ from invoicegen.story import StoryError, identities_for_checks  # noqa: E402
 def verify(story_dir: Path) -> int:
     story = load_jsonc(story_dir / "story.jsonc")
     partners = load_jsonc(story_dir / "partners.jsonc")
-    identities = identities_for_checks(story["own"], {**partners["customers"], **partners["suppliers"]}, partners["verifiedAt"])
+    identities = identities_for_checks(story["own"], {**partners.get("customers", {}), **partners.get("suppliers", {})},
+                                       partners["verifiedAt"])
     try:
         checks = verify_identities(identities, pause=1.5)
     except RegistryUnavailable as e:
@@ -84,14 +88,19 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     counts = ", ".join(f"{k} {v}" for k, v in summary.counts.items())
-    print(f"{summary.story.name}: kotva {summary.story.anchor}, období {summary.story.period.start} → {summary.story.anchor}")
+    if summary.economy is None:
+        print(f"{summary.story.name}: kotva {summary.story.anchor}, příběh prodejny bez období a dokladů")
+    else:
+        print(f"{summary.story.name}: kotva {summary.story.anchor}, období {summary.story.period.start} → {summary.story.anchor}")
     print(f"  sekce: {counts}")
-    print(f"  PDF: {summary.rendered} renderováno, {summary.reused} beze změny")
+    if summary.economy is not None:
+        print(f"  PDF: {summary.rendered} renderováno, {summary.reused} beze změny")
     print(f"  soubory: {len(summary.sync.written)} zapsáno, {len(summary.sync.unchanged)} beze změny, "
           f"{len(summary.sync.removed)} smazáno → {summary.out_dir}")
-    print("  ekonomika příběhu (D25):")
-    for line in format_summary(summary.economy):
-        print(f"    {line}")
+    if summary.economy is not None:
+        print("  ekonomika příběhu (D25):")
+        for line in format_summary(summary.economy):
+            print(f"    {line}")
     return 0
 
 

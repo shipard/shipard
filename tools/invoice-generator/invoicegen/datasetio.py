@@ -28,11 +28,18 @@ NAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 CREATED_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 # Pořadí sekcí jako `DatasetManifest::SECTIONS` / `DatasetDumper` (counts v dumpu).
 SECTIONS = ("setup", "exchangeRates", "persons", "items", "workOrders", "assets", "docs", "bank", "registry", "mail")
+# Sekce, které do sady přidávají moduly (`datasetSections`, #224 U3) — v `counts`
+# až za sekcemi jádra. Kterému doplňku sekce patří, čte `catalogs.py` z modulu.
+MODULE_SECTIONS = ("posRegisters",)
 # Pořadí jako `SetupExporter::TABLES`; `accounts` = nesystémové účty osnovy (#131 fáze 2a),
 # `work_order_kinds` / `work_order_series` = druhy a řady zakázek (fáze 2b, D29),
-# `asset_*` = účetní skupiny, skupiny typů a typy majetku (fáze 2c, D39).
-SETUP_TABLES = ("settings", "accounts", "bank_accounts", "cash_desks", "cost_centers", "vat_registrations", "binders", "mailboxes",
-                "work_order_kinds", "work_order_series", "asset_accounting_groups", "asset_type_groups", "asset_types")
+# `asset_*` = účetní skupiny, skupiny typů a typy majetku (fáze 2c, D39),
+# `doc_kinds` = druhy dokladů (#197), `vat_groups` / `vat_groups_rows` = vlastní
+# daňové skupiny položek a jejich kódy (#223), `payment_terminals` = platební
+# terminály a brány (#224 U5).
+SETUP_TABLES = ("settings", "accounts", "bank_accounts", "cash_desks", "cost_centers", "doc_kinds", "vat_registrations",
+                "binders", "mailboxes", "work_order_kinds", "work_order_series", "asset_accounting_groups",
+                "asset_type_groups", "asset_types", "vat_groups", "vat_groups_rows", "payment_terminals")
 PROVISION_KEYS = ("accountingItems",)   # serverAi zaniklo (#126 D9) — serverové AI plyne z třídy dat
 
 # Port Shipard\Core\Utils\Slug::make — stejná tabulka, stejný regex.
@@ -148,11 +155,14 @@ def prune(value):
 # ── Manifest a přílohy ───────────────────────────────────────────────────────
 
 def manifest(*, name: str, title: str, description: str | None, created: str, counts: dict[str, int],
-             country: str | None = None, profile: str | None = None, provision: dict | None = None) -> dict:
+             country: str | None = None, profile: str | None = None, provision: dict | None = None,
+             addons: list[str] | tuple[str, ...] = ()) -> dict:
     """`DatasetManifest::toArray()`: pořadí klíčů format, name, title,
-    [description], dateMode, created, [country], [profile], [provision],
-    counts. `counts` se zapisují v předaném pořadí (dump: pořadí sekcí
-    `SECTIONS` včetně nul)."""
+    [description], dateMode, created, [country], [profile], [addons],
+    [provision], counts. `counts` se zapisují v předaném pořadí (dump:
+    pořadí sekcí `SECTIONS` včetně nul, pak sekce modulů). `addons` =
+    doplňky, které sada potřebuje (#224 U2) — dump uvede jen ty, jejichž
+    sekce má aspoň jeden záznam."""
     out: dict = {"format": DATASET_FORMAT, "name": name, "title": title}
     if description is not None:
         out["description"] = description
@@ -162,6 +172,8 @@ def manifest(*, name: str, title: str, description: str | None, created: str, co
         out["country"] = country
     if profile is not None:
         out["profile"] = profile
+    if addons:
+        out["addons"] = list(addons)
     if provision:
         out["provision"] = provision
     out["counts"] = dict(counts)

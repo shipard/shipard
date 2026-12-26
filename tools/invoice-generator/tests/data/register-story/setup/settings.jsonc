@@ -1,0 +1,8 @@
+{
+	"format": "shpd.dataset.setup.v1",
+	"table": "settings",
+	"rows": [
+		{ "key": "economy.homeCurrency", "value": "czk" },
+		{ "key": "economy.vatAgenda", "value": true },
+	],
+}

@@ -1,0 +1,7 @@
+{
+	"ROHLIK": { "name": "Rohlík",       "kind": "stock", "unit": "pcs", "priceWithVat": 3,  "vatGroup": "reduced",  "account": "604100" },
+	"KAVA":   { "name": "Káva",         "kind": "stock", "unit": "pcs", "priceWithVat": 45.50, "vatGroup": "standard", "account": "604100", "barcode": 1 },
+	"SESIT":  { "name": "Sešit",        "kind": "stock", "unit": "pcs", "price": 16,        "vatGroup": "vlastni",  "barcode": 250 },
+	"OBAL":   { "name": "Vratný obal",  "kind": "accounting", "unit": "pcs", "priceWithVat": 3, "vatGroup": "outOfScope", "account": "379100" },
+	"NIC":    { "name": "Bez skupiny i ceny", "kind": "stock", "unit": "kg" },
+}

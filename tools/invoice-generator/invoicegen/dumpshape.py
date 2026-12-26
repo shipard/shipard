@@ -1,7 +1,8 @@
 """Záznamy sady ve tvaru, který vypíše `dataset-dump` (D10) — jediné místo
 s konstantami odvozenými z PHP exportérů (`PersonExporter`, `ItemExporter`,
 `DocumentExporter`, `BankStatementExporter`, `WorkOrderExporter`,
-`AssetExporter`, `RegistryExporter`, `MailExporter`): pořadí klíčů,
+`AssetExporter`, `RegistryExporter`, `MailExporter`, `RegisterExporter`
+doplňku kasy): pořadí klíčů,
 které hodnoty jsou float (`1.0`) a které int, co prune vynechá, řazení
 souborů podle `ORDER BY` exportérů a slugy. Když se sada liší od dumpu,
 opravuje se tady, ne v `expand.py`.
@@ -17,11 +18,13 @@ from .datasetio import PERSON_FORMAT, attachment_entry, prune
 from .expected import apply_projection, build_expected
 from .model import AssetRec, DocRec, MailRec, PersonRec, RegistryRec, RowRec, StatementRec, WorkOrderRec
 from .snapshot import analysis_json, analysis_record, classification_json, dataset_canonical, message_record
+from .registerstory import Register
 from .story import Item, Story
 
 BANK_FORMAT = "shpd.dataset.bankStatement.v1"
 WORK_ORDER_FORMAT = "shpd.dataset.workOrder.v1"
 ASSET_FORMAT = "shpd.dataset.asset.v1"
+POS_REGISTER_FORMAT = "shpd.dataset.posRegister.v1"
 
 # Typy s řadou vázanou na pokladnu (`docTypes[].series_binding`).
 CASH_DESK_BOUND_TYPES = ("cash", "cashreg")
@@ -125,8 +128,11 @@ def item_record(item: Item, catalogs: Catalogs) -> dict:
         "formatVersion": "1.0",
         "code": item.code,
         "name": item.name,
+        "ean": item.ean,
         "kind": {"code": kind.code, "name": kind.name_cs, "itemType": kind.item_type},
-        "salesPriceNoVat": php_float(item.price),
+        "salesPriceNoVat": php_float(item.price) if item.price is not None else None,
+        "salesPriceWithVat": php_float(item.price_with_vat) if item.price_with_vat is not None else None,
+        "vatGroup": item.vat_group,
         "unit": item.unit,
         "accountingAccount": item.account,
         "status": {"docState": 40},
@@ -141,6 +147,56 @@ def item_sort_key(item: Item) -> tuple:
 
 def item_slug(item: Item) -> str:
     return f"{item.code} {item.name}"
+
+
+# ── Kasy (doplněk economy.pos, #224) ─────────────────────────────────────────
+
+def register_record(register: Register, catalogs: Catalogs) -> dict:
+    """Obálka kasy jako `RegisterExporter`: kasa celá (i `notice: null`),
+    pokladna a stav hned za poznámkou; tlačítko bez vlastního textu,
+    výchozí barvy a výchozího dotazu tato pole vynechává."""
+    defaults = catalogs.pos.button_defaults
+    groups = []
+    for group in register.groups:
+        buttons = []
+        for button in group.buttons:
+            entry: dict = {"item": button.item}
+            if button.label:
+                entry["label"] = button.label
+            if button.color != defaults["color"]:
+                entry["color"] = button.color
+            if button.ask != defaults["ask"]:
+                entry["ask"] = button.ask
+            buttons.append(entry)
+        groups.append({"name": group.name, "buttons": buttons})
+    return {
+        "format": POS_REGISTER_FORMAT,
+        "register": {
+            "code": register.code,
+            "name": register.name,
+            "notice": register.notice,
+            "cashDesk": register.cash_desk,
+            "state": register.state,
+            "sortOrder": register.sort_order,
+            "payCash": register.pay_cash,
+            "payCard": register.pay_card,
+            "showPaymentButtons": register.show_payment_buttons,
+            "allowItemSearch": register.allow_item_search,
+            "allowPriceChange": register.allow_price_change,
+            "receiptPrint": register.receipt_print,
+            "receiptWidth": register.receipt_width,
+            "openDrawer": register.open_drawer,
+        },
+        "groups": groups,
+    }
+
+
+def register_sort_key(register: Register) -> tuple:
+    return czech_key(register.code)
+
+
+def register_slug(register: Register) -> str:
+    return register.code
 
 
 # ── Doklady ──────────────────────────────────────────────────────────────────

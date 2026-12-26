@@ -1,0 +1,7 @@
+{
+	"format": "shpd.dataset.setup.v1",
+	"table": "vat_groups",
+	"rows": [
+		{ "name": "Vlastní skupina", "code": "vlastni", "system_code": null, "notice": null, "sort_order": 1000, "docState": 40 },
+	],
+}
