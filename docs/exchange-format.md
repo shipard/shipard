@@ -1677,7 +1677,8 @@ kód chová v návrhu jinak, říká to tam.
 
 **Nálezy dokladu** (#166 D21): chyby a varování `DocDocument::validate()`
 nesou kód dokladu (`vat_code_missing`, `vat_rate_missing`,
-`correction_reason_required`, `required`, `no_rows`, `no_own_company`, …
+`vat_code_group_changed`, `correction_reason_required`, `required`,
+`no_rows`, `no_own_company`, …
 — `docs/vat-calculation.md`, `docs/document-system.md`) a `path` přeložený
 ze sloupce na pole formátu tam, kde je vazba jednoznačná
 (`DocumentIssuePaths`: `rows.2.vat_code` → `rows.2.vat.code`, `issue_date`

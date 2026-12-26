@@ -1,7 +1,7 @@
 ---
 title: Řádek mimo DPH a řádek bez kódu DPH
 summary: Kdy dát řádku dokladu kód „Mimo DPH“, kdy „Osvobozeno“, co znamená upozornění, že řádek nemá kód DPH, a proč faktura od neplátce kódy nemá.
-keywords: [mimo DPH, kód mimo DPH, řádek mimo DPH, řádek bez DPH, nedaňový řádek, není plnění, odpočet zálohy, odpočet nezdaněné zálohy, kauce, vratná záloha, místní poplatek, poplatek z pobytu, průběžná položka, bez daně, kód bez daně, osvobozeno, osvobozené plnění, pojištění, poštovné, řádek nemá kód DPH, chybí kód DPH, kód DPH není vyplněný, nevyplněný kód DPH, doklad nejde potvrdit, faktura od neplátce, dodavatel neplátce, třístranný obchod, řádek 26, řádek 30, řádek 31]
+keywords: [mimo DPH, kód mimo DPH, řádek mimo DPH, řádek bez DPH, nedaňový řádek, není plnění, odpočet zálohy, odpočet nezdaněné zálohy, kauce, vratná záloha, místní poplatek, poplatek z pobytu, průběžná položka, bez daně, kód bez daně, osvobozeno, osvobozené plnění, pojištění, poštovné, kód neodpovídá daňové skupině, daňová skupina dává k datu jiný kód, řádek má jiný kód DPH, změna DUZP a kód DPH, řádek nemá kód DPH, chybí kód DPH, kód DPH není vyplněný, nevyplněný kód DPH, doklad nejde potvrdit, faktura od neplátce, dodavatel neplátce, třístranný obchod, řádek 26, řádek 30, řádek 31]
 related: [uctarna/datum-sazby-dph.md, uctarna/dph-podani.md, polozky/zalozeni-polozky.md, faktury-vydane/vystaveni-faktury.md, faktury-prijate/dokonceni-dokladu.md, posta/kontrola-vytezeni.md, co-dnes-nejde.md]
 ---
 
@@ -80,6 +80,27 @@ skupiny s mezerou v platnosti a u **Snížené sazby** na dokladech z let
 2015–2023, kdy platily dvě snížené sazby. Vyber kód ručně, nebo skupině
 doplň řádek pro to období (viz
 [Založení položky](../polozky/zalozeni-polozky.md)).
+
+**Po změně data řádek drží kód z jiného období skupiny.** Kód dostane
+řádek ve chvíli, kdy na něj vybereš položku — k tehdejšímu datu sazby.
+Když potom změníš **DUZP** (nebo jiné datum, podle kterého se sazba bere)
+a datum přejde přes hranici, od které skupina dává jiný kód, řádek si
+nechá ten původní. Shipard ho **sám nepřepíše** — změnil by částky
+dokladu, který už máš zkontrolovaný. Řekne ti to: doklad se uloží se
+žlutým pruhem **Uloženo, ale zkontroluj:** a zprávou *Řádek 2 (Káva):
+daňová skupina Nápoje dává k 20.12.2026 kód Tuzemsko/Výstup/Snížená,
+řádek má Tuzemsko/Výstup/Základní. Zkontroluj ho.* Totéž je napsané pod
+polem **Kód DPH** ve formuláři řádku.
+
+Je to upozornění, ne chyba — doklad jde uložit i dát **V pořádku**, a to
+i opakovaně; starý kód může být záměr (zdaněná záloha, dodání ještě ve
+starém režimu). Když záměr není, otevři řádek a vyber kód, který zpráva
+jmenuje. Cenu si zkontroluj také: počítala se sazbou původního kódu.
+Upozornění se týká jen kódu, který skupina sama někdy dává — kód, který
+jsi řádku vybral ručně jinak (přenesení daňové povinnosti, osvobození),
+Shipard nechá být. Potkáš ho u **vlastní skupiny**, která k určitému dni
+přechází z jednoho kódu na druhý; u základních skupin doklad po změně
+sazby nahlásí rovnou, že kód k datu nemá sazbu, a nepotvrdíš ho.
 
 **Položka nemá daňovou skupinu.** Kód na řádku se jejím výběrem nemění.
 Zůstal-li na řádku jiný kód než základní sazba — třeba po předchozí

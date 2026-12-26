@@ -97,7 +97,10 @@ změně sazby ten nový. Cena se vezme podle **Režimu DPH** dokladu: *Ze
 základu* cena bez DPH, *Z ceny celkem* cena s DPH. Má-li položka jen
 druhou z nich, Shipard cenu řádku dopočítá sazbou kódu, který řádek
 dostal. Položka za 35 Kč s daní tak na prodejce v cenách s DPH stojí
-přesně 35 Kč.
+přesně 35 Kč. Kód platí k datu, kdy jsi položku vybral: když datum
+dokladu potom posuneš přes den, od kterého skupina dává jiný kód, řádek
+se sám nezmění a doklad tě na to upozorní (viz
+[Řádek mimo DPH a řádek bez kódu DPH](../uctarna/kod-dph-radku.md)).
 
 **Položka bez skupiny kód DPH na řádku nemění.** Nový řádek má
 předvybranou základní sazbu a ta zůstane; když ale položku vyměníš za

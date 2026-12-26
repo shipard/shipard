@@ -1,6 +1,6 @@
 # Varování: kód DPH řádku neodpovídá daňové skupině po změně data (#223)
 
-**Stav:** naplánováno — upřesnění U37–U42 schválená 2026-12-25, připraveno k implementaci
+**Stav:** hotovo — 2026-12-26 (2 commity: pravidlo, varování dokladu a nápověda pole; dokumentace a nápověda); zbývá `ds-upgrade` zdrojů dat (dva nové texty nápovědy pole) a ruční proklik formuláře
 
 > Task pro Claude Code (2 commity). Design: issue #223 (D8, D10–D12).
 > Navazuje na `items-vat-groups-docs.md` (hotový). Doplněk po ověření
@@ -118,10 +118,30 @@ dokladů na pozadí.
 
 ## Hotovo když
 
-- [ ] cílené PHPUnit, integrační testy, celá unit sada
-- [ ] změna DUZP přes hranici vlastní skupiny ukáže varování při uložení
+- [x] cílené PHPUnit, integrační testy, celá unit sada
+- [x] změna DUZP přes hranici vlastní skupiny ukáže varování při uložení
       i při V pořádku a doklad jde potvrdit
-- [ ] ručně zvolený kód, který skupina nedává, varování nemá
-- [ ] základní skupina hlásí dál jen `vat_rate_missing`
-- [ ] prodejka z kasy a faktura z předpisu varování nemají
-- [ ] dokumentace a nápověda aktualizované, **Stav** a index tasků
+- [x] ručně zvolený kód, který skupina nedává, varování nemá
+- [x] základní skupina hlásí dál jen `vat_rate_missing`
+- [x] prodejka z kasy a faktura z předpisu varování nemají
+- [x] dokumentace a nápověda aktualizované, **Stav** a index tasků
+
+## Provedení (2026-12-26)
+
+- Pravidlo je `DocRowDefaults::staleGroupCode()`, kontrola dokladu
+  `DocDocument::validateVatGroupCodes()`, nápověda pole
+  `DocRowsForm::vatCodeHint()`; `VatGroupResolver` dostal
+  `givesCodeEver()` a `name()`.
+- Datum ve zprávě je ve tvaru obrazovky (`20.12.2026`, `DisplayDate`),
+  ne s mezerami jako v příkladu U42.
+- Testy validace dokladu jsou ve vlastní třídě
+  `DocDocumentVatGroupCodeTest`, integrační v
+  `tests/Integration/Docs/VatGroupCodeDateChangeTest.php`.
+- Varování jde validací dokladu i do odpovědi pokynu výměnného formátu
+  (`_resolve.issues`, cesta `rows.N.vat.code`). Faktura z předpisu ho
+  proto dostane, jen když řádek předpisu nese **výslovný** kód, který
+  skupina dává v jiném období (U37) — běh fakturace ani úhrada na kase
+  varování za selhání neberou.
+- Zbývá: `ds-upgrade` zdrojů dat kvůli textům `vatCode.groupChanged`
+  a `vatCode.groupChangedNoCode` (do té doby anglický fallback) a ruční
+  proklik formuláře.

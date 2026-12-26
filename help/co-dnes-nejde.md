@@ -194,6 +194,10 @@ DPH podle skupiny a cenu podle režimu DPH dostanou (viz
   skupinu i obě ceny přenášejí.
 - **Hotové doklady a řádky předpisů se zpětně nemění.** Změníš-li položce
   skupinu nebo cenu, platí to až pro řádky, na které ji vybereš potom.
+- **Po změně data dokladu se kód DPH řádku sám nepřepíše.** Když datum
+  přejde přes den, od kterého skupina položky dává jiný kód, řádek si
+  nechá původní kód i cenu a doklad na to jen upozorní — opravíš ho sám
+  (viz [Řádek mimo DPH a řádek bez kódu DPH](uctarna/kod-dph-radku.md)).
 
 **Výzvu k platbě od dodavatele Shipard z pošty sám nezaloží.** AI ji
 v poště pozná a dá ji na Dashboard do sekce **K vyřízení**, doklad z ní ale

@@ -85,6 +85,36 @@ nenabízí, odmítne až validace dokladu. Ručně zvolený a výslovně poslan�
 kód má vždy přednost — pravidla, kdy se výchozí kód použije, jsou v
 `docs/document-system.md` § 12c.
 
+**Kód platí k datu, ke kterému řádek vznikl** — změna data ho nepřepíše
+(#223 U37–U42). Když se datum sazby řádku potom posune přes hranici
+platnosti skupiny (typicky změna DUZP), řádku zůstane kód druhého období.
+U základních skupin to zachytí `vat_rate_missing` — jejich kódy na druhé
+straně hranice nemají sazbu. Potichu by to prošlo u **vlastní skupiny**,
+která přechází mezi kódy platnými v obou obdobích (zboží přeřazené k 1. 1.
+ze snížené sazby do základní); proto doklad hlásí varování
+`vat_code_group_changed` na `rows.N.vat_code`. Jediné místo pravidla je
+`DocRowDefaults::staleGroupCode()`:
+
+1. řádek prodeje v tuzemsku s položkou, která má daňovou skupinu;
+2. skupina k datu sazby řádku dává **jiný kód**, nebo žádný;
+3. kód řádku je kód, který **tatáž skupina dává v jiném období** v téže
+   zemi (`VatGroupResolver::givesCodeEver()`). Kód, který skupina nedává
+   nikdy, zvolil uživatel a varování nemá.
+
+Pravidlo čte jen současný stav dokladu, ne to, co se změnilo: varování
+trvá, dokud se řádek neopraví, a najde i doklad uložený dřív. Je to **vždy
+varování**, i při potvrzení — starý kód může být záměr — a kód ani cena
+řádku se samy nemění: změna by potichu posunula částky dokladu, který už
+uživatel zkontroloval. Nezdvojuje se: kód bez sazby k datu hlásí dál jen
+`vat_rate_missing`, řádek bez kódu jen `vat_code_missing`. Importní mód ho
+nehlásí (převzatý doklad je fakt), textové a kontační řádky se vynechávají.
+Zpráva jmenuje řádek sama — číslo, text a názvy kódů —, protože banner
+varování u `rows.*` popisek pole nemá. Kontrola (`DocDocument::
+validateVatGroupCodes()`) bere kontext hlavičky z ukládaných dat a položky
+se skupinami načítá hromadně; počet dotazů na počtu řádků nezávisí. Stejný
+důvod ukazuje nápověda pole Kód DPH ve formuláři řádku
+(`DocRowsForm::vatCodeHint()`); uložení řádku varování nepřidává.
+
 **Cena řádku jde podle režimu dokladu** (D7, § 2) — `DocRowDefaults::
 unitPriceFor()`, vždy **po** kódu (U23):
 
@@ -354,6 +384,7 @@ Kontroly (`DocDocument::validateVatRates()`, nálezy `VatRateDates`):
 | `vat_rate_missing` | kód DPH řádku (`rows.N.vat_code`) nebo řádku převzaté rekapitulace (`recap`) nemá k datu sazby sazbu | chyba při potvrzení dokladu, v importním módu a při uložení řádku ze sub-formuláře; v rozpracovaném dokladu (Koncept, V opravě) varování a procento řádku zůstává uložené |
 | `vat_rate_date_required` | zdroj 1 bez vyplněného data | chyba při potvrzení a v importním módu |
 | `vat_rate_date_late` | vlastní datum (dokladu nebo řádku) pozdější než automatické | varování, neblokuje |
+| `vat_code_group_changed` | řádek prodeje v tuzemsku (`rows.N.vat_code`) nese kód, který daňová skupina jeho položky dává v jiném období než k datu sazby řádku (§ 1.2; `validateVatGroupCodes()`) | varování vždy, i při potvrzení; importní mód ho nehlásí |
 
 Varování místo chyby v rozpracovaném dokladu je záměr: jinak by změna DPPD
 na hlavičce nešla uložit, dokud nejsou opravené řádky, a řádky (nabídka kódů)

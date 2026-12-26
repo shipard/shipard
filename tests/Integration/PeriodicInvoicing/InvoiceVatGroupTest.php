@@ -31,6 +31,8 @@ class InvoiceVatGroupTest extends IntegrationTestCase
 
     /** @var list<array<string, mixed>> řádky posledního pokynu z generátoru */
     private array $lastPayloadRows = [];
+    /** @var list<string> kódy nálezů posledního pokynu */
+    private array $lastIssueCodes = [];
 
     protected function setUp(): void
     {
@@ -64,6 +66,8 @@ class InvoiceVatGroupTest extends IntegrationTestCase
             [(float) $before->rows[0]['vat_pct'], (float) $after->rows[0]['vat_pct']],
         );
         $this->assertSame([100.0, 100.0], [(float) $before->rows[0]['unit_price'], (float) $after->rows[0]['unit_price']]);
+        // Kód je ze skupiny k datu faktury — varování o kódu jiného období nemá (#223 U37).
+        $this->assertNotContains('vat_code_group_changed', $this->lastIssueCodes);
     }
 
     public function testExplicitCodeOfThePrescriptionRowIsKept(): void
@@ -79,6 +83,9 @@ class InvoiceVatGroupTest extends IntegrationTestCase
 
         $this->assertSame(['code' => $standard], $this->lastPayloadRows[0]['vat']);
         $this->assertSame([$standard], array_column($saved->rows, 'vat_code'), 'skupina by k datu dala sníženou sazbu');
+        // Výslovný kód, který skupina dává až v dalším období: faktura
+        // vznikne a nese varování k řádku (#223 U37, U39).
+        $this->assertContains('vat_code_group_changed', $this->lastIssueCodes);
     }
 
     /** @return array<string, mixed> řádek předpisu, jak ho drží tabulka zdroje */
@@ -119,6 +126,7 @@ class InvoiceVatGroupTest extends IntegrationTestCase
             "Apply selhal: {$result->errorCode} — {$result->errorMessage}\n"
                 . json_encode($result->canonical['_resolve']['issues'] ?? [], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE),
         );
+        $this->lastIssueCodes = array_column($result->canonical['_resolve']['issues'] ?? [], 'code');
         return SavedDocument::load($this->db, (int) $result->savedId);
     }
 }
