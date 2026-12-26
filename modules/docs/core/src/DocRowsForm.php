@@ -13,6 +13,7 @@ use Shipard\Core\Form\SubtableCellFormatter;
 use Shipard\Core\Form\TableForm;
 use Shipard\Core\Settings\SettingsStore;
 use Shipard\Module\Docs\Core\Defaults\DocRowDefaults;
+use Shipard\Module\Docs\Core\Defaults\RowVatCode;
 use Shipard\Module\Docs\Core\Defaults\RowVatCodeSource;
 use Shipard\Module\Economy\Items\VatGroupDocument;
 use Shipard\Module\World\Vat\VatRateResolver;
@@ -708,6 +709,10 @@ class DocRowsForm extends TableForm
      * Nápověda pole Kód DPH u řádku prodeje v tuzemsku s položkou (#223 D12,
      * U22) — počítá se z toho, co řádek právě nese, ne z toho, co se stalo:
      *
+     *  - kód, který skupina položky dávala k jinému datu sazby (#223 U41):
+     *    tentýž důvod jako varování dokladu `vat_code_group_changed`
+     *    ({@see DocRowDefaults::staleGroupCode()}) — po otevření řádku je
+     *    jasné, co vybrat. Uložení řádku varování navíc nepřidává;
      *  - řádek bez kódu a daňová skupina položky k datu sazby kód nemá: proč
      *    je pole prázdné (název skupiny a datum);
      *  - položka bez skupiny a kód jiný než výchozí: výběr položky kód
@@ -726,6 +731,10 @@ class DocRowsForm extends TableForm
         $item = $this->rowDefaults()->item($data['item']);
         if ($item === null) {
             return null;
+        }
+        $stale = $this->rowDefaults()->staleGroupCode($data, $headContext);
+        if ($stale !== null) {
+            return $this->staleGroupCodeHint($stale, $data, $headContext);
         }
         $vatCode = $this->rowDefaults()->vatCodeFor($data, $headContext);
         $current = trim((string) ($data['vat_code'] ?? ''));
@@ -761,6 +770,39 @@ class DocRowsForm extends TableForm
             );
         }
         return null;
+    }
+
+    /**
+     * Nápověda u kódu, který skupina položky dávala k jinému datu (U41) —
+     * skupina, datum sazby řádku, kód skupiny k němu (nebo že žádný nemá)
+     * a kód řádku, jmény kódů.
+     *
+     * @param array<string, mixed> $data
+     * @param array<string, mixed>|null $headContext
+     */
+    private function staleGroupCodeHint(RowVatCode $expected, array $data, ?array $headContext): string
+    {
+        $codes = $this->resolveVatCodesForRow($headContext) ?? [];
+        $label = static fn (string $code): string => (string) ($codes[$code]['fullName'] ?? $codes[$code]['name'] ?? $code);
+        $params = [
+            'group'   => (string) $this->rowDefaults()->vatGroupName((int) $expected->vatGroup),
+            'date'    => (string) $this->formatDate($expected->date),
+            'current' => $label(trim((string) ($data['vat_code'] ?? ''))),
+        ];
+
+        return $expected->code === null
+            ? $this->formText(
+                'docs.core.formTexts',
+                'vatCode.groupChangedNoCode',
+                'Tax group {group} has no VAT code at {date}, the row has {current}. Check the code.',
+                $params,
+            )
+            : $this->formText(
+                'docs.core.formTexts',
+                'vatCode.groupChanged',
+                'Tax group {group} gives the code {expected} at {date}, the row has {current}. Check the code.',
+                $params + ['expected' => $label($expected->code)],
+            );
     }
 
     /**

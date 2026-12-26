@@ -20,11 +20,11 @@ class VatGroupResolverTest extends TestCase
     use VatGroupsConfig;
 
     private const GROUPS = [
-        ['id' => 1, 'system_code' => 'standard'],
-        ['id' => 2, 'system_code' => 'reduced'],
+        ['id' => 1, 'name' => 'Základní sazba', 'system_code' => 'standard'],
+        ['id' => 2, 'name' => 'Snížená sazba', 'system_code' => 'reduced'],
         // Vlastní skupina „Knihy“ — i v archivu dává kód dál.
-        ['id' => 5, 'system_code' => null, 'docState' => 80],
-        ['id' => 6, 'system_code' => ''],
+        ['id' => 5, 'name' => 'Knihy', 'system_code' => null, 'docState' => 80],
+        ['id' => 6, 'name' => ' ', 'system_code' => ''],
     ];
 
     private const ROWS = [
@@ -137,5 +137,47 @@ class VatGroupResolverTest extends TestCase
         }
         $resolver->preload([5, 6]);
         $this->assertSame(2, $store->queries);
+    }
+
+    /** U37: kód z jiného období skupiny × kód, který skupina nedává nikdy. */
+    public function testCustomGroupGivesACodeEverInAnyPeriodOfTheCountry(): void
+    {
+        $resolver = $this->resolver(new \stdClass());
+
+        $this->assertTrue($resolver->givesCodeEver(5, 'cz', 'cz-311'), 'kód období do konce roku 2023');
+        $this->assertTrue($resolver->givesCodeEver(5, 'CZ', ' cz-124 '), 'kód období od roku 2024');
+        $this->assertFalse($resolver->givesCodeEver(5, 'cz', 'cz-120'), 'kód, který skupina nedává');
+        $this->assertFalse($resolver->givesCodeEver(5, 'cz', 'sk-1'), 'kód řádku jiné země');
+        $this->assertTrue($resolver->givesCodeEver(5, 'sk', 'sk-1'));
+        $this->assertFalse($resolver->givesCodeEver(5, 'de', 'cz-311'), 'země bez řádku');
+        $this->assertFalse($resolver->givesCodeEver(5, 'cz', ''));
+    }
+
+    public function testBaseGroupGivesACodeEverByCountryConfiguration(): void
+    {
+        $resolver = $this->resolver(new \stdClass());
+
+        $this->assertTrue($resolver->givesCodeEver(1, 'cz', 'cz-120'));
+        $this->assertTrue($resolver->givesCodeEver(2, 'cz', 'cz-121'), 'i k datu, kdy skupina kód nemá');
+        $this->assertFalse($resolver->givesCodeEver(2, 'cz', 'cz-120'));
+        $this->assertFalse($resolver->givesCodeEver(2, 'cz', 'cz-311'));
+        $this->assertFalse($resolver->givesCodeEver(1, 'sk', 'cz-120'), 'země bez konfigurace DPH');
+        $this->assertFalse($resolver->givesCodeEver(99, 'cz', 'cz-120'), 'skupina, kterou číselník nezná');
+    }
+
+    public function testCodeEverAndNameWorkOverLoadedGroupsWithoutAQuery(): void
+    {
+        $resolver = $this->resolver($store = new \stdClass());
+
+        $resolver->preload([1, 5, 6, 99]);
+        $this->assertSame(2, $store->queries);
+
+        $this->assertTrue($resolver->givesCodeEver(5, 'cz', 'cz-311'));
+        $this->assertTrue($resolver->givesCodeEver(1, 'cz', 'cz-120'));
+        $this->assertSame('Knihy', $resolver->name(5));
+        $this->assertSame('Základní sazba', $resolver->name(1));
+        $this->assertNull($resolver->name(6), 'prázdný název');
+        $this->assertNull($resolver->name(99), 'skupina v číselníku není');
+        $this->assertSame(2, $store->queries, 'žádný dotaz navíc');
     }
 }

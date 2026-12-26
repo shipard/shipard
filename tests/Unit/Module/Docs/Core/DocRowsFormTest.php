@@ -639,11 +639,19 @@ class DocRowsFormTest extends TestCase
         12 => ['name' => 'Sešit', 'sales_price_no_vat' => '31.2500', 'sales_price_with_vat' => null, 'vat_group' => 2, 'unit' => null, 'item_type' => 1],
         15 => ['name' => 'Bez skupiny', 'sales_price_no_vat' => '200.0000', 'sales_price_with_vat' => null, 'vat_group' => null, 'unit' => null, 'item_type' => 0],
         16 => ['name' => 'Osiřelá', 'sales_price_no_vat' => '50.0000', 'sales_price_with_vat' => null, 'vat_group' => 9, 'unit' => null, 'item_type' => 0],
+        17 => ['name' => 'Káva', 'sales_price_no_vat' => '80.0000', 'sales_price_with_vat' => null, 'vat_group' => 3, 'unit' => null, 'item_type' => 1],
     ];
 
     private const VAT_GROUPS = [
         1 => ['system_code' => 'standard', 'name' => 'Základní sazba'],
         2 => ['system_code' => 'reduced', 'name' => 'Snížená sazba'],
+        // Vlastní skupina: do 30. 4. 2026 snížená sazba, od 1. 6. 2026 základní, květen bez kódu.
+        3 => ['system_code' => null, 'name' => 'Nápoje'],
+    ];
+
+    private const VAT_GROUP_ROWS = [
+        ['vat_group' => 3, 'country' => 'cz', 'valid_from' => null, 'valid_to' => '2026-04-30', 'vat_code' => 'cz-121'],
+        ['vat_group' => 3, 'country' => 'cz', 'valid_from' => '2026-06-01', 'valid_to' => null, 'vat_code' => 'cz-120'],
     ];
 
     /**
@@ -675,13 +683,21 @@ class DocRowsFormTest extends TestCase
         );
         $db->method('fetchAll')->willReturnCallback(
             static function (mixed ...$args): array {
-                if (!str_contains((string) ($args[0] ?? ''), '`economy_items_vat_groups`')) {
+                $sql = (string) ($args[0] ?? '');
+                $ids = array_map('intval', (array) ($args[1] ?? []));
+                if (str_contains($sql, '`economy_items_vat_group_rows`')) {
+                    return array_values(array_filter(
+                        self::VAT_GROUP_ROWS,
+                        static fn (array $row): bool => in_array($row['vat_group'], $ids, true),
+                    ));
+                }
+                if (!str_contains($sql, '`economy_items_vat_groups`')) {
                     return [];
                 }
                 $rows = [];
-                foreach ((array) ($args[1] ?? []) as $id) {
-                    if (isset(self::VAT_GROUPS[(int) $id])) {
-                        $rows[] = ['id' => (int) $id, 'system_code' => self::VAT_GROUPS[(int) $id]['system_code']];
+                foreach ($ids as $id) {
+                    if (isset(self::VAT_GROUPS[$id])) {
+                        $rows[] = ['id' => $id] + self::VAT_GROUPS[$id];
                     }
                 }
                 return $rows;
@@ -744,6 +760,59 @@ class DocRowsFormTest extends TestCase
             $this->assertSame($code, $result->data['vat_code']);
             $this->assertNull($this->findElement($result->formDefinition, 'vat_code')->hint);
         }
+    }
+
+    /**
+     * U41: řádek nese kód, který skupina položky dávala k jinému datu sazby —
+     * nápověda pole říká totéž co varování dokladu. Kód se sám nemění (U40).
+     */
+    public function testCodeOfAnotherPeriodOfTheGroupShowsHint(): void
+    {
+        // Řádek pořízený v dubnu (snížená sazba), DUZP posunuté do června.
+        $june = $this->formWithItems(['vat_duzp' => '2026-06-10', 'issue_date' => '2026-06-10']);
+        $definition = $june->buildFormDefinition(self::rowWithItem(17, ['id' => 5, 'vat_code' => 'cz-121']), false);
+        $this->assertSame(
+            'Tax group Nápoje gives the code Tuzemsko/Výstup/Základní at 2026-06-10,'
+            . ' the row has Tuzemsko/Výstup/Snížená. Check the code.',
+            $this->findElement($definition, 'vat_code')->hint,
+        );
+
+        // Opačný směr a mezera v platnosti skupiny.
+        $april = $this->formWithItems(['vat_duzp' => '2026-04-10', 'issue_date' => '2026-04-10']);
+        $hint = (string) $this->findElement(
+            $april->buildFormDefinition(self::rowWithItem(17, ['id' => 5, 'vat_code' => 'cz-120']), false),
+            'vat_code',
+        )->hint;
+        $this->assertStringContainsString('gives the code Tuzemsko/Výstup/Snížená at 2026-04-10', $hint);
+
+        $may = $this->formWithItems(['vat_duzp' => '2026-05-10', 'issue_date' => '2026-05-10']);
+        $this->assertSame(
+            'Tax group Nápoje has no VAT code at 2026-05-10, the row has Tuzemsko/Výstup/Základní. Check the code.',
+            $this->findElement(
+                $may->buildFormDefinition(self::rowWithItem(17, ['id' => 5, 'vat_code' => 'cz-120']), false),
+                'vat_code',
+            )->hint,
+        );
+    }
+
+    /** U37: kód skupiny k datu a kód, který skupina nedává nikdy, nápovědu nemají; ostatní nápovědy platí dál. */
+    public function testMatchingAndManuallyChosenCodeHaveNoGroupHint(): void
+    {
+        $june = $this->formWithItems(['vat_duzp' => '2026-06-10', 'issue_date' => '2026-06-10']);
+        foreach (['cz-120', 'cz-124'] as $code) {
+            $definition = $june->buildFormDefinition(self::rowWithItem(17, ['id' => 5, 'vat_code' => $code]), false);
+            $this->assertNull($this->findElement($definition, 'vat_code')->hint, $code);
+        }
+
+        // Mezera v platnosti a řádek bez kódu: dosavadní nápověda „skupina k datu kód nemá“.
+        $may = $this->formWithItems(['vat_duzp' => '2026-05-10', 'issue_date' => '2026-05-10']);
+        $definition = $may->buildFormDefinition(self::rowWithItem(17, ['id' => 5, 'vat_code' => null]), false);
+        $this->assertStringContainsString('has no VAT code at 2026-05-10. Choose the code yourself', (string) $this->findElement($definition, 'vat_code')->hint);
+
+        // Výběr položky kód přepíše kódem skupiny — nápověda zmizí.
+        $result = $june->recalculate('item', self::rowWithItem(17, ['vat_code' => 'cz-121']));
+        $this->assertSame('cz-120', $result->data['vat_code']);
+        $this->assertNull($this->findElement($result->formDefinition, 'vat_code')->hint);
     }
 
     /** Hotovo když: položka bez skupiny jen s cenou bez DPH v režimu ze základu je jako dřív. */

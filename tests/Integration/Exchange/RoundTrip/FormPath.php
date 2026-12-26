@@ -34,6 +34,14 @@ final class FormPath
     private readonly LookupRegistry $lookups;
     private readonly AuthContext $auth;
 
+    /**
+     * Varování posledního uložení nebo přechodu stavu (`warnings[]` odpovědi,
+     * `docs/edit-forms.md` kap. 8) — prázdné, když odpověď žádná nenesla.
+     *
+     * @var list<array{field: string, code: string, message: string}>
+     */
+    public array $lastWarnings = [];
+
     /** @param array<string, TableDefinition> $tables */
     public function __construct(
         private readonly DataSourceConnection $db,
@@ -102,10 +110,13 @@ final class FormPath
      */
     public function save(string $table, array $data, ?int $id = null): int
     {
-        $saved = self::data($this->controller->save(
+        $response = $this->controller->save(
             $table, $id, $this->request($data), $this->tables, $this->db, $this->config, $this->forms,
             $this->resolver, $this->lookups, 'cs', $this->documents, $this->dsConfig, $this->auth, $this->dispatcher,
-        ), "uložení {$table}");
+        );
+        $saved = self::data($response, "uložení {$table}");
+        $warnings = $response->getPayload()['data']['warnings'] ?? [];
+        $this->lastWarnings = is_array($warnings) ? array_values($warnings) : [];
         return (int) ($saved['id'] ?? $id ?? throw new \RuntimeException("Uložení {$table} nevrátilo id."));
     }
 

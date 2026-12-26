@@ -9,8 +9,11 @@ use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Document\Document;
 use Shipard\Core\Document\ValidationError;
 use Shipard\Core\Document\ValidationResult;
+use Shipard\Core\I18n\DisplayDate;
 use Shipard\Core\Numbering\SequenceCounter;
 use Shipard\Core\Numbering\SequenceStorage;
+use Shipard\Module\Docs\Core\Defaults\DocRowDefaults;
+use Shipard\Module\Docs\Core\Defaults\RowVatCode;
 use Shipard\Module\Docs\Core\Numbering\DocNumberFormula;
 use Shipard\Module\Economy\Codebooks\FiscalMonthLookup;
 use Shipard\Module\Economy\Codebooks\FiscalYearLookup;
@@ -207,6 +210,7 @@ abstract class DocDocument extends Document
         $this->validateReverseChargeSubjects($data, $result, $newState === 40);
         $this->validateVatCodesFilled($data, $result, $newState === 40);
         $this->validateVatRates($data, $result, $newState === 40 || $this->isLockExempt($data));
+        $this->validateVatGroupCodes($data, $result);
         $this->validateDeclaredRecap($data, $result);
         $this->validateTotalRounding($data, $result);
 
@@ -689,6 +693,111 @@ abstract class DocDocument extends Document
                 $this->addVatRateProblem($result, $problem, 'recap', "Rekapitulace DPH: {$message}.");
             }
         }
+    }
+
+    /**
+     * Kód DPH řádku neodpovídá daňové skupině položky k datu sazby (#223
+     * U37–U42): řádek dostal kód při výběru položky k tehdejšímu datu
+     * a změna data (typicky DUZP přes hranici platnosti skupiny) mu ho
+     * nechala. Nález `vat_code_group_changed` na `rows.{index}.vat_code` —
+     * **vždy varování**, i při potvrzení: starý kód může být záměr. Kód ani
+     * cena řádku se samy nepřepisují (U40).
+     *
+     * Kdy nález vzniká, říká jen {@see DocRowDefaults::staleGroupCode()} —
+     * prodej v tuzemsku, položka se skupinou, kód, který tatáž skupina dává
+     * v jiném období. Kód bez sazby k datu hlásí dál jen
+     * {@see validateVatRates()}, řádek bez kódu {@see validateVatCodesFilled()}.
+     * Importní mód nález nehlásí — převzatý doklad je fakt (U39).
+     *
+     * Kontext hlavičky je z **ukládaných** dat (DPPD už následuje DUZP).
+     * Položky a skupiny řádků se načtou hromadně, počet dotazů na počtu
+     * řádků nezávisí. Zpráva jmenuje řádek sama — banner varování u `rows.*`
+     * popisek pole nemá (U42).
+     *
+     * @param array<string, mixed> $data
+     */
+    protected function validateVatGroupCodes(array &$data, ValidationResult $result): void
+    {
+        if ((int) ($data['vat_mode'] ?? 1) === 0
+            || $this->isLockExempt($data)
+            || $this->db === null
+            || $this->config === null
+        ) {
+            return;
+        }
+        $resolved = $this->resolveVatCodesForDoc($data);
+        if ($resolved === null) {
+            return;
+        }
+        $context = DocHeadVatContext::fromHead($data, null, $this->config, $resolved['country']);
+        if (!DocRowDefaults::isDomesticSale($context)) {
+            return;
+        }
+        $rows = array_filter(
+            $this->resolveRowsForCompute($data),
+            static fn (mixed $row): bool => is_array($row)
+                && (int) ($row['row_kind'] ?? 1) === 1 && !empty($row['item']) && !empty($row['vat_code']),
+        );
+        if ($rows === []) {
+            return;
+        }
+
+        // Nová instance na každou validaci: pamatuje si položky a skupiny,
+        // které se mezi dvěma uloženími mohly změnit.
+        $defaults = new DocRowDefaults(new DataSourceConnection($this->db), $this->config);
+        $defaults->preload($rows);
+
+        foreach ($rows as $i => $row) {
+            $expected = $defaults->staleGroupCode($row, $context);
+            if ($expected === null) {
+                continue;
+            }
+            $result->addWarning(
+                "rows.{$i}.vat_code",
+                self::vatGroupCodeMessage(
+                    (int) $i + 1,
+                    $row,
+                    $expected,
+                    $defaults->vatGroupName((int) $expected->vatGroup),
+                    $resolved['codes'],
+                ),
+                'vat_code_group_changed',
+            );
+        }
+    }
+
+    /**
+     * Text nálezu `vat_code_group_changed` (U42): číslo řádku, jeho text
+     * a názvy kódů nese sama zpráva.
+     *
+     * @param array<string, mixed> $row
+     * @param array<string, array<string, mixed>> $vatCodes definice kódů DPH země
+     */
+    private static function vatGroupCodeMessage(
+        int $position,
+        array $row,
+        RowVatCode $expected,
+        ?string $groupName,
+        array $vatCodes,
+    ): string {
+        $label = static function (string $code) use ($vatCodes): string {
+            $definition = $vatCodes[$code] ?? [];
+            return (string) ($definition['fullName'] ?? $definition['name'] ?? $code);
+        };
+        $text = trim((string) ($row['description'] ?? ''));
+        if (mb_strlen($text) > 40) {
+            $text = rtrim(mb_substr($text, 0, 39)) . '…';
+        }
+        $date = (string) $expected->date;
+        $date = DisplayDate::date($date, 'cs') ?? $date;
+        $group = $groupName !== null ? "daňová skupina {$groupName}" : 'daňová skupina položky';
+        $current = $label(trim((string) ($row['vat_code'] ?? '')));
+
+        return "Řádek {$position}" . ($text !== '' ? " ({$text})" : '') . ": {$group} "
+            . ($expected->code !== null
+                ? "dává k {$date} kód {$label($expected->code)}, řádek má {$current}."
+                : "nemá k {$date} kód DPH, řádek má {$current}.")
+            . ' Zkontroluj ho.';
     }
 
     /** @param array{code: string, warning: bool} $problem */

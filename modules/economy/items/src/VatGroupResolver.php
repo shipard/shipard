@@ -23,7 +23,7 @@ use Shipard\Module\World\Vat\VatRateResolver;
  */
 class VatGroupResolver
 {
-    /** @var array<int, array{systemCode: ?string, rows: list<array{country: string, from: ?string, to: ?string, code: string}>}|null> */
+    /** @var array<int, array{name: string, systemCode: ?string, rows: list<array{country: string, from: ?string, to: ?string, code: string}>}|null> */
     private array $groups = [];
 
     public function __construct(
@@ -63,6 +63,45 @@ class VatGroupResolver
     }
 
     /**
+     * Dává skupina v zemi daný kód **kdykoli** — v kterémkoli období své
+     * platnosti (#223 U37)? Základní skupina podle konfigurace země, vlastní
+     * podle svých řádků. Odliší kód, který řádku dokladu zbyl z jiného data
+     * sazby, od kódu zvoleného ručně: ten skupina nedává nikdy. Skupina,
+     * kterou číselník nezná, nedává nic.
+     *
+     * Pracuje nad pamětí instance — po {@see preload()} bez dotazu.
+     */
+    public function givesCodeEver(int $vatGroupId, string $country, string $code): bool
+    {
+        $this->preload([$vatGroupId]);
+        $group = $this->groups[$vatGroupId] ?? null;
+        $code = trim($code);
+        if ($group === null || $code === '') {
+            return false;
+        }
+        $country = strtolower($country);
+
+        if ($group['systemCode'] !== null) {
+            $codes = $this->rates->getItemVatGroups($country)[$group['systemCode']]['codes'] ?? [];
+            return in_array($code, array_column($codes, 'code'), true);
+        }
+        foreach ($group['rows'] as $row) {
+            if ($row['country'] === $country && $row['code'] === $code) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Název skupiny z paměti instance; `null` = skupina v číselníku není nebo název nemá. */
+    public function name(int $vatGroupId): ?string
+    {
+        $this->preload([$vatGroupId]);
+        $name = trim((string) ($this->groups[$vatGroupId]['name'] ?? ''));
+        return $name !== '' ? $name : null;
+    }
+
+    /**
      * Načte skupiny, které instance ještě nezná, dvěma dotazy — seznam
      * skupin tak nestojí dotaz na řádek.
      *
@@ -87,11 +126,15 @@ class VatGroupResolver
 
         $custom = [];
         foreach ($this->db->fetchAll(
-            'SELECT `id`, `system_code` FROM `' . VatGroupDocument::TABLE . '` WHERE `id` IN %in',
+            'SELECT `id`, `name`, `system_code` FROM `' . VatGroupDocument::TABLE . '` WHERE `id` IN %in',
             $ids,
         ) as $row) {
             $systemCode = VatGroupCodeGenerator::systemCode($row);
-            $this->groups[(int) $row['id']] = ['systemCode' => $systemCode, 'rows' => []];
+            $this->groups[(int) $row['id']] = [
+                'name'       => (string) ($row['name'] ?? ''),
+                'systemCode' => $systemCode,
+                'rows'       => [],
+            ];
             if ($systemCode === null) {
                 $custom[] = (int) $row['id'];
             }

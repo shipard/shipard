@@ -82,6 +82,19 @@
             "name:cs": "Položka nemá daňovou skupinu, její výběr proto kód DPH nezměnil. Zkontrolujte ho.",
             "name:en": "The item has no tax group, so selecting it did not change the VAT code. Check the code."
         },
+        // Nápověda pole Kód DPH (#223 U41): řádek nese kód, který daňová
+        // skupina položky dávala k jinému datu sazby — týž důvod jako
+        // varování dokladu `vat_code_group_changed`.
+        "vatCode.groupChanged": {
+            "name": "Tax group {group} gives the code {expected} at {date}, the row has {current}. Check the code.",
+            "name:cs": "Daňová skupina {group} dává k {date} kód {expected}, řádek má {current}. Zkontrolujte ho.",
+            "name:en": "Tax group {group} gives the code {expected} at {date}, the row has {current}. Check the code."
+        },
+        "vatCode.groupChangedNoCode": {
+            "name": "Tax group {group} has no VAT code at {date}, the row has {current}. Check the code.",
+            "name:cs": "Daňová skupina {group} nemá k {date} kód DPH, řádek má {current}. Zkontrolujte ho.",
+            "name:en": "Tax group {group} has no VAT code at {date}, the row has {current}. Check the code."
+        },
         // Název kódu DPH s předmětem plnění tuzemského přenesení (#89 D14) —
         // řádek rekapitulace i buňka kódu DPH v řádcích dokladu.
         "recap.reverseChargeSubject": {

@@ -20,6 +20,9 @@ trait DefaultsFixtures
     /** @var list<array{sql: string, params: list<mixed>}> */
     protected array $queries = [];
 
+    /** @var list<string> dotazy na víc řádků (`fetchAll`) — hromadné načtení položek a skupin */
+    protected array $listQueries = [];
+
     protected function realConfig(): ConfigRuntime
     {
         $modules = dirname(__DIR__, 6) . '/modules';
@@ -41,9 +44,9 @@ trait DefaultsFixtures
      * @param array<string, mixed>|null $series řádek číselné řady (režim a výchozí druh dokladu)
      * @param array<int, array<string, mixed>> $docs id dokladu → řádek `docs_core_heads`
      * @param array<int, array<string, mixed>> $kinds id druhu dokladu → řádek `docs_core_kinds`
-     * @param array<int, array{system_code: ?string, rows?: list<array<string, mixed>>}> $vatGroups
+     * @param array<int, array{system_code: ?string, name?: string, rows?: list<array<string, mixed>>}> $vatGroups
      *     id daňové skupiny → systémový kód (základní skupina) nebo řádky vlastní skupiny
-     *     (`country`, `valid_from`, `valid_to`, `vat_code`)
+     *     (`country`, `valid_from`, `valid_to`, `vat_code`); `name` pro texty nálezů
      */
     protected function db(
         array $settings = [],
@@ -58,6 +61,7 @@ trait DefaultsFixtures
         array $vatGroups = [],
     ): DataSourceConnection {
         $this->queries = [];
+        $this->listQueries = [];
         $db = $this->createMock(DataSourceConnection::class);
         $db->method('fetchSingle')->willReturnCallback(
             static fn (mixed ...$args): mixed => array_key_exists((string) ($args[1] ?? ''), $settings)
@@ -87,10 +91,17 @@ trait DefaultsFixtures
             },
         );
         $db->method('fetchAll')->willReturnCallback(
-            static function (string $sql, mixed ...$params) use ($vatGroups): array {
+            function (string $sql, mixed ...$params) use ($vatGroups, $items): array {
+                $this->listQueries[] = $sql;
                 $ids = array_map('intval', (array) ($params[0] ?? []));
                 $rows = [];
                 foreach ($ids as $id) {
+                    if (str_contains($sql, '`economy_items`')) {
+                        if (isset($items[$id])) {
+                            $rows[] = ['id' => $id] + $items[$id];
+                        }
+                        continue;
+                    }
                     if (!isset($vatGroups[$id])) {
                         continue;
                     }
@@ -99,7 +110,11 @@ trait DefaultsFixtures
                             $rows[] = ['vat_group' => $id] + $row + ['valid_from' => null, 'valid_to' => null];
                         }
                     } elseif (str_contains($sql, '`economy_items_vat_groups`')) {
-                        $rows[] = ['id' => $id, 'system_code' => $vatGroups[$id]['system_code']];
+                        $rows[] = [
+                            'id'          => $id,
+                            'name'        => $vatGroups[$id]['name'] ?? '',
+                            'system_code' => $vatGroups[$id]['system_code'],
+                        ];
                     }
                 }
                 return $rows;

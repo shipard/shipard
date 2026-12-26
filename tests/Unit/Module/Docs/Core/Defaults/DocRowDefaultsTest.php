@@ -52,8 +52,8 @@ class DocRowDefaultsTest extends TestCase
     /** Skupiny: 1, 2 a 5 základní (kódy z konfigurace země), 3 a 4 vlastní. */
     private const VAT_GROUPS = [
         1 => ['system_code' => 'standard'],
-        2 => ['system_code' => 'reduced'],
-        3 => ['system_code' => null, 'rows' => [
+        2 => ['system_code' => 'reduced', 'name' => 'Snížená sazba'],
+        3 => ['system_code' => null, 'name' => 'Sezónní zboží', 'rows' => [
             ['country' => 'cz', 'valid_from' => '2026-01-01', 'valid_to' => '2026-03-31', 'vat_code' => 'cz-121'],
             ['country' => 'cz', 'valid_from' => '2026-09-01', 'vat_code' => 'cz-120'],
         ]],
@@ -562,5 +562,144 @@ class DocRowDefaultsTest extends TestCase
         $this->assertNull($defaults->unitPriceFor([], $this->head('invno')));
         $this->assertNull($defaults->unitPriceFor(['item' => 999], $this->head('invno')));
         $this->assertNull($defaults->unitPriceFor(['item' => 17, 'vat_code' => 'cz-120'], $this->head('invno')));
+    }
+
+    // ── Kód z jiného období skupiny (#223 U37, U38) ──────────────────────────
+
+    /** Faktura vydaná s datem sazby `$date`. @return array<string, mixed> */
+    private function saleAt(string $date, array $extra = []): array
+    {
+        return $this->head('invno', extra: $extra + ['issue_date' => $date, 'vat_duzp' => $date]);
+    }
+
+    /** Hranice platnosti vlastní skupiny přejetá oběma směry: řádek drží kód druhého období. */
+    public function testCodeOfAnotherPeriodOfTheGroupIsStaleInBothDirections(): void
+    {
+        $defaults = $this->defaults();
+
+        $before = $defaults->staleGroupCode(['item' => 13, 'vat_code' => 'cz-120'], $this->saleAt('2026-02-10'));
+        $this->assertNotNull($before, 'datum před hranicí, řádek má kód po ní');
+        $this->assertSame(RowVatCodeSource::Group, $before->source);
+        $this->assertSame(['cz-121', 3, '2026-02-10'], [$before->code, $before->vatGroup, $before->date]);
+
+        $after = $defaults->staleGroupCode(['item' => 13, 'vat_code' => 'cz-121'], $this->saleAt('2026-10-01'));
+        $this->assertNotNull($after, 'datum po hranici, řádek má kód před ní');
+        $this->assertSame(['cz-120', '2026-10-01'], [$after->code, $after->date]);
+
+        $this->assertNull($defaults->staleGroupCode(['item' => 13, 'vat_code' => 'cz-121'], $this->saleAt('2026-02-10')));
+        $this->assertNull($defaults->staleGroupCode(['item' => 13, 'vat_code' => 'cz-120'], $this->saleAt('2026-10-01')));
+        $this->assertSame('Sezónní zboží', $defaults->vatGroupName(3));
+        $this->assertNull($defaults->vatGroupName(9));
+    }
+
+    /** Mezera v platnosti: skupina k datu kód nemá, řádek drží kód některého jejího období. */
+    public function testGapInValidityWithACodeOfTheGroupIsStaleWithoutExpectedCode(): void
+    {
+        $defaults = $this->defaults();
+
+        foreach (['cz-121', 'cz-120'] as $code) {
+            $stale = $defaults->staleGroupCode(['item' => 13, 'vat_code' => $code], $this->saleAt('2026-06-10'));
+            $this->assertNotNull($stale, $code);
+            $this->assertSame(RowVatCodeSource::GroupWithoutCode, $stale->source);
+            $this->assertNull($stale->code);
+            $this->assertSame([3, '2026-06-10'], [$stale->vatGroup, $stale->date]);
+        }
+    }
+
+    /** Kód, který skupina nedává nikdy, zvolil uživatel — nález nemá ani při jiném kódu skupiny. */
+    public function testManuallyChosenCodeOutsideTheGroupIsNotStale(): void
+    {
+        $defaults = $this->defaults();
+
+        $this->assertNull($defaults->staleGroupCode(['item' => 13, 'vat_code' => 'cz-124'], $this->saleAt('2026-02-10')));
+        $this->assertNull($defaults->staleGroupCode(['item' => 13, 'vat_code' => 'cz-124'], $this->saleAt('2026-06-10')), 'mezera');
+        $this->assertNull($defaults->staleGroupCode(['item' => 10, 'vat_code' => 'cz-121'], $this->saleAt('2026-02-10')), 'základní skupina');
+        $this->assertNull($defaults->staleGroupCode(['item' => 13, 'vat_code' => 'cz-150'], $this->saleAt('2026-02-10')), 'přenesení');
+    }
+
+    public function testRowsThatTheGroupDoesNotDecideAreNotStale(): void
+    {
+        $defaults = $this->defaults();
+        $head = $this->saleAt('2026-02-10');
+
+        $this->assertNull($defaults->staleGroupCode(['item' => 15, 'vat_code' => 'cz-121'], $head), 'položka bez skupiny');
+        $this->assertNull($defaults->staleGroupCode(['vat_code' => 'cz-120'], $head), 'řádek bez položky');
+        $this->assertNull($defaults->staleGroupCode(['item' => 14, 'vat_code' => 'cz-120'], $head), 'skupina, kterou číselník nezná');
+        $this->assertNull($defaults->staleGroupCode(['item' => 13, 'vat_code' => 'cz-120', 'row_kind' => 0], $head), 'textový řádek');
+        $this->assertNull($defaults->staleGroupCode(['item' => 13, 'vat_code' => 'cz-120', 'acc_side' => 1], $head), 'řádek kontace');
+        $this->assertNull($defaults->staleGroupCode(['item' => 13, 'vat_code' => 'cz-120'], null), 'bez hlavičky');
+        $this->assertNull(
+            $defaults->staleGroupCode(['item' => 13, 'vat_code' => 'cz-120'], $this->saleAt('2026-02-10', ['vat_mode' => 0])),
+            'doklad Bez DPH',
+        );
+    }
+
+    /** Skupina platí jen pro prodej v tuzemsku (D10) — jinde se kód se skupinou neporovnává. */
+    public function testOutsideDomesticSaleNothingIsStale(): void
+    {
+        $defaults = $this->defaults();
+        $row = ['item' => 13, 'vat_code' => 'cz-120'];
+        $dates = ['issue_date' => '2026-02-10', 'vat_duzp' => '2026-02-10'];
+
+        $this->assertNull($defaults->staleGroupCode($row, $this->head('invni', extra: $dates)), 'přijatý doklad');
+        $this->assertNull($defaults->staleGroupCode($row, $this->head('invno', extra: $dates + ['vat_place' => 1])), 'plnění do EU');
+        $this->assertNull($defaults->staleGroupCode($row, $this->head('invno', extra: $dates + ['vat_place' => 2])), 'třetí země');
+        $this->assertNull($defaults->staleGroupCode($row, $this->head('invno', registration: null, extra: $dates)), 'bez země registrace');
+    }
+
+    /** Datum sazby řádku: vlastní datum dokladu, vlastní datum řádku a opravný doklad k původnímu plnění. */
+    public function testStaleCodeFollowsTheRateDateOfTheRow(): void
+    {
+        $defaults = $this->defaults();
+        $late = ['issue_date' => '2026-10-01', 'vat_duzp' => '2026-10-01'];
+
+        $document = $this->head('invno', extra: $late + ['vat_rate_source' => 1, 'vat_rate_date' => '2026-02-10']);
+        $this->assertSame('cz-121', $defaults->staleGroupCode(['item' => 13, 'vat_code' => 'cz-120'], $document)?->code);
+        $this->assertNull($defaults->staleGroupCode(['item' => 13, 'vat_code' => 'cz-121'], $document));
+
+        $rows = $this->head('invno', extra: $late + ['vat_rate_source' => 2]);
+        $own = $defaults->staleGroupCode(['item' => 13, 'vat_code' => 'cz-120', 'vat_rate_date' => '2026-03-31'], $rows);
+        $this->assertSame(['cz-121', '2026-03-31'], [$own?->code, $own?->date]);
+        $this->assertNull($defaults->staleGroupCode(['item' => 13, 'vat_code' => 'cz-120'], $rows), 'řádek bez data = automatika');
+        $this->assertSame('cz-120', $defaults->staleGroupCode(['item' => 13, 'vat_code' => 'cz-121'], $rows)?->code);
+
+        $corrective = $this->head('invno', extra: $late + ['corrective' => 1, 'corrected_doc_date' => '2026-02-10']);
+        $this->assertSame('2026-02-10', $defaults->staleGroupCode(['item' => 13, 'vat_code' => 'cz-120'], $corrective)?->date);
+        $this->assertNull($defaults->staleGroupCode(['item' => 13, 'vat_code' => 'cz-121'], $corrective), 'kód původního plnění');
+    }
+
+    /** U38: řádek bez kódu hlásí `vat_code_missing`, kód bez sazby k datu `vat_rate_missing` — tady nic. */
+    public function testMissingCodeAndCodeWithoutRateAreLeftToTheirOwnChecks(): void
+    {
+        $defaults = $this->defaults();
+
+        foreach ([null, '', '  '] as $code) {
+            $this->assertNull($defaults->staleGroupCode(['item' => 13, 'vat_code' => $code], $this->saleAt('2026-06-10')));
+        }
+        $this->assertNull($defaults->staleGroupCode(['item' => 13], $this->saleAt('2026-06-10')));
+        // Snížená sazba v letech 2015–2023: skupina kód nemá a `cz-121` nemá sazbu.
+        $this->assertNull($defaults->staleGroupCode(['item' => 11, 'vat_code' => 'cz-121'], $this->saleAt('2020-05-05')));
+    }
+
+    /** Hromadné načtení: jeden dotaz na položky a dva na skupiny, ať je řádků kolik chce. */
+    public function testPreloadLoadsItemsAndGroupsOfAllRowsAtOnce(): void
+    {
+        $defaults = $this->defaults();
+        $head = $this->saleAt('2026-02-10');
+        $rows = [];
+        foreach ([10, 11, 12, 13, 14, 15, 99, 13, 10] as $item) {
+            $rows[] = ['item' => $item, 'vat_code' => 'cz-120'];
+        }
+        $rows[] = ['row_kind' => 0];
+        $this->queries = [];
+
+        $defaults->preload($rows);
+        $this->assertCount(3, $this->listQueries, 'položky, skupiny, řádky vlastních skupin');
+
+        $stale = array_map(static fn (array $row): bool => $defaults->staleGroupCode($row, $head) !== null, $rows);
+        $this->assertSame([false, false, false, true, false, false, false, true, false, false], $stale, 'jen řádky vlastní skupiny 3');
+        $defaults->preload($rows);
+        $this->assertCount(3, $this->listQueries, 'známé položky a skupiny se znovu nenačítají');
+        $this->assertSame([], $this->queriesOn('economy_items'), 'žádný dotaz na položku po řádcích');
     }
 }

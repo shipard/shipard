@@ -49,9 +49,16 @@ use Shipard\Module\World\Vat\VatRateResolver;
  *    hlavičky (nikdy „Mimo DPH“);
  *  - cena: **nejdřív kód, potom cena** — doklad bere cenu položky podle
  *    svého režimu a chybějící dopočítá sazbou skutečného kódu řádku.
+ *
+ * Výchozí hodnota platí k datu sazby ve chvíli, kdy řádek vzniká. Že řádek
+ * po změně data drží kód jiného období své skupiny, říká
+ * {@see staleGroupCode()} (#223 U37) — nic nepřepisuje, jen to pojmenuje.
  */
 final class DocRowDefaults
 {
+    /** Sloupce karty položky, které řádek čte ({@see item()}, {@see preload()}). */
+    private const ITEM_COLUMNS = '`name`, `sales_price_no_vat`, `sales_price_with_vat`, `vat_group`, `unit`, `item_type`';
+
     /**
      * @var array<int, array{description: string, unit: ?int, item_type: ?int,
      *     price_no_vat: ?float, price_with_vat: ?float, vat_group: ?int}|null>
@@ -186,17 +193,69 @@ final class DocRowDefaults
             return $this->itemCache[$id];
         }
         $row = $this->db->fetchRow(
-            'SELECT `name`, `sales_price_no_vat`, `sales_price_with_vat`, `vat_group`, `unit`, `item_type`'
-            . ' FROM `economy_items` WHERE `id` = %i',
+            'SELECT ' . self::ITEM_COLUMNS . ' FROM `economy_items` WHERE `id` = %i',
             $id,
         );
-        if ($row === null) {
-            return $this->itemCache[$id] = null;
+
+        return $this->itemCache[$id] = $row !== null ? self::itemValues($row) : null;
+    }
+
+    /**
+     * Načte položky řádků a jejich daňové skupiny hromadně — jeden dotaz na
+     * položky, dva na skupiny, ať je řádků kolik chce. Volá ho kontrola
+     * celého dokladu před {@see staleGroupCode()}; co už instance zná, se
+     * znovu nenačítá.
+     *
+     * @param iterable<mixed> $rows řádky dokladu (sloupec `item`)
+     */
+    public function preload(iterable $rows): void
+    {
+        if ($this->db === null) {
+            return;
         }
+        $ids = [];
+        foreach ($rows as $row) {
+            $id = is_array($row) ? (int) ($row['item'] ?? 0) : 0;
+            if ($id > 0 && !array_key_exists($id, $this->itemCache)) {
+                $ids[$id] = true;
+            }
+        }
+        if ($ids !== []) {
+            $ids = array_keys($ids);
+            foreach ($ids as $id) {
+                $this->itemCache[$id] = null;
+            }
+            foreach ($this->db->fetchAll(
+                'SELECT `id`, ' . self::ITEM_COLUMNS . ' FROM `economy_items` WHERE `id` IN %in',
+                $ids,
+            ) as $item) {
+                $this->itemCache[(int) $item['id']] = self::itemValues($item);
+            }
+        }
+
+        $groups = [];
+        foreach ($rows as $row) {
+            $group = is_array($row) ? ($this->itemCache[(int) ($row['item'] ?? 0)]['vat_group'] ?? null) : null;
+            if ($group !== null) {
+                $groups[$group] = true;
+            }
+        }
+        if ($groups !== []) {
+            $this->vatGroups()?->preload(array_keys($groups));
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $row řádek `economy_items` (sloupce {@see ITEM_COLUMNS})
+     * @return array{description: string, unit: ?int, item_type: ?int,
+     *     price_no_vat: ?float, price_with_vat: ?float, vat_group: ?int}
+     */
+    private static function itemValues(array $row): array
+    {
         // Cena 0 na kartě = nevyplněná (řádek by jinak dostal cenu 0 místo prázdné).
         $price = static fn (mixed $value): ?float => (float) ($value ?? 0) !== 0.0 ? (float) $value : null;
 
-        return $this->itemCache[$id] = [
+        return [
             'description'    => (string) ($row['name'] ?? ''),
             'unit'           => !empty($row['unit']) ? (int) $row['unit'] : null,
             'item_type'      => isset($row['item_type']) && $row['item_type'] !== '' ? (int) $row['item_type'] : null,
@@ -240,6 +299,59 @@ final class DocRowDefaults
                 : RowVatCode::groupWithoutCode($vatGroup, $date);
         }
         return RowVatCode::default($this->firstOfferedVatCode($row, $headContext));
+    }
+
+    /**
+     * Nese řádek kód DPH, který jeho daňová skupina dávala k **jinému datu**
+     * (#223 U37, U38)? Jediné místo pravidla — čte ho kontrola dokladu
+     * (`vat_code_group_changed`) i nápověda pole Kód DPH; vlastní podmínky
+     * nemají. Čte jen to, co řádek a hlavička právě nesou, ne co se změnilo:
+     * nález trvá, dokud se řádek neopraví.
+     *
+     * Nález je, když zároveň:
+     *
+     *  - jde o položkový řádek prodeje v tuzemsku s položkou, která má
+     *    daňovou skupinu (o kódu rozhoduje skupina — {@see vatCodeFor()});
+     *  - skupina k datu sazby řádku dává **jiný kód**, nebo žádný;
+     *  - kód řádku je kód, který **tatáž skupina dává v jiném období** v téže
+     *    zemi. Kód, který skupina nedává nikdy, zvolil uživatel a nález nemá.
+     *
+     * Bez zdvojení (U38): řádek bez kódu hlásí jen `vat_code_missing` a kód
+     * bez sazby k datu jen `vat_rate_missing` — tady nález nemají. Textový
+     * a kontační řádek také ne.
+     *
+     * @param array<string, mixed> $row sloupce řádku (`item`, `vat_code`, při zdroji 2 `vat_rate_date`)
+     * @param array<string, mixed>|null $headContext {@see DocHeadVatContext}
+     * @return RowVatCode|null co skupina dává k datu sazby řádku — skupina,
+     *     datum a očekávaný kód (`null` = skupina k datu kód nemá); `null` = bez nálezu
+     */
+    public function staleGroupCode(array $row, ?array $headContext): ?RowVatCode
+    {
+        if ((int) ($row['row_kind'] ?? 1) !== 1 || empty($row['item']) || $this->isContation($row)) {
+            return null;
+        }
+        $current = trim((string) ($row['vat_code'] ?? ''));
+        if ($current === '') {
+            return null;
+        }
+        $expected = $this->vatCodeFor($row, $headContext);
+        if (!$expected->decidedByGroup() || $expected->code === $current) {
+            return null;
+        }
+        $country = (string) ($headContext['country'] ?? '');
+        $rates = $this->rates();
+        if ($rates === null || VatRateDates::pct($rates, $country, $current, $expected->date) === null) {
+            return null;
+        }
+        return $this->vatGroups()?->givesCodeEver((int) $expected->vatGroup, $country, $current) === true
+            ? $expected
+            : null;
+    }
+
+    /** Název daňové skupiny pro text nálezu; `null` = skupina v číselníku není. */
+    public function vatGroupName(int $vatGroupId): ?string
+    {
+        return $this->vatGroups()?->name($vatGroupId);
     }
 
     /**
