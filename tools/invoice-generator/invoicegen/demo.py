@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
+from .barcodepage import barcode_page
 from .catalogs import Catalogs, load_catalogs
 from .datasetio import (
     MODULE_SECTIONS, SECTIONS, SETUP_TABLES, SyncResult, dumps_dataset, file_name, manifest, sync_tree,
@@ -56,6 +57,10 @@ class DemoSummary:
     # Souhrn ekonomiky příběhu (D25) ze stejných záznamů jako soubory; příběh
     # prodejny doklady nemá, takže ani souhrn.
     economy: EconomySummary | None
+    # Stránka s čárovými kódy příběhu prodejny: cesta a zda se zapsala
+    # (None = nesestavovala se — příběh firmy, nebo ji volající nechtěl).
+    barcode_page: Path | None = None
+    barcode_page_written: bool = False
 
 
 def _templates(directory: Path) -> dict[str, str]:
@@ -188,8 +193,15 @@ def build_register_files(story: RegisterStory, catalogs: Catalogs) -> tuple[dict
     return files, counts
 
 
+def _write_if_changed(path: Path, data: bytes) -> bool:
+    if path.is_file() and path.read_bytes() == data:
+        return False
+    path.write_bytes(data)
+    return True
+
+
 def _build_register_dataset(story_dir: Path, out_dir: Path, catalogs: Catalogs, *, repo_root: Path,
-                            anchor: date | None) -> DemoSummary:
+                            anchor: date | None, barcode_page_path: Path | None) -> DemoSummary:
     story = load_register_story(
         story_dir, catalogs, anchor=anchor,
         reserved_demo=load_jsonc(repo_root / DEMO_IDENTITIES),
@@ -198,14 +210,23 @@ def _build_register_dataset(story_dir: Path, out_dir: Path, catalogs: Catalogs, 
     files, counts = build_register_files(story, catalogs)
     out_dir.mkdir(parents=True, exist_ok=True)
     sync = sync_tree(out_dir, files, managed=REGISTER_MANAGED)
-    return DemoSummary(story=story, counts=counts, rendered=0, reused=0, sync=sync, out_dir=out_dir, economy=None)
+    # Stránka patří k příběhu, ne do sady — sada má být shodná s exportem (U17).
+    page_written = (barcode_page_path is not None
+                    and _write_if_changed(barcode_page_path, barcode_page(story, catalogs).encode("utf-8")))
+    return DemoSummary(story=story, counts=counts, rendered=0, reused=0, sync=sync, out_dir=out_dir, economy=None,
+                       barcode_page=barcode_page_path, barcode_page_written=page_written)
 
 
 def build_demo_dataset(story_dir: Path, out_dir: Path, *, repo_root: Path, anchor: date | None = None,
-                       state_path: Path | None = None, force: bool = False, render=None) -> DemoSummary:
+                       state_path: Path | None = None, force: bool = False, render=None,
+                       barcode_page_path: Path | None = None) -> DemoSummary:
+    """Sestaví sadu z příběhu. `barcode_page_path` = kam zapsat stránku
+    s čárovými kódy příběhu prodejny (jen při změně bajtů); příběh firmy
+    ji nemá a cestu ignoruje."""
     catalogs = load_catalogs(repo_root)
     if story_kind(story_dir) == KIND_REGISTER:
-        return _build_register_dataset(story_dir, out_dir, catalogs, repo_root=repo_root, anchor=anchor)
+        return _build_register_dataset(story_dir, out_dir, catalogs, repo_root=repo_root, anchor=anchor,
+                                       barcode_page_path=barcode_page_path)
     story = load_story(
         story_dir, catalogs, anchor=anchor,
         reserved_demo=load_jsonc(repo_root / DEMO_IDENTITIES),

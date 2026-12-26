@@ -141,6 +141,10 @@ class RegisterStoryValidationTest(unittest.TestCase):
         self.edit("items.jsonc", '"barcode": 250', '"barcode": "2000000002507"')
         self.assert_problem("barcode")
 
+    def test_barcode_reserved_for_the_unknown_code(self) -> None:
+        self.edit("items.jsonc", '"barcode": 250', '"barcode": 9999999999')
+        self.assert_problem("vyhrazený pro neznámý kód")
+
     def test_unknown_vat_group(self) -> None:
         self.edit("items.jsonc", '"vatGroup": "vlastni"', '"vatGroup": "cizi"')
         self.assert_problem("cizi")

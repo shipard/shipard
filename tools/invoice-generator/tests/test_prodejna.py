@@ -4,14 +4,16 @@ sestaví."""
 
 from __future__ import annotations
 
+import re
 import tempfile
 import unittest
 from datetime import date
 from pathlib import Path
 
+from invoicegen.barcodepage import PAGE_FILE, barcode_page
 from invoicegen.catalogs import load_catalogs
 from invoicegen.demo import build_demo_dataset
-from invoicegen.ean import ean_valid
+from invoicegen.ean import UNKNOWN_SEQUENCE, ean_valid, internal_ean
 from invoicegen.jsonc import load_jsonc
 from invoicegen.registerstory import load_register_story
 from tests.fixtures import REPO_ROOT
@@ -140,6 +142,21 @@ class ProdejnaDatasetTest(unittest.TestCase):
             self.assertEqual(sorted(built), sorted(committed))
             self.assertEqual([], [name for name in built if built[name] != committed[name]],
                              "sada se liší od příběhu — spusť demo/datasets/build.py --story prodejna")
+
+    def test_committed_barcode_page_is_what_the_story_builds(self) -> None:
+        story = load_register_story(
+            STORY_DIR, CATALOGS,
+            reserved_demo=load_jsonc(REPO_ROOT / "demo" / "invoices" / "suppliers.jsonc"),
+            reserved_corpus=load_jsonc(REPO_ROOT / "tests" / "corpus" / "cz" / "identities.jsonc"),
+        )
+        page = (STORY_DIR / PAGE_FILE).read_text(encoding="utf-8")
+        self.assertEqual(barcode_page(story, CATALOGS), page,
+                         "stránka se liší od příběhu — spusť demo/datasets/build.py --story prodejna")
+        codes = re.findall(r'aria-label="EAN (\d{13})"', page)
+        self.assertEqual(sorted(i.ean for i in story.items.values() if i.ean) + [internal_ean(UNKNOWN_SEQUENCE)],
+                         sorted(codes[:-1]) + codes[-1:], "každá položka s kódem jednou, neznámý kód poslední")
+        self.assertNotIn(codes[-1], {i.ean for i in story.items.values()})
+        self.assertFalse((DATASET_DIR / PAGE_FILE).exists(), "stránka patří k příběhu, sada je shodná s exportem")
 
     def test_manifest_names_the_addon(self) -> None:
         manifest = load_jsonc(DATASET_DIR / "manifest.jsonc")

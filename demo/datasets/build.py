@@ -26,6 +26,7 @@ BASE_DIR = Path(__file__).resolve().parent
 REPO_ROOT = BASE_DIR.parents[1]
 sys.path.insert(0, str(REPO_ROOT / "tools" / "invoice-generator"))
 
+from invoicegen.barcodepage import PAGE_FILE  # noqa: E402
 from invoicegen.datasetio import DatasetBuildError  # noqa: E402
 from invoicegen.demo import build_demo_dataset  # noqa: E402
 from invoicegen.economy import format_summary  # noqa: E402
@@ -82,7 +83,8 @@ def main(argv: list[str] | None = None) -> int:
         state_path = out_dir.parent / f"{out_dir.name}.build-state.json"
     try:
         summary = build_demo_dataset(story_dir, out_dir, repo_root=REPO_ROOT, anchor=args.anchor,
-                                     state_path=state_path, force=args.force)
+                                     state_path=state_path, force=args.force,
+                                     barcode_page_path=story_dir / PAGE_FILE)
     except (StoryError, ExpandError, DatasetBuildError) as e:
         print(str(e), file=sys.stderr)
         return 1
@@ -97,6 +99,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"  PDF: {summary.rendered} renderováno, {summary.reused} beze změny")
     print(f"  soubory: {len(summary.sync.written)} zapsáno, {len(summary.sync.unchanged)} beze změny, "
           f"{len(summary.sync.removed)} smazáno → {summary.out_dir}")
+    if summary.barcode_page is not None:
+        state = "zapsána" if summary.barcode_page_written else "beze změny"
+        print(f"  stránka s čárovými kódy: {state} → {summary.barcode_page}")
     if summary.economy is not None:
         print("  ekonomika příběhu (D25):")
         for line in format_summary(summary.economy):

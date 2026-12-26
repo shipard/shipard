@@ -8,6 +8,9 @@ from __future__ import annotations
 INTERNAL_PREFIX = "20"
 SEQUENCE_DIGITS = 12 - len(INTERNAL_PREFIX)
 MAX_SEQUENCE = 10 ** SEQUENCE_DIGITS - 1
+# Pořadové číslo, které žádná položka nést nesmí — stránka s čárovými kódy
+# z něj dělá „neznámý kód“ pro ověření hlášky kasy.
+UNKNOWN_SEQUENCE = MAX_SEQUENCE
 
 
 def check_digit(first12: str) -> int:

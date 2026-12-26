@@ -22,7 +22,7 @@ from .catalogs import Catalogs
 from .checks import validate_identities
 from .collation import czech_key, robust_order
 from .datasetio import SETUP_FORMAT, SETUP_TABLES
-from .ean import MAX_SEQUENCE, internal_ean
+from .ean import MAX_SEQUENCE, UNKNOWN_SEQUENCE, internal_ean
 from .story import (
     ITEM_CODE_PATTERN, KIND_REGISTER, LANGUAGES, PARTNER_KEY_PATTERN, Item, Party, StoryError, _header, _identity,
     _is_amount, _is_int, _is_text, _load_file, _load_setup, _overlap_with_corpus, _person_ids, _Problems,
@@ -242,6 +242,8 @@ def _items(raw, problems: _Problems, catalogs: Catalogs, setup: dict[str, dict],
         if barcode is not None:
             if not _is_int(barcode) or not 1 <= barcode <= MAX_SEQUENCE:
                 problems.add(where, f"barcode musí být pořadové číslo 1..{MAX_SEQUENCE} (kontrolní číslici dopočítá generátor)")
+            elif barcode == UNKNOWN_SEQUENCE:
+                problems.add(where, f"barcode {barcode} je vyhrazený pro neznámý kód na stránce s čárovými kódy")
             elif barcode in barcodes:
                 problems.add(where, f"barcode {barcode} má už položka {barcodes[barcode]} — dva stejné čárové kódy")
             else:
