@@ -14,6 +14,7 @@ use Shipard\Core\Document\DocumentRegistry;
 use Shipard\Core\Module\ModuleClassLoader;
 use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Module\ModulePolicy;
+use Shipard\Core\Server\DataSourceUpgradeLock;
 use Shipard\Module\Core\Attachments\AttachmentService;
 use Shipard\Module\Core\Exchange\Dataset\DatasetManifest;
 use Shipard\Module\Core\Exchange\Dataset\DatasetReader;
@@ -53,12 +54,55 @@ class TestableDatasetSeedCommand extends DatasetSeedCommand
     /** @var list<SectionSeeder> */
     public array $seeders = [];
 
+    /** Kolikrát si příkaz řekl o zámek zdroje dat (U20) — na vývojovém serveru nikdy. */
+    public int $lockRequests = 0;
+    /** Zavolá se těsně před vznikem zámku — změna `main.json`, kterou příkaz smí vidět až pod ním. */
+    public ?\Closure $beforeLock = null;
+    /** Držel příkaz zámek, když běžel reset / seed? */
+    public ?bool $lockedDuringReset = null;
+    public ?bool $lockedDuringSeed = null;
+
     public function __construct(
-        DataSourceConfig $dsConfig,
+        ?DataSourceConfig $dsConfig,
         DataSourceConnection $dsConnection,
         private readonly string $dsDir,
     ) {
         parent::__construct($dsConfig, $dsConnection);
+    }
+
+    protected function createUpgradeLock(string $dsDir): DataSourceUpgradeLock
+    {
+        $this->lockRequests++;
+        if ($this->beforeLock !== null) {
+            ($this->beforeLock)();
+        }
+        return DataSourceUpgradeLock::forDataSource($dsDir, $this->runDir());
+    }
+
+    protected function lockTimeoutSeconds(): int
+    {
+        return 0;
+    }
+
+    public function runDir(): string
+    {
+        return dirname($this->dsDir) . '/run';
+    }
+
+    /** Zámek zdroje dat drží někdo jiný než nový popisovač — tedy tento proces. */
+    public function lockIsHeld(): bool
+    {
+        $files = glob($this->runDir() . '/' . DataSourceUpgradeLock::FILE_PREFIX . '*.lock') ?: [];
+        if ($files === []) {
+            return false;
+        }
+        $handle = fopen($files[0], 'c');
+        $free = flock($handle, LOCK_EX | LOCK_NB);
+        if ($free) {
+            flock($handle, LOCK_UN);
+        }
+        fclose($handle);
+        return !$free;
     }
 
     protected function getDataSourceDir(): string
@@ -121,6 +165,7 @@ class TestableDatasetSeedCommand extends DatasetSeedCommand
     {
         $this->resetRuns++;
         $this->order[] = 'reset';
+        $this->lockedDuringReset = $this->lockIsHeld();
         return $this->resetResult;
     }
 
@@ -169,6 +214,7 @@ class TestableDatasetSeedCommand extends DatasetSeedCommand
 
     protected function createSeeders(SeedContext $ctx): array
     {
+        $this->lockedDuringSeed = $this->lockIsHeld();
         return $this->seeders;
     }
 }
@@ -178,6 +224,8 @@ class DatasetSeedCommandTest extends TestCase
     private string $tmp;
     private string $dsDir;
     private string $setDir;
+    /** Co mock konfigurace odpoví na `productionResetReason()` — `null` = ostrý zdroj dat. */
+    private ?string $resetReason = null;
 
     protected function setUp(): void
     {
@@ -240,7 +288,8 @@ class DatasetSeedCommandTest extends TestCase
 
     public function testProductionSeedMarksFreeWithoutAServerAiLine(): void
     {
-        // Platí v obou režimech (zdroj s enableReset na produkci); řádek Server AI jen ve vývoji.
+        // Platí v obou režimech (zkušební zdroj dat na produkci); řádek Server AI jen ve vývoji.
+        $this->resetReason = 'trial mode';
         $cmd = $this->command();
         $cmd->serverMode = 'production';
         $tester = new CommandTester($cmd);
@@ -359,6 +408,142 @@ class DatasetSeedCommandTest extends TestCase
     }
 
     /** @param list<string> $modules přímé moduly zdroje dat */
+    // ── produkční server a režim zdroje dat (#56 D13, U20) ───────────────────
+
+    /** @return array<string, array{array<string, bool>}> */
+    public static function seedVariants(): array
+    {
+        return [
+            'with reset' => [[]],
+            '--no-reset' => [['--no-reset' => true]],
+        ];
+    }
+
+    /**
+     * @param array<string, bool> $options
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('seedVariants')]
+    public function testProductionLiveDataSourceIsRefusedBeforeAnyChange(array $options): void
+    {
+        $before = (string) file_get_contents($this->dsDir . '/config/main.json');
+        $cmd = $this->command();
+        $cmd->serverMode = 'production';
+        $cmd->settingsTable = false; // čerstvý zdroj dat by jinak dostal ds-upgrade
+        $tester = new CommandTester($cmd);
+
+        // Bez --yes: odmítnutí musí přijít dřív než potvrzovací dotaz.
+        $exit = $tester->execute(['path' => $this->setDir] + $options);
+
+        $display = $tester->getDisplay();
+        $this->assertSame(Command::FAILURE, $exit, $display);
+        $this->assertStringContainsString('Refusing to seed a dataset into a live data source on a production server', $display);
+        $this->assertStringContainsString('shpd-ds ds-mode', $display);
+        $this->assertStringNotContainsString('[y/N]', $display);
+        $this->assertSame([], $cmd->order, 'žádný upgrade, nastavení, reset ani zápis main.json');
+        $this->assertSame(-1, $cmd->settingsApplied, 'nastavení firmy ze sady se nezapsalo');
+        $this->assertSame(0, $cmd->upgradeRuns);
+        $this->assertSame([], $cmd->enabled);
+        $this->assertSame([], $cmd->marked);
+        $this->assertSame([], $cmd->datasets);
+        $this->assertNull($cmd->lastMerge, 'seed nezačal');
+        $this->assertSame($before, (string) file_get_contents($this->dsDir . '/config/main.json'));
+        $this->assertFalse($cmd->lockIsHeld(), 'zámek je po odmítnutí volný');
+    }
+
+    /**
+     * @param array<string, bool> $options
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('seedVariants')]
+    public function testProductionTrialDataSourceSeedsUnderTheLock(array $options): void
+    {
+        $this->resetReason = 'trial mode';
+        $cmd = $this->command();
+        $cmd->serverMode = 'production';
+        $tester = new CommandTester($cmd);
+
+        $this->assertSame(Command::SUCCESS, $tester->execute(['path' => $this->setDir, '--yes' => true] + $options), $tester->getDisplay());
+        $this->assertSame(1, $cmd->lockRequests);
+        if ($options === []) {
+            $this->assertTrue($cmd->lockedDuringReset, 'reset běží pod zámkem nahrání');
+        } else {
+            $this->assertSame(0, $cmd->resetRuns);
+        }
+        $this->assertTrue($cmd->lockedDuringSeed, 'zámek platí do konce nahrání');
+        $this->assertFalse($cmd->lockIsHeld(), 'po doběhnutí je zámek volný');
+    }
+
+    public function testProductionModeIsReadUnderTheLock(): void
+    {
+        // Skutečný main.json: zdroj dat je při spuštění zkušební, než příkaz
+        // dostane zámek, přejde do ostrého provozu — nahrání ho nezmění.
+        $main = ['id' => 'abcd-efgh-ijkl-mnop', 'name' => 'Test DS', 'database_name' => 'd', 'database_user' => 'u', 'created' => '2026-01-01'];
+        $write = fn (array $extra) => file_put_contents($this->dsDir . '/config/main.json', json_encode($main + $extra));
+        $write(['operatingMode' => 'trial']);
+
+        $cmd = new TestableDatasetSeedCommand(null, $this->createMock(DataSourceConnection::class), $this->dsDir);
+        $cmd->setHelperSet(new HelperSet([new QuestionHelper()]));
+        $cmd->serverMode = 'production';
+        $cmd->beforeLock = static fn () => $write([]);
+        $tester = new CommandTester($cmd);
+
+        $this->assertSame(Command::FAILURE, $tester->execute(['path' => $this->setDir, '--yes' => true, '--no-reset' => true]));
+        $this->assertStringContainsString('Refusing to seed a dataset into a live data source', $tester->getDisplay());
+        $this->assertSame([], $cmd->order);
+        $this->assertNull($cmd->lastMerge);
+    }
+
+    public function testProductionRefusalNamesAnInvalidModeAndTheLegacyResetFlag(): void
+    {
+        $main = ['id' => 'abcd-efgh-ijkl-mnop', 'name' => 'Test DS', 'database_name' => 'd', 'database_user' => 'u', 'created' => '2026-01-01'];
+        file_put_contents($this->dsDir . '/config/main.json', json_encode($main + ['operatingMode' => 'trail', 'enableReset' => true]));
+
+        $cmd = new TestableDatasetSeedCommand(null, $this->createMock(DataSourceConnection::class), $this->dsDir);
+        $cmd->serverMode = 'production';
+        $tester = new CommandTester($cmd);
+
+        $this->assertSame(Command::FAILURE, $tester->execute(['path' => $this->setDir, '--yes' => true]));
+        $this->assertStringContainsString('operatingMode in config/main.json is invalid', $tester->getDisplay());
+        $this->assertStringContainsString('"enableReset" in config/main.json is no longer read', $tester->getDisplay());
+        $this->assertSame([], $cmd->order);
+    }
+
+    public function testProductionSeedIsRefusedWhileSomeoneElseHoldsTheLock(): void
+    {
+        $this->resetReason = 'trial mode';
+        $cmd = $this->command();
+        $cmd->serverMode = 'production';
+        $lockPath = $cmd->runDir() . '/' . DataSourceUpgradeLock::FILE_PREFIX . 'ds.lock';
+        mkdir(dirname($lockPath), 0755, true);
+        $other = fopen($lockPath, 'c');
+        $this->assertTrue(flock($other, LOCK_EX | LOCK_NB));
+
+        try {
+            $tester = new CommandTester($cmd);
+            $this->assertSame(Command::FAILURE, $tester->execute(['path' => $this->setDir, '--yes' => true]));
+            $this->assertStringContainsString('Another upgrade or module change of this data source is still running', $tester->getDisplay());
+            $this->assertStringContainsString('nothing was changed', $tester->getDisplay());
+            $this->assertSame([], $cmd->order);
+        } finally {
+            flock($other, LOCK_UN);
+            fclose($other);
+        }
+    }
+
+    /**
+     * @param array<string, bool> $options
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('seedVariants')]
+    public function testDevelopmentServerSeedsALiveDataSourceWithoutTheLock(array $options): void
+    {
+        // Na vývojovém serveru se nic nemění: ostrý zdroj dat jde nahrát a zámek se nebere.
+        $cmd = $this->command();
+        $tester = new CommandTester($cmd);
+
+        $this->assertSame(Command::SUCCESS, $tester->execute(['path' => $this->setDir, '--yes' => true] + $options), $tester->getDisplay());
+        $this->assertSame(0, $cmd->lockRequests);
+        $this->assertFalse($cmd->lockedDuringSeed);
+    }
+
     private function dsConfig(string $dsCountry = 'cz', bool $free = false, ?string $purpose = null, array $modules = []): DataSourceConfig
     {
         $dsConfig = $this->createMock(DataSourceConfig::class);
@@ -370,6 +555,7 @@ class DatasetSeedCommandTest extends TestCase
         $dsConfig->method('isFree')->willReturn($free);
         $dsConfig->method('getPurpose')->willReturn($purpose);
         $dsConfig->method('getModules')->willReturn($modules);
+        $dsConfig->method('productionResetReason')->willReturn($this->resetReason);
         return $dsConfig;
     }
 
@@ -565,26 +751,35 @@ class DatasetSeedCommandTest extends TestCase
         $this->assertStringContainsString('shpd-ds ds-module enable ' . self::ADDON, $display);
     }
 
-    public function testProductionServerThatWouldRefuseTheResetDoesNotEnableTheAddon(): void
+    public function testProductionLiveDataSourceGetsNoAddonAndATrialOneDoes(): void
     {
-        $cmd = $this->addonCommand();
-        $cmd->serverMode = 'production';
+        // U20: ostrý zdroj dat na produkci nahrání odmítne dřív, než doplněk
+        // zapne — s resetem i bez něj. Ve zkušebním režimu se doplněk zapne.
         try {
+            $cmd = $this->addonCommand();
+            $cmd->serverMode = 'production';
             $tester = new CommandTester($cmd);
             $exit = $tester->execute(['path' => $this->writeAddonSet(), '--yes' => true]);
-            // Bez resetu se doplněk zapnout smí.
+
             $merge = $this->addonCommand();
             $merge->serverMode = 'production';
             $mergeExit = (new CommandTester($merge))->execute(['path' => $this->writeAddonSet(), '--yes' => true, '--no-reset' => true]);
+
+            $this->resetReason = 'trial mode';
+            $trial = $this->addonCommand();
+            $trial->serverMode = 'production';
+            $trialExit = (new CommandTester($trial))->execute(['path' => $this->writeAddonSet(), '--yes' => true, '--no-reset' => true]);
         } finally {
             $this->restoreClassLoader();
         }
 
         $this->assertSame(Command::FAILURE, $exit);
         $this->assertSame([], $cmd->order);
-        $this->assertStringContainsString('reset tohoto zdroje dat server v režimu production odmítne', $tester->getDisplay());
-        $this->assertSame(Command::SUCCESS, $mergeExit);
-        $this->assertSame([[self::ADDON, false]], $merge->enabled);
+        $this->assertStringContainsString('Refusing to seed a dataset into a live data source', $tester->getDisplay());
+        $this->assertSame(Command::FAILURE, $mergeExit);
+        $this->assertSame([], $merge->enabled);
+        $this->assertSame(Command::SUCCESS, $trialExit);
+        $this->assertSame([[self::ADDON, false]], $trial->enabled);
     }
 
     public function testUnknownAddonAndSectionWithoutAddonFailInPreflight(): void

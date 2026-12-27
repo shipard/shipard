@@ -19,6 +19,7 @@ use Shipard\Core\Module\DataSourceAddons;
 use Shipard\Core\Module\ModuleLoader;
 use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Module\ModulePolicy;
+use Shipard\Core\Server\DataSourceUpgradeLock;
 use Shipard\Core\Server\MainConfigFile;
 use Shipard\Core\Server\MainConfigPatcher;
 use Shipard\Module\Base\Registry\Dataset\RegistrySeeder;
@@ -74,8 +75,8 @@ use Symfony\Component\Console\Question\ConfirmationQuestion;
  * Průběh: otevření sady → preflight (schémata, validátory, přílohy, země
  * sady vs. DS, doplňky z manifestu — nic se ještě nemění) → potvrzení → na
  * čerstvém DS bez schématu `ds-upgrade` → zapnutí chybějících doplňků →
- * nastavení ze sady → `ds-reset` (delegace, na produkci jen ve zkušebním režimu a v převodu;
- * `--no-reset` přeskočí a doplňuje do existujícího DS) → setup → fiskální
+ * nastavení ze sady → `ds-reset` (delegace; `--no-reset` přeskočí a doplňuje
+ * do existujícího DS — produkční pojistka níže platí pro obojí) → setup → fiskální
  * roky → účetní položky → persons → items → zakázky → karty majetku → docs →
  * evidence období → události majetku → banka → registry → mail → sekce
  * modulů. Nenulový exit code při jakékoli chybě záznamu. Testovatelné přes
@@ -83,7 +84,7 @@ use Symfony\Component\Console\Question\ConfirmationQuestion;
  * hasSettingsTable / applySettingsBeforeReset / createContext /
  * createSeeders / createPreflight / createSections / activeSections /
  * createAddons / enableAddon / reloadConfig / getServerMode /
- * serverOffersAi / markFree / now).
+ * serverOffersAi / markFree / now / createUpgradeLock / lockTimeoutSeconds).
  *
  * Doplňky a sekce modulů (#224 U2, U3): manifest jmenuje doplňky v `addons`.
  * Chybějící doplněk zapne nahrání jen zdroji dat s třídou `free` — přes
@@ -100,6 +101,16 @@ use Symfony\Component\Console\Question\ConfirmationQuestion;
  * se třída mění, proto přechod z `realCopy` nechce interaktivní potvrzení;
  * účel z titulku sady jen když zdroj dat žádný nemá. `--no-reset` třídu
  * ani účel nemění. Serverové AI připojení ve vývoji plyne z třídy (D9).
+ *
+ * Produkční server (#56 D13, U20): nahrání smí jen do zdroje dat ve zkušebním
+ * režimu nebo v převodu — i s `--no-reset`, které reset (a jeho pojistku)
+ * vůbec nevolá. Režim se ověří **před dotazem a před jakýmkoli zápisem**
+ * (nastavení ze sady se jinak zapisuje ještě před resetem), pod zámkem
+ * zdroje dat ({@see DataSourceUpgradeLock}), který příkaz drží do konce
+ * nahrání: zdroj dat, který mezitím přešel do ostrého provozu, se nezmění.
+ * `ds-upgrade`, `ds-module` i `ds-reset` uvnitř vezmou zámek znovu — je
+ * v procesu znovu vstupitelný. Na vývojovém serveru se zámek nebere a nic
+ * se nemění.
  *
  * Která sada ve zdroji dat je (#103 F6b D59): po úspěšném seedu s resetem
  * zapíše do `main.json` pole `dataset` `{name, hash, seededAt}` (hash =
@@ -251,6 +262,17 @@ class DatasetSeedCommand extends Command
     protected function now(): \DateTimeImmutable
     {
         return new \DateTimeImmutable();
+    }
+
+    /** Zámek zdroje dat — šev pro testy (adresář běhu mimo `/opt/shipard/run`). */
+    protected function createUpgradeLock(string $dsDir): DataSourceUpgradeLock
+    {
+        return DataSourceUpgradeLock::forDataSource($dsDir);
+    }
+
+    protected function lockTimeoutSeconds(): int
+    {
+        return DataSourceUpgradeLock::DEFAULT_TIMEOUT;
     }
 
     /** Server nabízí serverové AI připojení (režim development + uložený klíč) — jen pro souhrn. */
@@ -487,7 +509,59 @@ class DatasetSeedCommand extends Command
             $output->writeln('<error>Not a data source directory (config/main.json missing).</error>');
             return Command::FAILURE;
         }
+
+        // Vývojový server: beze změny, bez zámku (U20).
+        if ($this->getServerMode() !== 'production') {
+            return $this->runSeed($dsDir, false, $input, $output);
+        }
+
+        // Produkce: režim zdroje dat se čte až pod zámkem a zámek platí do
+        // konce nahrání — mezi kontrolou a zápisem tak zdroj dat nepřejde do
+        // ostrého provozu (U20).
+        try {
+            $lock = $this->createUpgradeLock($dsDir);
+            $acquired = $lock->acquire($this->lockTimeoutSeconds(), static function () use ($output): void {
+                $output->writeln('Waiting for another upgrade or module change of this data source to finish...');
+            });
+        } catch (\RuntimeException $e) {
+            $output->writeln('<error>Cannot take the data source upgrade lock: ' . $e->getMessage() . ' — check the run directory (shpd-server fix-permissions). Nothing was changed.</error>');
+            return Command::FAILURE;
+        }
+        if (!$acquired) {
+            $output->writeln(sprintf(
+                '<error>Another upgrade or module change of this data source is still running (lock %s) — nothing was changed. Try again when it finishes.</error>',
+                $lock->path(),
+            ));
+            return Command::FAILURE;
+        }
+        try {
+            return $this->runSeed($dsDir, true, $input, $output);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /** Nahrání samo; na produkčním serveru drží volající zámek zdroje dat. */
+    private function runSeed(string $dsDir, bool $production, InputInterface $input, OutputInterface $output): int
+    {
         $merge = (bool) $input->getOption('no-reset');
+
+        // 0. Produkční pojistka (U20) — dřív než sada, dotaz a první zápis:
+        // nastavení ze sady se zapisuje ještě před resetem a `--no-reset`
+        // reset s jeho pojistkou nevolá vůbec. Konfigurace se čte tady, pod
+        // zámkem.
+        $dsConfig = $this->dsConfig ?? new DataSourceConfig($dsDir);
+        if ($production && $dsConfig->productionResetReason() === null) {
+            $output->writeln('<error>Refusing to seed a dataset into a live data source on a production server — nothing was changed.</error>');
+            $output->writeln('dataset-seed is a development/testing tool — on a production server it runs only in a data source in the trial mode or in the conversion mode (shpd-ds ds-mode), also with --no-reset.');
+            if ($dsConfig->hasInvalidOperatingMode()) {
+                $output->writeln('<comment>operatingMode in config/main.json is invalid — the data source counts as live.</comment>');
+            }
+            if ($dsConfig->hasLegacyEnableResetFlag()) {
+                $output->writeln('<comment>"enableReset" in config/main.json is no longer read. For a disposable testing data source use: shpd-ds ds-mode trial</comment>');
+            }
+            return Command::FAILURE;
+        }
 
         // 1. Sada + preflight — před jakoukoli změnou DS. DataSourceConfig
         // čte jen main.json, takže země DS je k dispozici už tady (D24).
@@ -499,7 +573,6 @@ class DatasetSeedCommand extends Command
             return Command::FAILURE;
         }
 
-        $dsConfig = $this->dsConfig ?? new DataSourceConfig($dsDir);
         try {
             $sections = $this->createSections();
             $check = $this->createPreflight()->check(

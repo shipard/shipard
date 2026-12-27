@@ -1,6 +1,6 @@
 # Spustit ostrý provoz: `ds-mode live` (#56 D13, etapa 1b)
 
-**Stav:** naplánováno — zadání 2026-12-27 (#56 D13; U10–U20); `ds-operating-mode.md` hotový
+**Stav:** částečně — krok 0 hotový 2026-12-27 (U20: `dataset-seed` na produkci ověří režim pod zámkem dřív, než cokoli změní); zbývají kroky 1–5 (`goLiveHandlers`, nastavení firmy v resetu, služba `GoLive`, `ds-mode live`, dokumentace)
 
 > Zadání pro jednu session Claude Code. Design: #56 D13 (komentář
 > 2026-12-27). Když se zadání a kód nebo dokumentace rozcházejí, zastav se
