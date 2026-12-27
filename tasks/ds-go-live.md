@@ -1,6 +1,6 @@
 # Spustit ostrý provoz: `ds-mode live` (#56 D13, etapa 1b)
 
-**Stav:** naplánováno — zadání 2026-12-27 (#56 D13; U10–U19); až po `ds-operating-mode.md`
+**Stav:** naplánováno — zadání 2026-12-27 (#56 D13; U10–U20); `ds-operating-mode.md` hotový
 
 > Zadání pro jednu session Claude Code. Design: #56 D13 (komentář
 > 2026-12-27). Když se zadání a kód nebo dokumentace rozcházejí, zastav se
@@ -164,7 +164,24 @@ reset z aplikace (#56 D12).
 Z ostrého režimu se do zkušebního vrací jen `ds-mode trial` v terminálu.
 `ds-mode live` ho nenabízí a v nápovědě to stojí.
 
-## 6. Testy
+## 6. `dataset-seed` na ostrém zdroji dat (U20)
+
+Nález z ověření `ds-operating-mode.md`. Na produkci `dataset-seed` nad ostrým
+zdrojem dat skončí až na odmítnutém `ds-reset`. Předtím ale stihne přepsat
+nastavení firmy hodnotami ze sady (`applySettingsBeforeReset()`): název,
+začátek fiskálního roku, domácí měnu, osnovu i agendu DPH.
+`--no-reset` reset nevolá vůbec, takže do ostrého zdroje dat přidá ukázkové
+záznamy bez odporu.
+
+- Na produkčním serveru `dataset-seed` ověří režim
+  (`productionResetReason()`) **před dotazem a před jakýmkoli zápisem**, a to
+  i s `--no-reset`. Ostrý zdroj dat odmítne.
+- Režim ověří pod `DataSourceUpgradeLock` a zámek drží do konce nahrání.
+  `ds-reset` i `ds-module` uvnitř ho vezmou znovu, je v procesu znovu
+  vstupitelný.
+- Na vývojovém serveru se nic nemění.
+
+## 7. Testy
 
 - **Unit:** tabulka z kapitoly 1, plán a nálezy, výjimka handleru = blok,
   pravidla `goLiveHandlers` nad stromem modulů, výčet nastavení firmy.
@@ -174,6 +191,9 @@ Z ostrého režimu se do zkušebního vrací jen `ds-mode trial` v terminálu.
 - Tržba čekající v převodu skončí Zahozeno; `sales-registration-reconcile`
   po přechodu nezaloží novou za doklad z doby převodu. Když ano, zastav se
   a řekni to.
+- **`dataset-seed` na produkci** nad ostrým zdrojem dat, s `--no-reset` i bez:
+  odmítne a nastavení, `main.json` ani data se nezmění; ve zkušebním režimu
+  projde.
 - **Selhání v každém kroku:** stav `main.json` a `state.json` odpovídá U16
   a U17 a opakování přechod dokončí.
 - **Integrační** nad zdroji dat třídy `free`:
@@ -187,7 +207,7 @@ Z ostrého režimu se do zkušebního vrací jen `ds-mode trial` v terminálu.
 Zdroje dat, které při ověřování vzniknou, po sobě smaž. Na kopie reálných dat
 se zápisem nesahej.
 
-## 7. Dokumentace
+## 8. Dokumentace
 
 - `docs/ds-mode.md` — přechod do ostrého provozu, fronty, opakování
 - `docs/cli.md`, `docs/modules.md` (`goLiveHandlers`),
@@ -195,10 +215,13 @@ se zápisem nesahej.
   `docs/import-converter.md` § 8 (konec režimu; věta o budoucí akci Dokončit
   převod), `docs/ds-state.md`, `docs/architecture.md`, `CLAUDE.md`
 - `docs/hosting.md` §5.3d — co udělat po převodu
+- `docs/datasets.md` §3 a `docs/ds-mode.md` § 1 — `dataset-seed` na produkci
+- `help/` — co znamená štítek **Zkušební režim** (z etapy 1a chybí)
 - `help/import-dat/` — jen tam, kde se mluví o skončení režimu převodu
 
 ## Kroky
 
+0. `dataset-seed` na ostrém zdroji dat (U20).
 1. Bod rozšíření `goLiveHandlers` a čtyři handlery.
 2. Nastavení firmy v `DataSourceReset`.
 3. Služba `GoLive`: plán a postup.
@@ -216,6 +239,7 @@ Každý krok = commit s testy.
       a ptá se na nastavení firmy
 - [ ] přerušený přechod nechá zdroj dat zavřený a druhé spuštění ho dokončí
 - [ ] `--dry-run` nic nezmění
+- [ ] `dataset-seed` na produkci ostrý zdroj dat nijak nezmění
 - [ ] celá sada testů prošla, dokumentace a **Stav:** aktualizované
 
 ## Co ověří člověk
