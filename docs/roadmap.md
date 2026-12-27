@@ -160,6 +160,7 @@ dnes za něj dělá vývojář z příkazové řádky, a bezpečnost cizích dat
 |---|---|
 | Rate limiting a evidence neúspěšných přihlášení | `auth-phase0a-hardening.md` |
 | Záloha a obnova datového zdroje — obnova na neprodukční server vypne periodické úlohy a zneplatní přihlašovací údaje ostrého zdroje (AI připojení, výhledově banka) (#115 D12; do té doby ruční krok v `docs/migration-guide.md`) | `backup-data-source.md` (#203, task 1) |
+| Zkušební a ostrý režim zdroje dat, spuštění ostrého provozu, reset a ukázková data, zkušební lhůta (#56 D11–D16, pořadí etap v #191) | `ds-operating-mode.md`, `ds-go-live.md` (etapa 1) |
 | Samoobslužná správa uživatelů a přístupových práv | — |
 | Zobrazení adresy pro příjem pošty v aplikaci | — |
 | Příkaz `ds-delete` pro produkci a hosting (záloha před smazáním, vazba na portál) — pro vývoj hotový 2026-10-17: volné zdroje dat mimo produkci z CLI i z vývojářského dashboardu (#103 D68–D71, `tasks/ds-delete.md`); `ds-list` hotový dřív (#126) | — (vývoj: `ds-delete.md`) |

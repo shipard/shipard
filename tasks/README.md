@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 602 tasků: **naplánováno** 5 · **částečně** 37 · **zrušeno** 1 · **hotovo** 559.
+Celkem 604 tasků: **naplánováno** 7 · **částečně** 37 · **zrušeno** 1 · **hotovo** 559.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -29,6 +29,8 @@ nevypisují — níže je jen to, co není dokončené.
 | `auth-phase0a-hardening.md` | naplánováno | rate limiting a evidence neúspěšných přihlášení chybí |
 | `backup-data-source.md` | naplánováno | zadání 2026-12-27 (#203 D1–D3, D6, D9) |
 | `dashboard-alert-grouping.md` | naplánováno | design schválen 2026-07-16, neimplementováno |
+| `ds-go-live.md` | naplánováno | zadání 2026-12-27 (#56 D13; U10–U19); až po `ds-operating-mode.md` |
+| `ds-operating-mode.md` | naplánováno | zadání 2026-12-27 (#56 D11; U1–U9) |
 | `migration-check.md` | naplánováno | návrh, čeká na schválení rozhodnutí M1–M7, pak implementace |
 | `accbal-operation-first.md` | částečně | kód, testy a docs hotové 2026-09-22 (5 commitů); ověřeno na `btpg-p` po resetu + reimportu 2026-09-22 (rok 2026: 104 dluhů, přeplatky 0, uzávěrkové řádky 0, nastavení `legacy`; zbývajících 8 párů proti starému = proformy → #69 D21); zbývá `ds-upgrade` + reset/reimport a srovnání `e8w1-i` |
 | `accbal-payment-side.md` | částečně | generátor, viewer, testy a docs hotové 2026-09-22 (3 commity, bez změny schématu); zbývá `btpg-p` po `old_shipard` task 41 + reimportu: `accbal-regenerate --all`, kontrola Přijaté zálohy 2026 (bankovní 324 jako předpisy, `bal_side` 0, +) a Poskytnuté zálohy ≈ starý 17 / 178 078, výsledek do #69 |
@@ -96,6 +98,8 @@ Nasazení, oprávnění, správa datových zdrojů, dev workflow, logování,
 | `ds-create-install-module.md` | `ds-create --module` + UI výběr instalačního modulu |
 | `ds-reset.md` | `ds-reset` — čistý stav DS pro opakované testování importů |
 | `backup-data-source.md` | Záloha a obnova jednoho zdroje dat: `shpd-server ds-backup` (konzistentní dump a soubory šifrované `age` proudem, přílohy zvlášť), `ds-restore` jako kopie bez přístupů ven, nebo ostrá obnova (#203 D1–D3, D6, D9) |
+| `ds-operating-mode.md` | Režim zdroje dat `trial` / `conversion` / `live` v `main.json` (`operatingMode`), `shpd-ds ds-mode`, `ds-create --trial`, nový zdroj dat z hostingu jako zkušební, konec `enableReset`, ověření režimu pod zámkem před resetem (#56 D11, etapa 1a) |
+| `ds-go-live.md` | Spustit ostrý provoz: `shpd-ds ds-mode live` ze zkušebního režimu i z převodu, bod rozšíření `goLiveHandlers`, vyřízení front z převodu pod jeho pojistkou, reset včetně nastavení firmy (#56 D13, etapa 1b) |
 | `cron-ds-switch.md` | Přepínač periodických úloh per zdroj dat: klíč `cron` v `state.json`, `ds-state cron`, `ds-create --no-cron`, `cron --ds`, `shpd-server ds-cron`, `doctor`, pruh v aplikaci (#115 fáze 1) |
 | `ds-state-file-ownership.md` | `state.json` zapsaný pod rootem patří vlastníkovi zdroje dat (`DataSourceState::save`), soubor v kontraktu práv (`PermissionSpec`) — jinak se zdroj dat fail-closed zavře (#56, #115) |
 | `cron-module-aware.md` | Dispatcher periodických úloh pouští úlohu jen na zdroji dat s aktivním modulem (mapa úloha → modul v `CronCommand`), výpis vynechaných úloh u `cron --ds` (#115 D15) |
