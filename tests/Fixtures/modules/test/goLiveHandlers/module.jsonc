@@ -1,0 +1,15 @@
+// Fixture pro testy handlerů přechodu do ostrého provozu (#56 D13): modul se
+// dvěma handlery, `order` určuje pořadí v modulu.
+{
+    "id": "test.goLiveHandlers",
+    "name": "Test go-live handlers",
+    "name:cs": "Testovací handlery ostrého provozu",
+    "description": "Fixture module: goLiveHandlers declared in module.jsonc.",
+
+    "dependencies": [],
+
+    "goLiveHandlers": [
+        {"class": "Shipard\\Module\\Test\\GoLiveHandlers\\FixtureInfoHandler"},
+        {"class": "Shipard\\Module\\Test\\GoLiveHandlers\\FixtureBlockingHandler", "order": 10}
+    ]
+}

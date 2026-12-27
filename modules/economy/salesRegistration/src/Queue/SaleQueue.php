@@ -197,6 +197,50 @@ class SaleQueue
     }
 
     /**
+     * Vyřídí **celou** frontu najednou — konec režimu převodu (#56 D13, U14).
+     * Tržba, která by ve frontě přečkala změnu režimu, by odešla do ostré
+     * evidence; v převodu ji trasa zahodí a zahozená tržba je konečná.
+     *
+     *  - `sending` se vrací do fronty hned, bez čekání na STALE_SENDING_SEC —
+     *    volající má zdroj dat v údržbě, nikdo jiný ji neposílá;
+     *  - `failed` jde do fronty znovu — jinak by ji po změně režimu poslalo
+     *    Odeslat znovu;
+     *  - každá `pending` dostane **jeden** pokus bez ohledu na termín, limit
+     *    dávky i výpadek služby (v převodu se nic neposílá, není na co čekat).
+     *
+     * `left` = tržby, které ani pak nejsou uzavřené ({@see SaleState::OPEN});
+     * rozhodnutí, co s tím, je na volajícím.
+     *
+     * @return array{requeued: int, processed: int, dropped: int, left: int}
+     */
+    public function settleAll(?\DateTimeImmutable $now = null): array
+    {
+        $now ??= new \DateTimeImmutable();
+        $stamp = $now->format('Y-m-d H:i:s');
+
+        // Hranice „zaseknuté“ až za dneškem = každá `sending`.
+        $requeued = $this->store->recoverStale($stamp, $now->modify('+1 day')->format('Y-m-d H:i:s'));
+        foreach ($this->store->idsInStates([SaleState::FAILED]) as $saleId) {
+            $this->store->requeue($saleId, $stamp);
+        }
+
+        $stats = ['requeued' => $requeued, 'processed' => 0, 'dropped' => 0, 'left' => 0];
+        foreach ($this->store->idsInStates([SaleState::PENDING]) as $saleId) {
+            $attempt = $this->attempt($saleId, $now);
+            if ($attempt === null) {
+                continue;
+            }
+            $stats['processed']++;
+            if ($attempt->state === SaleState::DROPPED) {
+                $stats['dropped']++;
+            }
+        }
+
+        $stats['left'] = $this->store->countInStates(SaleState::OPEN);
+        return $stats;
+    }
+
+    /**
      * Vrátí zaseknuté `sending` (pád procesu) na `pending`; počet pokusů se
      * nezvyšuje. Pokusy těch tržeb, které zůstaly `sending`, označí
      * `interrupted`.

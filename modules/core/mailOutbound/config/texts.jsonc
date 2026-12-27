@@ -1,0 +1,31 @@
+{
+    // core.mailOutbound.texts
+    //
+    // Texty odchozí pošty mimo viewer a formulář — nálezy handleru přechodu
+    // do ostrého provozu (`GoLive\MailGoLiveHandler`, #56 D13). Čte se sekce
+    // `texts` přes `CatalogText`. Holé `name` je anglická varianta a shoduje
+    // se s fallbackem v PHP znak po znaku. Parametry `{param}` se nahrazují
+    // prostě, bez skloňování.
+    "texts": {
+        "goLive.conversionQueue": {
+            "name": "Outbound messages waiting in the queue: {count}. They are settled before the conversion mode ends, under its mail safety ({safety}) — none of them is sent after go-live.",
+            "name:cs": "Zpráv čekajících ve frontě odchozí pošty: {count}. Vyřídí se před koncem režimu převodu pod jeho pojistkou pošty ({safety}) — po přechodu už žádná z nich neodejde.",
+            "name:en": "Outbound messages waiting in the queue: {count}. They are settled before the conversion mode ends, under its mail safety ({safety}) — none of them is sent after go-live."
+        },
+        "goLive.trialQueue": {
+            "name": "Outbound messages waiting in the queue: {count}. The trial mode does not hold mail back — they are sent after go-live.",
+            "name:cs": "Zpráv čekajících ve frontě odchozí pošty: {count}. Zkušební režim poštu nezadržuje — po přechodu odejdou.",
+            "name:en": "Outbound messages waiting in the queue: {count}. The trial mode does not hold mail back — they are sent after go-live."
+        },
+        "goLive.emptyQueue": {
+            "name": "Outbound messages waiting in the queue: {count}. They are deleted with the data.",
+            "name:cs": "Zpráv čekajících ve frontě odchozí pošty: {count}. Smažou se s daty.",
+            "name:en": "Outbound messages waiting in the queue: {count}. They are deleted with the data."
+        },
+        "goLive.unsettled": {
+            "name": "Outbound messages that could not be settled under the mail safety of the conversion mode: {count}. Check their last error in the outbound queue and run the transition again; with the data source safety set to drop (shpd-ds ds-mail-safety set drop) no transport is needed.",
+            "name:cs": "Zpráv, které se pod pojistkou pošty režimu převodu nepodařilo vyřídit: {count}. Podívej se na jejich poslední chybu ve frontě odchozí pošty a pusť přechod znovu; s pojistkou zdroje dat nastavenou na drop (shpd-ds ds-mail-safety set drop) není transport potřeba.",
+            "name:en": "Outbound messages that could not be settled under the mail safety of the conversion mode: {count}. Check their last error in the outbound queue and run the transition again; with the data source safety set to drop (shpd-ds ds-mail-safety set drop) no transport is needed."
+        }
+    }
+}

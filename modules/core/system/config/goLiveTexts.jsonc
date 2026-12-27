@@ -1,0 +1,23 @@
+{
+    // core.system.goLiveTexts
+    //
+    // Texty jádra pro přechod zdroje dat do ostrého provozu (#56 D13, U12) —
+    // to, co neříká modul sám. Čte `Core\DataSource\GoLiveHandlers` ze sekce
+    // `texts` přes `CatalogText`. Holé `name` je anglická varianta a shoduje
+    // se s fallbackem v PHP znak po znaku. Parametry `{param}` se nahrazují
+    // prostě, bez skloňování.
+    "texts": {
+        // Handler spadl nebo vrátil něco mimo kontrakt — blokující nález
+        // (fail-closed).
+        "handler.checkFailed": {
+            "name": "The go-live check of module {name} could not be run.",
+            "name:cs": "Kontrolu modulu {name} před přechodem do ostrého provozu nešlo provést.",
+            "name:en": "The go-live check of module {name} could not be run."
+        },
+        "handler.finishFailed": {
+            "name": "Module {name} could not close what belongs to the mode that ends.",
+            "name:cs": "Modul {name} nedokázal uzavřít, co patří režimu, který končí.",
+            "name:en": "Module {name} could not close what belongs to the mode that ends."
+        }
+    }
+}

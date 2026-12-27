@@ -151,6 +151,17 @@
             // Rows\AbstractPrescriptionRowsForm.
             "id": "economy.periodicInvoicing.formTexts",
             "file": "config/formTexts.jsonc"
+        },
+        {
+            // Texty mimo viewer a formulář (přechod do ostrého provozu, #56 D13).
+            "id": "economy.periodicInvoicing.texts",
+            "file": "config/texts.jsonc"
         }
+    ],
+
+    // Přechod do ostrého provozu (#56 D13, U12): varování, kolik dokladů
+    // vystaví první denní běh.
+    "goLiveHandlers": [
+        { "class": "Shipard\\Module\\Economy\\PeriodicInvoicing\\GoLive\\InvoicingGoLiveHandler" }
     ]
 }

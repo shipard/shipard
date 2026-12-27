@@ -345,6 +345,55 @@ class MailOutboxService
         return $stats;
     }
 
+    /**
+     * Vyřídí **celou** frontu najednou — konec režimu převodu (#56 D13, U14).
+     * Pojistka pošty platí až při odesílání, takže zpráva, která by ve frontě
+     * přečkala změnu režimu, by odešla skutečnému příjemci. Proto tady, pod
+     * pojistkou, se kterou služba vznikla:
+     *
+     *  - `sending` se vrací do fronty hned, bez čekání na STALE_SENDING_SEC —
+     *    volající má zdroj dat v údržbě, nikdo jiný ji neposílá;
+     *  - `failed` dostane nový pokus ({@see retry()}) — jinak by ji po změně
+     *    režimu poslal ven `mail-outbox-retry`;
+     *  - každá `pending` dostane **jeden** pokus bez ohledu na `next_attempt`
+     *    a bez limitu dávky.
+     *
+     * `left` = zprávy, které ani pak nejsou vyřízené (`pending`, `sending`,
+     * `failed`); rozhodnutí, co s tím, je na volajícím.
+     *
+     * @return array{requeued: int, retried: int, processed: int, sent: int, left: int}
+     */
+    public function settleQueue(?\DateTimeImmutable $now = null): array
+    {
+        $now ??= new \DateTimeImmutable();
+
+        $this->db->execute(
+            "UPDATE core_mail_outbox SET state = 'pending', claimed_at = NULL WHERE state = 'sending'",
+        );
+        $stats = ['requeued' => $this->db->getAffectedRows(), 'retried' => 0, 'processed' => 0, 'sent' => 0, 'left' => 0];
+
+        foreach ($this->db->fetchAll("SELECT id FROM core_mail_outbox WHERE state = 'failed' ORDER BY id") as $row) {
+            if ($this->retry((int) $row['id'], $now)) {
+                $stats['retried']++;
+            }
+        }
+
+        $rows = $this->db->fetchAll(
+            "SELECT id FROM core_mail_outbox WHERE state = 'pending' ORDER BY priority DESC, created ASC, id ASC",
+        );
+        foreach ($rows as $row) {
+            $stats['processed']++;
+            if ($this->attemptSend((int) $row['id'], $now)) {
+                $stats['sent']++;
+            }
+        }
+
+        $stats['left'] = (int) $this->db->fetchSingle(
+            "SELECT COUNT(*) FROM core_mail_outbox WHERE state IN ('pending', 'sending', 'failed')",
+        );
+        return $stats;
+    }
+
     /** Vrátí `failed` zprávu do fronty s vynulovaným počítadlem (mail-outbox-retry). */
     public function retry(int $id, ?\DateTimeImmutable $now = null): bool
     {

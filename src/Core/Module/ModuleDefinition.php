@@ -29,6 +29,8 @@ class ModuleDefinition
 
     /** Výchozí pořadí kontroly před vypnutím (`disableChecks[].order`, #178 D10). */
     public const int DISABLE_CHECK_DEFAULT_ORDER = 500;
+    /** Výchozí pořadí handleru přechodu do ostrého provozu (`goLiveHandlers[].order`, #56 D13). */
+    public const int GO_LIVE_HANDLER_DEFAULT_ORDER = 500;
 
     /** Výchozí pořadí provisioneru modulu (`provisioners[].order`, #174 D28). */
     public const int PROVISIONER_DEFAULT_ORDER = 500;
@@ -137,6 +139,8 @@ class ModuleDefinition
         public readonly array $provisioners = [],
         /** @var list<array{class: class-string, order: int}> kontroly před vypnutím modulu (#178 D10) */
         public readonly array $disableChecks = [],
+        /** @var list<array{class: class-string, order: int}> handlery přechodu do ostrého provozu (#56 D13) */
+        public readonly array $goLiveHandlers = [],
         /** @var list<array{id: string, class: class-string}> vlastníci adresních klíčů hostingu (#191 D29) */
         public readonly array $hostingAddressKeyOwners = [],
         /** @var list<array{id: string, class: class-string}> zdroje záznamů lookupu mail-routeru (#191 D30) */
@@ -1307,6 +1311,10 @@ class ModuleDefinition
         // tvar položky; třídu hlídá ModuleDisableCheckRules nad stromem.
         $disableChecks = self::parseClassList($data, 'disableChecks', self::DISABLE_CHECK_DEFAULT_ORDER);
 
+        // goLiveHandlers — handlery přechodu do ostrého provozu (#56 D13,
+        // U12). Stejný tvar položky; třídu hlídá GoLiveHandlerRules nad stromem.
+        $goLiveHandlers = self::parseClassList($data, 'goLiveHandlers', self::GO_LIVE_HANDLER_DEFAULT_ORDER);
+
         return new self(
             id: $data['id'],
             name: $data['name'],
@@ -1368,6 +1376,7 @@ class ModuleDefinition
             attachmentGroups: $attachmentGroups,
             provisioners: $provisioners,
             disableChecks: $disableChecks,
+            goLiveHandlers: $goLiveHandlers,
             names: self::parseLanguageVariants($data, 'name'),
             descriptions: self::parseLanguageVariants($data, 'description'),
             restricted: $restricted,
@@ -1791,8 +1800,9 @@ class ModuleDefinition
 
     /**
      * Seznam tříd modulu tvaru `{class, order?}` — `provisioners` (#174 D28,
-     * třída s rozhraním `ModuleProvisioner`) a `disableChecks` (#178 D10,
-     * `ModuleDisableCheck`). `order` je celé číslo pro pořadí v rámci modulu.
+     * třída s rozhraním `ModuleProvisioner`), `disableChecks` (#178 D10,
+     * `ModuleDisableCheck`) a `goLiveHandlers` (#56 D13, `GoLiveHandler`).
+     * `order` je celé číslo pro pořadí v rámci modulu.
      * Neznámý klíč položky je chyba, třída smí být v seznamu jednou. Třída
      * se tu nenačítá — rozhraní a namespace hlídají pravidla nad stromem.
      *

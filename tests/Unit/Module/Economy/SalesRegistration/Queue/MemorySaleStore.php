@@ -135,6 +135,18 @@ final class MemorySaleStore extends SaleStore
         return $last['status'] ?? null;
     }
 
+    public function idsInStates(array $states): array
+    {
+        $ids = array_keys(array_filter($this->sales, static fn(array $sale): bool => in_array($sale['state'], $states, true)));
+        sort($ids);
+        return $ids;
+    }
+
+    public function countInStates(array $states): int
+    {
+        return count($this->idsInStates($states));
+    }
+
     public function requeue(int $saleId, string $stamp): bool
     {
         if (!in_array($this->sales[$saleId]['state'] ?? null, SaleState::RESENDABLE, true)) {

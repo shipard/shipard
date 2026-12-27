@@ -167,6 +167,33 @@ class SaleStore
         return is_string($status) ? $status : null;
     }
 
+    /**
+     * Id tržeb v daných stavech, nejstarší první — bez ohledu na termín
+     * a bez limitu (vyřízení celé fronty, #56 D13).
+     *
+     * @param list<string> $states
+     * @return list<int>
+     */
+    public function idsInStates(array $states): array
+    {
+        $rows = $this->db->fetchAll(
+            'SELECT [id] FROM %n WHERE [state] IN %in ORDER BY [id]',
+            self::SALES,
+            $states,
+        );
+        return array_map(static fn($row): int => (int) $row['id'], $rows);
+    }
+
+    /** @param list<string> $states */
+    public function countInStates(array $states): int
+    {
+        return (int) $this->db->fetchSingle(
+            'SELECT COUNT(*) FROM %n WHERE [state] IN %in',
+            self::SALES,
+            $states,
+        );
+    }
+
     /** Vrátí tržbu ve stavu, ze kterého jde poslat znovu, do fronty s termínem hned. */
     public function requeue(int $saleId, string $stamp): bool
     {

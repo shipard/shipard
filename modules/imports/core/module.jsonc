@@ -288,6 +288,12 @@
         { "class": "Shipard\\Module\\Imports\\Core\\Addon\\ActiveSnapshotDisableCheck" }
     ],
 
+    // Přechod do ostrého provozu (#56 D13, U12): běžící úloha převodu ho
+    // blokuje; s režimem převodu končí Přestavět z rozhodnutí a Začít od začátku.
+    "goLiveHandlers": [
+        { "class": "Shipard\\Module\\Imports\\Core\\GoLive\\ConversionGoLiveHandler" }
+    ],
+
     // Položka stavového řádku „Převod dat“ (#185 D36, D42): dokud má zdroj
     // dat otevřený zdroj převodu s aktivním snímkem, vidí ji každý
     // přihlášený; akci do přehledu převodu jen správce.

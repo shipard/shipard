@@ -13,6 +13,18 @@
         "name:en": "Active raw snapshots: {count}. Their databases and attachments would stay without the commands that can remove them — drop them first with shpd-ds raw-drop <code>."
     },
 
+    // --- Přechod do ostrého provozu (`GoLive\ConversionGoLiveHandler`, #56 D13) ---
+    "goLive.jobRunning": {
+        "name": "Conversion jobs running: {count}. Wait until they finish, then run the transition again.",
+        "name:cs": "Běžících úloh převodu: {count}. Počkej, až doběhnou, a pusť přechod znovu.",
+        "name:en": "Conversion jobs running: {count}. Wait until they finish, then run the transition again."
+    },
+    "goLive.conversionEnds": {
+        "name": "With the conversion mode ended, Rebuild from decisions and Start over are no longer available. Convert keeps working.",
+        "name:cs": "S koncem režimu převodu končí Přestavět z rozhodnutí a Začít od začátku. Převést jde dál.",
+        "name:en": "With the conversion mode ended, Rebuild from decisions and Start over are no longer available. Convert keeps working."
+    },
+
     // --- Akce na položce mapy (`Actions\*EntryAction`, `Maps\EntryDecisions`) ---
     "approve.label": {
         "name": "Approve",

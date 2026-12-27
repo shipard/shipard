@@ -320,6 +320,28 @@
             "name": "Valid sales registrations: {count}. Sales from documents will no longer be registered.",
             "name:cs": "Platných registrací k evidenci tržeb: {count}. Tržby z dokladů se přestanou evidovat.",
             "name:en": "Valid sales registrations: {count}. Sales from documents will no longer be registered."
+        },
+
+        // --- Přechod do ostrého provozu (`GoLive\SalesGoLiveHandler`, #56 D13) ---
+        "goLive.conversionQueue": {
+            "name": "Sales waiting in the queue: {count}. In the conversion mode nothing is sent — they are closed as dropped before the mode ends.",
+            "name:cs": "Tržeb čekajících ve frontě: {count}. V režimu převodu se nic neposílá — před jeho koncem se uzavřou jako zahozené.",
+            "name:en": "Sales waiting in the queue: {count}. In the conversion mode nothing is sent — they are closed as dropped before the mode ends."
+        },
+        "goLive.trialQueue": {
+            "name": "Sales waiting in the queue: {count}. The trial mode does not hold sales back — they are sent after go-live.",
+            "name:cs": "Tržeb čekajících ve frontě: {count}. Zkušební režim tržby nezadržuje — po přechodu se odešlou.",
+            "name:en": "Sales waiting in the queue: {count}. The trial mode does not hold sales back — they are sent after go-live."
+        },
+        "goLive.emptyQueue": {
+            "name": "Sales waiting in the queue: {count}. They are deleted with the data.",
+            "name:cs": "Tržeb čekajících ve frontě: {count}. Smažou se s daty.",
+            "name:en": "Sales waiting in the queue: {count}. They are deleted with the data."
+        },
+        "goLive.unsettled": {
+            "name": "Sales that could not be closed in the conversion mode: {count}. Open them in the Sales registration agenda — the last attempt says why (typically a registration that is not confirmed) — fix the cause and run the transition again.",
+            "name:cs": "Tržeb, které se v režimu převodu nepodařilo uzavřít: {count}. Otevři je v agendě Evidence tržeb — poslední pokus říká proč (typicky registrace, která není V pořádku) — odstraň příčinu a pusť přechod znovu.",
+            "name:en": "Sales that could not be closed in the conversion mode: {count}. Open them in the Sales registration agenda — the last attempt says why (typically a registration that is not confirmed) — fix the cause and run the transition again."
         }
     }
 }

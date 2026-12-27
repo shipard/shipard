@@ -119,6 +119,17 @@
         {
             "id": "core.mailOutbound.viewerDetailLabels",
             "file": "config/viewerDetailLabels.jsonc"
+        },
+        {
+            // Texty mimo viewer a formulář (přechod do ostrého provozu, #56 D13).
+            "id": "core.mailOutbound.texts",
+            "file": "config/texts.jsonc"
         }
+    ],
+
+    // Přechod do ostrého provozu (#56 D13, U14): fronta z převodu se vyřídí
+    // pod jeho pojistkou, dřív než režim skončí.
+    "goLiveHandlers": [
+        { "class": "Shipard\\Module\\Core\\MailOutbound\\GoLive\\MailGoLiveHandler" }
     ]
 }

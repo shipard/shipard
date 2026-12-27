@@ -1,0 +1,12 @@
+{
+    // economy.periodicInvoicing.texts — texty mimo viewer a formulář: nález
+    // handleru přechodu do ostrého provozu (`GoLive\InvoicingGoLiveHandler`,
+    // #56 D13). Plochý katalog `{<klíč>: {name}}`; holé `name` = anglická
+    // varianta = fallback v PHP znak po znaku. Parametry `{param}` se
+    // nahrazují prostě, bez skloňování.
+    "goLive.firstRun": {
+        "name": "Periods due for periodic invoicing: {count}. With periodic jobs switched on, the first daily run issues a draft document for each of them (preview: shpd-ds periodic-invoicing-run --dry-run).",
+        "name:cs": "Splatných období periodické fakturace: {count}. Se zapnutými periodickými úlohami za každé z nich první denní běh vystaví koncept dokladu (náhled: shpd-ds periodic-invoicing-run --dry-run).",
+        "name:en": "Periods due for periodic invoicing: {count}. With periodic jobs switched on, the first daily run issues a draft document for each of them (preview: shpd-ds periodic-invoicing-run --dry-run)."
+    }
+}

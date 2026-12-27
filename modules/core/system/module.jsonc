@@ -290,6 +290,11 @@
             "file": "config/addonTexts.jsonc"
         },
         {
+            // Texty jádra pro přechod do ostrého provozu (#56 D13).
+            "id": "core.system.goLiveTexts",
+            "file": "config/goLiveTexts.jsonc"
+        },
+        {
             // Evidence připojení a odpojení účtů poskytovatelů (#44 D10).
             "id": "core.system.identityEvents",
             "file": "config/identityEvents.jsonc"
