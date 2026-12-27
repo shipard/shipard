@@ -18,6 +18,35 @@
             "name": "Module {name} could not close what belongs to the mode that ends.",
             "name:cs": "Modul {name} nedokázal uzavřít, co patří režimu, který končí.",
             "name:en": "Module {name} could not close what belongs to the mode that ends."
+        },
+
+        // Stav zdroje dat, ze kterého přejít nejde (`Core\DataSource\GoLive`).
+        "state.corrupted": {
+            "name": "config/state.json is damaged — the data source is closed. Repair it first (shpd-ds ds-state).",
+            "name:cs": "Soubor config/state.json je poškozený — zdroj dat je zavřený. Nejdřív ho oprav (shpd-ds ds-state).",
+            "name:en": "config/state.json is damaged — the data source is closed. Repair it first (shpd-ds ds-state)."
+        },
+        "state.notActive": {
+            "name": "The data source is in the state {state} — it can go live only from the state active (shpd-ds ds-state).",
+            "name:cs": "Zdroj dat je ve stavu {state} — do ostrého provozu jde jen ze stavu active (shpd-ds ds-state).",
+            "name:en": "The data source is in the state {state} — it can go live only from the state active (shpd-ds ds-state)."
+        },
+        "state.maintenance": {
+            "name": "The data source is in maintenance ({reason}) that somebody else switched on — finish that work and switch it off first (shpd-ds ds-state maintenance --off).",
+            "name:cs": "Zdroj dat je v údržbě ({reason}), kterou zapnul někdo jiný — nejdřív tu práci dokonči a údržbu vypni (shpd-ds ds-state maintenance --off).",
+            "name:en": "The data source is in maintenance ({reason}) that somebody else switched on — finish that work and switch it off first (shpd-ds ds-state maintenance --off)."
+        },
+
+        // Plán nešlo spočítat celý — blokující nález (fail-closed).
+        "reset.unavailable": {
+            "name": "The reset of the data source could not be planned: {error}",
+            "name:cs": "Reset zdroje dat nešlo naplánovat: {error}",
+            "name:en": "The reset of the data source could not be planned: {error}"
+        },
+        "checks.unavailable": {
+            "name": "The checks of the modules could not be run: {error}",
+            "name:cs": "Kontroly modulů nešlo provést: {error}",
+            "name:en": "The checks of the modules could not be run: {error}"
         }
     }
 }

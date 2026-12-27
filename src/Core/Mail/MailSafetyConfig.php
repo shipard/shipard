@@ -163,14 +163,24 @@ final readonly class MailSafetyConfig
      */
     public static function forDataSource(self $server, DataSourceConfig $dsConfig): self
     {
+        return self::resolve($server, $dsConfig->getMailSafetySection(), $dsConfig->isConversion());
+    }
+
+    /**
+     * Pravidla {@see forDataSource()} nad rozloženými vstupy — pro toho, kdo
+     * se ptá na pojistku zdroje dat v **jiném režimu**, než ve kterém právě
+     * je: plán přechodu do ostrého provozu ukazuje pojistku, která bude
+     * platit po něm (#56 D13, U11).
+     */
+    public static function resolve(self $server, ?self $section, bool $conversion): self
+    {
         if ($server->mode !== self::MODE_OFF) {
             return $server;
         }
-        $section = $dsConfig->getMailSafetySection();
         if ($section !== null && $section->mode !== self::MODE_OFF) {
             return $section;
         }
-        if ($dsConfig->isConversion()) {
+        if ($conversion) {
             return new self(self::MODE_DROP, source: self::SOURCE_CONVERSION, scope: self::SCOPE_DATA_SOURCE);
         }
         return $server;

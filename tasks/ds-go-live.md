@@ -1,6 +1,6 @@
 # Spustit ostrý provoz: `ds-mode live` (#56 D13, etapa 1b)
 
-**Stav:** částečně — kroky 0–2 hotové 2026-12-27 (U20: `dataset-seed` na produkci ověří režim pod zámkem dřív, než cokoli změní; U12, U14: bod rozšíření `goLiveHandlers` a handlery pošty, evidence tržeb, převodu a periodické fakturace; U18: volba resetu, která smaže i nastavení firmy, výčet v `Core\Settings\CompanySettings` — handlery ani volbu zatím nikdo nevolá); zbývají kroky 3–5 (služba `GoLive`, `ds-mode live`, dokumentace)
+**Stav:** částečně — kroky 0–3 hotové 2026-12-27 (U20 `dataset-seed` na produkci; U12, U14 bod rozšíření `goLiveHandlers` a handlery čtyř modulů; U18 reset s nastavením firmy; U11, U13–U17 služba `Core\DataSource\GoLive` — plán a postup, ověřená skriptem nad jednorázovými zdroji dat: převod s frontou pošty a zkušební s ukázkovou sadou); zbývá krok 4 (`ds-mode live`, konec `ds-conversion off`) a krok 5 (dokumentace) — službu zatím žádný příkaz nevolá
 
 > Zadání pro jednu session Claude Code. Design: #56 D13 (komentář
 > 2026-12-27). Když se zadání a kód nebo dokumentace rozcházejí, zastav se

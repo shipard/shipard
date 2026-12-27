@@ -19,12 +19,23 @@ class GoLiveTextsCatalogTest extends TestCase
     public static function catalogs(): array
     {
         return [
-            'core' => ['modules/core/system/config/goLiveTexts.jsonc', 'texts', 'handler.', 'src/Core/DataSource/GoLiveHandlers.php'],
+            'core handlers' => ['modules/core/system/config/goLiveTexts.jsonc', 'texts', 'handler.', 'src/Core/DataSource/GoLiveHandlers.php'],
+            'core state' => ['modules/core/system/config/goLiveTexts.jsonc', 'texts', 'state.', 'src/Core/DataSource/GoLive.php'],
+            'core reset' => ['modules/core/system/config/goLiveTexts.jsonc', 'texts', 'reset.', 'src/Core/DataSource/GoLive.php'],
+            'core checks' => ['modules/core/system/config/goLiveTexts.jsonc', 'texts', 'checks.', 'src/Core/DataSource/GoLive.php'],
             'mail' => ['modules/core/mailOutbound/config/texts.jsonc', 'texts', 'goLive.', 'modules/core/mailOutbound/src/GoLive/MailGoLiveHandler.php'],
             'sales' => ['modules/economy/salesRegistration/config/texts.jsonc', 'texts', 'goLive.', 'modules/economy/salesRegistration/src/GoLive/SalesGoLiveHandler.php'],
             'imports' => ['modules/imports/core/config/texts.jsonc', null, 'goLive.', 'modules/imports/core/src/GoLive/ConversionGoLiveHandler.php'],
             'invoicing' => ['modules/economy/periodicInvoicing/config/texts.jsonc', null, 'goLive.', 'modules/economy/periodicInvoicing/src/GoLive/InvoicingGoLiveHandler.php'],
         ];
+    }
+
+    public function testEveryKeyOfTheCoreCatalogIsCovered(): void
+    {
+        $catalog = JsoncParser::parseFile(dirname(__DIR__, 4) . '/modules/core/system/config/goLiveTexts.jsonc');
+        foreach (array_keys($catalog['texts']) as $key) {
+            $this->assertMatchesRegularExpression('/^(handler|state|reset|checks)\\./', $key, "klíč {$key} nehlídá žádný řádek catalogs()");
+        }
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('catalogs')]
