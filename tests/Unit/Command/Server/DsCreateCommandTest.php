@@ -504,6 +504,31 @@ class DsCreateCommandTest extends TestCase
         $this->assertStringNotContainsString('Conversion:', $tester->getDisplay());
     }
 
+    public function testDsCreateTrialWritesTheMode(): void
+    {
+        // #56 D11, U6: zkušební zdroj dat — tak zakládá agent hostingu.
+        $this->serverConfig->method('getMode')->willReturn('production');
+        $tester = $this->createCommandTester();
+
+        $this->assertSame(0, $tester->execute(self::BASE_ARGS + ['--trial' => true]));
+        $this->assertStringContainsString('Mode:          trial (resettable also on a production server', $tester->getDisplay());
+
+        $config = $this->createdMainJson();
+        $this->assertSame('trial', $config['operatingMode']);
+        $this->assertArrayHasKey('operatingModeChanged', $config);
+        $this->assertArrayNotHasKey('enableReset', $config);
+    }
+
+    public function testDsCreateRefusesTrialTogetherWithConversion(): void
+    {
+        $this->serverConfig->method('getMode')->willReturn('development');
+        $tester = $this->createCommandTester();
+
+        $this->assertSame(1, $tester->execute(self::BASE_ARGS + ['--trial' => true, '--conversion' => true]));
+        $this->assertStringContainsString('--trial and --conversion cannot be combined', $tester->getDisplay());
+        $this->assertSame([], glob($this->tempDir . '/*', GLOB_ONLYDIR) ?: [], 'nic se nezaložilo');
+    }
+
     public function testDsCreateRealCopyWithNoCronHasNoCronReminder(): void
     {
         $this->serverConfig->method('getMode')->willReturn('development');

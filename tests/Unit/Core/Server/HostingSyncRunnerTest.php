@@ -180,6 +180,9 @@ class HostingSyncRunnerTest extends TestCase
         $this->assertContains('cs', $dsCreate['argv']);
         $this->assertContains('--country', $dsCreate['argv']);
         $this->assertContains('cz', $dsCreate['argv']);
+        // Nový zdroj dat z hostingu vzniká jako zkušební (#56 D11, U6).
+        $this->assertContains('--trial', $dsCreate['argv']);
+        $this->assertNotContains('--conversion', $dsCreate['argv']);
         $this->assertSame($this->dataSourcesDir . '/' . self::NEW_DS, $dsUpgrade['cwd']);
         $this->assertContains('nova.shpd.dev', $domainAdd['argv']);
         $this->assertContains('--if-not-exists', $userCreate['argv']);
@@ -342,7 +345,7 @@ class HostingSyncRunnerTest extends TestCase
         $this->assertSame([
             'ds-create --ds-id ' . self::NEW_DS . ' --name Nová firma --module install.base'
                 . ' --language cs --country cz --conversion --no-cron',
-            'ds-conversion on --yes',
+            'ds-mode conversion --yes',
             'ds-upgrade',
             'ds-module enable imports.testSystem',
             'ds-module enable imports.extra',
@@ -380,7 +383,7 @@ class HostingSyncRunnerTest extends TestCase
             $runner->processCalls,
         );
         $this->assertSame([
-            'ds-conversion on',
+            'ds-mode conversion',
             'ds-upgrade',
             'ds-module enable',
             'ds-module enable',
@@ -409,7 +412,7 @@ class HostingSyncRunnerTest extends TestCase
 
         // Druhý modul, párování ani doména už neběží.
         $labels = array_map(static fn(array $c): string => $c['argv'][1], $runner->processCalls);
-        $this->assertSame(['ds-conversion', 'ds-upgrade', 'ds-module'], $labels);
+        $this->assertSame(['ds-mode', 'ds-upgrade', 'ds-module'], $labels);
         $confirm = $runner->httpCalls[2]['body'];
         $this->assertSame('failed', $confirm['status']);
         $this->assertStringContainsString('ds-module enable imports.testSystem failed (exit 1)', $confirm['error']);

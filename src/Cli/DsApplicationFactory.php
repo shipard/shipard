@@ -48,6 +48,7 @@ final class DsApplicationFactory
         $app->add(new \Shipard\Command\DataSource\DsSettingCommand());
         $app->add(new \Shipard\Command\DataSource\DsStateCommand());
         $app->add(new \Shipard\Command\DataSource\DsClassCommand());
+        $app->add(new \Shipard\Command\DataSource\DsModeCommand());
         $app->add(new \Shipard\Command\DataSource\DsConversionCommand());
         $app->add(new \Shipard\Command\DataSource\DsMailSafetyCommand());
         $app->add(new \Shipard\Command\DataSource\DsTimezoneCommand());

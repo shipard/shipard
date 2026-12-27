@@ -87,7 +87,13 @@ class DsCreateCommand extends Command
                  'conversion',
                  null,
                  InputOption::VALUE_NONE,
-                 'Create the data source in the conversion mode (main.json conversion: true) — the target of a data conversion: ds-upgrade creates the schema and system things only, reference data come from the conversion; combine with --real-copy --no-cron',
+                 'Create the data source in the conversion mode (main.json operatingMode conversion) — the target of a data conversion: ds-upgrade creates the schema and system things only, reference data come from the conversion; combine with --real-copy --no-cron',
+             )
+             ->addOption(
+                 'trial',
+                 null,
+                 InputOption::VALUE_NONE,
+                 'Create the data source in the trial mode (main.json operatingMode trial) — it can be reset also on a production server; without --trial and --conversion the data source is live',
              )
              ->addOption(
                  'purpose',
@@ -177,6 +183,20 @@ class DsCreateCommand extends Command
         // pravidlo je MainConfigPatcher::normalizePurpose (sdílí ho ds-class
         // i vývojářský dashboard). Prázdný účel = bez účelu.
         $purpose = null;
+        // Režim zdroje dat (#56 D11, U6): zkušební, nebo převod — ne obojí.
+        // Bez volby vzniká ostrý zdroj dat, i ve vývoji.
+        $conversion = (bool) $input->getOption('conversion');
+        $trial = (bool) $input->getOption('trial');
+        if ($conversion && $trial) {
+            $output->writeln('<error>Options --trial and --conversion cannot be combined — a data source has one operating mode.</error>');
+            return Command::FAILURE;
+        }
+        $operatingMode = match (true) {
+            $conversion => OperatingMode::Conversion,
+            $trial => OperatingMode::Trial,
+            default => OperatingMode::Live,
+        };
+
         $purposeOption = $input->getOption('purpose');
         if (is_string($purposeOption)) {
             try {
@@ -325,10 +345,9 @@ class DsCreateCommand extends Command
         $mainConfig = MainConfigPatcher::withPurpose($mainConfig, $purpose);
         // Režim převodu (#185 D65): cíl převodu — první ds-upgrade nezaloží
         // výchozí data Shipardu.
-        $conversion = (bool) $input->getOption('conversion');
         $mainConfig = MainConfigPatcher::withOperatingMode(
             $mainConfig,
-            $conversion ? OperatingMode::Conversion : OperatingMode::Live,
+            $operatingMode,
             DataSourceState::formatUtc($this->now()),
         );
 
@@ -393,7 +412,9 @@ class DsCreateCommand extends Command
             $output->writeln("  Purpose:       <comment>{$purpose}</comment>");
         }
         if ($conversion) {
-            $output->writeln('  Conversion:    <comment>on</comment> (ds-upgrade creates no reference data; resettable from the application — shpd-ds ds-conversion)');
+            $output->writeln('  Conversion:    <comment>on</comment> (ds-upgrade creates no reference data; resettable from the application — shpd-ds ds-mode)');
+        } elseif ($trial) {
+            $output->writeln('  Mode:          <comment>trial</comment> (resettable also on a production server — shpd-ds ds-mode)');
         }
         if ($noCron) {
             $output->writeln('  Cron:          <comment>off</comment> (periodic jobs disabled — shpd-ds ds-state cron --on to enable)');

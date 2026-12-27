@@ -20,7 +20,9 @@ use Shipard\Core\Version;
  *
  *   1. Reconcile — POST inventura lokálních DS (id, name, modules) + verze.
  *   2. Queue — GET fronta požadavků; pro každý postupně (chyba jednoho
- *      nezastaví další): ds-create --ds-id --language --country →
+ *      nezastaví další): ds-create --ds-id --language --country --trial
+ *      (nový zdroj dat z hostingu vzniká jako zkušební, #56 D11 U6;
+ *      existující adresář se přeskočí a režim se mu nemění) →
  *      ds-upgrade → domain-add →
  *      merge auth.providers do main.json → user-create ownera
  *      s předpropojenou identitou → mail-router-setup --json (D4, jen
@@ -29,7 +31,7 @@ use Shipard\Core\Version;
  *      a aktivním core.ai) → confirm ok/failed.
  *      Požadavek se sekcí `conversion` (#191 D36, D37, §5.3d) zakládá
  *      zdroj dat pro převod: ds-create navíc s --conversion --no-cron →
- *      `ds-conversion on --yes` (vždy, i nad existujícím adresářem) →
+ *      `ds-mode conversion --yes` (vždy, i nad existujícím adresářem) →
  *      ds-upgrade → `ds-module enable` per modul sekce → `raw-source set`
  *      (párování zdroje převodu) → dál jako běžný požadavek. Frontu agent
  *      stahuje s `capabilities=conversion` — bez toho mu hosting takový
@@ -624,7 +626,8 @@ class HostingSyncRunner
 
         // a. Založení DS — existující adresář = krok přeskočit (idempotence,
         //    dokončování po pádu agenta). Zdroj dat pro převod vzniká rovnou
-        //    v režimu převodu a bez periodických úloh.
+        //    v režimu převodu a bez periodických úloh, každý jiný jako
+        //    zkušební (#56 D11, U6) — existujícímu adresáři se režim nemění.
         if (!is_dir($dsDir)) {
             $argv = [
                 $this->shpdServerPath, 'ds-create',
@@ -637,6 +640,8 @@ class HostingSyncRunner
             if ($conversion !== null) {
                 $argv[] = '--conversion';
                 $argv[] = '--no-cron';
+            } else {
+                $argv[] = '--trial';
             }
             $error = $this->runStep('ds-create', $argv, null);
             if ($error !== null) {
@@ -651,8 +656,8 @@ class HostingSyncRunner
         //     ds-upgrade. Cron se při opakování nepřepíná.
         if ($conversion !== null) {
             $error = $this->runStep(
-                'ds-conversion',
-                [$this->shpdDsPath, 'ds-conversion', 'on', '--yes'],
+                'ds-mode',
+                [$this->shpdDsPath, 'ds-mode', 'conversion', '--yes'],
                 $dsDir,
             );
             if ($error !== null) {

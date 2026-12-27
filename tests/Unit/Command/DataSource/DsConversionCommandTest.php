@@ -6,6 +6,8 @@ namespace Shipard\Tests\Unit\Command\DataSource;
 
 use PHPUnit\Framework\TestCase;
 use Shipard\Command\DataSource\DsConversionCommand;
+use Shipard\Core\Mail\MailSafetyConfig;
+use Shipard\Core\Server\DataSourceUpgradeLock;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Helper\HelperSet;
 use Symfony\Component\Console\Helper\QuestionHelper;
@@ -36,29 +38,51 @@ class TestableDsConversionCommand extends DsConversionCommand
     {
         return $this->terminal;
     }
+
+    protected function serverSafety(): MailSafetyConfig
+    {
+        return MailSafetyConfig::off();
+    }
+
+    protected function createUpgradeLock(string $dsDir): DataSourceUpgradeLock
+    {
+        return DataSourceUpgradeLock::forDataSource($dsDir, dirname($this->dsDir) . '/run');
+    }
+
+    protected function lockTimeoutSeconds(): int
+    {
+        return 0;
+    }
 }
 
 /**
- * `shpd-ds ds-conversion` (#185 D65, D72): show / on / off — na produkci se
- * `on` ptá, protože od té chvíle jde zdroj dat smazat z aplikace.
+ * `shpd-ds ds-conversion` — zastaralý alias `ds-mode` na jedno vydání
+ * (#56 D11, U5): `show` a `on` dělají totéž co `ds-mode` a `ds-mode
+ * conversion`, `off` odebere režim převodu jako dosud. Každé použití vypíše
+ * náhradu.
  */
 class DsConversionCommandTest extends TestCase
 {
+    private string $baseDir;
     private string $dsDir;
 
     protected function setUp(): void
     {
-        $this->dsDir = sys_get_temp_dir() . '/shpd-ds-conversion-cmd-' . uniqid();
+        $this->baseDir = sys_get_temp_dir() . '/shpd-ds-conversion-cmd-' . uniqid();
+        $this->dsDir = $this->baseDir . '/abcd-efgh-ijkl-mnop';
         mkdir($this->dsDir . '/config', 0755, true);
     }
 
     protected function tearDown(): void
     {
-        foreach (glob($this->dsDir . '/config/*') ?: [] as $f) {
-            unlink($f);
+        foreach ([$this->dsDir . '/config', $this->baseDir . '/run'] as $dir) {
+            foreach (glob($dir . '/*') ?: [] as $f) {
+                unlink($f);
+            }
+            @rmdir($dir);
         }
-        @rmdir($this->dsDir . '/config');
         @rmdir($this->dsDir);
+        @rmdir($this->baseDir);
     }
 
     /** @param array<string, mixed> $extra */
@@ -102,10 +126,11 @@ class DsConversionCommandTest extends TestCase
 
         $this->assertSame(Command::SUCCESS, $tester->execute([]));
         $display = $tester->getDisplay();
-        $this->assertStringContainsString('Conversion mode:       off', $display);
+        $this->assertStringContainsString('ds-conversion is deprecated — use: shpd-ds ds-mode', $display);
+        $this->assertStringContainsString('Operating mode:        live', $display);
         $this->assertStringContainsString('ds-upgrade:            standard provisioning', $display);
         $this->assertStringContainsString('ds-reset:              allowed (development server)', $display);
-        $this->assertStringContainsString('Reset from the app:    not possible (the conversion mode is off)', $display);
+        $this->assertStringContainsString('Reset from the app:    not possible (only in the conversion mode)', $display);
     }
 
     public function testShowOnAProductionServer(): void
@@ -115,7 +140,7 @@ class DsConversionCommandTest extends TestCase
 
         $this->assertSame(Command::SUCCESS, $tester->execute(['action' => 'show']));
         $display = $tester->getDisplay();
-        $this->assertStringContainsString('Conversion mode:       on', $display);
+        $this->assertStringContainsString('Operating mode:        conversion', $display);
         $this->assertStringContainsString('ds-upgrade:            schema and system things only', $display);
         $this->assertStringContainsString('ds-reset:              allowed on this production server (conversion mode)', $display);
         $this->assertStringContainsString('Reset from the app:    possible', $display);
@@ -138,7 +163,7 @@ class DsConversionCommandTest extends TestCase
         $tester = $this->makeTester();
 
         $this->assertSame(Command::SUCCESS, $tester->execute([]));
-        $this->assertStringContainsString('[WARN] main.json has both conversion and skipProvisioning', $tester->getDisplay());
+        $this->assertStringContainsString('[WARN] main.json has both the conversion mode and skipProvisioning', $tester->getDisplay());
     }
 
     // ── on ──────────────────────────────────────────────────────────────────
@@ -149,7 +174,7 @@ class DsConversionCommandTest extends TestCase
         $tester = $this->makeTester(terminal: false);
 
         $this->assertSame(Command::SUCCESS, $tester->execute(['action' => 'on'], ['interactive' => false]));
-        $this->assertStringContainsString('Conversion mode switched on.', $tester->getDisplay());
+        $this->assertStringContainsString('Operating mode switched to conversion. Nothing else was run.', $tester->getDisplay());
 
         $config = $this->mainJson();
         $this->assertSame('conversion', $config['operatingMode']);
@@ -205,7 +230,7 @@ class DsConversionCommandTest extends TestCase
         $tester = $this->makeTester('production', terminal: false);
         $tester->setInputs(['y']);
         $this->assertSame(Command::FAILURE, $tester->execute(['action' => 'on']));
-        $this->assertStringNotContainsString('Switch the conversion mode on?', $tester->getDisplay(), 'dotaz se vůbec nepoloží');
+        $this->assertStringNotContainsString('Switch to the conversion mode?', $tester->getDisplay(), 'dotaz se vůbec nepoloží');
         $this->assertSame($before, $this->raw());
     }
 
