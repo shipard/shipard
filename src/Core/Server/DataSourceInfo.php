@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Shipard\Core\Server;
 
 use Shipard\Core\Config\DataClass;
+use Shipard\Core\Config\OperatingMode;
 
 /**
  * Jeden zdroj dat v přehledu {@see DataSourceInventory} (#126 D10) —
@@ -44,8 +45,10 @@ final readonly class DataSourceInfo
         public bool $legacyServerAiFlag,
         public bool $readable,
         public ?array $dataset = null,
-        /** Režim převodu (`conversion: true`, #185 D65) — zdroj dat jde resetovat i na produkci. */
-        public bool $conversion = false,
+        /** Režim zdroje dat (`operatingMode`, #56 D11); neplatná hodnota = ostrý. */
+        public OperatingMode $operatingMode = OperatingMode::Live,
+        /** Klíč `operatingMode` je v main.json a má neplatnou hodnotu. */
+        public bool $operatingModeInvalid = false,
         /** Časová zóna zdroje dat (#179 D8); null = neurčena (inventář bez dat zemí) nebo ji nejde určit. */
         public ?string $timeZone = null,
         /** `config` (klíč v main.json) | `country` (výchozí zóna země); null se zónou. */
@@ -81,10 +84,17 @@ final readonly class DataSourceInfo
         return null;
     }
 
+    /** Režim převodu (#185 D65) — odvozený z režimu zdroje dat. */
+    public function isConversion(): bool
+    {
+        return $this->operatingMode === OperatingMode::Conversion;
+    }
+
     /**
      * Kontrakt `shpd-server ds-list --json` (čte ho Claude a skripty) —
      * pořadí a názvy klíčů jsou stabilní. `dataset` = `{name, hash, seededAt}`
-     * nebo null (#103 F6b D59).
+     * nebo null (#103 F6b D59). `operatingMode` = `live` | `trial` |
+     * `conversion` (#56 D11); `conversion` zůstává, odvozený z režimu.
      *
      * @return array<string, mixed>
      */
@@ -109,7 +119,9 @@ final readonly class DataSourceInfo
             'databaseName'      => $this->databaseName,
             'state'             => $this->state,
             'cron'              => $this->cronEnabled,
-            'conversion'        => $this->conversion,
+            'conversion'        => $this->isConversion(),
+            'operatingMode'     => $this->operatingMode->value,
+            'operatingModeInvalid' => $this->operatingModeInvalid,
             'serverAi'          => $this->usesServerAi($serverOffersAi),
             'readable'          => $this->readable,
         ];

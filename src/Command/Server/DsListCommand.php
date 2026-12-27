@@ -6,6 +6,7 @@ namespace Shipard\Command\Server;
 
 use Shipard\Core\Ai\ServerAiConnection;
 use Shipard\Core\Config\DataClass;
+use Shipard\Core\Config\OperatingMode;
 use Shipard\Core\Config\ServerConfig;
 use Shipard\Core\Database\DatabaseManager;
 use Shipard\Core\Database\RawDatabaseNames;
@@ -132,8 +133,8 @@ class DsListCommand extends Command
         if ($development) {
             $headers[] = 'Server AI';
         }
-        // Režim převodu (#185 D65) až na konci — sloupec je většinou prázdný.
-        $headers[] = 'Conversion';
+        // Režim zdroje dat (#56 D11) až na konci — většina zdrojů dat je ostrá.
+        $headers[] = 'Mode';
         $table = new Table($output);
         $table->setHeaders($headers);
 
@@ -165,14 +166,14 @@ class DsListCommand extends Command
             if ($development) {
                 $row[] = $info->usesServerAi($serverAi) ? 'on' : 'off';
             }
-            $row[] = $info->readable ? ($info->conversion ? '<comment>on</comment>' : '') : '?';
+            $row[] = $this->modeLabel($info);
             $table->addRow($row);
         }
         $table->render();
 
         $output->writeln('  Class: free | realCopy | realCopy* = not set in main.json (counts as realCopy) | realCopy! = invalid value (counts as realCopy)');
         $output->writeln('  Time zone: (config) = main.json timeZone | (country) = default time zone of the country | invalid = cannot be determined — the API answers 503, fix with shpd-ds ds-timezone set <zone>');
-        $output->writeln('  Conversion: on = target of a data conversion (main.json conversion) — ds-upgrade creates no reference data and the data source can be reset, also from the application');
+        $output->writeln('  Mode (main.json operatingMode, shpd-ds ds-mode): live | trial = can be reset also on a production server | conversion = target of a data conversion — ds-upgrade creates no reference data, nothing is sent out and the data source can be reset, also from the application | live! = invalid value (counts as live)');
         if ($unreadable > 0) {
             $output->writeln('  ? = config/main.json not readable — run as the data sources owner or with sudo');
         }
@@ -185,6 +186,19 @@ class DsListCommand extends Command
         ));
 
         return Command::SUCCESS;
+    }
+
+    private function modeLabel(DataSourceInfo $info): string
+    {
+        if (!$info->readable) {
+            return '?';
+        }
+        if ($info->operatingModeInvalid) {
+            return '<error>' . $info->operatingMode->value . '!</error>';
+        }
+        return $info->operatingMode === OperatingMode::Live
+            ? $info->operatingMode->value
+            : '<comment>' . $info->operatingMode->value . '</comment>';
     }
 
     private function classLabel(DataSourceInfo $info): string

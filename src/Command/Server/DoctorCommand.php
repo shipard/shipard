@@ -235,7 +235,7 @@ class DoctorCommand extends Command
     }
 
     /**
-     * @return int number of DS that failed to connect
+     * @return int number of DS that failed to connect or have an invalid operating mode
      */
     protected function checkDataSourceConnections(PermissionSpec $spec, OutputInterface $output, string $mode): int
     {
@@ -257,10 +257,25 @@ class DoctorCommand extends Command
                 if ($cfg->hasLegacyEnableResetFlag()) {
                     $output->writeln("  ⚠ {$id}: \"enableReset\" in main.json is no longer read — it does not allow ds-reset on a production server. A disposable testing data source belongs to the trial mode: shpd-ds ds-mode trial");
                 }
+                // Neplatný režim (#56 D11, U2): zdroj dat běží jako ostrý —
+                // data se nesmažou, ale cíl převodu s překlepem by posílal
+                // poštu a dostal výchozí data. Chyba, ne varování.
+                if ($cfg->hasInvalidOperatingMode()) {
+                    $output->writeln(sprintf(
+                        '  ✗ %s: operatingMode in main.json is invalid (%s) — the data source runs as live',
+                        $id,
+                        json_encode($cfg->getOperatingModeRaw(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                    ));
+                    $output->writeln('    <comment>→ Set the mode with shpd-ds ds-mode trial | conversion, or remove the key</comment>');
+                    $errors++;
+                }
                 // Zdroj dat v režimu převodu jde na produkci resetovat
-                // i z aplikace (#185 D72).
+                // i z aplikace (#185 D72); zkušební jen z konzole — ten je
+                // v pořádku, řádek je jen pro přehled.
                 if ($mode === 'production' && $cfg->isConversion()) {
                     $output->writeln("  ⚠ {$id}: conversion mode is on — data source is resettable on a production server, also from the application (shpd-ds ds-conversion off ends it).");
+                } elseif ($mode === 'production' && $cfg->isTrial()) {
+                    $output->writeln("  · {$id}: trial mode — the data source can be reset on this production server (shpd-ds ds-reset, dataset-seed).");
                 }
                 $conn = new DataSourceConnection($cfg);
                 $conn->fetchRow('SELECT 1');

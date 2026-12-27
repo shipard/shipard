@@ -54,6 +54,27 @@ final class DataSourceStatusProviderTest extends TestCase
         }
     }
 
+    public function testTrialModeIsShownToEveryoneAsAnInfoItem(): void
+    {
+        // #56 D11: zkušební režim — data jdou smazat; nic dalšího neomezuje.
+        $items = $this->collect(mode: 'production', trial: true);
+
+        $this->assertSame(
+            [['core.trial', 'dataSource', 'info', 'info', 'Trial mode']],
+            array_map(static fn (StatusItem $i): array => [$i->id, $i->group, $i->tone, $i->icon, $i->label], $items),
+        );
+        $this->assertSame('The data source is in the trial mode — its data are for trying things out and can be deleted.', $items[0]->text);
+        $this->assertSame([], $items[0]->actions);
+
+        // Před položkami téže skupiny; pošta se ve zkušebním režimu nezadržuje.
+        $this->assertSame(
+            ['core.trial', 'core.readOnly', 'core.cronOff'],
+            self::ids($this->collect(trial: true, dsState: DataSourceState::READ_ONLY, cronEnabled: false)),
+        );
+        // Režim převodu štítek zkušebního režimu nemá.
+        $this->assertNotContains('core.trial', self::ids($this->collect(conversion: true)));
+    }
+
     public function testRealCopyNeverShowsInProduction(): void
     {
         $this->assertSame([], self::ids($this->collect(mode: 'production', safety: 'off', free: false)));
@@ -132,6 +153,7 @@ final class DataSourceStatusProviderTest extends TestCase
         mixed $config = null,
         bool $conversion = false,
         ?array $dsSafety = null,
+        bool $trial = false,
     ): array {
         $serverData = ['mode' => $mode, 'mail' => ['safety' => ['mode' => $safety]
             + ($safety === 'redirect' ? ['redirectTo' => 'catch@test.example'] : [])
@@ -146,6 +168,7 @@ final class DataSourceStatusProviderTest extends TestCase
         $ds = $this->createStub(DataSourceConfig::class);
         $ds->method('isFree')->willReturn($free);
         $ds->method('isConversion')->willReturn($conversion);
+        $ds->method('isTrial')->willReturn($trial);
         $ds->method('getMailSafetySection')->willReturn(
             MailSafetyConfig::dataSourceSection($dsSafety !== null ? ['safety' => $dsSafety] : null),
         );

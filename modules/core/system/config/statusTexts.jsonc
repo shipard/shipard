@@ -57,6 +57,17 @@
         "text:en": "The data source is in the conversion mode — mail is held, nothing reaches the real recipients."
     },
 
+    "trial.label": {
+        "text": "Trial mode",
+        "text:cs": "Zkušební režim",
+        "text:en": "Trial mode"
+    },
+    "trial.text": {
+        "text": "The data source is in the trial mode — its data are for trying things out and can be deleted.",
+        "text:cs": "Zdroj dat je ve zkušebním režimu — data jsou na zkoušku a správce je může smazat.",
+        "text:en": "The data source is in the trial mode — its data are for trying things out and can be deleted."
+    },
+
     "readOnly.label": {
         "text": "Read-only",
         "text:cs": "Jen ke čtení",

@@ -1004,6 +1004,51 @@ class DoctorCommandTest extends TestCase
         $this->assertStringNotContainsString('"enableReset" in main.json', $display);
     }
 
+    public function testInvalidOperatingModeIsAnError(): void
+    {
+        // #56 D11, U2: překlep = ostrý režim a chyba — v každém režimu serveru.
+        $spec = $this->makeSpec();
+        $command = $this->commandWithStubs($spec, 'development');
+        $command->skipDbCheck = false;
+        $this->createDataSourceFixture($spec, 'test-0001-test-0001', extra: ['operatingMode' => 'trail']);
+
+        $tester = new CommandTester($command);
+        $exit = $tester->execute([]);
+
+        $display = $tester->getDisplay();
+        $this->assertStringContainsString('✗ test-0001-test-0001: operatingMode in main.json is invalid ("trail") — the data source runs as live', $display);
+        $this->assertStringContainsString('→ Set the mode with shpd-ds ds-mode trial | conversion, or remove the key', $display);
+        $this->assertSame(1, $exit);
+    }
+
+    public function testTrialModeIsOnlyInformativeOnProduction(): void
+    {
+        $spec = $this->makeSpec();
+        $command = $this->commandWithStubs($spec, 'production');
+        $command->skipDbCheck = false;
+        $this->createDataSourceFixture($spec, 'test-0001-test-0001', extra: ['operatingMode' => 'trial']);
+
+        $tester = new CommandTester($command);
+        $tester->execute([]);
+
+        $display = $tester->getDisplay();
+        $this->assertStringContainsString('· test-0001-test-0001: trial mode — the data source can be reset on this production server', $display);
+        $this->assertStringNotContainsString('⚠ test-0001-test-0001', $display);
+        $this->assertStringNotContainsString('conversion mode is on', $display);
+    }
+
+    public function testTrialModeSilentOnDevelopment(): void
+    {
+        // Ve vývoji jde resetovat každý zdroj dat — řádek by byl šum.
+        $spec = $this->makeSpec();
+        $command = $this->commandWithStubs($spec, 'development');
+        $command->skipDbCheck = false;
+        $this->createDataSourceFixture($spec, 'test-0001-test-0001', extra: ['operatingMode' => 'trial']);
+        $tester = new CommandTester($command);
+        $tester->execute([]);
+        $this->assertStringNotContainsString('trial mode', $tester->getDisplay());
+    }
+
     public function testConversionModeSilentOnDevelopment(): void
     {
         $spec = $this->makeSpec();

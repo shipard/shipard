@@ -155,16 +155,53 @@ class DsListCommandTest extends TestCase
         $tester = $this->makeTester('production');
         $this->assertSame(0, $tester->execute([]));
         $display = $tester->getDisplay();
-        $this->assertMatchesRegularExpression('/Cron\s*\|\s*State\s*\|\s*Conversion/', $display);
-        $this->assertMatchesRegularExpression('/aaaa-aaaa-aaaa-aaaa\s*\|\s*Alpha\s*\|.*\|\s*active\s*\|\s*on\s*\|/', $display);
-        $this->assertMatchesRegularExpression('/bbbb-bbbb-bbbb-bbbb\s*\|\s*Bravo\s*\|.*\|\s*active\s*\|\s*\|/', $display, 'jen přesné true režim zapíná');
-        $this->assertStringContainsString('Conversion: on = target of a data conversion', $display);
+        $this->assertMatchesRegularExpression('/Cron\s*\|\s*State\s*\|\s*Mode/', $display);
+        $this->assertMatchesRegularExpression('/aaaa-aaaa-aaaa-aaaa\s*\|\s*Alpha\s*\|.*\|\s*active\s*\|\s*conversion\s*\|/', $display);
+        $this->assertMatchesRegularExpression('/bbbb-bbbb-bbbb-bbbb\s*\|\s*Bravo\s*\|.*\|\s*active\s*\|\s*live\s*\|/', $display, 'jen přesné true režim zapíná');
+        $this->assertStringContainsString('conversion = target of a data conversion', $display);
 
         $tester = $this->makeTester('production');
         $this->assertSame(0, $tester->execute(['--json' => true]));
         $data = json_decode($tester->getDisplay(), true);
         $this->assertTrue($data['dataSources'][0]['conversion']);
+        $this->assertSame('conversion', $data['dataSources'][0]['operatingMode']);
         $this->assertFalse($data['dataSources'][1]['conversion']);
+        $this->assertSame('live', $data['dataSources'][1]['operatingMode']);
+    }
+
+    public function testOperatingModeIsShownInTheTableAndInJson(): void
+    {
+        // #56 D11: jeden klíč operatingMode; klíč conversion v JSON zůstává
+        // odvozený z režimu.
+        $base = ['modules' => ['install.base'], 'country' => 'cz'];
+        $this->createDs('aaaa-aaaa-aaaa-aaaa', ['id' => 'aaaa-aaaa-aaaa-aaaa', 'name' => 'Alpha', 'operatingMode' => 'trial'] + $base);
+        $this->createDs('bbbb-bbbb-bbbb-bbbb', ['id' => 'bbbb-bbbb-bbbb-bbbb', 'name' => 'Bravo', 'operatingMode' => 'conversion'] + $base);
+        $this->createDs('cccc-cccc-cccc-cccc', ['id' => 'cccc-cccc-cccc-cccc', 'name' => 'Charlie'] + $base);
+        // Překlep = ostrý režim; platný klíč má přednost před starým.
+        $this->createDs('dddd-dddd-dddd-dddd', ['id' => 'dddd-dddd-dddd-dddd', 'name' => 'Delta', 'operatingMode' => 'trail', 'conversion' => true] + $base);
+
+        $tester = $this->makeTester('production');
+        $this->assertSame(0, $tester->execute([]));
+        $display = $tester->getDisplay();
+        $this->assertMatchesRegularExpression('/aaaa-aaaa-aaaa-aaaa\s*\|\s*Alpha\s*\|.*\|\s*active\s*\|\s*trial\s*\|/', $display);
+        $this->assertMatchesRegularExpression('/bbbb-bbbb-bbbb-bbbb\s*\|\s*Bravo\s*\|.*\|\s*active\s*\|\s*conversion\s*\|/', $display);
+        $this->assertMatchesRegularExpression('/cccc-cccc-cccc-cccc\s*\|\s*Charlie\s*\|.*\|\s*active\s*\|\s*live\s*\|/', $display);
+        $this->assertMatchesRegularExpression('/dddd-dddd-dddd-dddd\s*\|\s*Delta\s*\|.*\|\s*active\s*\|\s*live!\s*\|/', $display);
+        $this->assertStringContainsString('Mode (main.json operatingMode, shpd-ds ds-mode): live | trial = can be reset also on a production server', $display);
+        $this->assertStringContainsString('live! = invalid value (counts as live)', $display);
+
+        $tester = $this->makeTester('production');
+        $this->assertSame(0, $tester->execute(['--json' => true]));
+        $modes = array_map(
+            static fn (array $ds): array => [$ds['operatingMode'], $ds['operatingModeInvalid'], $ds['conversion']],
+            json_decode($tester->getDisplay(), true)['dataSources'],
+        );
+        $this->assertSame([
+            ['trial', false, false],
+            ['conversion', false, true],
+            ['live', false, false],
+            ['live', true, false],
+        ], $modes);
     }
 
     public function testServerAiColumnOnlyInDevelopment(): void
@@ -175,8 +212,8 @@ class DsListCommandTest extends TestCase
         $this->assertSame(0, $tester->execute([]));
         $display = $tester->getDisplay();
         $this->assertStringNotContainsString('Server AI', $display);
-        // Za stavem už jen sloupec režimu převodu (prázdný = vypnutý).
-        $this->assertMatchesRegularExpression('/aaaa-aaaa-aaaa-aaaa\s*\|\s*Alpha\s*\|\s*free\s*\|.*\|\s*on\s*\|\s*active\s*\|\s*\|\s*$/m', $display);
+        // Za stavem už jen sloupec režimu zdroje dat.
+        $this->assertMatchesRegularExpression('/aaaa-aaaa-aaaa-aaaa\s*\|\s*Alpha\s*\|\s*free\s*\|.*\|\s*on\s*\|\s*active\s*\|\s*live\s*\|\s*$/m', $display);
 
         $tester = $this->makeTester('development', false);
         $tester->execute([]);
@@ -237,7 +274,7 @@ class DsListCommandTest extends TestCase
         $alpha = $data['dataSources'][0];
         $this->assertSame(
             ['id', 'name', 'created', 'dataClass', 'dataClassExplicit', 'dataClassInvalid', 'purpose', 'origin',
-             'dataClassChanged', 'dataset', 'country', 'timeZone', 'timeZoneSource', 'defaultLanguage', 'modules', 'databaseName', 'state', 'cron', 'conversion', 'serverAi', 'readable',
+             'dataClassChanged', 'dataset', 'country', 'timeZone', 'timeZoneSource', 'defaultLanguage', 'modules', 'databaseName', 'state', 'cron', 'conversion', 'operatingMode', 'operatingModeInvalid', 'serverAi', 'readable',
              'rawDatabases'],
             array_keys($alpha),
         );
