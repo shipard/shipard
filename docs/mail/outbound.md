@@ -296,8 +296,9 @@ Důsledky:
   pokud na ni dojde řada (pravidlo 2).
 - **Režim převodu bez sekce = `drop`** (D33): zdroj dat, do kterého se
   převádějí data cizího systému, nepošle ven nic, dokud to správce
-  výslovně nenastaví. `ds-conversion off` výchozí zachycení ukončí;
-  vlastní sekce zdroje dat platí dál.
+  výslovně nenastaví. Výchozí zachycení končí s režimem převodu — tedy
+  přechodem do ostrého provozu (`shpd-ds ds-mode live`); vlastní sekce
+  zdroje dat platí dál a plán přechodu na ni upozorní.
 - **Zkušební režim poštu nezadržuje** (#56 D11, U4,
   [ds-mode.md](../ds-mode.md)): zkušební zdroj dat se pro poštu chová jako
   ostrý — platí pravidla 1, 2 a 4. Kdo z něj nechce nic pustit ven,
@@ -327,6 +328,20 @@ s prefixem `[TEST]`, zdroj dat v režimu převodu bez sekce skončí ve frontě
 jako `sent` se `safety_action = dropped` a transportem `safety:drop`.
 
 ### Kde se uplatní
+
+**Pojistka platí při odeslání, ne při zařazení.** Zpráva čeká ve frontě
+bez rozhodnutí; co se s ní stane, říká až pojistka platná ve chvíli
+pokusu. Zdroj dat v převodu má vypnutý cron, takže jeho zprávy čekají
+jako `pending` — kdyby se režim jen odebral a cron zapnul, odešly by
+skutečným příjemcům. Přechod do ostrého provozu (`ds-mode live`,
+[ds-mode.md](../ds-mode.md) § 5) proto frontu **vyřídí ještě pod pojistkou
+převodu**: `MailOutboxService::settleQueue()` vrátí do fronty každou
+`sending` hned, selhané zprávy dá nový pokus a každou `pending` zkusí
+jednou bez ohledu na `next_attempt` a limit dávky. Pod pojistkou `drop`
+se zpráva při tom ani nesestavuje — zahodila by se, ať v ní je cokoli —,
+takže se vyřídí i ta, kterou sestavit nejde. Běžný pokus (cron,
+`sendNow`) sestavuje vždy, i pod `drop`: chyba sestavení má být vidět.
+Co po vyřízení ve frontě zbude, přechod zastaví před změnou režimu.
 
 V `MailOutboxService::attemptSend()`, mezi sestavením e-mailu a výběrem
 transportu: `MailComposer::compose()` → `MailSafetyGuard::apply()` →

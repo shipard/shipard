@@ -570,6 +570,14 @@ sada nese v `assets/`; po seedu ho založí znovu Odpisy za období
 
 `shpd-ds dataset-seed <dir|zip> [--no-reset] [-y]`. Průběh:
 
+0. **Produkční pojistka** (#56 D13, U20): na produkčním serveru příkaz
+   vezme zámek zdroje dat, pod ním načte `main.json` a **ostrý zdroj dat
+   odmítne** — dřív než otevře sadu, zeptá se nebo cokoli zapíše, a to
+   i s `--no-reset` (které reset s jeho pojistkou vůbec nevolá). Nahrát
+   sadu tam jde jen do zkušebního zdroje dat a do zdroje dat v převodu
+   ([ds-mode.md](ds-mode.md) § 1). Zámek drží do konce nahrání;
+   `ds-upgrade`, `ds-module` i `ds-reset` uvnitř ho berou znovu. Na
+   vývojovém serveru se zámek nebere a nic se nemění.
 1. **Preflight** (`DatasetPreflight`): manifest, země sady vs. země DS
    (`country`, #103 D24), každý soubor proti schématu (objektová forma —
    `{}` nesmí zdegenerovat na `[]`), sémantické validátory
@@ -588,8 +596,8 @@ sada nese v `assets/`; po seedu ho založí znovu Odpisy za období
    s `--no-reset` běží zapnutí i s upgradem. Selhané zapnutí nahrání
    ukončí před resetem.
 5. `setup/settings.jsonc` → `SettingsStore` (jen v reset režimu).
-6. `ds-reset --yes` delegací ve stejném procesu — na produkčním serveru
-   projde jen ve zkušebním režimu a v převodu ([ds-mode.md](ds-mode.md)).
+6. `ds-reset --yes` delegací ve stejném procesu (produkční pojistku
+   drží krok 0).
    Reset zapomene sadu, kterou zdroj dat držel (`dataset` a původ
    `dataset-seed …` v `main.json`, #56 D11, U9); nahrání si obojí zapíše
    znovu v dalších krocích.

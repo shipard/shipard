@@ -2722,8 +2722,8 @@ vlastnost řádku, ne druhu dat (D71). Doplněk ji dodává bodem rozšíření 
   zdroje převodu a všechny jsou zamčené (`RawRegistry::conversionEnded()`,
   druhý dotaz jen v této větvi) — položku nemá jako dosud; „čeká na první
   snímek“ by tam nebyla pravda. Otevřený zdroj po `raw-drop` tu položku
-  drží, dokud režim převodu trvá — končí ji `ds-conversion off`. Mimo režim
-  převodu se nic nemění.
+  drží, dokud režim převodu trvá — končí ji přechod do ostrého provozu
+  (`ds-mode live`). Mimo režim převodu se nic nemění.
 - Položku vidí **každý přihlášený** — testují i uživatelé, kteří nejsou
   správci. Akci dostane jen správce, sekce Import dat je jen jeho.
 - Je to **stav**, ne věc k vyřízení: počty položek map k rozhodnutí do ní
@@ -2870,14 +2870,37 @@ true` — platí dál a `ds-upgrade` ho přepíše na nový. V režimu převodu:
   (`modules/economy/salesRegistration/docs/sales-registration.md` kap. 5).
   Převedené doklady, pozvánky ani tisky tak z rozpracovaného převodu
   neodejdou zákazníkům ani správci daně. Obojí platí i na produkčním
-  serveru, kde je pojistka serveru vypnutá, a končí s `ds-conversion off`.
+  serveru, kde je pojistka serveru vypnutá, a končí s režimem převodu —
+  přechodem do ostrého provozu, který fronty z doby převodu nejdřív uzavře
+  (níže).
 
 Režim říká jádro (`DataSourceConfig::isConversion()`, `provisioningMode()`),
 doplněk ho jen čte. `skipProvisioning` zůstává pro import 1:1 runnerem
-starého Shipardu. Režim končí příkazem `ds-conversion off` (zastaralý
-alias — nahradí ho `ds-mode live`, `tasks/ds-go-live.md`); akce Dokončit
-převod přijde v etapě 3. Do zkušebního režimu se z převodu nejde — cíl
-převodu nemá výchozí data Shipardu.
+starého Shipardu. Do zkušebního režimu se z převodu nejde — cíl převodu
+nemá výchozí data Shipardu.
+
+**Konec režimu převodu = přechod do ostrého provozu** (#56 D13,
+[ds-mode.md](ds-mode.md) § 5): `shpd-ds ds-mode live`. Data vždy zůstávají
+(`--empty` je chyba — na to je Začít od začátku). Příkaz nejdřív ukáže
+plán (`--dry-run` u něj skončí) a pak pod zámkem zdroje dat:
+
+- zavře zdroj dat údržbou a **uzavře fronty z doby převodu, dokud ještě
+  platí jeho pojistka** — pošta se zahodí (nebo přesměruje vlastní sekcí
+  `mail.safety`), tržby skončí Zahozeno. Z převodu tak ani po jeho konci
+  nic neodejde; zbude-li cokoli nevyřízené, režim se nezmění,
+- zapíše ostrý režim a pustí `ds-upgrade`, který doplní výchozí data
+  (níže),
+- zapne periodické úlohy a údržbu vypne.
+
+Doplněk se do přechodu hlásí bodem rozšíření `goLiveHandlers`
+(`GoLive\ConversionGoLiveHandler`): **běžící úloha převodu přechod
+blokuje** (stejné „běží“ jako ve stavovém řádku — přerušená úloha ne)
+a z režimu převodu přidá varování, že končí Přestavět z rozhodnutí
+a Začít od začátku. **Převést funguje dál** i v ostrém provozu — rozhodnutí,
+mapy a snímky zůstávají a akce nic neresetuje. Dřívější `ds-conversion off`
+už nic nemění a končí chybou. Akce **Dokončit převod** v aplikaci přijde
+nad stejnou službou (`Core\DataSource\GoLive`); do té doby převod končí
+z konzole.
 
 **Co doplní `ds-upgrade` po skončení režimu.** Provisionery referenčních
 dat pak běží jako ve standardním zdroji dat a každý doplní jen to, co podle

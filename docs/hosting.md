@@ -991,6 +991,37 @@ Skončil-li požadavek `failed` dřív, než byl konektor povolený, stačí po
 `module-policy allow` přepnout požadavek zpět na `request` — agent pokus
 dokončí nad existujícím adresářem.
 
+#### Po převodu — spustit ostrý provoz (#56 D13)
+
+Zdroj dat převodu vzniká s vypnutým cronem a nic neposílá ven. Když je
+převod hotový a zkontrolovaný, správce serveru ho v adresáři zdroje dat
+převede do ostrého provozu jedním příkazem ([ds-mode.md](ds-mode.md) § 5):
+
+```bash
+shpd-ds ds-mode live --dry-run   # plán: fronty z převodu, pojistka pošty po přechodu, nálezy modulů
+sudo shpd-ds ds-mode live        # uzavře fronty pod pojistkou převodu, ds-upgrade, cron
+```
+
+Na co se před potvrzením podívat:
+
+- **Pojistka pošty po přechodu.** Dostal-li zdroj dat během převodu vlastní
+  sekci `mail.safety` (pozvánky uživatelům převodu), přechod ji nechává
+  a plán na to výrazně upozorní — dokud ji správce neodebere
+  (`shpd-ds ds-mail-safety unset`), ostrý zdroj dat neposílá skutečným
+  příjemcům.
+- **Periodická fakturace.** Plán řekne, kolik splatných období vystaví
+  první denní běh po zapnutí cronu.
+- **Běžící úloha převodu** přechod blokuje.
+
+Přechod zapíše třídu dat `realCopy`. Selže-li po změně režimu, zdroj dat
+zůstane zavřený v údržbě a další `ds-mode live` ho dokončí.
+
+**Hosting o přechodu zatím neví** (#56 D14, D15 a #191 D40 jsou
+otevřené): přechod se portálu nehlásí, adresy a poštu nového zdroje dat
+ani ukončení starého nepřepíná. Vazba starého zdroje dat na nový
+(`conversion_ds`) a otevřený převod na hostingu zůstávají, jak byly — to
+jsou dál ruční kroky správce hostingu.
+
 #### Příkazy pro propojení (D41)
 
 Detail starého zdroje dat s **otevřeným převodem** a systémem se sekcí

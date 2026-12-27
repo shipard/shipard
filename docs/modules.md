@@ -483,6 +483,7 @@ ID modulu přímo odpovídá cestě v souborovém systému:
 | `miniApps` | object[] | Ne | Ano (`name`) | Miniaplikace modulu — rozhraní na celou obrazovku mimo hlavní aplikaci (#184, viz níže): `{id, name, icon?, component, api?, adminOnly?, navSection?, navOrder?}`, třída `api` implementuje `Shipard\Core\MiniApp\MiniAppApi`. `ConfigCompiler` je skládá do cfgItem `core.miniApps` (klíč = id miniaplikace, jedinečné napříč moduly) |
 | `provisioners` | object[] | Ne | Ne | Výchozí data modulu zakládaná v `ds-upgrade` (#174 D28, viz níže): `{class, order?}`, třída implementuje `Shipard\Core\Module\ModuleProvisioner` |
 | `disableChecks` | object[] | Ne | Ne | Kontroly před vypnutím modulu (#178 D10, viz níže): `{class, order?}`, třída implementuje `Shipard\Core\Module\ModuleDisableCheck` |
+| `goLiveHandlers` | object[] | Ne | Ne | Handlery přechodu zdroje dat do ostrého provozu (#56 D13, viz níže): `{class, order?}`, třída implementuje `Shipard\Core\DataSource\GoLiveHandler` |
 
 ### Pole `commands`, `serverCommands` a `cronJobs`
 
@@ -1962,6 +1963,71 @@ se, selhaly) = blok, registrace V pořádku platná k dnešku = varování;
 **Budovy** — smlouvy V pořádku s nastavenou fakturací = varování (stejná
 podmínka jako zdroj periodické fakturace,
 `ContractInvoicingSource::INVOICED_WHERE`).
+
+### Pole `goLiveHandlers`
+
+Volitelné pole objektů `{class, order?}` (#56 D13, U12): **co pro modul
+znamená přechod zdroje dat do ostrého provozu** (`shpd-ds ds-mode live`,
+[ds-mode.md](ds-mode.md) § 5). Modul sám řekne, co ve svých datech vidí,
+a uzavře, co patří režimu, který končí — typicky frontu, ze které by po
+změně režimu něco odešlo ven. Jádro žádný modul nejmenuje a stejné nálezy
+ukáže konzole i aplikace. Tvar, pravidla i běh jsou podle `disableChecks`.
+
+```jsonc
+// modules/core/mailOutbound/module.jsonc
+"goLiveHandlers": [
+    { "class": "Shipard\\Module\\Core\\MailOutbound\\GoLive\\MailGoLiveHandler" }
+]
+```
+
+Třída implementuje `Shipard\Core\DataSource\GoLiveHandler`:
+
+```php
+/** @return list<GoLiveFinding> prázdné = modul k přechodu nic neříká */
+public function check(GoLiveContext $context): array;
+
+/** @return list<GoLiveFinding> prázdné = uzavřeno; blok = něco zůstalo */
+public function finishPrevious(GoLiveContext $context): array;
+
+// GoLiveFinding::block('…', 3)    — přechod nejde provést
+// GoLiveFinding::warning('…', 7)  — uživatel to má vidět před potvrzením
+// GoLiveFinding::info('…', 64)    — co se při přechodu stane
+```
+
+`GoLiveContext` nese spojení zdroje dat (`db`), jeho konfiguraci
+**v režimu, který končí** (`dsConfig` — `from()`, `fromConversion()`),
+zkompilovanou konfiguraci v jazyce textů (`config`, `null` bez kompilátu),
+jazyk, příznak `empty` (přechod data smaže), čas (`now` — handler nečte
+globální hodiny) a nepovinně `serverConfig`, `documents`, `tables`
+a `dispatcher` jako kontext akce záznamu.
+
+Pravidla:
+
+- Handlery běží pro **moduly aktivní ve zdroji dat**, v pořadí resolveru
+  a `order` v modulu (výchozí 500). Běh je na jednom místě
+  (`GoLiveHandlers::check()` / `finishPrevious()`), volá ho jen služba
+  přechodu `Core\DataSource\GoLive`.
+- **`check()` jen čte.** Běží při sestavení plánu a znovu pod zámkem
+  zdroje dat. Blok přechod zastaví a přebít nejde.
+- **`finishPrevious()`** běží v údržbě a **pod starým režimem**: pravidla
+  režimu, který končí (pojistka pošty, trasa tržeb), ještě platí. Co
+  uzavřít nejde, vrátí jako blok — přechod pak skončí **před** změnou
+  režimu. Služba ho volá dvakrát po sobě, takže musí být idempotentní.
+- **Fail-closed:** výjimka i výsledek mimo kontrakt je blokující nález
+  (texty jádra `core.system.goLiveTexts`) a záznam v logu; ostatní handlery
+  běží dál. Handler proto výjimku z databáze nechytá.
+- Texty nálezů jsou z katalogu modulu v jazyce kontextu, v CLI anglicky;
+  počet je součástí textu (bez skloňování).
+- Třída leží v namespace svého modulu a jde vytvořit bez argumentů
+  konstruktoru. Hlídá `GoLiveHandlerRules` nad stromem (společný základ
+  `ModuleClassRules`).
+
+První handlery: **odchozí pošta** (`core.mailOutbound` — z převodu vyřídí
+celou frontu pod jeho pojistkou, `MailOutboxService::settleQueue()`),
+**evidence tržeb** (z převodu pustí záchrannou síť a uzavře celou frontu,
+`SaleQueue::settleAll()`), **převod dat** (`imports.core` — běžící úloha
+je blok) a **periodická fakturace** (varování, kolik období vystaví první
+denní běh).
 
 ### Pole `settingsItems`
 

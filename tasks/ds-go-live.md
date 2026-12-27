@@ -1,6 +1,6 @@
 # Spustit ostrý provoz: `ds-mode live` (#56 D13, etapa 1b)
 
-**Stav:** částečně — kód hotový 2026-12-27 (kroky 0–4: U20 `dataset-seed` na produkci; U12, U14 `goLiveHandlers` a handlery čtyř modulů; U18 reset s nastavením firmy; U11, U13–U17 služba `Core\DataSource\GoLive`; U10, U19 příkaz `shpd-ds ds-mode live` a `ds-conversion off` jako chyba), ověřeno příkazem nad jednorázovými zdroji dat (převod s frontou pošty, dokončení přerušeného přechodu, zkušební s ukázkovou sadou a `--empty`); zbývá krok 5 (dokumentace a `help/`) a ověření člověkem na ostrém hostingu
+**Stav:** částečně — kód, testy a dokumentace hotové 2026-12-27 (7 commitů: U20 `dataset-seed` na produkci; U12, U14 `goLiveHandlers` a handlery čtyř modulů; U18 reset s nastavením firmy; U11, U13–U17 služba `Core\DataSource\GoLive`; U10, U19 `shpd-ds ds-mode live` a `ds-conversion off` jako chyba; `docs/` a `help/`), ověřeno příkazem nad jednorázovými zdroji dat třídy `free` (převod s frontou pošty, dokončení přerušeného přechodu, zkušební s ukázkovou sadou a `--empty`); zbývá ověření člověkem na ostrém hostingu (`--dry-run` a přechod s `--keep-data` nad zkušebním zdrojem dat, `--dry-run` nad zdrojem dat v převodu)
 
 > Zadání pro jednu session Claude Code. Design: #56 D13 (komentář
 > 2026-12-27). Když se zadání a kód nebo dokumentace rozcházejí, zastav se
@@ -232,18 +232,37 @@ Každý krok = commit s testy.
 
 ## Hotovo když
 
-- [ ] zdroj dat v převodu se jedním příkazem dostane do ostrého provozu se
+- [x] zdroj dat v převodu se jedním příkazem dostane do ostrého provozu se
       zapnutým cronem a výchozími daty
-- [ ] z fronty převodu neodejde skutečnému příjemci ani jedna zpráva
-- [ ] zkušební zdroj dat s ukázkovými daty začne ostrý provoz jen prázdný
+- [x] z fronty převodu neodejde skutečnému příjemci ani jedna zpráva
+- [x] zkušební zdroj dat s ukázkovými daty začne ostrý provoz jen prázdný
       a ptá se na nastavení firmy
-- [ ] přerušený přechod nechá zdroj dat zavřený a druhé spuštění ho dokončí
-- [ ] `--dry-run` nic nezmění
-- [ ] `dataset-seed` na produkci ostrý zdroj dat nijak nezmění
-- [ ] celá sada testů prošla, dokumentace a **Stav:** aktualizované
+- [x] přerušený přechod nechá zdroj dat zavřený a druhé spuštění ho dokončí
+- [x] `--dry-run` nic nezmění
+- [x] `dataset-seed` na produkci ostrý zdroj dat nijak nezmění
+- [x] celá sada testů prošla, dokumentace a **Stav:** aktualizované
 
 ## Co ověří člověk
 
 - [ ] na ostrém hostingu nad zkušebním zdrojem dat: `--dry-run`, pak přechod
       s `--keep-data`
 - [ ] `--dry-run` nad jedním zdrojem dat v převodu: nálezy dávají smysl
+
+## Odchylky od zadání a co naživo ověřené není
+
+- **`GoLiveHandler::finishPrevious()` vrací nálezy** — zadání návratovou
+  hodnotu neuvádí; bez ní by služba nepoznala, že ve frontě něco zbylo.
+- **Selhané zprávy a tržby se z převodu vyřizují také** (ne jen čekající):
+  `mail-outbox-retry` a Odeslat znovu by je po přechodu poslaly ven.
+- **Evidence tržeb před uzavřením fronty pustí záchrannou síť** — doklad
+  z posledních dní převodu bez tržby by ji jinak dostal až po přechodu.
+- **Fronty se uzavírají dvakrát po sobě** kvůli požadavkům rozpracovaným
+  před údržbou; okno to zmenšuje, úplně nezavírá.
+- **Vyřízení fronty pod pojistkou `drop` zprávu nesestavuje** — zpráva,
+  kterou sestavit nejde, by jinak přechod blokovala natrvalo. Běžný pokus
+  sestavuje dál.
+- **Ukázková sada bez volby dat je odmítnutí**, ne tichý reset.
+- Naživo neověřeno: opsání ID a třída dat `realCopy` na produkčním
+  serveru, skutečné selhání uprostřed přechodu (jen unit testy), tržba ve
+  skutečné frontě a Převést po přechodu (testovací konektor na serveru
+  není).

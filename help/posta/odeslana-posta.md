@@ -87,8 +87,9 @@ příjemců). Upozorňuje na to i štítek **Pojistka pošty** ve stavovém řá
 u spodního okraje okna — po kliknutí řekne, co se s poštou děje a proč
 (na telefonu je místo řádku ikona s tečkou v horní liště) — a žlutá hláška
 v okně **Odeslat e-mailem**. V ostrém provozu se štítek ani hláška neobjeví.
-Zpráva zachycená během převodu se po jeho skončení sama neodešle — pošli
-ji znovu akcí **Odeslat znovu**.
+Zpráva zachycená během převodu se po jeho skončení sama neodešle — ani
+ta, která při skončení převodu ještě čekala na odeslání. Co má příjemce
+dostat, pošli znovu akcí **Odeslat znovu**.
 
 ## Souvisí
 

@@ -35,6 +35,7 @@ Tyhle stránky slouží dvěma čtenářům: tobě a vestavěnému AI asistentov
 | [Uživatelé a pozvánky](uzivatele.md) | Jak administrátor přidá uživatele, pošle mu pozvánku e-mailem nebo mu předá odkaz pozvánky, kde vidí historii pozvánek a jak si pozvaný zvolí, čím se bude přihlašovat — heslem, nebo účtem poskytovatele. |
 | [Začínáme](zaciname.md) | Co dělat po prvním přihlášení — dokončit nastavení, dostat do Shipardu první fakturu a zorientovat se v levém panelu. |
 | [Zařízení a jejich registrace](zarizeni.md) | Kde v Nastavení zaregistruješ zařízení s nativní aplikací Shipardu, jak mu přiřadíš tiskárnu účtenek a pokladnu, jak z něj vytiskneš účtenku a jak ztracené zařízení zneplatníš. |
+| [Zkušební režim a ostrý provoz](zkusebni-rezim.md) | Co znamená štítek Zkušební režim ve stavovém řádku, co v něm funguje stejně jako naostro a jak zdroj dat přejde do ostrého provozu. |
 
 ### Osoby
 

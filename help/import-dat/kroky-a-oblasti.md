@@ -851,6 +851,16 @@ zákazníky a správce daně před zprávami z rozpracovaného převodu.
 Potřebuješ-li během převodu posílat pozvánky, požádej správce serveru, ať
 poštu tohoto zdroje dat přesměruje nebo omezí na vybrané adresy.
 
+**Až převod skončí, převede zdroj dat do ostrého provozu správce
+serveru.** Z aplikace to nejde. Data zůstanou, doplní se výchozí data
+Shipardu, která převod nezaložil, a začnou běžet periodické úlohy. Zprávy
+a tržby, které během převodu čekaly na odeslání, neodejdou ani potom —
+zůstanou **Zachyceno — neodesláno** a **Zahozeno**. Akce **Přestavět
+z rozhodnutí** a **Začít od začátku** zmizí, **Převést** funguje dál.
+Přechod neproběhne, dokud běží úloha převodu (načítání snímku, převod
+dokladů, přestavba). Podrobně
+[Zkušební režim a ostrý provoz](../zkusebni-rezim.md).
+
 **Převést jde opakovat.** Když změníš rozhodnutí v mapě nebo načteš nový
 snímek, tlačítko se změní na **Převést znovu**. Záznam, který převod
 založil, se podle zdroje aktualizuje; když ho rozhodnutí už nechce

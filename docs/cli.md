@@ -1324,8 +1324,8 @@ mode` s výčtem toho, co nevzniklo. Jsou-li v `main.json` oba příznaky,
 platí režim převodu a `ds-upgrade` vypíše `[WARN] … skipProvisioning has no
 effect`. Které chování platí, říká na jednom místě
 `DataSourceConfig::provisioningMode()` (`standard` / `legacyImport` /
-`conversion`). Po `ds-conversion off` doplní další `ds-upgrade` výchozí
-data, která chybí.
+`conversion`). Výchozí data, která chybí, doplní `ds-upgrade` po skončení
+režimu — pouští ho [`ds-mode live`](#ds-mode) sám.
 
 **Krok 0 — starý klíč převodu (#56 D11, U3):** zdroj dat převodu založený
 před zavedením `operatingMode` nese `"conversion": true`. `ds-upgrade` ho
@@ -1629,6 +1629,10 @@ shpd-ds ds-mode                        # show (výchozí akce)
 sudo shpd-ds ds-mode trial             # zkušební režim; z ostrého na produkci s potvrzením [y/N]
 sudo shpd-ds ds-mode conversion        # režim převodu; z ostrého na produkci s potvrzením [y/N]
 sudo shpd-ds ds-mode conversion --yes  # bez dotazu (skriptování, agent hostingu)
+shpd-ds ds-mode live --dry-run         # co by přechod do ostrého provozu udělal; nic nezmění
+sudo shpd-ds ds-mode live              # zdroj dat v převodu → ostrý provoz, s potvrzením [y/N]
+sudo shpd-ds ds-mode live --keep-data  # zkušební zdroj dat, data zůstanou
+sudo shpd-ds ds-mode live --empty      # zkušební zdroj dat začne prázdný (na produkci opsat ID)
 ```
 
 Režim zdroje dat — `operatingMode` v `config/main.json` (#56 D11,
@@ -1663,9 +1667,47 @@ a **Začít od začátku**.
   `main.json` načte znovu a když se režim mezitím změnil, příkaz skončí
   chybou a nic nezapíše. Zápis odebere starý klíč `conversion` i příznak
   `enableReset` a zapíše `operatingModeChanged`.
-- **`live`** — příkaz zatím odmítne: přechod do ostrého provozu není pouhý
-  přepínač (`tasks/ds-go-live.md`). Zdroj dat v převodu končí režim přes
-  [`ds-conversion off`](#ds-conversion).
+- **`live [--keep-data | --empty] [--dry-run] [--yes]`** — přechod do
+  ostrého provozu (#56 D13, [ds-mode.md](ds-mode.md) § 5). Není to
+  přepnutí klíče: příkaz vypíše plán, zeptá se a pak pod zámkem zdroje dat
+  zapne údržbu, nechá moduly uzavřít fronty starého režimu, případně data
+  smaže, zapíše `main.json`, pustí `ds-upgrade` a nakonec zapne periodické
+  úlohy a údržbu vypne.
+
+  | Odkud | Data |
+  |-------|------|
+  | převod | vždy zůstanou; `--empty` je chyba |
+  | zkušební bez ukázkových dat | v terminálu se příkaz zeptá, jinak je `--keep-data` nebo `--empty` povinné |
+  | zkušební s ukázkovými daty | jen `--empty`; `--keep-data` i chybějící volba je chyba |
+  | ostrý | `unchanged`, nebo dokončení přerušeného přechodu |
+
+  - **Plán** říká odkud kam, co bude s daty (u `--empty` počet tabulek,
+    řádků a klíčů nastavení firmy), co udělá `ds-upgrade`, že se zapnou
+    periodické úlohy, jaká pojistka pošty bude platit **po** přechodu,
+    a nálezy modulů `[BLOCK]` / `[WARN]` / `[INFO]` (fronta pošty a tržeb,
+    běžící úloha převodu, splatná období periodické fakturace). Vlastní
+    `mail.safety` zdroje dat přechod přežije — plán na to výrazně upozorní
+    s příkazem [`ds-mail-safety unset`](#ds-mail-safety).
+  - **`--dry-run`** skončí u plánu a nic nezmění; s blokujícím nálezem
+    exit 1.
+  - **Potvrzení:** bez `--empty` `[y/N]`, s `--empty` na produkčním
+    serveru opsané ID zdroje dat. `--yes` dotaz přeskočí, kontroly ne. Bez
+    terminálu a bez `--yes` končí chybou.
+  - **Fronty z převodu** se vyřídí, dokud ještě platí jeho pojistka:
+    zprávy se zahodí (nebo přesměrují vlastní sekcí), tržby skončí
+    Zahozeno. Zbude-li cokoli nevyřízené, přechod skončí **před změnou
+    režimu**. Ze zkušebního režimu fronty zůstávají a po přechodu odejdou.
+  - **`--empty`** smaže záznamy i nastavení firmy (název, osnova, začátek
+    roku, měna, DPH); uživatelé, přihlašování, AI, pošta, tisky a vzhled
+    zůstávají a doplňky zůstanou zapnuté.
+  - **Po chybě** před změnou režimu zůstává starý režim a údržba se vypne.
+    Po chybě od změny režimu dál je zdroj dat ostrý, ale zůstává v údržbě
+    (zavřený, nic neposílá); **další `ds-mode live` přechod dokončí** bez
+    dotazu. Ostrému zdroji dat s vypnutým cronem příkaz jen poradí
+    `ds-state cron --on`.
+  - Na produkčním serveru zapíše třídu dat `realCopy` s původem
+    `ds-mode live`.
+  - Zpět z ostrého provozu vede jen `ds-mode trial`.
 
 Režim, který už platí, je `unchanged` a soubor se nepřepíše. Režim ukazuje
 i `shpd-server ds-list` (sloupec `Mode`, klíč `operatingMode` v `--json`),
@@ -1678,26 +1720,19 @@ ve stavovém řádku aplikace.
 cd /opt/shipard/data-sources/<id>
 shpd-ds ds-conversion               # show — totéž co ds-mode
 sudo shpd-ds ds-conversion on       # totéž co ds-mode conversion
-sudo shpd-ds ds-conversion off      # ukončí režim převodu, nic dalšího nespouští
+sudo shpd-ds ds-conversion off      # CHYBA — režim převodu končí jen ds-mode live
 ```
 
 **Zastaralý alias `ds-mode` na jedno vydání** (#56 D11, U5; původně #185
-D65, D72). Každé použití vypíše řádek `ds-conversion is deprecated — use:
-…` s náhradou; u `off` řádek říká, že funguje, dokud ho nenahradí
-`ds-mode live`.
+D65, D72).
 
 - **`show`** a **`on [--yes]`** — totéž co [`ds-mode`](#ds-mode) a `ds-mode
-  conversion [--yes]`, včetně tabulky přechodů a dotazu na produkci.
-- **`off`** — jen z režimu převodu: klíč odebere a nic dalšího nespouští
-  (zdroj dat je pak ostrý). Zatím jediná cesta z převodu do ostrého
-  režimu — nahradí ji `ds-mode live`. Další `ds-upgrade`
-  doplní výchozí data Shipardu — provisionery jsou idempotentní a doplní
-  jen to, co chybí. Zůstal-li v `main.json` `skipProvisioning`, provisioning
-  je dál vypnutý a výpis to řekne. **S režimem končí i výchozí zachycení
-  odchozí pošty a zpráv evidence tržeb** (#191 D33, D34) — výpis to řekne
-  a u zdroje dat s vlastní sekcí `mail.safety` připomene, že ta platí dál
-  ([`ds-mail-safety`](#ds-mail-safety)). Tržby, které režim převodu
-  zachytil, zůstávají zachycené — samy se neodešlou.
+  conversion [--yes]`, včetně tabulky přechodů a dotazu na produkci. Každé
+  použití vypíše řádek `ds-conversion is deprecated — use: …` s náhradou.
+- **`off`** — **nic nemění a končí chybou** (#56 D13), která odkáže na
+  `ds-mode live`. Pouhé odebrání režimu nechávalo ve frontě zprávy a tržby
+  z doby převodu a první zapnutí cronu je poslalo skutečným příjemcům;
+  [`ds-mode live`](#ds-mode) fronty nejdřív uzavře pod pojistkou převodu.
 
 Zdroj dat v režimu převodu **neposílá nic ven**: odchozí pošta se
 zachytává (`drop`), dokud zdroj dat nemá vlastní sekci `mail.safety`,
@@ -4092,9 +4127,12 @@ sudo shpd-ds dataset-seed /tmp/web-demo.zip -y
 sudo shpd-ds dataset-seed /tmp/web-demo --no-reset
 ```
 
-Naplní DS obsahem sady. Výchozí režim **resetuje DS** (delegace na
-`ds-reset` — na produkci jen ve zkušebním režimu nebo v režimu převodu,
-stejně jako `ds-reset` sám) a poté importuje sekce v pořadí setup →
+Naplní DS obsahem sady. **Na produkčním serveru jen zkušební zdroj dat
+a zdroj dat v převodu** (#56 D13, U20): režim příkaz ověří pod zámkem
+zdroje dat dřív, než se zeptá nebo cokoli zapíše — i s `--no-reset` —,
+a zámek drží do konce nahrání. Ostrý zdroj dat odmítne beze změny. Na
+vývojovém serveru se nic nemění. Výchozí režim **resetuje DS** (delegace na
+`ds-reset`) a poté importuje sekce v pořadí setup →
 fiskální roky → účetní položky → persons → items → docs → registry → mail.
 Osoby, položky a doklady jdou přes standardní appliery (čísla dokladů se
 zachovávají, doklady ve stavu V pořádku se zaúčtují), dokumenty spisovny
@@ -4679,9 +4717,9 @@ sudo shpd-ds ds-module enable imports.core
 sudo shpd-ds import-rebuild <kód>     # reset → ds-upgrade → obnova map → převod oblastí z rozhodnutí
 #    začít úplně od začátku (zahodí i rozhodnutí): akce Začít od začátku, nebo
 sudo shpd-ds import-start-over <kód>  # zahození rozhodnutí → reset → ds-upgrade; pak Úvodní nastavení
-# 3. po dokončení převodu režim ukončit
-sudo shpd-ds ds-conversion off
-sudo shpd-ds ds-upgrade             # doplní výchozí data, která chybí
+# 3. po dokončení převodu spustit ostrý provoz
+shpd-ds ds-mode live --dry-run      # plán: fronty, pojistka pošty po přechodu, nálezy modulů
+sudo shpd-ds ds-mode live           # uzavře fronty převodu, ds-upgrade doplní výchozí data, zapne cron
 ```
 
 Existující zdroj dat přepne do režimu `sudo shpd-ds ds-mode conversion`.

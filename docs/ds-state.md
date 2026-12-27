@@ -165,6 +165,14 @@ je fáze 3.
   --reason=migration` **před** dumpem; `state.json` cestuje v tarballu,
   DS je na cíli automaticky zavřený, dokud po sanity checku operátor
   neřekne `--off`. Viz [migration-guide.md](migration-guide.md).
+- **Přechod do ostrého provozu** (`shpd-ds ds-mode live`,
+  [ds-mode.md](ds-mode.md) § 5): příkaz si údržbu zapíná a vypíná sám —
+  důvod `manual`, `changedBy: ds-mode`. Drží ji od chvíle, kdy začne
+  uzavírat fronty starého režimu, do konce `ds-upgrade`; posledním zápisem
+  `state.json` údržbu vypne a **zapne cron**. Po chybě od změny režimu dál
+  údržba zůstává a další `ds-mode live` přechod dokončí. Přechod projde
+  jen ze stavu `active` a cizí údržbu (jiný důvod nebo jiný `changedBy`)
+  bere jako blok — nic na ní nemění.
 - **Ukončení činnosti klienta „chce jen vidět účetnictví":** `set read_only`
   — přihlášení, prohlížení, reporty a přílohy fungují, zápisy server odmítá
   (sekce 6).
@@ -327,7 +335,11 @@ nenastavuje (D13) — cíl importu řídí člověk přes CLI (`ds-create
 a maintenance: `set` ani `maintenance --on/--off` ho nemění a on nemění je.
 Vypnutý cron nemá vliv na HTTP, poštu ani MCP — DS funguje běžně, jen
 bez plánovaných běhů. `ds-reset` nechává `state.json` být, přepínač tedy
-přežije cyklus reset → reimport.
+přežije cyklus reset → reimport. Jediný příkaz, který cron zapíná sám, je
+přechod do ostrého provozu `ds-mode live` ([ds-mode.md](ds-mode.md) § 5):
+zdroj dat v převodu vzniká s vypnutým cronem a bez něj by v ostrém provozu
+neodcházela pošta ani se nevystavovaly faktury. Ostrému zdroji dat, který
+už přechod za sebou má, cron nezapíná — jen poradí `ds-state cron --on`.
 
 **Co při vypnutí neběží** — všechny per-DS úlohy dispatcheru
 (`cronJobs` modulů) včetně úklidových: fronta odchozí pošty

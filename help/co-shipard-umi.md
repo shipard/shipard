@@ -153,6 +153,9 @@ dat) zapíná jen správce serveru. Doplňkem jsou i [Budovy](#budovy) výše.
 - [Slovníček](slovnicek.md) — jak se která věc v aplikaci jmenuje
 - [Informace o zdroji dat](o-zdroji-dat.md) — název firmy, ID zdroje dat,
   plátcovství DPH a velikost dat na jednom místě v **Nastavení aplikace**
+- [Zkušební režim a ostrý provoz](zkusebni-rezim.md) — co znamená štítek
+  **Zkušební režim** a jak zdroj dat začne pracovat naostro, i po převodu
+  dat
 - [AI — připojení, funkce a modely](nastaveni-ai.md) — klíč k AI, model
   per funkce, přehled modelů a ověření příkazem `ai-test`
 - [Pro testery](../TESTERS.md) — jak si říct o přístup a jak nahlásit chybu

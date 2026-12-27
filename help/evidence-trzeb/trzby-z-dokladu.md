@@ -141,7 +141,8 @@ tržby posílají. Stejně končí tržby ve zdroji dat, do kterého se právě
 převádějí data z jiného systému (ve stavovém řádku je položka **Převod
 dat**): dokud převod neskončí, správci daně neodejde nic. Zahozená tržba
 se neposílá ani později a akce **Odeslat znovu** u ní není — tržby
-převzatých dokladů byly zaevidované v původním systému.
+převzatých dokladů byly zaevidované v původním systému. Stejně skončí
+i tržba, která při skončení převodu ještě čekala na odeslání.
 
 **Doklad vystavený před začátkem registrace tržbu nedostane** — ani když
 ho později opravíš nebo stornuješ. Totéž platí pro doklady převzaté

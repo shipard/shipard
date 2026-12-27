@@ -227,10 +227,31 @@ konfigurace.
 převodu, končí stavem Zahozeno a fronta se k ní nevrací; akce **Odeslat
 znovu** se nabízí jen u tržby ve stavu Selhalo a Čeká na odeslání
 (`SaleState::RESENDABLE`), u zahozené ne. Po skončení režimu převodu
-(`ds-conversion off`) proto
-tržby zachycené za převodu zůstávají Zahozeno — neodešlou se samy a z
-aplikace je poslat nejde. Je to záměr: tržby převzatých dokladů byly
-zaevidované v původním systému. Akce **Ověřit spojení** v režimu převodu
+proto tržby zachycené za převodu zůstávají Zahozeno — neodešlou se samy
+a z aplikace je poslat nejde. Je to záměr: tržby převzatých dokladů byly
+zaevidované v původním systému.
+
+**Konec převodu uzavře celou frontu** (#56 D13, `docs/ds-mode.md` § 5).
+Tržba, která by ve frontě přečkala změnu režimu (čeká na odeslání, je
+zaseknutá, nebo selhala a šla by poslat znovu), by po ní odešla do ostré
+evidence. Přechod do ostrého provozu `shpd-ds ds-mode live` proto ještě
+v převodu zavolá handler doplňku (`GoLive\SalesGoLiveHandler`, bod
+rozšíření `goLiveHandlers`):
+
+1. pustí **záchrannou síť** (`ReconcileScanner`) — doklad z posledních
+   dní převodu, kterému tržba chybí, ji dostane teď a po přechodu už mu ji
+   síť nezaloží,
+2. **uzavře celou frontu** (`SaleQueue::settleAll()`): zaseknuté tržby
+   vrátí hned, selhané zařadí znovu a každé dá jeden pokus bez ohledu na
+   termín a limit dávky — trasa převodu ji zahodí.
+
+Zůstane-li tržba neuzavřená (typicky registrace, která není V pořádku —
+pokus pak končí chybou dřív, než dojde na trasu), **režim se nezmění**
+a příkaz to řekne. Ze zkušebního režimu se fronta neuzavírá — zkušební
+režim tržby nezadržuje a po přechodu se odešlou; plán přechodu řekne
+kolik.
+
+Akce **Ověřit spojení** v režimu převodu
 nic neodešle a řekne důvod („Zdroj dat je v režimu převodu — nic se
 neodešle.“); stejnou větu má hláška nad Přehledem registrace. U registrace
 **bez certifikátu** se akce v režimu převodu vůbec nenabízí — bez

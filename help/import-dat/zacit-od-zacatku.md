@@ -34,8 +34,10 @@ tlačítek (viz [Doplňky — zapnutí a vypnutí](../doplnky.md)).
   mapami.
 
 Akce je jen pro zdroj dat **v režimu převodu** — tedy pro zdroj dat, který
-je cílem převodu z jiného systému. Režim zapíná a po dokončení převodu
-vypíná **správce serveru**; z aplikace to nejde.
+je cílem převodu z jiného systému. Režim zapíná **správce serveru** a po
+dokončení převodu zdroj dat převede do ostrého provozu; z aplikace to
+nejde. V ostrém provozu už akce není — data ostrého zdroje dat smazat
+nejde (viz [Zkušební režim a ostrý provoz](../zkusebni-rezim.md)).
 
 Když chceš jen pustit převod nad prázdným zdrojem dat znovu a rozhodnutí
 si nechat, použij [Přestavět z rozhodnutí](prestavet-z-rozhodnuti.md).

@@ -577,8 +577,12 @@ Záznamy, které jsi
 založil ručně, a cíle, na které položky map jen ukazovaly, zpátky
 nevzniknou; seznam **Položky map** takový cíl ukazuje červeně. Výchozí
 účty a saldokonta — a k nim vlastní záznamy z voleb **Založit v cíli** —
-se doplní znovu jen v oblastech plněných způsobem **Výchozí Shipardu**. Převod se nedá
-z aplikace ani ukončit — režim převodu zapíná a vypíná správce serveru.
+se doplní znovu jen v oblastech plněných způsobem **Výchozí Shipardu**.
+
+**Převod z aplikace nedokončíš.** Zdroj dat po převodu převede do ostrého
+provozu správce serveru; akce **Dokončit převod** v aplikaci zatím není.
+Co se při tom stane, popisuje
+[Zkušební režim a ostrý provoz](zkusebni-rezim.md).
 
 **Běžící načtení snímku nejde zrušit** a nejde ani naplánovat, aby se
 snímek načítal sám v daný čas — spouští se ručně.
@@ -763,6 +767,11 @@ o ISDOC dodavatele požádat.
 - **Zálohu a obnovu svého datového zdroje si sám neuděláš.** Data
   zálohujeme my; obnova ze zálohy se dnes řeší přes podporu.
 - **Datový zdroj se nedá smazat z rozhraní.** Napiš na podporu.
+- **Ostrý provoz z aplikace nespustíš.** Zkušební zdroj dat (štítek
+  **Zkušební režim** ve stavovém řádku) i zdroj dat po převodu převede do
+  ostrého provozu správce serveru. Ani zkušební data si z aplikace
+  nesmažeš a ostrý zdroj dat do zkušebního režimu nevrátíš. Viz
+  [Zkušební režim a ostrý provoz](zkusebni-rezim.md).
 - **O doplněk, který zapíná jen správce serveru, z aplikace nepožádáš.**
   Stránka **Doplňky** ho vypnutý neukáže a žádost z ní poslat nejde —
   napiš správci serveru. Zapnutý doplněk s větou **Spravuje správce
