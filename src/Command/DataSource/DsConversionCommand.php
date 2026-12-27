@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Shipard\Command\DataSource;
 
 use Shipard\Core\Config\DataSourceConfig;
+use Shipard\Core\Config\DataSourceState;
+use Shipard\Core\Config\OperatingMode;
 use Shipard\Core\Config\ProvisioningMode;
 use Shipard\Core\Config\ServerConfig;
 use Shipard\Core\Mail\MailSafetyConfig;
@@ -61,6 +63,11 @@ class DsConversionCommand extends Command
         } catch (\Throwable) {
             return 'development';
         }
+    }
+
+    protected function now(): \DateTimeImmutable
+    {
+        return new \DateTimeImmutable();
     }
 
     /** Stdin je terminál — dotaz nesmí zodpovědět přesměrovaný vstup (vzor `ds-class`). */
@@ -145,7 +152,8 @@ class DsConversionCommand extends Command
         }
 
         try {
-            MainConfigFile::patch($dsDir, static fn (array $raw): array => MainConfigPatcher::withConversion($raw, true));
+            $changedAt = DataSourceState::formatUtc($this->now());
+            MainConfigFile::patch($dsDir, static fn (array $raw): array => MainConfigPatcher::withOperatingMode($raw, OperatingMode::Conversion, $changedAt));
         } catch (\RuntimeException $e) {
             return $this->fail($output, $e->getMessage());
         }
@@ -167,7 +175,8 @@ class DsConversionCommand extends Command
         }
 
         try {
-            MainConfigFile::patch($dsDir, static fn (array $raw): array => MainConfigPatcher::withConversion($raw, false));
+            $changedAt = DataSourceState::formatUtc($this->now());
+            MainConfigFile::patch($dsDir, static fn (array $raw): array => MainConfigPatcher::withOperatingMode($raw, OperatingMode::Live, $changedAt));
         } catch (\RuntimeException $e) {
             return $this->fail($output, $e->getMessage());
         }

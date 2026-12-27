@@ -1741,6 +1741,49 @@ class DsUpgradeCommandTest extends TestCase
         $this->assertSame('{not json', file_get_contents($this->dsDir . '/config/main.json'));
     }
 
+    // ── krok 0: starší zápis režimu převodu (#56 D11, U3) ───────────────────
+
+    public function testStepZeroRewritesTheLegacyConversionKeyOnce(): void
+    {
+        $this->dsConnection->method('getTableColumns')->willReturn([]);
+        $this->dsConnection->method('getTableIndexes')->willReturn([]);
+        $this->dsConnection->method('executeSQL');
+        $this->writeMainJson(['conversion' => true, 'enableReset' => true]);
+        $info = '[INFO] config/main.json: "conversion": true rewritten to "operatingMode": "conversion"';
+
+        $tester = $this->createCommandTester();
+        $this->assertSame(Command::SUCCESS, $tester->execute([]));
+        $this->assertStringContainsString($info, $tester->getDisplay());
+
+        $config = json_decode((string) file_get_contents($this->dsDir . '/config/main.json'), true);
+        $this->assertSame('conversion', $config['operatingMode']);
+        $this->assertArrayNotHasKey('conversion', $config);
+        $this->assertArrayNotHasKey('enableReset', $config);
+        $this->assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/', $config['operatingModeChanged']);
+
+        // Podruhé nic nemění — ani čas změny, ani soubor.
+        $before = (string) file_get_contents($this->dsDir . '/config/main.json');
+        $tester = $this->createCommandTester();
+        $this->assertSame(Command::SUCCESS, $tester->execute([]));
+        $this->assertStringNotContainsString('rewritten to', $tester->getDisplay());
+        $this->assertSame($before, file_get_contents($this->dsDir . '/config/main.json'));
+    }
+
+    public function testStepZeroLeavesEnableResetWithoutTheConversionModeAlone(): void
+    {
+        $this->dsConnection->method('getTableColumns')->willReturn([]);
+        $this->dsConnection->method('getTableIndexes')->willReturn([]);
+        $this->dsConnection->method('executeSQL');
+        // enableReset se na zkušební režim nepřevádí (U7).
+        $this->writeMainJson(['enableReset' => true]);
+        $before = (string) file_get_contents($this->dsDir . '/config/main.json');
+
+        $tester = $this->createCommandTester();
+        $this->assertSame(Command::SUCCESS, $tester->execute([]));
+        $this->assertStringNotContainsString('rewritten to', $tester->getDisplay());
+        $this->assertSame($before, file_get_contents($this->dsDir . '/config/main.json'));
+    }
+
     // ── kódy řad a registrací DPH (#166 D16, D17) ───────────────────────────
 
     /** Fixture moduly docs.core a economy.codebooks bez tabulek — stačí na aktivní modul. */

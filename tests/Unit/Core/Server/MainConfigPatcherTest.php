@@ -7,6 +7,7 @@ namespace Shipard\Tests\Unit\Core\Server;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Shipard\Core\Config\DataClass;
+use Shipard\Core\Config\OperatingMode;
 use Shipard\Core\Server\MainConfigPatcher;
 
 class MainConfigPatcherTest extends TestCase
@@ -245,6 +246,74 @@ class MainConfigPatcherTest extends TestCase
         $replaced = MainConfigPatcher::withTimeZone($added, 'Europe/Bratislava');
         $this->assertSame('Europe/Bratislava', $replaced['timeZone']);
         $this->assertSame(array_keys($added), array_keys($replaced), 'pozice klíče se nemění');
+    }
+
+    // ── režim zdroje dat (#56 D11, U3) ──────────────────────────────────────
+
+    public function testWithOperatingModeWritesTheKeyAndTheTime(): void
+    {
+        $config = ['id' => 'abcd-efgh-ijkl-mnop', 'modules' => ['install.base']];
+
+        $trial = MainConfigPatcher::withOperatingMode($config, OperatingMode::Trial, '2026-12-27T10:00:00Z');
+        $this->assertSame($config + ['operatingMode' => 'trial', 'operatingModeChanged' => '2026-12-27T10:00:00Z'], $trial);
+
+        $conversion = MainConfigPatcher::withOperatingMode($trial, OperatingMode::Conversion, '2026-12-28T10:00:00Z');
+        $this->assertSame('conversion', $conversion['operatingMode']);
+        $this->assertSame('2026-12-28T10:00:00Z', $conversion['operatingModeChanged']);
+    }
+
+    public function testWithOperatingModeLiveRemovesTheKeyAndKeepsTheTime(): void
+    {
+        $live = MainConfigPatcher::withOperatingMode(
+            ['id' => 'x', 'operatingMode' => 'conversion', 'operatingModeChanged' => '2026-12-01T00:00:00Z'],
+            OperatingMode::Live,
+            '2026-12-27T10:00:00Z',
+        );
+
+        $this->assertArrayNotHasKey('operatingMode', $live, 'ostrý režim klíč nemá');
+        $this->assertSame('2026-12-27T10:00:00Z', $live['operatingModeChanged'], 'odkdy zdroj dat ostře běží');
+    }
+
+    public function testWithOperatingModeAlwaysRemovesTheLegacyKeys(): void
+    {
+        $config = ['id' => 'x', 'conversion' => true, 'enableReset' => true, 'skipProvisioning' => true];
+
+        foreach ([OperatingMode::Trial, OperatingMode::Conversion, OperatingMode::Live] as $mode) {
+            $patched = MainConfigPatcher::withOperatingMode($config, $mode, '2026-12-27T10:00:00Z');
+            $this->assertArrayNotHasKey('conversion', $patched);
+            $this->assertArrayNotHasKey('enableReset', $patched);
+            $this->assertTrue($patched['skipProvisioning'], 'import 1:1 je samostatný příznak');
+            $this->assertSame($mode, OperatingMode::fromMainConfig($patched));
+        }
+    }
+
+    public function testLegacyConversionKeyIsMigratedOnce(): void
+    {
+        $config = ['id' => 'x', 'conversion' => true, 'enableReset' => true];
+
+        $migrated = MainConfigPatcher::withLegacyConversionMigrated($config, '2026-12-27T10:00:00Z');
+        $this->assertSame(['id' => 'x', 'operatingMode' => 'conversion', 'operatingModeChanged' => '2026-12-27T10:00:00Z'], $migrated);
+        $this->assertSame($migrated, MainConfigPatcher::withLegacyConversionMigrated($migrated, '2027-01-01T00:00:00Z'), 'druhý běh nic nemění');
+    }
+
+    /** @param array<string, mixed> $config */
+    #[\PHPUnit\Framework\Attributes\DataProvider('notMigratedConfigs')]
+    public function testLegacyMigrationLeavesEverythingElseAlone(array $config): void
+    {
+        $this->assertSame($config, MainConfigPatcher::withLegacyConversionMigrated($config, '2026-12-27T10:00:00Z'));
+    }
+
+    /** @return array<string, array{array<string, mixed>}> */
+    public static function notMigratedConfigs(): array
+    {
+        return [
+            'bez klíčů'                    => [['id' => 'x']],
+            // enableReset se na zkušební režim nepřevádí (U7).
+            'jen enableReset'              => [['id' => 'x', 'enableReset' => true]],
+            'conversion není přesné true'  => [['id' => 'x', 'conversion' => 'yes']],
+            'nový klíč vedle starého'      => [['id' => 'x', 'operatingMode' => 'trial', 'conversion' => true]],
+            'neplatný nový klíč'           => [['id' => 'x', 'operatingMode' => 'trail', 'conversion' => true]],
+        ];
     }
 
     // ── mail.safety zdroje dat (#191 D32) ───────────────────────────────────

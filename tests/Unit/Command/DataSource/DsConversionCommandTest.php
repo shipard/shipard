@@ -152,7 +152,7 @@ class DsConversionCommandTest extends TestCase
         $this->assertStringContainsString('Conversion mode switched on.', $tester->getDisplay());
 
         $config = $this->mainJson();
-        $this->assertTrue($config['conversion']);
+        $this->assertSame('conversion', $config['operatingMode']);
         $this->assertSame('Cíl převodu', $config['purpose'], 'ostatní klíče zůstávají');
     }
 
@@ -188,7 +188,7 @@ class DsConversionCommandTest extends TestCase
         $tester->setInputs(['y']);
 
         $this->assertSame(Command::SUCCESS, $tester->execute(['action' => 'on']));
-        $this->assertTrue($this->mainJson()['conversion']);
+        $this->assertSame('conversion', $this->mainJson()['operatingMode']);
     }
 
     public function testOnWithoutATerminalFailsOnAProductionServer(): void
@@ -215,7 +215,7 @@ class DsConversionCommandTest extends TestCase
         $tester = $this->makeTester('production', terminal: false);
 
         $this->assertSame(Command::SUCCESS, $tester->execute(['action' => 'on', '--yes' => true], ['interactive' => false]));
-        $this->assertTrue($this->mainJson()['conversion']);
+        $this->assertSame('conversion', $this->mainJson()['operatingMode']);
     }
 
     // ── off ─────────────────────────────────────────────────────────────────
@@ -232,6 +232,7 @@ class DsConversionCommandTest extends TestCase
 
         $config = $this->mainJson();
         $this->assertArrayNotHasKey('conversion', $config);
+        $this->assertArrayNotHasKey('operatingMode', $config);
         $this->assertSame('Cíl převodu', $config['purpose']);
     }
 

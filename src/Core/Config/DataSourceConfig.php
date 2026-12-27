@@ -30,7 +30,8 @@ class DataSourceConfig
      */
     public const array CORE_KEYS = [
         'id', 'name', 'created', 'modules', 'country', 'defaultLanguage',
-        'skipProvisioning', 'conversion', 'enableReset', 'auth', 'mail', 'ai',
+        'skipProvisioning', 'operatingMode', 'operatingModeChanged',
+        'conversion', 'enableReset', 'auth', 'mail', 'ai',
         'dataClass', 'purpose', 'origin', 'dataClassChanged', 'dataset',
         'timeZone',
     ];
@@ -230,14 +231,62 @@ class DataSourceConfig
     }
 
     /**
-     * Režim převodu (#185 D65): `"conversion": true` v main.json. Cílový
-     * zdroj dat převodu — `ds-upgrade` v něm zakládá jen schéma a systémové
-     * věci a zdroj dat jde resetovat i na produkci (D72). Jen přesné `true`;
-     * cokoli jiného režim nezapíná.
+     * Režim zdroje dat (#56 D11) — zkušební, převod, nebo ostrý. **Jediné
+     * čtení režimu:** klíč `operatingMode`, bez něj starší zápis
+     * `"conversion": true`, jinak ostrý režim; neplatná hodnota klíče je
+     * ostrý režim ({@see OperatingMode::fromMainConfig()}).
+     */
+    public function operatingMode(): OperatingMode
+    {
+        return OperatingMode::fromMainConfig($this->data);
+    }
+
+    /**
+     * Režim převodu (#185 D65): cílový zdroj dat převodu — `ds-upgrade`
+     * v něm zakládá jen schéma a systémové věci, zdroj dat jde resetovat
+     * i na produkci (D72) a nic neposílá ven (#191 D33, D34).
      */
     public function isConversion(): bool
     {
-        return ($this->data['conversion'] ?? null) === true;
+        return $this->operatingMode() === OperatingMode::Conversion;
+    }
+
+    /** Zkušební režim — zdroj dat jde resetovat i na produkci, jinak běží jako ostrý. */
+    public function isTrial(): bool
+    {
+        return $this->operatingMode() === OperatingMode::Trial;
+    }
+
+    /** Klíč `operatingMode` má neplatnou hodnotu — zdroj dat běží jako ostrý. */
+    public function hasInvalidOperatingMode(): bool
+    {
+        return OperatingMode::isInvalidInMainConfig($this->data);
+    }
+
+    /** Surová hodnota `operatingMode` — pro hlášení neplatné hodnoty; null = klíč chybí. */
+    public function getOperatingModeRaw(): mixed
+    {
+        return $this->data[OperatingMode::CONFIG_KEY] ?? null;
+    }
+
+    /**
+     * Kdy se režim naposledy změnil (`operatingModeChanged`, ISO 8601
+     * v UTC); null = neznámo (režim se od zavedení klíče neměnil). Po
+     * přechodu do ostrého režimu říká, odkdy zdroj dat ostře běží.
+     */
+    public function getOperatingModeChanged(): ?string
+    {
+        return $this->optionalText(OperatingMode::CHANGED_KEY);
+    }
+
+    /**
+     * Režim převodu je zapsaný jen starším klíčem `"conversion": true` —
+     * krok 0 `ds-upgrade` ho přepíše na `operatingMode`.
+     */
+    public function hasLegacyConversionKey(): bool
+    {
+        return !array_key_exists(OperatingMode::CONFIG_KEY, $this->data)
+            && ($this->data[OperatingMode::LEGACY_CONVERSION_KEY] ?? null) === true;
     }
 
     /** Surový příznak `skipProvisioning` — pro varování, že je vedle `conversion` bez účinku. */
@@ -357,13 +406,14 @@ class DataSourceConfig
     }
 
     /**
-     * Proč smí `ds-reset` běžet i na produkčním serveru: režim převodu
-     * (#185 D72), nebo příznak `enableReset`; `null` = nesmí. Jedno místo
-     * pro pojistku `ds-reset`, `doctor` a `ds-conversion show`.
+     * Proč smí `ds-reset` běžet i na produkčním serveru: zkušební režim,
+     * režim převodu (#185 D72), nebo příznak `enableReset`; `null` = nesmí.
+     * Jedno místo pro pojistku `ds-reset`, `doctor` a `ds-mode show`.
      */
     public function productionResetReason(): ?string
     {
         return match (true) {
+            $this->isTrial() => 'trial mode',
             $this->isConversion() => 'conversion mode',
             $this->allowsReset() => 'enableReset',
             default => null,

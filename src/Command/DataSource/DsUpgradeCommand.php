@@ -9,6 +9,7 @@ use Shipard\Core\Ai\ModelCatalog;
 use Shipard\Core\Config\ConfigCompiler;
 use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Config\DataSourceConfig;
+use Shipard\Core\Config\DataSourceState;
 use Shipard\Core\Config\ProvisioningLanguage;
 use Shipard\Core\Config\ProvisioningMode;
 use Shipard\Core\Config\ServerConfig;
@@ -29,6 +30,9 @@ use Shipard\Core\Module\ModuleResolver;
 use Shipard\Core\Security\DsSecretCipher;
 use Shipard\Core\Server\DataSourceSecretsMigrator;
 use Shipard\Core\Server\DataSourceUpgradeLock;
+use Shipard\Core\Server\FileOwnership;
+use Shipard\Core\Server\MainConfigFile;
+use Shipard\Core\Server\MainConfigPatcher;
 use Shipard\Core\Server\PermissionSpec;
 use Shipard\Core\Settings\AccountChartParameters;
 use Shipard\Core\Settings\LayerCParameters;
@@ -121,6 +125,40 @@ class DsUpgradeCommand extends Command
         return new DataSourceSecretsMigrator();
     }
 
+    /**
+     * Krok 0 režimu zdroje dat: `"conversion": true` bez `operatingMode`
+     * přepíše na nový klíč ({@see MainConfigPatcher::withLegacyConversionMigrated()}).
+     * Soubor se přepisuje jen tehdy, když je co převést; chybějící nebo
+     * nečitelný `main.json` tu chybou není — ohlásí ho `DataSourceConfig`.
+     *
+     * @return bool `true` = klíč byl přepsán
+     * @throws \RuntimeException zápis se nepovedl, původní soubor zůstává
+     */
+    protected function migrateLegacyConversionKey(string $dsDir): bool
+    {
+        $content = @file_get_contents(MainConfigFile::path($dsDir));
+        $raw = $content === false ? null : json_decode($content, true);
+        if (!is_array($raw)) {
+            return false;
+        }
+        $changedAt = DataSourceState::formatUtc(new \DateTimeImmutable());
+        if (MainConfigPatcher::withLegacyConversionMigrated($raw, $changedAt) === $raw) {
+            return false;
+        }
+        MainConfigFile::patch(
+            $dsDir,
+            static fn (array $config): array => MainConfigPatcher::withLegacyConversionMigrated($config, $changedAt),
+            $this->mainConfigOwnership(),
+        );
+        return true;
+    }
+
+    /** Šev pro testy (vlastník `main.json` bez roota); `null` = skutečný vlastník. */
+    protected function mainConfigOwnership(): ?FileOwnership
+    {
+        return null;
+    }
+
     /** Zámek zdroje dat — šev pro testy (adresář běhu mimo `/opt/shipard/run`). */
     protected function createUpgradeLock(string $dsDir): DataSourceUpgradeLock
     {
@@ -193,6 +231,19 @@ class DsUpgradeCommand extends Command
         }
         foreach ($migration->warnings as $warning) {
             $output->writeln('<comment>  [WARN] ' . $warning . '</comment>');
+        }
+
+        // Step 0b: starší zápis režimu převodu `"conversion": true` přepsat
+        // na `operatingMode` (#56 D11, U3) — jen soubor, před sestavením
+        // DataSourceConfig. Druhý běh nic nemění; krok zůstává natrvalo
+        // (obnova starší zálohy přinese starý main.json).
+        try {
+            if ($this->migrateLegacyConversionKey($dsDir)) {
+                $output->writeln('  [INFO] config/main.json: "conversion": true rewritten to "operatingMode": "conversion"');
+            }
+        } catch (\RuntimeException $e) {
+            $output->writeln('<error>  [ERROR] Operating mode migration failed: ' . $e->getMessage() . '</error>');
+            return Command::FAILURE;
         }
 
         $dsConfig = $this->dsConfig ?? new DataSourceConfig($dsDir);

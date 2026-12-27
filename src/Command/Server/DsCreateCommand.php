@@ -9,6 +9,7 @@ use Shipard\Core\Config\DataClass;
 use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Config\DataSourceSecrets;
 use Shipard\Core\Config\DataSourceState;
+use Shipard\Core\Config\OperatingMode;
 use Shipard\Core\Config\ServerConfig;
 use Shipard\Core\Database\DatabaseManager;
 use Shipard\Core\Module\InstallModuleRegistry;
@@ -325,7 +326,11 @@ class DsCreateCommand extends Command
         // Režim převodu (#185 D65): cíl převodu — první ds-upgrade nezaloží
         // výchozí data Shipardu.
         $conversion = (bool) $input->getOption('conversion');
-        $mainConfig = MainConfigPatcher::withConversion($mainConfig, $conversion);
+        $mainConfig = MainConfigPatcher::withOperatingMode(
+            $mainConfig,
+            $conversion ? OperatingMode::Conversion : OperatingMode::Live,
+            DataSourceState::formatUtc($this->now()),
+        );
 
         $configFile = $configDir . '/main.json';
         file_put_contents($configFile, json_encode($mainConfig, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));

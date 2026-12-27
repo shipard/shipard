@@ -6,6 +6,7 @@ namespace Shipard\Core\Server;
 
 use Shipard\Core\Config\DataClass;
 use Shipard\Core\Config\DataSourceConfig;
+use Shipard\Core\Config\OperatingMode;
 use Shipard\Core\Config\DataSourceState;
 use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Time\DataSourceTimeZone;
@@ -129,7 +130,7 @@ final class DataSourceInventory
             legacyServerAiFlag: is_array($ai) && ($ai['useServerConnection'] ?? false) === true,
             readable: true,
             dataset: DataSourceConfig::datasetFrom($config),
-            conversion: ($config['conversion'] ?? null) === true,
+            conversion: OperatingMode::fromMainConfig($config) === OperatingMode::Conversion,
             timeZone: $timeZone?->zone,
             timeZoneSource: $timeZone?->source,
             timeZoneError: $timeZoneError,

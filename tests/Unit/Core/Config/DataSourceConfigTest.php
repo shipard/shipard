@@ -8,6 +8,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Shipard\Core\Config\DataClass;
 use Shipard\Core\Config\DataSourceConfig;
+use Shipard\Core\Config\OperatingMode;
 use Shipard\Core\Config\ProvisioningMode;
 
 class DataSourceConfigTest extends TestCase
@@ -351,6 +352,86 @@ class DataSourceConfigTest extends TestCase
     public function testEnableResetIsTheReasonWithoutTheConversionMode(): void
     {
         $this->assertSame('enableReset', $this->configWith(['enableReset' => true])->productionResetReason());
+    }
+
+    // ── režim zdroje dat (#56 D11) ──────────────────────────────────────────
+
+    public function testOperatingModeIsLiveWithoutTheKey(): void
+    {
+        $config = $this->configWith([]);
+
+        $this->assertSame(OperatingMode::Live, $config->operatingMode());
+        $this->assertFalse($config->isTrial());
+        $this->assertFalse($config->hasInvalidOperatingMode());
+        $this->assertNull($config->getOperatingModeRaw());
+        $this->assertNull($config->getOperatingModeChanged());
+        $this->assertFalse($config->hasLegacyConversionKey());
+    }
+
+    public function testTrialModeRunsLikeLiveButMayBeReset(): void
+    {
+        $config = $this->configWith(['operatingMode' => 'trial', 'operatingModeChanged' => '2026-12-27T10:00:00Z']);
+
+        $this->assertSame(OperatingMode::Trial, $config->operatingMode());
+        $this->assertTrue($config->isTrial());
+        // U4: zkušební režim poštu ani evidenci tržeb nezadržuje — obojí se
+        // ptá jen na isConversion() — a výchozí data dostává jako ostrý.
+        $this->assertFalse($config->isConversion());
+        $this->assertSame(ProvisioningMode::Standard, $config->provisioningMode());
+        $this->assertSame('trial mode', $config->productionResetReason());
+        $this->assertSame('2026-12-27T10:00:00Z', $config->getOperatingModeChanged());
+    }
+
+    public function testConversionModeFromTheNewKey(): void
+    {
+        $config = $this->configWith(['operatingMode' => 'conversion']);
+
+        $this->assertTrue($config->isConversion());
+        $this->assertSame(ProvisioningMode::Conversion, $config->provisioningMode());
+        $this->assertSame('conversion mode', $config->productionResetReason());
+        $this->assertFalse($config->hasLegacyConversionKey());
+    }
+
+    public function testLegacyConversionKeyIsStillTheConversionMode(): void
+    {
+        $config = $this->configWith(['conversion' => true]);
+
+        $this->assertSame(OperatingMode::Conversion, $config->operatingMode());
+        $this->assertTrue($config->hasLegacyConversionKey());
+    }
+
+    public function testTheNewKeyWinsOverTheLegacyConversionKey(): void
+    {
+        $config = $this->configWith(['operatingMode' => 'trial', 'conversion' => true]);
+
+        $this->assertSame(OperatingMode::Trial, $config->operatingMode());
+        $this->assertFalse($config->isConversion());
+        $this->assertFalse($config->hasLegacyConversionKey());
+    }
+
+    public function testInvalidOperatingModeIsLiveAndReported(): void
+    {
+        $config = $this->configWith(['operatingMode' => 'trail', 'conversion' => true]);
+
+        $this->assertSame(OperatingMode::Live, $config->operatingMode());
+        $this->assertTrue($config->hasInvalidOperatingMode());
+        $this->assertSame('trail', $config->getOperatingModeRaw());
+        $this->assertFalse($config->isConversion());
+        $this->assertNull($config->productionResetReason(), 'překlep nesmí povolit mazání dat');
+    }
+
+    public function testOperatingModeKeysBelongToTheCore(): void
+    {
+        $config = $this->configWith(['operatingMode' => 'trial']);
+
+        foreach (['operatingMode', 'operatingModeChanged', 'enableReset'] as $key) {
+            try {
+                $config->section($key);
+                $this->fail("section('{$key}') must be refused");
+            } catch (\LogicException) {
+                $this->addToAssertionCount(1);
+            }
+        }
     }
 
     public function testConversionIsAKeyOfTheCore(): void

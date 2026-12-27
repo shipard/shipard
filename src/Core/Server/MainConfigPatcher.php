@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Shipard\Core\Server;
 
 use Shipard\Core\Config\DataClass;
+use Shipard\Core\Config\OperatingMode;
 
 /**
  * Čisté funkce pro patchování DS `config/main.json` — agent hosting-sync
  * přes ně zapisuje `auth.providers` na nově založený DS (D3), `ds-create`,
- * `dataset-seed` a `ds-class` třídu dat (#126 D6). Zápis na disk (atomicky
+ * `dataset-seed` a `ds-class` třídu dat (#126 D6), `ds-mode` režim zdroje
+ * dat (#56 D11). Zápis na disk (atomicky
  * tmp + rename, chmod 0600, vlastník) dělá {@see MainConfigFile::patch} —
  * tady jen transformace pole kvůli testovatelnosti.
  */
@@ -110,20 +112,46 @@ final class MainConfigPatcher
     }
 
     /**
-     * Režim převodu (`conversion`, #185 D65): `true` klíč zapíše, `false` ho
-     * odebere — vypnutý režim se v `main.json` nedrží jako `false`.
+     * Režim zdroje dat (`operatingMode`, #56 D11) — **jediný zápis režimu**.
+     * Zkušební režim a převod klíč zapíší, ostrý režim ho odebere (v
+     * `main.json` se nedrží). Vždy odebere starší zápisy `conversion`
+     * a `enableReset` a zapíše `operatingModeChanged` (ISO 8601 v UTC,
+     * {@see \Shipard\Core\Config\DataSourceState::formatUtc}) — čas zůstává
+     * i v ostrém režimu, kde říká, odkdy zdroj dat ostře běží.
      *
      * @param array<string, mixed> $config
      * @return array<string, mixed>
      */
-    public static function withConversion(array $config, bool $conversion): array
+    public static function withOperatingMode(array $config, OperatingMode $mode, string $changedAt): array
     {
-        if ($conversion) {
-            $config['conversion'] = true;
+        $value = $mode->configValue();
+        if ($value === null) {
+            unset($config[OperatingMode::CONFIG_KEY]);
         } else {
-            unset($config['conversion']);
+            $config[OperatingMode::CONFIG_KEY] = $value;
         }
+        unset($config[OperatingMode::LEGACY_CONVERSION_KEY], $config['enableReset']);
+        $config[OperatingMode::CHANGED_KEY] = $changedAt;
         return $config;
+    }
+
+    /**
+     * Krok 0 `ds-upgrade`: starší zápis režimu převodu `"conversion": true`
+     * přepíše na `operatingMode`. Jen když `operatingMode` chybí a starý klíč
+     * je přesně `true` — jinak vrací konfiguraci **beze změny** (druhý běh
+     * nic nemění; `enableReset` bez režimu převodu se nepřevádí).
+     *
+     * @param array<string, mixed> $config
+     * @return array<string, mixed>
+     */
+    public static function withLegacyConversionMigrated(array $config, string $changedAt): array
+    {
+        if (array_key_exists(OperatingMode::CONFIG_KEY, $config)
+            || ($config[OperatingMode::LEGACY_CONVERSION_KEY] ?? null) !== true
+        ) {
+            return $config;
+        }
+        return self::withOperatingMode($config, OperatingMode::Conversion, $changedAt);
     }
 
     /**

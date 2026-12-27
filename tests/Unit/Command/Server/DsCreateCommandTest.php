@@ -485,7 +485,9 @@ class DsCreateCommandTest extends TestCase
         $this->assertStringContainsString('Conversion:    on (ds-upgrade creates no reference data', $display);
 
         $config = $this->createdMainJson();
-        $this->assertTrue($config['conversion']);
+        $this->assertSame('conversion', $config['operatingMode']);
+        $this->assertArrayNotHasKey('conversion', $config, 'starší zápis se už nepíše');
+        $this->assertArrayHasKey('operatingModeChanged', $config);
         $this->assertSame('realCopy', $config['dataClass']);
     }
 
@@ -495,7 +497,10 @@ class DsCreateCommandTest extends TestCase
         $tester = $this->createCommandTester();
 
         $this->assertSame(0, $tester->execute(self::BASE_ARGS));
-        $this->assertArrayNotHasKey('conversion', $this->createdMainJson());
+        $config = $this->createdMainJson();
+        $this->assertArrayNotHasKey('conversion', $config);
+        $this->assertArrayNotHasKey('operatingMode', $config, 'bez volby vzniká ostrý zdroj dat — klíč nemá');
+        $this->assertArrayHasKey('operatingModeChanged', $config);
         $this->assertStringNotContainsString('Conversion:', $tester->getDisplay());
     }
 
