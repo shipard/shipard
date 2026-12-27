@@ -7,6 +7,7 @@ namespace Shipard\Module\Core\Exchange\Export;
 use Dibi\Connection;
 use Shipard\Core\Database\ColumnDefinition;
 use Shipard\Core\Database\TableDefinition;
+use Shipard\Core\Settings\CompanySettings;
 use Shipard\Module\Core\Exchange\Dataset\ExportedRecord;
 use Shipard\Module\Core\Exchange\Dataset\SetupReferences;
 use Shipard\Module\Core\Exchange\Dataset\ValueNormalizer as V;
@@ -44,10 +45,13 @@ final class SetupExporter
      */
     public const SETTINGS_TABLE = 'settings';
 
-    /** Prefixy / klíče nastavení, které sada nese (branding soubory ne). */
-    public const SETTINGS_PREFIXES = ['economy.'];
-    // app.icon / app.companyLogo odkazují na soubory v branding/ — nepřenosné.
-    public const SETTINGS_KEYS = ['app.name', 'app.shortName', 'app.theme', 'app.shell'];
+    /**
+     * Co sada nese navíc k nastavení firmy ({@see CompanySettings} — jediný
+     * výčet, sdílený s resetem, #56 D13, U18): vzhled a rozložení aplikace.
+     * `app.icon` / `app.companyLogo` odkazují na soubory v `branding/` —
+     * nepřenosné.
+     */
+    public const SETTINGS_APPEARANCE_KEYS = ['app.theme', 'app.shell'];
     /**
      * Nastavení s id číselné řady dokladů (#131 fáze 2c, D42): id na jiném
      * zdroji dat neplatí a hodnota přežije reset (`keepOnReset`), takže by
@@ -397,15 +401,7 @@ final class SetupExporter
         if (in_array($key, self::SETTINGS_EXCLUDED, true)) {
             return false;
         }
-        if (in_array($key, self::SETTINGS_KEYS, true)) {
-            return true;
-        }
-        foreach (self::SETTINGS_PREFIXES as $prefix) {
-            if (str_starts_with($key, $prefix)) {
-                return true;
-            }
-        }
-        return false;
+        return CompanySettings::covers($key) || in_array($key, self::SETTINGS_APPEARANCE_KEYS, true);
     }
 
     public static function typedValue(ColumnDefinition $col, mixed $value): mixed

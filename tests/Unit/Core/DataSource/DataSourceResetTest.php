@@ -126,6 +126,93 @@ class DataSourceResetTest extends TestCase
         $this->assertSame([], $this->reset(['test.unit'], ['core_system_settings', 'series'])->plan()->clearSettings);
     }
 
+    // ── nastavení firmy (#56 D13, U18) ───────────────────────────────────────
+
+    /** Řádky tabulky nastavení, na které se plán zeptá. */
+    private function settingsRows(): void
+    {
+        $this->db->method('fetchAll')->willReturn([
+            ['key' => 'app.name'],
+            ['key' => 'app.theme'],
+            ['key' => 'economy.accountChart'],
+            ['key' => 'economy.vatAgenda'],
+            ['key' => 'mail.defaultFrom'],
+            ['key' => 'test.unit.seriesId'],
+        ]);
+    }
+
+    public function testPlanLeavesCompanySettingsAloneUnlessAsked(): void
+    {
+        $this->declareModule('test.unit', ['tables' => ['core_system_settings'], 'keepOnReset' => ['core_system_settings']]);
+        $this->db->expects($this->never())->method('fetchAll');
+
+        $plan = $this->reset(['test.unit'], ['core_system_settings', 'docs'])->plan();
+
+        $this->assertSame([], $plan->companySettings, 'ds-reset a přestavba převodu nastavení firmy nemažou');
+    }
+
+    public function testPlanWithCompanySettingsListsTheKeysTheDataSourceHas(): void
+    {
+        $this->declareModule('test.unit', [
+            'tables' => ['core_system_settings', 'series'],
+            'keepOnReset' => ['core_system_settings'],
+            'clearSettingsOnReset' => [['key' => 'test.unit.seriesId', 'table' => 'series']],
+        ]);
+        $this->settingsRows();
+
+        $plan = $this->reset(['test.unit'], ['core_system_settings', 'series'])->plan(companySettings: true);
+
+        $this->assertSame(['app.name', 'economy.accountChart', 'economy.vatAgenda'], $plan->companySettings);
+        // Vzhled, odesílatel pošty a ostatní nastavení zůstávají; id řady se maže jako vždy.
+        $this->assertSame(['test.unit.seriesId' => 'series'], $plan->clearSettings);
+        $this->assertSame(['core_system_settings'], $plan->keep);
+    }
+
+    public function testPlanWithCompanySettingsAsksNothingWhenTheSettingsTableIsMissingOrDropped(): void
+    {
+        $this->declareModule('test.unit', ['tables' => ['users'], 'keepOnReset' => ['users']]);
+        $this->db->expects($this->never())->method('fetchAll');
+
+        // Tabulka nastavení se maže celá — není co mazat po klíčích.
+        $dropped = $this->reset(['test.unit'], ['core_system_settings', 'users'])->plan(companySettings: true);
+        $this->assertSame([], $dropped->companySettings);
+        $this->assertContains('core_system_settings', $dropped->drop);
+    }
+
+    public function testPlanWithOnlyCompanySettingsToDeleteIsNotEmpty(): void
+    {
+        $this->declareModule('test.unit', ['tables' => ['core_system_settings'], 'keepOnReset' => ['core_system_settings']]);
+        $this->settingsRows();
+        $reset = $this->reset(['test.unit'], ['core_system_settings']);
+
+        $this->assertTrue($reset->plan()->isEmpty());
+        $this->assertFalse($reset->plan(companySettings: true)->isEmpty(), 'prázdný zdroj dat s nastavením firmy má co mazat');
+    }
+
+    public function testExecuteDeletesCompanySettingsWithTheOtherClearedKeys(): void
+    {
+        $deleted = [];
+        $this->db->method('deleteWhere')->willReturnCallback(function (string $table, string $where, mixed ...$params) use (&$deleted): void {
+            $deleted[] = $table . ':' . implode(',', array_map('strval', $params));
+        });
+        $this->db->expects($this->never())->method('executeSQL');
+
+        (new DataSourceReset($this->db, [], $this->dsDir))->execute(new ResetPlan(
+            ['core_system_settings'],
+            [],
+            // Klíč z obou seznamů se maže jednou.
+            ['economy.assets.accountingSeries' => 'series'],
+            false,
+            ['app.name', 'economy.accountChart', 'economy.assets.accountingSeries'],
+        ));
+
+        $this->assertSame([
+            'core_system_settings:economy.assets.accountingSeries',
+            'core_system_settings:app.name',
+            'core_system_settings:economy.accountChart',
+        ], $deleted);
+    }
+
     public function testPlanCleansAttachmentsOnlyWhenTheirTableIsDropped(): void
     {
         $this->declareModule('test.unit', ['tables' => ['users'], 'keepOnReset' => ['users']]);

@@ -11,6 +11,7 @@ use Shipard\Core\Module\ModuleDefinition;
 use Shipard\Core\Module\ModuleLoader;
 use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Core\Module\ModuleResolver;
+use Shipard\Core\Settings\CompanySettings;
 use Shipard\Core\Settings\SettingsStore;
 
 /**
@@ -23,6 +24,13 @@ use Shipard\Core\Settings\SettingsStore;
  * volajícího. Nastavení, které drží id řádku mazané tabulky
  * (`clearSettingsOnReset`, #131 D42), se smaže s ní — tabulka nastavení
  * reset přežije, ale řádek, na který klíč ukazoval, ne.
+ *
+ * **Nastavení firmy** ({@see CompanySettings} — název, osnova, začátek roku,
+ * agenda DPH…) reset nechává. Smaže je jen na výslovnou volbu plánu
+ * (#56 D13, U18): zdroj dat, který po ukázkové sadě začíná ostrý provoz
+ * prázdný, by jinak nesl název a rozhodnutí fiktivní firmy a průvodce
+ * nastavením by se už nezeptal. `ds-reset` ani přestavba převodu tu volbu
+ * nepoužívají.
  *
  * Schéma tu nevzniká: po {@see execute()} musí volající spustit `ds-upgrade`.
  * Shipard nemá cizí klíče, tabulky jdou smazat jedním `DROP TABLE`.
@@ -74,8 +82,9 @@ final class DataSourceReset
      * Plán nad živou databází — nic nemění.
      *
      * @param list<string> $extraKeep tabulky, které má reset zachovat navíc (`ds-reset --keep`)
+     * @param bool $companySettings smazat i nastavení firmy ({@see CompanySettings})
      */
-    public function plan(array $extraKeep = []): ResetPlan
+    public function plan(array $extraKeep = [], bool $companySettings = false): ResetPlan
     {
         $keepSet = [];
         foreach ($this->modules as $module) {
@@ -96,7 +105,8 @@ final class DataSourceReset
         // existuje a přežije; klíč, jehož tabulka zůstává, zůstává taky.
         $dropSet = array_fill_keys($drop, true);
         $clear = [];
-        if (in_array(SettingsStore::TABLE, $existing, true) && !isset($dropSet[SettingsStore::TABLE])) {
+        $settingsSurvive = in_array(SettingsStore::TABLE, $existing, true) && !isset($dropSet[SettingsStore::TABLE]);
+        if ($settingsSurvive) {
             foreach ($this->modules as $module) {
                 foreach ($module->clearSettingsOnReset as $item) {
                     if (isset($dropSet[$item['table']]) && !isset($clear[$item['key']])) {
@@ -107,7 +117,11 @@ final class DataSourceReset
             ksort($clear);
         }
 
-        return new ResetPlan($keep, $drop, $clear, in_array(self::ATTACHMENTS_TABLE, $drop, true));
+        // Nastavení firmy — jen na výslovnou volbu a jen když tabulka nastavení
+        // přežije (jinak mizí celá).
+        $company = $companySettings && $settingsSurvive ? CompanySettings::existingKeys($this->db) : [];
+
+        return new ResetPlan($keep, $drop, $clear, in_array(self::ATTACHMENTS_TABLE, $drop, true), $company);
     }
 
     /**
@@ -139,7 +153,7 @@ final class DataSourceReset
     /**
      * Provede plán: smaže tabulky, pak nastavení, jejichž řádky zmizely
      * (před `ds-upgrade`, jehož provisionery prázdný klíč naplní znovu),
-     * a soubory příloh.
+     * nastavení firmy, pokud je plán nese, a soubory příloh.
      */
     public function execute(ResetPlan $plan): void
     {
@@ -148,9 +162,10 @@ final class DataSourceReset
             $this->db->executeSQL('DROP TABLE IF EXISTS ' . implode(', ', $quoted));
         }
 
-        if ($plan->clearSettings !== []) {
+        $settingKeys = array_values(array_unique([...array_keys($plan->clearSettings), ...$plan->companySettings]));
+        if ($settingKeys !== []) {
             $settings = new SettingsStore($this->db);
-            foreach (array_keys($plan->clearSettings) as $key) {
+            foreach ($settingKeys as $key) {
                 $settings->delete($key);
             }
         }
