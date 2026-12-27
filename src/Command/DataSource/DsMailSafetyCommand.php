@@ -183,7 +183,7 @@ class DsMailSafetyCommand extends Command
 
         $output->writeln(sprintf('  Effective: %s — %s', $effective->summary(), $this->origin($effective)));
         if ($effective->source === MailSafetyConfig::SOURCE_CONVERSION) {
-            $output->writeln('  The conversion mode keeps mail held (drop) until it ends (shpd-ds ds-conversion off) or the data source gets its own section.');
+            $output->writeln('  The conversion mode keeps mail held (drop) until it ends (shpd-ds ds-mode live) or the data source gets its own section.');
         }
         $this->writeUnused(MailSafetyConfig::unusedSectionReason($server, $config->getMailSafetySection()), $output);
     }

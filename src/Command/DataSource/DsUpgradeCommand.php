@@ -579,7 +579,7 @@ class DsUpgradeCommand extends Command
             $output->writeln('<comment>             no units, item kinds, account chart (incl. system accounts),</comment>');
             $output->writeln('<comment>             balance groups, fiscal years, VAT report periods, number series</comment>');
             $output->writeln('<comment>             or mail router were generated.</comment>');
-            $output->writeln('<comment>             End the mode with: shpd-ds ds-conversion off</comment>');
+            $output->writeln('<comment>             End the mode with: shpd-ds ds-mode live</comment>');
             if ($dsConfig->hasSkipProvisioningFlag()) {
                 $output->writeln('<comment>  [WARN] main.json has both conversion and skipProvisioning — '
                     . 'the conversion mode applies, skipProvisioning has no effect.</comment>');

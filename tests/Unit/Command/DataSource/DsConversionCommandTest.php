@@ -58,8 +58,8 @@ class TestableDsConversionCommand extends DsConversionCommand
 /**
  * `shpd-ds ds-conversion` — zastaralý alias `ds-mode` na jedno vydání
  * (#56 D11, U5): `show` a `on` dělají totéž co `ds-mode` a `ds-mode
- * conversion`, `off` odebere režim převodu jako dosud. Každé použití vypíše
- * náhradu.
+ * conversion` a vypíšou náhradu; `off` už nic nemění a končí chybou, která
+ * odkáže na `ds-mode live` (#56 D13).
  */
 class DsConversionCommandTest extends TestCase
 {
@@ -245,69 +245,38 @@ class DsConversionCommandTest extends TestCase
 
     // ── off ─────────────────────────────────────────────────────────────────
 
-    public function testOffRemovesTheKeyAndSaysWhatTheNextUpgradeDoes(): void
+    /** @return array<string, array{array<string, mixed>}> */
+    public static function modesForOff(): array
     {
-        $this->writeMainJson(['conversion' => true, 'purpose' => 'Cíl převodu']);
-        $tester = $this->makeTester('production', terminal: false);
-
-        $this->assertSame(Command::SUCCESS, $tester->execute(['action' => 'off'], ['interactive' => false]));
-        $display = $tester->getDisplay();
-        $this->assertStringContainsString('Conversion mode switched off. Nothing else was run.', $display);
-        $this->assertStringContainsString('ds-conversion is deprecated — `off` works until shpd-ds ds-mode live replaces it', $display);
-        $this->assertStringContainsString('The next shpd-ds ds-upgrade adds the default data of Shipard', $display);
-
-        $config = $this->mainJson();
-        $this->assertArrayNotHasKey('conversion', $config);
-        $this->assertArrayNotHasKey('operatingMode', $config);
-        $this->assertSame('Cíl převodu', $config['purpose']);
+        return [
+            'conversion' => [['operatingMode' => 'conversion']],
+            'legacy conversion key' => [['conversion' => true]],
+            'trial' => [['operatingMode' => 'trial']],
+            'live' => [[]],
+        ];
     }
 
-    /** S režimem převodu končí výchozí `drop` pošty i evidence tržeb (#191 D33, D34). */
-    public function testOffSaysTheDefaultHoldEnds(): void
+    /**
+     * `off` už režim převodu neukončí (#56 D13, U10): fronty z doby převodu by
+     * po zapnutí cronu odešly ven. Nic nemění a odkáže na `ds-mode live`.
+     *
+     * @param array<string, mixed> $main
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('modesForOff')]
+    public function testOffChangesNothingAndPointsToDsModeLive(array $main): void
     {
-        $this->writeMainJson(['conversion' => true]);
-        $tester = $this->makeTester('production', terminal: false);
-
-        $this->assertSame(Command::SUCCESS, $tester->execute(['action' => 'off'], ['interactive' => false]));
-        $display = $tester->getDisplay();
-        $this->assertStringContainsString('The default hold (drop) of outbound mail and of sales registration messages ends with the conversion mode.', $display);
-        $this->assertStringNotContainsString('keeps its own mail safety', $display);
-    }
-
-    public function testOffPrintsTheOwnMailSafetyThatStays(): void
-    {
-        $safety = ['mode' => 'redirect', 'redirectTo' => 'testy@example.com'];
-        $this->writeMainJson(['conversion' => true, 'mail' => ['safety' => $safety]]);
-        $tester = $this->makeTester('production', terminal: false);
-
-        $this->assertSame(Command::SUCCESS, $tester->execute(['action' => 'off'], ['interactive' => false]));
-        $this->assertStringContainsString('The data source keeps its own mail safety: redirect → testy@example.com', $tester->getDisplay());
-        $this->assertSame($safety, $this->mainJson()['mail']['safety']);
-    }
-
-    public function testOffWithSkipProvisioningSaysProvisioningStaysOff(): void
-    {
-        $this->writeMainJson(['conversion' => true, 'skipProvisioning' => true]);
-        $tester = $this->makeTester();
-
-        $this->assertSame(Command::SUCCESS, $tester->execute(['action' => 'off']));
-        $display = $tester->getDisplay();
-        $this->assertStringContainsString('main.json still has skipProvisioning', $display);
-        $this->assertStringNotContainsString('adds the default data', $display);
-    }
-
-    public function testOffWhenAlreadyOffChangesNothing(): void
-    {
-        $this->writeMainJson();
+        $this->writeMainJson($main + ['purpose' => 'Cíl převodu']);
         $before = $this->raw();
-        $tester = $this->makeTester();
+        $tester = $this->makeTester('production', terminal: false);
 
-        $this->assertSame(Command::SUCCESS, $tester->execute(['action' => 'off']));
-        $this->assertStringContainsString('unchanged', $tester->getDisplay());
+        $this->assertSame(Command::FAILURE, $tester->execute(['action' => 'off'], ['interactive' => false]));
+
+        $display = $tester->getDisplay();
+        $this->assertStringContainsString('ds-conversion off no longer ends the conversion mode — nothing was changed', $display);
+        $this->assertStringContainsString('shpd-ds ds-mode live', $display);
         $this->assertSame($before, $this->raw());
+        $this->assertFileDoesNotExist($this->dsDir . '/config/state.json');
     }
-
-    // ── chyby ───────────────────────────────────────────────────────────────
 
     public function testUnknownActionFails(): void
     {

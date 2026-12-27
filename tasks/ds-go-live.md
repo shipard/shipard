@@ -1,6 +1,6 @@
 # Spustit ostrý provoz: `ds-mode live` (#56 D13, etapa 1b)
 
-**Stav:** částečně — kroky 0–3 hotové 2026-12-27 (U20 `dataset-seed` na produkci; U12, U14 bod rozšíření `goLiveHandlers` a handlery čtyř modulů; U18 reset s nastavením firmy; U11, U13–U17 služba `Core\DataSource\GoLive` — plán a postup, ověřená skriptem nad jednorázovými zdroji dat: převod s frontou pošty a zkušební s ukázkovou sadou); zbývá krok 4 (`ds-mode live`, konec `ds-conversion off`) a krok 5 (dokumentace) — službu zatím žádný příkaz nevolá
+**Stav:** částečně — kód hotový 2026-12-27 (kroky 0–4: U20 `dataset-seed` na produkci; U12, U14 `goLiveHandlers` a handlery čtyř modulů; U18 reset s nastavením firmy; U11, U13–U17 služba `Core\DataSource\GoLive`; U10, U19 příkaz `shpd-ds ds-mode live` a `ds-conversion off` jako chyba), ověřeno příkazem nad jednorázovými zdroji dat (převod s frontou pošty, dokončení přerušeného přechodu, zkušební s ukázkovou sadou a `--empty`); zbývá krok 5 (dokumentace a `help/`) a ověření člověkem na ostrém hostingu
 
 > Zadání pro jednu session Claude Code. Design: #56 D13 (komentář
 > 2026-12-27). Když se zadání a kód nebo dokumentace rozcházejí, zastav se

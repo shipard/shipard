@@ -889,7 +889,7 @@ class DsUpgradeCommandTest extends TestCase
 
         $display = $tester->getDisplay();
         $this->assertStringContainsString('[CONVERSION] Data source is in conversion mode', $display);
-        $this->assertStringContainsString('shpd-ds ds-conversion off', $display);
+        $this->assertStringContainsString('shpd-ds ds-mode live', $display);
         $this->assertStringNotContainsString('Provisioning disabled via config', $display);
         $this->assertStringNotContainsString('skipProvisioning has no effect', $display);
         $this->assertStringContainsString('Upgrade complete.', $display);

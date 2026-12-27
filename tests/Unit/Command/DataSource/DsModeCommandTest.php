@@ -373,17 +373,6 @@ class DsModeCommandTest extends TestCase
         }
     }
 
-    public function testLiveIsNotAPlainSwitch(): void
-    {
-        $this->writeMainJson(['operatingMode' => 'trial']);
-        $before = $this->raw();
-        $tester = $this->makeTester();
-
-        $this->assertSame(Command::FAILURE, $tester->execute(['mode' => 'live']));
-        $this->assertStringContainsString('Going live is not a plain switch', $tester->getDisplay());
-        $this->assertSame($before, $this->raw());
-    }
-
     public function testUnknownModeAndMissingDataSource(): void
     {
         $this->writeMainJson();

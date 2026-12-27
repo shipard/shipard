@@ -273,7 +273,7 @@ class DoctorCommand extends Command
                 // i z aplikace (#185 D72); zkušební jen z konzole — ten je
                 // v pořádku, řádek je jen pro přehled.
                 if ($mode === 'production' && $cfg->isConversion()) {
-                    $output->writeln("  ⚠ {$id}: conversion mode is on — data source is resettable on a production server, also from the application (shpd-ds ds-conversion off ends it).");
+                    $output->writeln("  ⚠ {$id}: conversion mode is on — data source is resettable on a production server, also from the application (shpd-ds ds-mode live ends it).");
                 } elseif ($mode === 'production' && $cfg->isTrial()) {
                     $output->writeln("  · {$id}: trial mode — the data source can be reset on this production server (shpd-ds ds-reset, dataset-seed).");
                 }
@@ -640,7 +640,7 @@ class DoctorCommand extends Command
 
             $effective = MailSafetyConfig::forDataSource($server, $cfg);
             if ($production && $effective->source === MailSafetyConfig::SOURCE_CONVERSION) {
-                $output->writeln("  · {$id}: mail held by the conversion mode (drop) — shpd-ds ds-conversion off ends it");
+                $output->writeln("  · {$id}: mail held by the conversion mode (drop) — shpd-ds ds-mode live ends it");
             }
         }
         return $errors;

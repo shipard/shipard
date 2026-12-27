@@ -10,16 +10,26 @@ use Shipard\Core\Config\OperatingMode;
 use Shipard\Core\Config\OperatingModeTransition;
 use Shipard\Core\Config\ProvisioningMode;
 use Shipard\Core\Config\ServerConfig;
+use Shipard\Core\DataSource\GoLive;
+use Shipard\Core\DataSource\GoLiveData;
+use Shipard\Core\DataSource\GoLiveFinding;
+use Shipard\Core\DataSource\GoLivePlan;
+use Shipard\Core\DataSource\GoLiveRefusal;
+use Shipard\Core\DataSource\GoLiveResult;
+use Shipard\Core\DataSource\GoLiveRuntime;
 use Shipard\Core\Mail\MailSafetyConfig;
 use Shipard\Core\Server\DataSourceUpgradeLock;
 use Shipard\Core\Server\MainConfigFile;
 use Shipard\Core\Server\MainConfigPatcher;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
+use Symfony\Component\Console\Question\ChoiceQuestion;
 use Symfony\Component\Console\Question\ConfirmationQuestion;
+use Symfony\Component\Console\Question\Question;
 
 /**
  * Režim zdroje dat — `operatingMode` v `config/main.json` (#56 D11, U5,
@@ -28,28 +38,36 @@ use Symfony\Component\Console\Question\ConfirmationQuestion;
  *   ds-mode                       show
  *   ds-mode trial [--yes]         zkušební režim
  *   ds-mode conversion [--yes]    režim převodu
+ *   ds-mode live [--keep-data | --empty] [--dry-run] [--yes]
+ *                                 ostrý provoz (#56 D13, tasks/ds-go-live.md)
  *
  * `show` vypíše režim, od kdy platí, jestli jde zdroj dat resetovat a jestli
- * z něj jde pošta ven. Přechody říká {@see OperatingMode::transitionTo()}:
- * z ostrého režimu s potvrzením, ze zkušebního do převodu rovnou, z převodu
- * do zkušebního ne (zdroj dat nemá výchozí data). Do ostrého režimu tento
- * příkaz zatím nevede (tasks/ds-go-live.md).
+ * z něj jde pošta ven. Přechody do zkušebního režimu a do převodu říká
+ * {@see OperatingMode::transitionTo()}: z ostrého režimu s potvrzením, ze
+ * zkušebního do převodu rovnou, z převodu do zkušebního ne (zdroj dat nemá
+ * výchozí data). Na produkčním serveru se přechod z ostrého režimu ptá
+ * v terminálu — od té chvíle jdou data smazat. Bez terminálu projde jen
+ * s `--yes`. Tyhle přechody běží pod {@see DataSourceUpgradeLock} a nic
+ * dalšího nespouštějí.
  *
- * Na produkčním serveru se přechod z ostrého režimu ptá v terminálu — od té
- * chvíle jdou data smazat. Bez terminálu projde jen s `--yes`.
- *
- * Přechod běží pod {@see DataSourceUpgradeLock} a nic dalšího nespouští:
- * pod zámkem se `main.json` načte znovu a zapíše se jen tehdy, když se režim
- * mezitím nezměnil.
+ * **`live`** není přepnutí klíče: celý postup dělá služba {@see GoLive}
+ * (plán, údržba, uzavření front starého režimu, případný reset, `main.json`,
+ * `ds-upgrade`, cron). Příkaz jen vypíše plán, zeptá se a řekne, jak to
+ * dopadlo. `--dry-run` skončí u plánu. Bez `--empty` se ptá `[y/N]`,
+ * s `--empty` chce na produkci opsat ID; `--yes` přeskočí dotaz, kontroly
+ * ne. Zpět z ostrého provozu vede jen `ds-mode trial` (U19).
  */
 class DsModeCommand extends Command
 {
     protected function configure(): void
     {
         $this->setName('ds-mode')
-             ->setDescription('Show or change the operating mode of the data source (config/main.json operatingMode): show | trial [--yes] | conversion [--yes]')
-             ->addArgument('mode', InputArgument::OPTIONAL, 'show | trial | conversion', 'show')
-             ->addOption('yes', 'y', InputOption::VALUE_NONE, 'Skip the confirmation of leaving the live mode on a production server');
+             ->setDescription('Show or change the operating mode of the data source (config/main.json operatingMode): show | trial [--yes] | conversion [--yes] | live [--keep-data | --empty] [--dry-run] [--yes] — live takes a trial or conversion data source into live operation in one go (queues of the conversion are settled under its mail safety, ds-upgrade, periodic jobs on); the way back from live is only ds-mode trial')
+             ->addArgument('mode', InputArgument::OPTIONAL, 'show | trial | conversion | live', 'show')
+             ->addOption('yes', 'y', InputOption::VALUE_NONE, 'Skip the confirmation (leaving the live mode on a production server; going live) — checks are never skipped')
+             ->addOption('keep-data', null, InputOption::VALUE_NONE, 'live: the data stay (not allowed with a sample dataset)')
+             ->addOption('empty', null, InputOption::VALUE_NONE, 'live: start empty — all records and the company settings are deleted, users and the setup of the application stay (not allowed from the conversion mode)')
+             ->addOption('dry-run', null, InputOption::VALUE_NONE, 'live: show what would happen and change nothing');
     }
 
     protected function getDataSourceDir(): string
@@ -110,8 +128,8 @@ class DsModeCommand extends Command
             'show' => $this->runShow($config, $output),
             OperatingMode::Trial->value => $this->runSwitch(OperatingMode::Trial, $config, $dsDir, $input, $output),
             OperatingMode::Conversion->value => $this->runSwitch(OperatingMode::Conversion, $config, $dsDir, $input, $output),
-            OperatingMode::Live->value => $this->fail($output, 'Going live is not a plain switch of the mode and this command cannot do it yet. A data source in the conversion mode ends it with: shpd-ds ds-conversion off'),
-            default => $this->fail($output, "Unknown mode '{$mode}'. Use: show | trial [--yes] | conversion [--yes]"),
+            OperatingMode::Live->value => $this->runLive($config, $dsDir, $input, $output),
+            default => $this->fail($output, "Unknown mode '{$mode}'. Use: show | trial [--yes] | conversion [--yes] | live [--keep-data | --empty] [--dry-run] [--yes]"),
         };
     }
 
@@ -288,6 +306,298 @@ class DsModeCommand extends Command
             $lock->release();
         }
         return null;
+    }
+
+
+    // ── live (#56 D13) ──────────────────────────────────────────────────────
+
+    /** Služba přechodu do ostrého provozu — šev pro testy. */
+    protected function createGoLive(string $dsDir): GoLive
+    {
+        return new GoLive($dsDir, GoLiveRuntime::forDataSource($dsDir));
+    }
+
+    /** `ds-upgrade` ve stejném procesu (pod zámkem, který služba drží) — šev pro testy. */
+    protected function runUpgrade(OutputInterface $output): int
+    {
+        $app = $this->getApplication();
+        if ($app === null) {
+            $output->writeln('<error>Cannot run ds-upgrade: no application context</error>');
+            return Command::FAILURE;
+        }
+        return $app->find('ds-upgrade')->run(new ArrayInput([]), $output);
+    }
+
+    /**
+     * Přechod do ostrého provozu: plán ({@see GoLive::plan()}), potvrzení
+     * a provedení ({@see GoLive::execute()}). Příkaz jen vypisuje a ptá se.
+     */
+    protected function runLive(DataSourceConfig $config, string $dsDir, InputInterface $input, OutputInterface $output): int
+    {
+        if ($input->getOption('keep-data') && $input->getOption('empty')) {
+            return $this->fail($output, 'Use either --keep-data or --empty, not both.');
+        }
+        $data = match (true) {
+            (bool) $input->getOption('keep-data') => GoLiveData::Keep,
+            (bool) $input->getOption('empty') => GoLiveData::Empty,
+            default => null,
+        };
+        $dryRun = (bool) $input->getOption('dry-run');
+        $yes = (bool) $input->getOption('yes');
+        $terminal = $input->isInteractive() && $this->stdinIsTerminal();
+        $goLive = $this->createGoLive($dsDir);
+
+        try {
+            $plan = $goLive->plan($data);
+
+            // Zkušební zdroj dat bez ukázkové sady: co s daty, říká uživatel.
+            if ($plan->needsDataChoice && !$dryRun) {
+                if (!$terminal) {
+                    return $this->fail($output, 'Say what happens to the data of this trial data source: --keep-data (the data stay) or --empty (all records and the company settings are deleted).');
+                }
+                $answer = $this->getHelper('question')->ask($input, $output, new ChoiceQuestion(
+                    'What happens to the data of this trial data source?',
+                    ['keep' => 'the data stay', 'empty' => 'start empty — all records and the company settings are deleted'],
+                ));
+                $plan = $goLive->plan($answer === 'empty' ? GoLiveData::Empty : GoLiveData::Keep);
+            }
+        } catch (GoLiveRefusal $e) {
+            return $this->fail($output, $e->getMessage());
+        } catch (\RuntimeException $e) {
+            return $this->fail($output, 'The plan could not be computed: ' . $e->getMessage());
+        }
+
+        if ($plan->action === GoLivePlan::NOTHING) {
+            return $this->reportNothing($plan, $output);
+        }
+
+        $this->printPlan($plan, $config, $output);
+
+        if ($dryRun) {
+            $output->writeln('<comment>Dry run — nothing was changed.</comment>');
+            return $plan->hasBlock() ? Command::FAILURE : Command::SUCCESS;
+        }
+        if ($plan->hasBlock()) {
+            return $this->fail($output, 'The data source cannot go live — see the blocking findings above. Nothing was changed.');
+        }
+
+        // Dokončení přerušeného přechodu se neptá: potvrzený už byl a nic nemaže.
+        if ($plan->action === GoLivePlan::TRANSITION && !$yes) {
+            if (!$terminal) {
+                return $this->fail($output, 'Going live needs a confirmation — run the command in a terminal, or pass --yes.');
+            }
+            $helper = $this->getHelper('question');
+            if ($plan->data === GoLiveData::Empty && $plan->production) {
+                // Mazání dat na produkci potvrzuje opsané ID, ne y.
+                $answer = $helper->ask($input, $output, new Question(
+                    "Type the data source ID ({$config->getId()}) to confirm that ALL ITS DATA are deleted: ",
+                ));
+                if (trim((string) $answer) !== $config->getId()) {
+                    $output->writeln('<comment>Aborted — the ID does not match, nothing was changed.</comment>');
+                    return Command::FAILURE;
+                }
+            } elseif (!$helper->ask($input, $output, new ConfirmationQuestion(
+                $plan->data === GoLiveData::Empty
+                    ? 'Delete all the data and take the data source into live operation? [y/N] '
+                    : 'Take the data source into live operation? [y/N] ',
+                false,
+            ))) {
+                $output->writeln('Aborted.');
+                return Command::SUCCESS;
+            }
+        }
+
+        $from = $plan->from;
+        $result = $goLive->execute(
+            $plan,
+            fn (): int => $this->runUpgrade($output),
+            static function (string $step) use ($output, $from): void {
+                $label = match ($step) {
+                    GoLive::STEP_MAINTENANCE => 'Maintenance on — the data source is closed',
+                    GoLive::STEP_FINISH => "Closing what belongs to the {$from->value} mode",
+                    GoLive::STEP_RESET => 'Deleting the data and the company settings',
+                    GoLive::STEP_CONFIG => 'Writing the live mode to config/main.json',
+                    GoLive::STEP_UPGRADE => 'Running ds-upgrade',
+                    GoLive::STEP_STATE => 'Periodic jobs on, maintenance off',
+                    default => null,
+                };
+                if ($label !== null) {
+                    $output->writeln("<info>→ {$label}</info>");
+                }
+            },
+            $this->lockTimeoutSeconds(),
+            static function () use ($output): void {
+                $output->writeln('Waiting for another upgrade or module change of this data source to finish...');
+            },
+        );
+
+        return $this->reportResult($result, $plan, $output);
+    }
+
+    /** Ostrý zdroj dat, kde není co dělat — U17: vypnutý cron jen ohlásit, zapnout ho musí správce. */
+    private function reportNothing(GoLivePlan $plan, OutputInterface $output): int
+    {
+        $output->writeln('<comment>unchanged</comment> — the data source is already live.');
+        $state = $plan->state;
+        if ($state->isCorrupted()) {
+            $output->writeln('<comment>  [WARN] config/state.json is damaged — the data source is closed (shpd-ds ds-state).</comment>');
+        } elseif ($state->isMaintenanceActive()) {
+            $output->writeln(sprintf(
+                '<comment>  [WARN] The data source is in maintenance (%s) that this command did not switch on — shpd-ds ds-state maintenance --off ends it.</comment>',
+                (string) $state->getMaintenanceReason(),
+            ));
+        } elseif (!$state->isCronEnabled()) {
+            $output->writeln('<comment>  [WARN] Periodic jobs are off — no mail goes out and no documents are issued. If nobody switched them off on purpose: shpd-ds ds-state cron --on</comment>');
+        }
+        return Command::SUCCESS;
+    }
+
+    /** Výpis plánu před potvrzením (U11). */
+    private function printPlan(GoLivePlan $plan, DataSourceConfig $config, OutputInterface $output): void
+    {
+        $row = static fn (string $label, string $text): string => sprintf('  %-16s %s', $label, $text);
+
+        $output->writeln(sprintf(
+            '<info>Data source: %s (%s)</info>%s',
+            $config->getName(),
+            $config->getId(),
+            $plan->production ? ' — <comment>PRODUCTION server</comment>' : '',
+        ));
+
+        if ($plan->action === GoLivePlan::RESUME) {
+            $output->writeln($row('Mode:', 'live — an interrupted transition is finished'));
+            $output->writeln($row('', 'the data source is in maintenance from ds-mode; this run repeats ds-upgrade and opens it'));
+        } else {
+            $output->writeln($row('Mode:', "{$plan->from->value} → <info>live</info>"));
+            $output->writeln($row('Data:', match ($plan->data) {
+                GoLiveData::Keep => 'stay as they are',
+                GoLiveData::Empty => $plan->reset !== null
+                    ? sprintf(
+                        '<comment>deleted</comment> — %d tables%s and %d company settings; users, sign-in, API keys, AI, mail senders, print texts and the look stay',
+                        count($plan->reset->drop),
+                        $plan->resetRows !== null ? " (about {$plan->resetRows} rows)" : '',
+                        count($plan->reset->companySettings),
+                    )
+                    : '<comment>deleted</comment>',
+                null => '<comment>not decided</comment> — choose --keep-data or --empty',
+            }));
+            if ($plan->heldDataset !== null) {
+                $output->writeln($row('', "sample dataset '{$plan->heldDataset}'"));
+            }
+        }
+
+        $output->writeln($row('ds-upgrade:', match ($plan->provisioningAfter) {
+            ProvisioningMode::LegacyImport => 'provisioning stays off (skipProvisioning — 1:1 import)',
+            default => $plan->from === OperatingMode::Conversion
+                ? 'adds the default data of Shipard that the conversion did not create'
+                : 'standard provisioning',
+        }));
+        $output->writeln($row('Periodic jobs:', $plan->turnsCronOn() ? '<info>switched on</info>' : 'stay on'));
+
+        $safety = $plan->mailSafetyAfter;
+        $output->writeln($row('Outbound mail:', match (true) {
+            !$safety->isActive() => 'goes out to real recipients (no mail safety)',
+            $plan->dataSourceHoldsMailAfter() => '<comment>' . $safety->summary() . '</comment> — mail.safety of the data source stays',
+            default => '<comment>' . $safety->summary() . '</comment> — mail safety of the server',
+        }));
+
+        foreach ($plan->findings as $finding) {
+            $output->writeln($this->findingLine($finding));
+        }
+        if ($plan->dataSourceHoldsMailAfter()) {
+            $this->warnOwnMailSafety($plan, $output);
+        }
+        $output->writeln('');
+    }
+
+    private function findingLine(GoLiveFinding $finding): string
+    {
+        $module = $finding->module !== null ? "{$finding->module}: " : '';
+        return match ($finding->severity) {
+            GoLiveFinding::BLOCK => "<error>  [BLOCK] {$module}{$finding->message}</error>",
+            GoLiveFinding::WARNING => "<comment>  [WARN]  {$module}{$finding->message}</comment>",
+            default => "  [INFO]  {$module}{$finding->message}",
+        };
+    }
+
+    /** Vlastní sekce pojistky zdroje dat přechod přežije — ostrý zdroj dat by dál neposílal ven (U11). */
+    private function warnOwnMailSafety(GoLivePlan $plan, OutputInterface $output): void
+    {
+        $output->writeln(sprintf(
+            '<comment>  [WARN]  The data source has its own mail safety (%s) and it stays: after going live mail still does NOT reach real recipients. Remove it with: shpd-ds ds-mail-safety unset</comment>',
+            $plan->mailSafetyAfter->summary(),
+        ));
+    }
+
+    /** Jak přechod dopadl a co s tím (U16, U17). */
+    private function reportResult(GoLiveResult $result, GoLivePlan $plan, OutputInterface $output): int
+    {
+        $from = $plan->from->value;
+        switch ($result->status) {
+            case GoLiveResult::DONE:
+                $output->writeln('');
+                $output->writeln('The data source is <info>live</info>: periodic jobs are on and the maintenance is over.');
+                if ($result->dataDeleted) {
+                    $output->writeln('  It starts empty — the setup guide asks for the company settings again.');
+                }
+                if ($plan->dataSourceHoldsMailAfter()) {
+                    $this->warnOwnMailSafety($plan, $output);
+                }
+                $output->writeln('  The way back leads only through: shpd-ds ds-mode trial');
+                return Command::SUCCESS;
+
+            case GoLiveResult::NOTHING:
+                return $this->reportNothing($plan, $output);
+
+            case GoLiveResult::BUSY:
+                return $this->fail($output, sprintf(
+                    'Another upgrade or module change of this data source is still running (lock %s) — nothing was changed. Try again when it finishes.',
+                    (string) $result->error,
+                ));
+
+            case GoLiveResult::CHANGED:
+                return $this->fail($output, 'The data source changed since the plan was shown'
+                    . ($result->error !== null ? " ({$result->error})" : '')
+                    . ' — nothing was changed. Run the command again.');
+
+            case GoLiveResult::BLOCKED:
+                foreach ($result->findings as $finding) {
+                    $output->writeln($this->findingLine($finding));
+                }
+                if ($result->step === GoLive::STEP_FINISH) {
+                    $output->writeln("<error>Something of the {$from} mode could not be closed — the mode was NOT changed.</error>");
+                    $this->sayMaintenance($result, $output);
+                    return Command::FAILURE;
+                }
+                return $this->fail($output, 'The data source cannot go live — see the blocking findings above. Nothing was changed.');
+
+            default:
+                if ($result->step === GoLive::STEP_LOCK) {
+                    return $this->fail($output, 'Cannot take the data source upgrade lock: ' . $result->error . ' — check the run directory (shpd-server fix-permissions). Nothing was changed.');
+                }
+                if ($result->modeChanged) {
+                    // U17: ostrý, ale nedokončený — zůstává zavřený.
+                    $output->writeln("<error>The step '{$result->step}' failed: {$result->error}</error>");
+                    $output->writeln('<comment>The data source is already live but NOT finished: it stays in maintenance, so it is closed and sends nothing.</comment>');
+                    $output->writeln('Fix the cause and finish the transition with: shpd-ds ds-mode live');
+                    return Command::FAILURE;
+                }
+                // U16: režim se nezměnil.
+                $output->writeln("<error>The step '{$result->step}' failed: {$result->error}</error>");
+                $output->writeln("The mode was NOT changed — the data source stays in the {$from} mode.");
+                if ($result->dataDeleted) {
+                    $output->writeln('<comment>The reset already ran: the data source is EMPTY and may have no tables. Run shpd-ds ds-upgrade to create them again, then repeat: shpd-ds ds-mode live --empty</comment>');
+                }
+                $this->sayMaintenance($result, $output);
+                return Command::FAILURE;
+        }
+    }
+
+    private function sayMaintenance(GoLiveResult $result, OutputInterface $output): void
+    {
+        $output->writeln($result->maintenanceOn
+            ? '<comment>The maintenance could not be switched off — the data source is closed. Open it with: shpd-ds ds-state maintenance --off</comment>'
+            : 'The maintenance is off again.');
     }
 
     protected function fail(OutputInterface $output, string $message): int

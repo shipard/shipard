@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace Shipard\Command\DataSource;
 
-use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Config\OperatingMode;
-use Shipard\Core\Mail\MailSafetyConfig;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
@@ -20,22 +18,21 @@ use Symfony\Component\Console\Output\OutputInterface;
  *
  *   ds-conversion            = ds-mode
  *   ds-conversion on [--yes] = ds-mode conversion [--yes]
- *   ds-conversion off        ukončí režim převodu, nic dalšího nespouští
+ *   ds-conversion off        chyba — režim převodu končí jen `ds-mode live`
  *
- * `show` a `on` volají totéž co `ds-mode`. `off` se chová jako dřív: jen
- * odebere režim — výchozí data Shipardu doplní až další `ds-upgrade`
- * (provisionery jsou idempotentní) a s režimem končí i jeho výchozí `drop`
- * odchozí pošty a evidence tržeb (#191 D33, D34); vlastní `mail.safety`
- * zdroje dat zůstává a příkaz ho vypíše. Nahradí ho `ds-mode live`
- * (tasks/ds-go-live.md). Každé použití vypíše, čím příkaz nahradit.
+ * `show` a `on` volají totéž co `ds-mode` a vypíšou, čím příkaz nahradit.
+ * **`off` nic nemění a končí chybou** (#56 D13, U10): pouhé odebrání režimu
+ * nechalo ve frontě zprávy a tržby z doby převodu a první zapnutí cronu je
+ * poslalo skutečným příjemcům. Konec převodu je přechod do ostrého provozu —
+ * `ds-mode live` fronty nejdřív uzavře pod pojistkou převodu.
  */
 class DsConversionCommand extends DsModeCommand
 {
     protected function configure(): void
     {
         $this->setName('ds-conversion')
-             ->setDescription('Deprecated alias of ds-mode — conversion mode of the data source: show | on [--yes] | off')
-             ->addArgument('action', InputArgument::OPTIONAL, 'show | on | off', 'show')
+             ->setDescription('Deprecated alias of ds-mode — conversion mode of the data source: show | on [--yes]; off no longer works, the conversion mode ends with shpd-ds ds-mode live')
+             ->addArgument('action', InputArgument::OPTIONAL, 'show | on', 'show')
              ->addOption('yes', 'y', InputOption::VALUE_NONE, 'Skip the confirmation of `on` on a production server');
     }
 
@@ -56,48 +53,16 @@ class DsConversionCommand extends DsModeCommand
                 $this->deprecated($output, 'shpd-ds ds-mode conversion');
                 return $this->runSwitch(OperatingMode::Conversion, $config, $dsDir, $input, $output);
             case 'off':
-                // Náhrada (`ds-mode live`) přijde až s přechodem do ostrého
-                // provozu — do té doby je `off` jediná cesta z převodu.
-                $output->writeln('<comment>ds-conversion is deprecated — `off` works until shpd-ds ds-mode live replaces it</comment>');
-                return $this->runOff($config, $dsDir, $output);
+                // Jen odebrat režim nestačí: fronty z doby převodu by po
+                // zapnutí cronu odešly ven (#56 D13).
+                return $this->fail($output, 'ds-conversion off no longer ends the conversion mode — nothing was changed. Take the data source into live operation with: shpd-ds ds-mode live (try it first with --dry-run)');
             default:
-                return $this->fail($output, "Unknown action '{$action}'. Use: show | on [--yes] | off — or the command ds-mode.");
+                return $this->fail($output, "Unknown action '{$action}'. Use: show | on [--yes] — or the command ds-mode.");
         }
     }
 
     private function deprecated(OutputInterface $output, string $replacement): void
     {
         $output->writeln("<comment>ds-conversion is deprecated — use: {$replacement}</comment>");
-    }
-
-    private function runOff(DataSourceConfig $config, string $dsDir, OutputInterface $output): int
-    {
-        if (!$config->isConversion()) {
-            $output->writeln('<comment>unchanged</comment> — the conversion mode is already off.');
-            return Command::SUCCESS;
-        }
-
-        $exit = $this->writeMode(OperatingMode::Live, OperatingMode::Conversion, $dsDir, $output);
-        if ($exit !== null) {
-            return $exit;
-        }
-
-        $output->writeln('Conversion mode switched <info>off</info>. Nothing else was run.');
-        // S režimem převodu končí i jeho pojistky ven (#191 D33, D34).
-        $output->writeln('  The default hold (drop) of outbound mail and of sales registration messages ends with the conversion mode.');
-        $ownSafety = (new DataSourceConfig($dsDir))->getMailSafetySection();
-        if ($ownSafety !== null) {
-            $output->writeln(sprintf(
-                '  The data source keeps its own mail safety: <comment>%s</comment>%s (shpd-ds ds-mail-safety).',
-                $ownSafety->summary(),
-                $ownSafety->source === MailSafetyConfig::SOURCE_INVALID ? ' (invalid)' : '',
-            ));
-        }
-        if ($config->hasSkipProvisioningFlag()) {
-            $output->writeln('<comment>  main.json still has skipProvisioning — ds-upgrade keeps provisioning off (1:1 import).</comment>');
-        } else {
-            $output->writeln('  The next shpd-ds ds-upgrade adds the default data of Shipard — provisioners are idempotent and add only what is missing.');
-        }
-        return Command::SUCCESS;
     }
 }
