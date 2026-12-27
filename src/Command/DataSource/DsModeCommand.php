@@ -241,7 +241,7 @@ class DsModeCommand extends Command
             }
         } else {
             $output->writeln('  The data source can be reset (shpd-ds ds-reset, shpd-ds dataset-seed) — also on a production server.');
-            $output->writeln('  Everything else works as in the live mode: outbound mail and sales registration are not held.');
+            $output->writeln('  Everything else works as in the live mode — the trial mode holds neither outbound mail nor sales registration.');
         }
         return Command::SUCCESS;
     }

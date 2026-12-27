@@ -298,6 +298,10 @@ Důsledky:
   převádějí data cizího systému, nepošle ven nic, dokud to správce
   výslovně nenastaví. `ds-conversion off` výchozí zachycení ukončí;
   vlastní sekce zdroje dat platí dál.
+- **Zkušební režim poštu nezadržuje** (#56 D11, U4,
+  [ds-mode.md](../ds-mode.md)): zkušební zdroj dat se pro poštu chová jako
+  ostrý — platí pravidla 1, 2 a 4. Kdo z něj nechce nic pustit ven,
+  nastaví mu vlastní sekci (`shpd-ds ds-mail-safety set …`).
 
 Sekci čte `DataSourceConfig::getMailSafetySection()` (`null` = sekce
 chybí) a **zapisuje ji jen `shpd-ds ds-mail-safety`**

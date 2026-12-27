@@ -588,7 +588,11 @@ sada nese v `assets/`; po seedu ho založí znovu Odpisy za období
    s `--no-reset` běží zapnutí i s upgradem. Selhané zapnutí nahrání
    ukončí před resetem.
 5. `setup/settings.jsonc` → `SettingsStore` (jen v reset režimu).
-6. `ds-reset --yes` delegací ve stejném procesu (respektuje `enableReset`).
+6. `ds-reset --yes` delegací ve stejném procesu — na produkčním serveru
+   projde jen ve zkušebním režimu a v převodu ([ds-mode.md](ds-mode.md)).
+   Reset zapomene sadu, kterou zdroj dat držel (`dataset` a původ
+   `dataset-seed …` v `main.json`, #56 D11, U9); nahrání si obojí zapíše
+   znovu v dalších krocích.
    `--no-reset` krok přeskočí: osoby a položky jedou v `mergeAdd`, duplicitní
    číslo dokladu / kód zprávy je chyba záznamu. Poté se konfigurace zdroje
    dat **načte znovu** — seedery vidí moduly a tabulky právě zapnutých

@@ -266,8 +266,10 @@ vazeb z kroku 4, nic se nezapíše):
    (string) id vlastníka (přesně co OP dává do id_tokenu), issuer ze
    settingu (D12), secret dešifrovaný (jediné místo, kde opouští
    hosting — https, jednorázově). Pro každý požadavek (chyba jednoho
-   nezastaví další): `ds-create --ds-id --language --country`
-   (existující adresář = skip) → `ds-upgrade` → `domain-add` → `clientSecret`
+   nezastaví další): `ds-create --ds-id --language --country --trial`
+   (nový zdroj dat z hostingu je **zkušební** — #56 D11,
+   [ds-mode.md](ds-mode.md); existující adresář = skip, jeho režim se
+   nemění) → `ds-upgrade` → `domain-add` → `clientSecret`
    do `secrets/oidc-shipard-id.client-secret` (`SecretsFileWriter`, #126 D1)
    a merge položky `{id: "shipard-id", label, issuer, clientId,
    autoLinkEmail: false}` **bez tajemství** do `auth.providers` (atomicky,
@@ -308,8 +310,9 @@ vazeb z kroku 4, nic se nezapíše):
      nezapisuje, požadavek jen vynechá; položka náhledu sekci nese.
      Uložená sekce, kterou `ConversionRequest` nepřečte, = `failed`.
    - **Agent** s platnou sekcí (neplatná = `failed`, žádný proces):
-     `ds-create` dostane navíc `--conversion --no-cron`; krok **a2**
-     `shpd-ds ds-conversion on --yes` běží vždy (idempotentní — pokryje
+     `ds-create` dostane místo `--trial` volby `--conversion --no-cron`;
+     krok **a2** `shpd-ds ds-mode conversion --yes` běží vždy
+     (idempotentní — pokryje
      adresář, který už existoval z nedokončeného pokusu); po `ds-upgrade`
      krok **b2** `shpd-ds ds-module enable <modul>` pro každý modul sekce
      (už zapnutý = v pořádku) a krok **b3** `shpd-ds raw-source set

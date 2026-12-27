@@ -599,7 +599,8 @@ po zapnutí provisioningu.
 
 Vrstvu A (`language`, `country`) zapisuje `ds-create`, tedy krok před importem.
 
-**Režim převodu** (`conversion` v `main.json`, #185 D65) se pro Nastavení
+**Režim převodu** (`operatingMode: conversion` v `main.json`, #185 D65,
+[ds-mode.md](ds-mode.md)) se pro Nastavení
 chová stejně jako `skipProvisioning`: `runProvisioners` provisionery
 nespouští, parametry se jen uloží a panel řekne, že referenční data založí
 převod dat. Parametry vrstvy C rozhodne převod sám (D73): oblast

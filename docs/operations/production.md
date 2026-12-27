@@ -335,12 +335,16 @@ portál hostingu. Odebrání povolení (`module-policy revoke`) modul nevypne;
 > zavedením politiky: zapnuté moduly běží dál, `doctor` je ale hlásí jako
 > zapnuté bez povolení. Povol je příkazem, který k nálezu vypíše.
 
-> **Testovací DS na produkci (`enableReset`):** `shpd-ds ds-reset` na
-> produkčním serveru tvrdě odmítá. Zdroj dat určený k opakovaným importním
-> testům označ `"enableReset": true` v jeho `config/main.json` — jen pro něj
-> se reset povolí (s hlasitým warningem, konfirmace zůstává). Před přechodem
-> DS do ostrého provozu flag odstraň; `shpd-server doctor` na zapomenutý flag
-> upozorňuje. Viz [`cli.md`](../cli.md) § `ds-reset`.
+> **Testovací DS na produkci (zkušební režim):** `shpd-ds ds-reset` na
+> produkčním serveru ostrý zdroj dat tvrdě odmítá. Zdroj dat určený
+> k opakovaným testům přepni do **zkušebního režimu** — `sudo shpd-ds
+> ds-mode trial` v jeho adresáři (na produkci s potvrzením). Jen ve
+> zkušebním režimu a v režimu převodu se reset povolí (s hlasitým
+> warningem, konfirmace zůstává). Režim ukazuje `shpd-server ds-list`
+> a `doctor`, uživatelům štítek Zkušební režim ve stavovém řádku.
+> Dřívější příznak `"enableReset": true` se **už nečte** a na zkušební
+> režim se sám nepřevádí — `doctor` ho hlásí varováním. Viz
+> [`ds-mode.md`](../ds-mode.md) a [`cli.md`](../cli.md) § `ds-reset`.
 
 ---
 

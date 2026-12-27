@@ -166,7 +166,15 @@ Read-only health check. Vypíše:
   dostane ze `scripts/install-packages.sh`, existující jen ručně (`upgrade`
   balíčky neinstaluje) — proto to hlídá doctor, ne až `Call to undefined
   function` při prvním výpočtu částek dokladu
-- **Data source DB connections** — pokus o `SELECT 1` na každý DS
+- **Data source DB connections** — pokus o `SELECT 1` na každý DS. Tamtéž
+  **režim zdroje dat** (#56 D11, [ds-mode.md](ds-mode.md)): `✗`
+  neplatná hodnota `operatingMode` v `main.json` (`operatingMode in
+  main.json is invalid ("…") — the data source runs as live`, chyba
+  s radou `shpd-ds ds-mode`); `⚠` příznak `enableReset`, který se už
+  nečte (`"enableReset" in main.json is no longer read … shpd-ds ds-mode
+  trial`, v každém režimu serveru); na produkčním serveru `⚠` zdroj dat
+  v režimu převodu (jde resetovat i z aplikace) a `·` zkušební zdroj dat
+  (jde resetovat — jen pro přehled, není to nález)
 - **Data source secrets** — tajemství zdrojů dat v `secrets/`
   ([operations/secrets.md](operations/secrets.md) §5, #126 B1, B2): `✗`
   tajemství v `config/main.json` (`… still in config/main.json — ignored;
@@ -252,7 +260,7 @@ sudo shpd-server fix-permissions
 shpd-server doctor    # ověř že vše zelené
 ```
 
-### `ds-create --name <název> --language <cs|en> --country <cc> [--time-zone <zóna>] [--module <id>] [--ds-id <id>] [--no-cron] [--real-copy] [--conversion] [--purpose <text>]`
+### `ds-create --name <název> --language <cs|en> --country <cc> [--time-zone <zóna>] [--module <id>] [--ds-id <id>] [--no-cron] [--real-copy] [--trial | --conversion] [--purpose <text>]`
 
 ```bash
 sudo shpd-server ds-create --name "Moje firma s.r.o." --language cs --country cz
@@ -294,7 +302,8 @@ aby se založilo schéma a načetla výchozí konfigurace modulů.
 | `--no-cron` | volitelné — hned po zápisu `main.json` zapíše `config/state.json` s `"cron": false` (`changedBy: ds-create`), takže DS nikdy neběží se zapnutým cronem ([ds-state.md](ds-state.md) §8). Pro cíl importu (#115 D14). Selhání zápisu je chyba příkazu s radou `shpd-ds ds-state cron --off`; souhrn hlásí `Cron: off`. Bez volby se `state.json` nezakládá. |
 | `--real-copy` | volitelné — třída dat `realCopy` (kopie skutečných dat; cíl importu ze starého Shipardu, obnova zálohy), původ `ds-create --real-copy`. Bez volby je nový DS ve vývoji `free`; v produkci je `realCopy` vždy. Kopie reálných dat nedostane na vývojovém serveru serverové AI připojení (`dev-ai-key`, [ai.md](ai.md) §5.1, #126 D9) — bez vlastního připojení zůstane bez AI a frontu pošty nespustí. Cron tím **nemění** (D7): bez `--no-cron` souhrn jen připomene `Cron: on (a real copy usually runs without periodic jobs …)`. |
 | `--purpose <text>` | volitelné — účel zdroje dat (jeden řádek, nejvýš 200 znaků; `main.json` → `purpose`). Neplatný účel = exit 1 ještě **před** založením databáze. Ukazuje ho `ds-list` a vývojářský dashboard. |
-| `--conversion` | volitelné — založí zdroj dat v **režimu převodu** (`"conversion": true` v `main.json`, #185 D65): cílový zdroj dat převodu z jiného systému. `ds-upgrade` v něm zakládá jen schéma a systémové věci, referenční data založí převod; zdroj dat jde resetovat i na produkci a z aplikace. Kombinuje se s `--real-copy --no-cron`. Stav a ukončení režimu: [`shpd-ds ds-conversion`](#ds-conversion). |
+| `--trial` | volitelné — založí **zkušební** zdroj dat (`"operatingMode": "trial"` v `main.json`, #56 D11, [ds-mode.md](ds-mode.md)): jde resetovat i na produkčním serveru (`ds-reset`, `dataset-seed`), jinak se chová jako ostrý. Tak zakládá zdroj dat agent hostingu. Souhrn hlásí `Mode: trial`. |
+| `--conversion` | volitelné — založí zdroj dat v **režimu převodu** (`"operatingMode": "conversion"` v `main.json`, #185 D65): cílový zdroj dat převodu z jiného systému. `ds-upgrade` v něm zakládá jen schéma a systémové věci, referenční data založí převod; zdroj dat jde resetovat i na produkci a z aplikace. Kombinuje se s `--real-copy --no-cron`. Stav a změna režimu: [`shpd-ds ds-mode`](#ds-mode). |
 | `--no-server-ai` | **zastaralé** (U3) — jedno vydání zůstává jako alias `--real-copy` s upozorněním ve výstupu, pak zmizí. |
 
 Souhrn vypíše `Data class:`, `Purpose:` (je-li) a v režimu `development`
@@ -791,8 +800,8 @@ Jeden běh:
    vlastníka (`--admin --if-not-exists` + předpropojená identita) →
    POST confirm `ok`/`failed` (chyba jednoho požadavku nezastaví další).
    Požadavek se sekcí `conversion` (#191 D37, `docs/hosting.md` §5.2,
-   §5.3d): `ds-create` navíc `--conversion --no-cron`, vždy
-   `ds-conversion on --yes`, po `ds-upgrade` `ds-module enable <modul>`
+   §5.3d): `ds-create` s `--conversion --no-cron` místo `--trial`, vždy
+   `ds-mode conversion --yes`, po `ds-upgrade` `ds-module enable <modul>`
    pro moduly sekce a `raw-source set <kód> --transport=… --setting=…`.
    Fronta se čte s `?capabilities=conversion`; modul nepovolený politikou
    modulů serveru = požadavek `failed`.
@@ -922,7 +931,7 @@ atomicky; při chybě zůstává původní. Nad neplatnou sekcí `allow` ani
 ### `ds-list [--json]`
 
 ```bash
-shpd-server ds-list              # tabulka: ID | Name | Class | Purpose | Origin | Country | Time zone | Modules | Cron | State [| Server AI] | Conversion
+shpd-server ds-list              # tabulka: ID | Name | Class | Purpose | Origin | Country | Time zone | Modules | Cron | State [| Server AI] | Mode
 shpd-server ds-list --json       # stabilní kontrakt pro skripty a Clauda
 ```
 
@@ -944,9 +953,11 @@ v `main.json`, `Europe/Prague (country)` výchozí zóna země, `invalid` =
 zónu nejde určit (API odpovídá 503, oprava `shpd-ds ds-timezone set`). `Cron` `on` / `off` (poškozený `state.json` → `?`), `State`
 efektivní stav nebo `corrupted`. Sloupec `Server AI` jen na serveru v režimu
 `development`: `on` = zdroj je `free` a server má klíč (`dev-ai-key`).
-Poslední sloupec `Conversion` má `on` u zdroje dat v **režimu převodu**
-(`conversion` v `main.json`, #185 D65) — `ds-upgrade` v něm nezakládá
-referenční data a zdroj dat jde resetovat, i z aplikace; jinak je prázdný.
+Poslední sloupec `Mode` je **režim zdroje dat** (`operatingMode`
+v `main.json`, #56 D11, [ds-mode.md](ds-mode.md)): `live`, `trial` (jde
+resetovat i na produkci), `conversion` (cíl převodu — `ds-upgrade` v něm
+nezakládá referenční data, nic neposílá ven a jde resetovat i z aplikace)
+a `live!` = neplatná hodnota, platí ostrý režim; legenda pod tabulkou.
 Nečitelný `main.json` (0600 pod jiným uživatelem, rozbitý JSON) dá v jeho
 sloupcích `?` a pod tabulkou radu spustit příkaz jako vlastník nebo se
 sudo. Souhrn: `N data source(s): X free, Y realCopy (Z without explicit class)`.
@@ -964,7 +975,9 @@ sudo. Souhrn: `N data source(s): X free, Y realCopy (Z without explicit class)`.
       "dataset": { "name": "cz-vat-payer", "hash": "427e83…", "seededAt": "2026-10-16T12:00:00Z" },
       "country": "cz", "timeZone": "Europe/Prague", "timeZoneSource": "country",
       "defaultLanguage": "cs", "modules": ["install.base"], "databaseName": "…",
-      "state": "active", "cron": true, "conversion": false, "serverAi": true, "readable": true,
+      "state": "active", "cron": true, "conversion": false,
+      "operatingMode": "live", "operatingModeInvalid": false,
+      "serverAi": true, "readable": true,
       "rawDatabases": 0
     }
   ]
@@ -1288,8 +1301,9 @@ config`.
 zdroj dat **převodu** (doplněk importu, [import-converter.md](import-converter.md))
 používá režim převodu níže.
 
-**Režim převodu (`conversion`, #185 D65):** volitelný boolean v
-`config/main.json` (`ds-create --conversion`, [`ds-conversion`](#ds-conversion)).
+**Režim převodu (`operatingMode: conversion`, #185 D65, #56 D11):** režim
+zdroje dat v `config/main.json` (`ds-create --conversion`,
+[`ds-mode conversion`](#ds-mode); [ds-mode.md](ds-mode.md)).
 Cílový zdroj dat převodu nemá dostat výchozí data Shipardu — referenční
 data, **včetně systémových účtů a saldokont**, v něm zakládají oblasti
 převodu. `ds-upgrade` proto v režimu převodu dělá jen schéma a systémové
@@ -1312,6 +1326,14 @@ effect`. Které chování platí, říká na jednom místě
 `DataSourceConfig::provisioningMode()` (`standard` / `legacyImport` /
 `conversion`). Po `ds-conversion off` doplní další `ds-upgrade` výchozí
 data, která chybí.
+
+**Krok 0 — starý klíč převodu (#56 D11, U3):** zdroj dat převodu založený
+před zavedením `operatingMode` nese `"conversion": true`. `ds-upgrade` ho
+hned po migraci tajemství přepíše na `"operatingMode": "conversion"`
+(řádek `[INFO] config/main.json: "conversion": true rewritten to
+"operatingMode": "conversion"`), odebere přitom i starý `enableReset`
+a zapíše `operatingModeChanged`. Druhý běh soubor nepřepíše. Soubor, který
+už `operatingMode` má — i neplatný —, krok nemění.
 
 **Saldokonta pod `skipProvisioning` vznikají ve variantě legacy** (#69
 D18): seed skupin se založí bez sign-pravidel dobropisů a s částkami
@@ -1375,25 +1397,43 @@ a `economy.vat.filingAccountingSeries` (economy.vat), obě
 `docs_core_number_series`. Viz [docs/modules.md](modules.md) →
 `clearSettingsOnReset`.
 
-**Produkční pojistka (`enableReset`, režim převodu):** v `production` módu
-příkaz tvrdě odmítne (`FAILURE`) bez jakéhokoliv dropu i DB spojení — je to
-záměrně destruktivní vývojový/testovací nástroj. Výjimku mají dva zdroje dat:
+**Produkční pojistka — režim zdroje dat (#56 D11, [ds-mode.md](ds-mode.md)):**
+v `production` módu příkaz tvrdě odmítne (`FAILURE`) bez jakéhokoliv dropu
+i DB spojení — je to záměrně destruktivní vývojový/testovací nástroj.
+Projde jen zdroj dat ve dvou režimech:
 
-- vědomě označený jako testovací — volitelný boolean `"enableReset": true`
-  v jeho `config/main.json`,
-- **v režimu převodu** (`conversion`, #185 D72) — cíl převodu se staví ze
-  zdroje, takže ho jde začít znovu; tentýž reset spouští z aplikace akce
-  **Přestavět z rozhodnutí** ([`import-rebuild`](#import-rebuild-kód---jobid---yes---no-convert));
+- **zkušební** (`operatingMode: trial`, [`ds-mode trial`](#ds-mode)) — data
+  na zkoušku,
+- **v převodu** (`operatingMode: conversion`, #185 D72) — cíl převodu se
+  staví ze zdroje, takže ho jde začít znovu; tentýž reset spouští z aplikace
+  akce **Přestavět z rozhodnutí** ([`import-rebuild`](#import-rebuild-kód---jobid---yes---no-convert));
   **Začít od začátku** ([`import-start-over`](#import-start-over-kód---jobid---yes))
   před resetem zahodí i rozhodnutí převodu.
 
-Při uplatnění příkaz vypíše hlasitý warning s důvodem (`enableReset is set
-… resetting a PRODUCTION data source` / `Reset allowed by the conversion
-mode — resetting a PRODUCTION data source`); konfirmační
-dotaz zůstává (obchází ho jen `--yes`, ne flag). Flag nikdy nenastavuj na DS
-s ostrými daty — `shpd-server doctor` na něj i na režim převodu na produkci
-upozorňuje. Žádný `--force` neexistuje záměrně. V development módu se
-příznaky nečtou.
+Ostrý zdroj dat a zdroj dat s neplatnou hodnotou `operatingMode` reset
+odmítne. Při uplatnění příkaz vypíše hlasitý warning s důvodem (`Reset
+allowed by the trial mode — resetting a PRODUCTION data source` /
+`… by the conversion mode …`); konfirmační dotaz zůstává (obchází ho jen
+`--yes`). Žádný `--force` neexistuje záměrně. V development módu se režim
+nečte.
+
+**Příznak `enableReset` zanikl (U7):** `"enableReset": true` v `main.json`
+se už nečte a reset nepovolí — odmítnutý příkaz to řekne a odkáže na
+`shpd-ds ds-mode trial`. Na zkušební režim se příznak sám nepřevádí.
+
+**Zámek zdroje dat (U8):** `ds-reset` drží `DataSourceUpgradeLock` od
+kontroly režimu po konec `ds-upgrade` a `main.json` čte až pod ním — zdroj
+dat, který mezitím přešel do ostrého provozu, se nesmaže. Cron ho po tu
+dobu přeskakuje, změna modulů čeká; běží-li jiný upgrade nebo změna modulů,
+příkaz čeká nejvýš 10 minut a pak skončí chybou, nic nesmaže. Zámek drží
+i během dotazu `[y/N]`. `--dry-run` zámek nebere.
+
+**Zapomenutí sady (U9):** po smazání tabulek příkaz odebere z `main.json`
+pole `dataset`, a když `origin` začíná `dataset-seed `, přepíše ho na
+`ds-reset` (řádek `Removed the dataset mark from config/main.json.`).
+Zdroj dat po resetu netvrdí, že drží sadu, kterou už nemá
+(`ds-list`, vývojářský dashboard). `dataset-seed` si obojí po svém resetu
+zapíše znovu. Třída dat ani účel se nemění.
 
 Plán (co zůstane, co se smaže, která nastavení a jestli přílohy)
 a provedení resetu drží služba `Core\DataSource\DataSourceReset` — sdílí ji
@@ -1581,32 +1621,76 @@ ho opravit bez ruční úpravy `main.json` (ostatní příkazy `shpd-ds` takový
 zdroj dat odmítnou, API odpovídá 503). Zónu všech zdrojů dat ukazuje
 `shpd-server ds-list`, neplatnou hlásí `shpd-server doctor`.
 
+#### `ds-mode`
+
+```bash
+cd /opt/shipard/data-sources/<id>
+shpd-ds ds-mode                        # show (výchozí akce)
+sudo shpd-ds ds-mode trial             # zkušební režim; z ostrého na produkci s potvrzením [y/N]
+sudo shpd-ds ds-mode conversion        # režim převodu; z ostrého na produkci s potvrzením [y/N]
+sudo shpd-ds ds-mode conversion --yes  # bez dotazu (skriptování, agent hostingu)
+```
+
+Režim zdroje dat — `operatingMode` v `config/main.json` (#56 D11,
+[ds-mode.md](ds-mode.md)): **zkušební** (`trial`), **převod**
+(`conversion`), nebo **ostrý** (klíč chybí). Zkušební zdroj dat jde
+resetovat i na produkčním serveru; v převodu navíc `ds-upgrade` zakládá jen
+schéma a systémové věci ([`ds-upgrade`](#ds-upgrade)), zdroj dat nic
+neposílá ven a jde resetovat i z aplikace akcemi **Přestavět z rozhodnutí**
+a **Začít od začátku**.
+
+- **`show`** — režim (`Operating mode`), od kdy platí (`Since`, jinak
+  `unknown`), co dělá `ds-upgrade` (`standard provisioning` /
+  `provisioning off (skipProvisioning — 1:1 import)` / `schema and system
+  things only`), jestli na tomto serveru projde `ds-reset` a proč, jestli
+  jde zdroj dat resetovat z aplikace a jestli z něj jde pošta ven (výsledná
+  pojistka pošty a odkud je). Varuje před starým klíčem `conversion: true`
+  (přepíše ho `ds-upgrade`), před příznakem `enableReset` (už se nečte)
+  a před `skipProvisioning` vedle převodu. **Neplatná hodnota
+  `operatingMode`** = výpis s ostrým režimem, chyba a exit 1.
+- **`trial` / `conversion`** — zapíše režim přes `MainConfigFile::patch()`
+  a nic dalšího nespouští; existující data nemění. Přechody:
+
+  | Z režimu | `trial` | `conversion` |
+  |----------|---------|--------------|
+  | ostrý | ano, na produkci s potvrzením | ano, na produkci s potvrzením |
+  | zkušební | `unchanged` | ano, bez dotazu |
+  | převod | **chyba** — cíl převodu nemá výchozí data | `unchanged` |
+
+  **Z ostrého režimu se na produkčním serveru zeptá** — od té chvíle jdou
+  data smazat. Bez terminálu (`-n`, přesměrovaný stdin) končí chybou, pokud
+  nedostane `--yes`. Zápis běží pod zámkem zdroje dat: pod zámkem se
+  `main.json` načte znovu a když se režim mezitím změnil, příkaz skončí
+  chybou a nic nezapíše. Zápis odebere starý klíč `conversion` i příznak
+  `enableReset` a zapíše `operatingModeChanged`.
+- **`live`** — příkaz zatím odmítne: přechod do ostrého provozu není pouhý
+  přepínač (`tasks/ds-go-live.md`). Zdroj dat v převodu končí režim přes
+  [`ds-conversion off`](#ds-conversion).
+
+Režim, který už platí, je `unchanged` a soubor se nepřepíše. Režim ukazuje
+i `shpd-server ds-list` (sloupec `Mode`, klíč `operatingMode` v `--json`),
+`shpd-server doctor` a u zkušebního zdroje dat štítek **Zkušební režim**
+ve stavovém řádku aplikace.
+
 #### `ds-conversion`
 
 ```bash
 cd /opt/shipard/data-sources/<id>
-shpd-ds ds-conversion               # show (výchozí akce)
-sudo shpd-ds ds-conversion on       # zapne režim převodu; na produkci s potvrzením [y/N]
-sudo shpd-ds ds-conversion on --yes # bez dotazu (skriptování)
-sudo shpd-ds ds-conversion off      # vypne režim, nic dalšího nespouští
+shpd-ds ds-conversion               # show — totéž co ds-mode
+sudo shpd-ds ds-conversion on       # totéž co ds-mode conversion
+sudo shpd-ds ds-conversion off      # ukončí režim převodu, nic dalšího nespouští
 ```
 
-Režim převodu zdroje dat — `conversion` v `config/main.json` (#185 D65,
-D72, [`tasks/import-conversion-mode.md`](../tasks/import-conversion-mode.md)).
-V režimu převodu `ds-upgrade` zakládá jen schéma a systémové věci
-([`ds-upgrade`](#ds-upgrade)) a zdroj dat jde resetovat i na produkčním
-serveru — příkazem `ds-reset` i akcemi **Přestavět z rozhodnutí** a **Začít
-od začátku** z aplikace.
+**Zastaralý alias `ds-mode` na jedno vydání** (#56 D11, U5; původně #185
+D65, D72). Každé použití vypíše řádek `ds-conversion is deprecated — use:
+…` s náhradou; u `off` řádek říká, že funguje, dokud ho nenahradí
+`ds-mode live`.
 
-- **`show`** — stav režimu, co dělá `ds-upgrade` (`standard provisioning` /
-  `provisioning off (skipProvisioning — 1:1 import)` / `schema and system
-  things only`), jestli na tomto serveru projde `ds-reset` a proč, a jestli
-  jde zdroj dat resetovat z aplikace.
-- **`on`** — zapíše příznak přes `MainConfigFile::patch()`. **Na produkčním
-  serveru se zeptá** — od té chvíle jde zdroj dat smazat z aplikace. Bez
-  terminálu (`-n`, přesměrovaný stdin) končí chybou, pokud nedostane
-  `--yes`. Existující data nemění.
-- **`off`** — klíč odebere a nic dalšího nespouští. Další `ds-upgrade`
+- **`show`** a **`on [--yes]`** — totéž co [`ds-mode`](#ds-mode) a `ds-mode
+  conversion [--yes]`, včetně tabulky přechodů a dotazu na produkci.
+- **`off`** — jen z režimu převodu: klíč odebere a nic dalšího nespouští
+  (zdroj dat je pak ostrý). Zatím jediná cesta z převodu do ostrého
+  režimu — nahradí ji `ds-mode live`. Další `ds-upgrade`
   doplní výchozí data Shipardu — provisionery jsou idempotentní a doplní
   jen to, co chybí. Zůstal-li v `main.json` `skipProvisioning`, provisioning
   je dál vypnutý a výpis to řekne. **S režimem končí i výchozí zachycení
@@ -1622,8 +1706,6 @@ a evidence tržeb neodešle žádnou zprávu
 [import-converter.md](import-converter.md) § 8).
 
 Režim, který už platí (nebo neplatí), je `unchanged` a soubor se nepřepíše.
-Režim ukazuje i `shpd-server ds-list` (sloupec `Conversion`, klíč
-`conversion` v `--json`) a na produkci `shpd-server doctor`.
 
 #### `ds-mail-safety`
 
@@ -2934,9 +3016,11 @@ shpd-ds import-rebuild oldShipard-11111111111111 --no-convert  # skončí obnovo
 **Přestavět z rozhodnutí** (#185 D72, #196 D146 — do té doby „Začít
 znovu“; [import-converter.md](import-converter.md) § 8): smaže data
 cílového zdroje dat převodu a cíl postaví znovu z rozhodnutí převodu,
-která zůstávají. **Jen v režimu převodu** ([`ds-conversion`](#ds-conversion))
+která zůstávají. **Jen v režimu převodu** ([`ds-mode`](#ds-mode))
 — a proto i na produkčním serveru; mimo režim končí exit 1 a úlohu
-nezaloží ani nepřevezme. Totéž spouští akce **Přestavět z rozhodnutí** na
+nezaloží ani nepřevezme. Režim se po získání zámku zdroje dat ověřuje
+znovu (#56 D11, U8): zdroj dat, který mezitím režim převodu opustil, se
+nesmaže a úloha skončí chybou. Totéž spouští akce **Přestavět z rozhodnutí** na
 zdroji převodu. Kdo chce zahodit i rozhodnutí, použije
 [`import-start-over`](#import-start-over-kód---jobid---yes).
 
@@ -2990,8 +3074,10 @@ shpd-ds import-start-over oldShipard-11111111111111 --yes   # bez dotazu
 
 **Začít od začátku** (#196 D146–D150, [import-converter.md](import-converter.md)
 § 8): vrátí zdroj převodu do stavu hned po načtení snímku — pro toho, kdo
-chce rozhodovat znovu. **Jen v režimu převodu** ([`ds-conversion`](#ds-conversion));
-mimo režim končí exit 1 a úlohu nezaloží ani nepřevezme. Totéž spouští
+chce rozhodovat znovu. **Jen v režimu převodu** ([`ds-mode`](#ds-mode));
+mimo režim končí exit 1 a úlohu nezaloží ani nepřevezme. Režim se po
+získání zámku zdroje dat ověřuje znovu, dřív než se zahodí rozhodnutí
+(#56 D11, U8). Totéž spouští
 akce **Začít od začátku** na zdroji převodu.
 
 1. **zahození rozhodnutí převodu** (fáze `discard`, `Areas\ConversionDiscard`)
@@ -4007,8 +4093,8 @@ sudo shpd-ds dataset-seed /tmp/web-demo --no-reset
 ```
 
 Naplní DS obsahem sady. Výchozí režim **resetuje DS** (delegace na
-`ds-reset` — na produkci vyžaduje `enableReset: true` v `config/main.json`
-nebo režim převodu, stejně jako `ds-reset` sám) a poté importuje sekce v pořadí setup →
+`ds-reset` — na produkci jen ve zkušebním režimu nebo v režimu převodu,
+stejně jako `ds-reset` sám) a poté importuje sekce v pořadí setup →
 fiskální roky → účetní položky → persons → items → docs → registry → mail.
 Osoby, položky a doklady jdou přes standardní appliery (čísla dokladů se
 zachovávají, doklady ve stavu V pořádku se zaúčtují), dokumenty spisovny
@@ -4040,7 +4126,7 @@ sady>` a účelem z titulku sady, jen když zdroj dat účel nemá (U2) —
 atomicky přes `MainConfigFile::patch`, vlastník souboru zůstává zdroji dat.
 Přechod `realCopy` → `free` tu interaktivní potvrzení nechce (U4): reset
 reálná data odstranil dřív, než se třída mění; platí v obou režimech
-serveru (zdroj s `enableReset` na produkci). Selže-li reset, třída se
+serveru (zkušební zdroj dat na produkci). Selže-li reset, třída se
 nemění — data jsou původní.
 
 **Která sada ve zdroji dat je (#103 F6b D59):** po úspěšném seedu zapíše
@@ -4598,7 +4684,7 @@ sudo shpd-ds ds-conversion off
 sudo shpd-ds ds-upgrade             # doplní výchozí data, která chybí
 ```
 
-Existující zdroj dat přepne do režimu `sudo shpd-ds ds-conversion on`.
+Existující zdroj dat přepne do režimu `sudo shpd-ds ds-mode conversion`.
 V režimu převodu `ds-upgrade` nezakládá referenční data ani účty a řady
 zakládané natvrdo — založí je převod. Reset zachová uživatele, nastavení,
 AI a evidenci převodu (snímky, mapy s rozhodnutími, úlohy).

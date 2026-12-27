@@ -56,7 +56,9 @@ class DsConversionCommand extends DsModeCommand
                 $this->deprecated($output, 'shpd-ds ds-mode conversion');
                 return $this->runSwitch(OperatingMode::Conversion, $config, $dsDir, $input, $output);
             case 'off':
-                $this->deprecated($output, 'shpd-ds ds-mode live (it replaces `ds-conversion off` in the next release)');
+                // Náhrada (`ds-mode live`) přijde až s přechodem do ostrého
+                // provozu — do té doby je `off` jediná cesta z převodu.
+                $output->writeln('<comment>ds-conversion is deprecated — `off` works until shpd-ds ds-mode live replaces it</comment>');
                 return $this->runOff($config, $dsDir, $output);
             default:
                 return $this->fail($output, "Unknown action '{$action}'. Use: show | on [--yes] | off — or the command ds-mode.");

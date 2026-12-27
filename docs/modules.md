@@ -1627,13 +1627,14 @@ vynechá celého a zaloguje, ostatní položky zůstanou. Položka s `id`, kter�
 už přišlo, se vynechá s varováním; akce jiného druhu nebo bez cíle se
 z položky vynechá, položka zůstává.
 
-Jádro dodává stejnou cestou čtyři stavy (`DataSourceStatusProvider`
+Jádro dodává stejnou cestou pět stavů (`DataSourceStatusProvider`
 v `core.system`, katalog `core.system.statusTexts`):
 
 | id | skupina | tón | štítek | podmínka |
 |----|---------|-----|--------|----------|
 | `core.realCopy` | `environment` | `warning` | Kopie reálných dat | server `development` a třída dat není `free` (`DataClass::showsRealCopy()`) |
 | `core.mailSafety` | `environment` | `info` | Pojistka pošty | režim pojistky `redirect`, `allowlist` nebo `drop` (text podle režimu) |
+| `core.trial` | `dataSource` | `info` | Zkušební režim | zdroj dat je ve zkušebním režimu (`operatingMode: trial`, `docs/ds-mode.md`) — data jdou smazat; vidí ji každý přihlášený |
 | `core.readOnly` | `dataSource` | `warning` | Jen ke čtení | stav zdroje dat `read_only` |
 | `core.cronOff` | `dataSource` | `info` | Cron vypnutý | periodické úlohy zdroje dat vypnuté |
 

@@ -205,7 +205,9 @@ každé registrace.
 
 Jedna funkce, `MessageRouteResolver::resolve(pojistka, režim převodu
 zdroje dat, režim registrace, zpráva žádá ověření)`. Zdroj dat v režimu
-převodu je vždy „nic se neodešle“; mimo něj:
+převodu je vždy „nic se neodešle“. **Zkušební režim** zdroje dat
+(`docs/ds-mode.md`, #56 D11) tržby nezadržuje — chová se jako ostrý
+a rozhoduje jen pojistka serveru a režim registrace. Mimo režim převodu:
 
 | Pojistka | Režim registrace | Prostředí | Identita | Ověřovací mód |
 |----------|------------------|-----------|----------|---------------|
@@ -224,7 +226,8 @@ konfigurace.
 **Zahozená tržba je konečná.** Tržba, kterou zastavila pojistka nebo režim
 převodu, končí stavem Zahozeno a fronta se k ní nevrací; akce **Odeslat
 znovu** se nabízí jen u tržby ve stavu Selhalo a Čeká na odeslání
-(`SaleState::RESENDABLE`), u zahozené ne. Po `ds-conversion off` proto
+(`SaleState::RESENDABLE`), u zahozené ne. Po skončení režimu převodu
+(`ds-conversion off`) proto
 tržby zachycené za převodu zůstávají Zahozeno — neodešlou se samy a z
 aplikace je poslat nejde. Je to záměr: tržby převzatých dokladů byly
 zaevidované v původním systému. Akce **Ověřit spojení** v režimu převodu

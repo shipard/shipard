@@ -59,6 +59,7 @@
 | [design-system.md](design-system.md) | Design system — paleta barev, doc-state konvence, badge systém, avatary, CSS proměnné |
 | [ui-shells.md](ui-shells.md) | **Designový dokument** — varianty UI (shells): koncepty a cílový stav, realizace po fázích přes #45; hotové části se přesouvají do `frontend.md` |
 | [cli.md](cli.md) | CLI nástroje — kompletní reference `shpd-server` a `shpd-ds` příkazů, pomocných skriptů a workflow scénářů |
+| [ds-mode.md](ds-mode.md) | Režim zdroje dat — zkušební / převod / ostrý (`operatingMode` v `main.json`, #56 D11): co který režim smí (reset na produkci, reset z aplikace, pošta ven, výchozí data), čtení `DataSourceConfig::operatingMode()`, neplatná hodnota, starý klíč `conversion` a zánik `enableReset`, přechody a `shpd-ds ds-mode`, reset pod zámkem a zapomenutí sady, kde je režim vidět, vztah ke stavu a třídě dat |
 | [ds-state.md](ds-state.md) | Stavy zdroje dat — lifecycle `active`/`read_only`/`suspended`/`pending_deletion` + maintenance overlay, `config/state.json` v1, fail-closed čtení, 503 `DS_UNAVAILABLE`, cron gating, `shpd-ds ds-state`; fázování #56 |
 | [logging.md](logging.md) | Logging — centralizovaný `ErrorLogger`, JSON řádky (jeden per záznam), cesta a konfigurace logu; žádné přímé `error_log()` |
 | [render.md](render.md) | PDF rendering — Gotenberg služba per stroj + engine-agnostický `RenderClient` (`src/Core/Render/`), profily untrusted/report, post-processing (embedIsdoc, appendPdfs), degradace |

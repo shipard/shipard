@@ -552,8 +552,8 @@ nebo začít od začátku — data zdroje dat se tím smažou. Akci
 
 **Režim převodu, Přestavět z rozhodnutí a Začít od začátku** (#185 D65,
 D72, #196 D146–D150). Cílový zdroj dat převodu běží v režimu převodu
-(`conversion` v `main.json` — `shpd-server ds-create --conversion`,
-`shpd-ds ds-conversion`): `ds-upgrade` v něm zakládá jen schéma
+(`operatingMode: conversion` v `main.json` — `shpd-server ds-create
+--conversion`, `shpd-ds ds-mode conversion`; `docs/ds-mode.md`): `ds-upgrade` v něm zakládá jen schéma
 a systémové věci. Akce **Přestavět z rozhodnutí** na zdroji převodu
 spustí úlohu `rebuild` — reset zdroje dat, `ds-upgrade`, obnovu map
 a převod oblastí i záznamů z rozhodnutí; zůstanou uživatelé, nastavení,

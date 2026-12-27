@@ -574,7 +574,7 @@ class DsUpgradeCommand extends Command
 
         if ($conversion) {
             $output->writeln('');
-            $output->writeln('<comment>[CONVERSION] Data source is in conversion mode (conversion=true).</comment>');
+            $output->writeln('<comment>[CONVERSION] Data source is in conversion mode (operatingMode conversion).</comment>');
             $output->writeln('<comment>             Reference data are created by the conversion, not by ds-upgrade:</comment>');
             $output->writeln('<comment>             no units, item kinds, account chart (incl. system accounts),</comment>');
             $output->writeln('<comment>             balance groups, fiscal years, VAT report periods, number series</comment>');

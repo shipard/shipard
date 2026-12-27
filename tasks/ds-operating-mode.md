@@ -1,6 +1,6 @@
 # Režim zdroje dat: zkušební, převod, ostrý (#56 D11, etapa 1a)
 
-**Stav:** naplánováno — zadání 2026-12-27 (#56 D11; U1–U9)
+**Stav:** hotovo — 2026-12-27, #56 D11 (U1–U9); ověřeno na dev serveru nad jednorázovým zdrojem dat `o2sx-w…` (`ds-create --trial`, přechody `ds-mode`, krok 0 `ds-upgrade`, `dataset-seed` → `ds-reset`, `doctor`, štítek stavového řádku); zbývá ověření člověkem na testovacím serveru a na hostingu (níže)
 
 > Zadání pro jednu session Claude Code. Design: #56 D11–D16 (komentář
 > 2026-12-27), pořadí etap #191 (komentář 2026-12-27). Když se zadání a kód
@@ -204,15 +204,46 @@ Každý krok = commit s testy.
 
 ## Hotovo když
 
-- [ ] kód se na režim ptá jen přes `operatingMode()`; `enableReset` nečte nic
-      kromě `doctor`
-- [ ] zdroj dat převodu založený před touto změnou funguje dál a po
+- [x] kód se na režim ptá jen přes `operatingMode()`; `enableReset` nečte nic
+      kromě `doctor` — a kromě hlášky `ds-mode` a odmítnutého `ds-reset`
+      (viz Výsledek)
+- [x] zdroj dat převodu založený před touto změnou funguje dál a po
       `ds-upgrade` nese nový klíč
-- [ ] na produkci projde `ds-reset` jen v režimu `trial` a `conversion`
-- [ ] zdroj dat, který během čekání na zámek změnil režim, se nesmaže
-- [ ] požadavek z portálu založí zkušební zdroj dat, požadavek s převodem
-      převodní
-- [ ] celá sada testů prošla, dokumentace a **Stav:** aktualizované
+- [x] na produkci projde `ds-reset` jen v režimu `trial` a `conversion`
+      (unit testy — dev server je v režimu `development`)
+- [x] zdroj dat, který během čekání na zámek změnil režim, se nesmaže
+- [x] požadavek z portálu založí zkušební zdroj dat, požadavek s převodem
+      převodní (argumenty agenta v unit testu; naživo ověří člověk)
+- [x] celá sada testů prošla, dokumentace a **Stav:** aktualizované
+
+## Výsledek (2026-12-27)
+
+Pět kroků = pět commitů. Odchylky a upřesnění proti zadání:
+
+- **`enableReset` čte i `ds-mode` a odmítnutý `ds-reset`** — jen aby
+  řekly, že se příznak už nečte a nahrazuje ho `ds-mode trial`
+  (`DataSourceConfig::hasLegacyEnableResetFlag()`). Nic podle něj
+  nerozhoduje. `enableReset: false` se nehlásí.
+- **`ds-list --json` má vedle `operatingMode` i `operatingModeInvalid`**
+  (vzor `dataClassInvalid`) — neplatná hodnota by jinak v JSON vypadala
+  jako běžný ostrý zdroj dat.
+- **`ds-reset` zapomíná sadu hned po smazání tabulek, před `ds-upgrade`.**
+  Selhaný zápis `main.json` obnovu schématu nezastaví; příkaz skončí
+  chybou až po ní.
+- **`ds-reset` drží zámek i během dotazu `[y/N]`** (zadání: „od
+  kontroly“). `--dry-run` zámek nebere.
+- **Krok 0 `ds-upgrade` zapíše `operatingModeChanged` časem přepsání**, ne
+  skutečným začátkem převodu (`docs/ds-mode.md` § 2).
+- **Štítek „Zkušební režim“ nemá režim převodu** — ten ukazuje položka
+  Převod dat doplňku importu a pojistka pošty.
+- Integrační testy úloh převodu (`RebuildJobTest`, `StartOverJobTest`,
+  `RecordsJobTest`) volaly `withConversion()` — přešly na
+  `withOperatingMode()` a dostaly test změny režimu při čekání na zámek.
+
+**Mezera do etapy 1b:** `ds-mode live` zatím není. Zdroj dat v převodu jde
+do ostrého režimu přes `ds-conversion off`; **zkušební zdroj dat příkazem
+do ostrého režimu převést nejde**. Hosting přitom od nasazení zakládá
+každý nový zdroj dat jako zkušební — etapy 1a a 1b proto nasadit spolu.
 
 ## Co ověří člověk
 

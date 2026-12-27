@@ -253,6 +253,7 @@ class DsConversionCommandTest extends TestCase
         $this->assertSame(Command::SUCCESS, $tester->execute(['action' => 'off'], ['interactive' => false]));
         $display = $tester->getDisplay();
         $this->assertStringContainsString('Conversion mode switched off. Nothing else was run.', $display);
+        $this->assertStringContainsString('ds-conversion is deprecated — `off` works until shpd-ds ds-mode live replaces it', $display);
         $this->assertStringContainsString('The next shpd-ds ds-upgrade adds the default data of Shipard', $display);
 
         $config = $this->mainJson();

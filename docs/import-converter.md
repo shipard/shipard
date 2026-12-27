@@ -2840,9 +2840,11 @@ skutečném zdroji rozhoduje dotaz konektoru v `accountTurnovers()`.
 ### Režim převodu (D65)
 
 Cílový zdroj dat převodu má být čistý výstup převodu. Proto běží
-v **režimu převodu** — příznak `conversion` v `config/main.json`
-(`shpd-server ds-create --conversion`, `shpd-ds ds-conversion on | off`,
-[cli.md](cli.md)):
+v **režimu převodu** — jeden ze tří režimů zdroje dat, `"operatingMode":
+"conversion"` v `config/main.json` (#56 D11, [ds-mode.md](ds-mode.md);
+`shpd-server ds-create --conversion`, `shpd-ds ds-mode conversion`,
+[cli.md](cli.md)). Zdroj dat založený dřív nese starý klíč `conversion:
+true` — platí dál a `ds-upgrade` ho přepíše na nový. V režimu převodu:
 
 - `ds-upgrade` zakládá jen schéma a systémové věci (AI, pravidla pošty,
   druhy míst, provisionery modulů). Referenční data — jednotky, druhy
@@ -2853,7 +2855,11 @@ v **režimu převodu** — příznak `conversion` v `config/main.json`
   `skipProvisioning` běží vždy.
 - Nastavení zdroje dat provisionery nespouští; parametry vrstvy C se jen
   uloží.
-- Zdroj dat jde resetovat i na produkčním serveru.
+- Zdroj dat jde resetovat i na produkčním serveru. Úlohy Přestavět
+  z rozhodnutí a Začít od začátku režim po získání zámku zdroje dat
+  ověřují znovu (#56 D11, U8): zdroj dat, který mezitím režim převodu
+  opustil, se nesmaže a rozhodnutí převodu se nezahodí — úloha skončí
+  chybou „no longer in the conversion mode“.
 - **Zdroj dat v režimu převodu neposílá nic ven** (#191 D32–D34,
   `tasks/conversion-outbound-safety.md`): odchozí pošta se zachytává
   (`drop`), dokud zdroj dat nedostane vlastní sekci `mail.safety`
@@ -2868,8 +2874,10 @@ v **režimu převodu** — příznak `conversion` v `config/main.json`
 
 Režim říká jádro (`DataSourceConfig::isConversion()`, `provisioningMode()`),
 doplněk ho jen čte. `skipProvisioning` zůstává pro import 1:1 runnerem
-starého Shipardu. Režim končí příkazem `ds-conversion off`; akce Dokončit
-převod přijde v etapě 3.
+starého Shipardu. Režim končí příkazem `ds-conversion off` (zastaralý
+alias — nahradí ho `ds-mode live`, `tasks/ds-go-live.md`); akce Dokončit
+převod přijde v etapě 3. Do zkušebního režimu se z převodu nejde — cíl
+převodu nemá výchozí data Shipardu.
 
 **Co doplní `ds-upgrade` po skončení režimu.** Provisionery referenčních
 dat pak běží jako ve standardním zdroji dat a každý doplní jen to, co podle
