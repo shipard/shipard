@@ -231,10 +231,11 @@ class DataSourceConfigTest extends TestCase
 
         $config = new DataSourceConfig($this->tempDir);
 
-        $this->assertFalse($config->allowsReset());
+        $this->assertFalse($config->hasLegacyEnableResetFlag());
+        $this->assertNull($config->productionResetReason());
     }
 
-    public function testAllowsResetReadsTrueFromConfig(): void
+    public function testEnableResetIsOnlyReportedAndAllowsNothing(): void
     {
         $this->createConfig([
             'id'            => 'abcd-efgh-ijkl-mnop',
@@ -247,7 +248,11 @@ class DataSourceConfigTest extends TestCase
 
         $config = new DataSourceConfig($this->tempDir);
 
-        $this->assertTrue($config->allowsReset());
+        // #56 D11, U7: příznak se už nečte — reset povoluje jen režim.
+        $this->assertTrue($config->hasLegacyEnableResetFlag());
+        $this->assertNull($config->productionResetReason());
+        $this->assertFalse($config->isTrial(), 'enableReset se na zkušební režim nepřevádí');
+        $this->assertFalse($this->configWith(['enableReset' => false])->hasLegacyEnableResetFlag());
     }
 
     // ── Sekce mail.safety zdroje dat (#191 D32) ────────────────────────────
@@ -347,11 +352,6 @@ class DataSourceConfigTest extends TestCase
     public static function notConversionValues(): array
     {
         return ['false' => [false], 'one' => [1], 'text' => ['true'], 'null' => [null], 'list' => [[]]];
-    }
-
-    public function testEnableResetIsTheReasonWithoutTheConversionMode(): void
-    {
-        $this->assertSame('enableReset', $this->configWith(['enableReset' => true])->productionResetReason());
     }
 
     // ── režim zdroje dat (#56 D11) ──────────────────────────────────────────

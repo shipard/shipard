@@ -41,7 +41,9 @@ use Symfony\Component\Console\Question\ConfirmationQuestion;
  *   dialog akce a příkaz ji s `--job=<id>` převezme ({@see JobRun});
  * - fáze `reset` + `upgrade` pod zámkem upgradu zdroje dat
  *   ({@see resetAndUpgrade()}): cron rozpracovaný zdroj dat přeskočí
- *   a nepotká se s ním změna modulů. Háček {@see beforeReset()} běží už pod
+ *   a nepotká se s ním změna modulů. Režim převodu se pod zámkem ověřuje
+ *   znovu (#56 D11, U8) — zdroj dat, který mezitím přešel do ostrého
+ *   provozu, se nemaže. Háček {@see beforeReset()} běží už pod
  *   zámkem, ale před mazáním — co v něm selže, nechá data netknutá;
  * - švy pro testy: evidence úloh, reset, upgrade, zámek a jeho lhůta.
  *
@@ -116,7 +118,7 @@ abstract class ConversionResetCommand extends RawCommand
         // Režim převodu je jediné, co mazání dat povoluje — dřív, než se
         // sáhne na evidenci úloh.
         if (!$config->isConversion()) {
-            return $this->fail($output, $this->actionName() . ' is possible only in the conversion mode of the data source (shpd-ds ds-conversion on).');
+            return $this->fail($output, $this->actionName() . ' is possible only in the conversion mode of the data source (shpd-ds ds-mode conversion).');
         }
 
         $log = $this->jobLog($config);
@@ -244,6 +246,16 @@ abstract class ConversionResetCommand extends RawCommand
         return DataSourceUpgradeLock::DEFAULT_TIMEOUT;
     }
 
+    /**
+     * `main.json` zdroje dat načtený znovu — pod zámkem upgradu, těsně před
+     * mazáním (#56 D11, U8). Konfigurace z {@see dataSource()} je z doby
+     * před čekáním na zámek.
+     */
+    protected function reloadConfig(DataSourceConfig $config): DataSourceConfig
+    {
+        return new DataSourceConfig($config->getDataSourceDir());
+    }
+
     // ── Společný běh ───────────────────────────────────────────────────────
 
     /**
@@ -274,6 +286,19 @@ abstract class ConversionResetCommand extends RawCommand
         }
 
         try {
+            // Režim se ověřuje znovu až pod zámkem (U8): zdroj dat, který
+            // mezi kontrolou a zámkem přešel do ostrého provozu, se nemaže
+            // — ani jeho rozhodnutí převodu (beforeReset).
+            try {
+                $stillConversion = $this->reloadConfig($config)->isConversion();
+            } catch (\RuntimeException $e) {
+                return $this->failJob($run, $output, 'config/main.json is unusable: ' . $e->getMessage() . ' Nothing was deleted.');
+            }
+            if (!$stillConversion) {
+                ErrorLogger::warn($this->logEvent('refused'), ['source' => $code->code(), 'reason' => 'the data source left the conversion mode']);
+                return $this->failJob($run, $output, 'The data source is no longer in the conversion mode — ' . $this->actionName() . ' is possible only there. Nothing was deleted.');
+            }
+
             $exit = $this->beforeReset($run, $config, $code, $sourceId, $output);
             if ($exit !== null) {
                 return $exit;

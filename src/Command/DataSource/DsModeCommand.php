@@ -175,6 +175,9 @@ class DsModeCommand extends Command
         if ($mode === OperatingMode::Conversion && $config->hasSkipProvisioningFlag()) {
             $output->writeln('<comment>  [WARN] main.json has both the conversion mode and skipProvisioning — the conversion mode applies, skipProvisioning has no effect</comment>');
         }
+        if ($config->hasLegacyEnableResetFlag()) {
+            $output->writeln('<comment>  [WARN] main.json still has "enableReset" — it is no longer read. A disposable testing data source belongs to the trial mode: shpd-ds ds-mode trial</comment>');
+        }
         if ($config->hasInvalidOperatingMode()) {
             $this->fail($output, 'operatingMode in config/main.json is invalid — the data source runs as live. Set the mode with: shpd-ds ds-mode trial | conversion, or remove the key.');
             return Command::FAILURE;

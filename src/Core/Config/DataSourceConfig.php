@@ -394,29 +394,29 @@ class DataSourceConfig
     }
 
     /**
-     * When true, `shpd-ds ds-reset` is allowed even on a production-mode server.
-     * Marks a disposable testing/alpha data source. The production guard in
-     * DsResetCommand refuses without this flag. Never set it on a data source
-     * holding real data; `shpd-server doctor` warns about it on production.
-     * Optional; defaults to false when missing from main.json.
+     * V `main.json` zůstal zapnutý příznak `enableReset` (#56 D11, U7).
+     * **Nic podle něj nerozhoduje** — reset na produkci povoluje jen režim
+     * zdroje dat ({@see productionResetReason()}) a na zkušební režim se
+     * příznak nepřevádí. Čte ho jen `doctor`, `ds-mode show` a hláška
+     * odmítnutého `ds-reset`, aby řekly, čím ho nahradit; zápis režimu klíč
+     * odebírá.
      */
-    public function allowsReset(): bool
+    public function hasLegacyEnableResetFlag(): bool
     {
-        return $this->data['enableReset'] ?? false;
+        return !empty($this->data['enableReset']);
     }
 
     /**
-     * Proč smí `ds-reset` běžet i na produkčním serveru: zkušební režim,
-     * režim převodu (#185 D72), nebo příznak `enableReset`; `null` = nesmí.
-     * Jedno místo pro pojistku `ds-reset`, `doctor` a `ds-mode show`.
+     * Proč smí `ds-reset` běžet i na produkčním serveru: zkušební režim nebo
+     * režim převodu (#185 D72); `null` = nesmí. Jedno místo pro pojistku
+     * `ds-reset`, `dataset-seed`, `doctor` a `ds-mode show`.
      */
     public function productionResetReason(): ?string
     {
-        return match (true) {
-            $this->isTrial() => 'trial mode',
-            $this->isConversion() => 'conversion mode',
-            $this->allowsReset() => 'enableReset',
-            default => null,
+        return match ($this->operatingMode()) {
+            OperatingMode::Trial => 'trial mode',
+            OperatingMode::Conversion => 'conversion mode',
+            OperatingMode::Live => null,
         };
     }
 

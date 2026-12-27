@@ -198,6 +198,20 @@ class DsModeCommandTest extends TestCase
         $this->assertStringContainsString('[WARN] main.json holds the conversion mode in the older key', $display);
     }
 
+    public function testShowReportsTheEnableResetFlagThatIsNoLongerRead(): void
+    {
+        // U7: samotné enableReset reset na produkci nepovolí.
+        $this->writeMainJson(['enableReset' => true]);
+        $tester = $this->makeTester('production');
+
+        $this->assertSame(Command::SUCCESS, $tester->execute([]));
+        $display = $tester->getDisplay();
+        $this->assertStringContainsString('Operating mode:        live', $display);
+        $this->assertStringContainsString('ds-reset:              refused (production server)', $display);
+        $this->assertStringContainsString('[WARN] main.json still has "enableReset" — it is no longer read.', $display);
+        $this->assertStringContainsString('shpd-ds ds-mode trial', $display);
+    }
+
     public function testShowFailsOnAnInvalidValue(): void
     {
         // U2: překlep = ostrý režim a chyba.

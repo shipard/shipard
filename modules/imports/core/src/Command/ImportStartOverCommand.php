@@ -57,7 +57,7 @@ class ImportStartOverCommand extends ConversionResetCommand
     {
         $this->configureResetCommand(
             'import-start-over',
-            'Start the data conversion from the beginning: discard the decisions of the conversion (maps with their entries and proposals, the modes and the Done marks of the areas, the first converted year and the parameters of the conversion plan), reset the data source (users, other settings, AI and the conversion records with snapshots, pairing and jobs stay) and run ds-upgrade — only in the conversion mode (ds-conversion); --job takes over the job created by the application, --yes skips the confirmation',
+            'Start the data conversion from the beginning: discard the decisions of the conversion (maps with their entries and proposals, the modes and the Done marks of the areas, the first converted year and the parameters of the conversion plan), reset the data source (users, other settings, AI and the conversion records with snapshots, pairing and jobs stay) and run ds-upgrade — only in the conversion mode (ds-mode); --job takes over the job created by the application, --yes skips the confirmation',
         );
     }
 

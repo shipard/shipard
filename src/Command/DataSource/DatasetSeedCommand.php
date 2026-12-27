@@ -74,7 +74,7 @@ use Symfony\Component\Console\Question\ConfirmationQuestion;
  * Průběh: otevření sady → preflight (schémata, validátory, přílohy, země
  * sady vs. DS, doplňky z manifestu — nic se ještě nemění) → potvrzení → na
  * čerstvém DS bez schématu `ds-upgrade` → zapnutí chybějících doplňků →
- * nastavení ze sady → `ds-reset` (delegace, respektuje `enableReset`;
+ * nastavení ze sady → `ds-reset` (delegace, na produkci jen ve zkušebním režimu a v převodu;
  * `--no-reset` přeskočí a doplňuje do existujícího DS) → setup → fiskální
  * roky → účetní položky → persons → items → zakázky → karty majetku → docs →
  * evidence období → události majetku → banka → registry → mail → sekce
@@ -174,7 +174,7 @@ class DatasetSeedCommand extends Command
     /**
      * Kontrola doplňků sady proti zdroji dat (#224 U2). Doplněk se zapíná
      * jen zdroji dat `free`; kde by následný reset server odmítl
-     * (produkce bez `enableReset` a režimu převodu), nezapíná se ani tam —
+     * (produkce mimo zkušební režim a režim převodu), nezapíná se ani tam —
      * jinak by nahrání skončilo se změněným `main.json` a bez dat.
      */
     protected function createAddons(string $dsDir, DataSourceConfig $dsConfig, DatasetSections $sections, bool $merge): DatasetAddons
@@ -301,7 +301,7 @@ class DatasetSeedCommand extends Command
 
     /**
      * Delegace na `ds-reset --yes` ve stejném procesu (vzor DsResetCommand →
-     * ds-upgrade). Produkční guard `enableReset` řeší ds-reset sám.
+     * ds-upgrade). Produkční pojistku (režim zdroje dat) řeší ds-reset sám.
      */
     protected function runReset(OutputInterface $output): int
     {

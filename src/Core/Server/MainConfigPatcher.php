@@ -222,6 +222,24 @@ final class MainConfigPatcher
     }
 
     /**
+     * Zdroj dat po resetu sadu nedrží (#56 D11, U9): odebere `dataset`
+     * a původ `dataset-seed <sada>` přepíše na `ds-reset` — z původu by se
+     * jinak název sady dál odvozoval. Jiný původ, třída dat ani účel se
+     * nemění; `dataset-seed` si po svém resetu obojí zapíše znovu.
+     *
+     * @param array<string, mixed> $config
+     * @return array<string, mixed>
+     */
+    public static function withDatasetForgotten(array $config): array
+    {
+        unset($config['dataset']);
+        if (is_string($config['origin'] ?? null) && str_starts_with($config['origin'], 'dataset-seed ')) {
+            $config['origin'] = 'ds-reset';
+        }
+        return $config;
+    }
+
+    /**
      * Přímo zapnuté moduly zdroje dat (`modules`, #170 D5): zapíše seznam
      * přesně v daném pořadí — volající (`shpd-ds ds-module`) nový modul
      * přidává na konec a odebíraný vynechává. Ostatní klíče i pozice klíče

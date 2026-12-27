@@ -318,6 +318,37 @@ class MainConfigPatcherTest extends TestCase
 
     // ── mail.safety zdroje dat (#191 D32) ───────────────────────────────────
 
+    public function testWithDatasetForgottenRemovesTheDatasetAndItsOrigin(): void
+    {
+        // #56 D11, U9: po ds-reset zdroj dat sadu nedrží.
+        $config = [
+            'id' => 'x',
+            'dataClass' => 'free',
+            'purpose' => 'Ukázka',
+            'origin' => 'dataset-seed cz-vat-payer',
+            'dataset' => ['name' => 'cz-vat-payer', 'hash' => 'sha256:abc', 'seededAt' => '2026-12-01T10:00:00Z'],
+        ];
+
+        $this->assertSame(
+            ['id' => 'x', 'dataClass' => 'free', 'purpose' => 'Ukázka', 'origin' => 'ds-reset'],
+            MainConfigPatcher::withDatasetForgotten($config),
+        );
+    }
+
+    public function testWithDatasetForgottenKeepsAnotherOrigin(): void
+    {
+        foreach (['ds-create', 'ds-class', 'dataset-seed', 'hosting', null] as $origin) {
+            $config = ['id' => 'x', 'origin' => $origin];
+            $this->assertSame($config, MainConfigPatcher::withDatasetForgotten($config));
+        }
+        $this->assertSame(['id' => 'x'], MainConfigPatcher::withDatasetForgotten(['id' => 'x']));
+        // Sada bez původu ze seedu: pole zmizí, původ zůstává.
+        $this->assertSame(
+            ['id' => 'x', 'origin' => 'ds-class'],
+            MainConfigPatcher::withDatasetForgotten(['id' => 'x', 'origin' => 'ds-class', 'dataset' => ['name' => 'a']]),
+        );
+    }
+
     public function testWithMailSafetyKeepsTheRelay(): void
     {
         $relay = ['host' => 'smtp.example.com', 'port' => 587, 'username' => 'u'];

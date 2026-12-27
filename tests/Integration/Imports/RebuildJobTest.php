@@ -7,6 +7,7 @@ namespace Shipard\Tests\Integration\Imports;
 use Shipard\Api\DocumentLoader;
 use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Config\DataSourceConfig;
+use Shipard\Core\Config\OperatingMode;
 use Shipard\Core\DataSource\DataSourceReset;
 use Shipard\Core\Document\DocumentRegistry;
 use Shipard\Core\Module\ModulePathResolver;
@@ -94,7 +95,7 @@ class RebuildJobTest extends ImportMapsTestCase
     private function config(bool $conversion = true): DataSourceConfig
     {
         $this->sandboxConfig();
-        MainConfigFile::patch($this->dsPath, static fn (array $raw): array => MainConfigPatcher::withConversion($raw, $conversion));
+        MainConfigFile::patch($this->dsPath, static fn (array $raw): array => MainConfigPatcher::withOperatingMode($raw, $conversion ? OperatingMode::Conversion : OperatingMode::Live, '2026-12-27T10:00:00Z'));
         return new DataSourceConfig($this->dsPath);
     }
 
@@ -168,8 +169,14 @@ class RebuildJobTest extends ImportMapsTestCase
                 return $this->upgradeExit;
             }
 
+            /** Zavolá se těsně před převzetím zámku — zdroj dat mezitím změní režim. */
+            public ?\Closure $beforeLock = null;
+
             protected function createUpgradeLock(string $dsDir): DataSourceUpgradeLock
             {
+                if ($this->beforeLock !== null) {
+                    ($this->beforeLock)();
+                }
                 return DataSourceUpgradeLock::forDataSource($dsDir, $this->runDir);
             }
 
@@ -828,6 +835,27 @@ class RebuildJobTest extends ImportMapsTestCase
         $this->assertNull($this->jobs($config)->get($started->id)?->takenAt);
         // Úlohu po sobě uzavřít — jinak by zůstala „běžící“ do lhůty.
         $this->jobs($config)->finish($started->id, Job::STATE_FAILED, message: 'test');
+    }
+
+    public function testModeLeftWhileWaitingForTheLockDeletesNothing(): void
+    {
+        // #56 D11, U8: režim se ověřuje znovu pod zámkem upgradu — zdroj
+        // dat, který mezitím přešel do ostrého provozu, se nemaže.
+        $config = $this->config();
+        $command = $this->command($config);
+        $command->beforeLock = fn () => $this->config(conversion: false);
+
+        [$exit, $display] = $this->restart($command);
+        $this->assertSame(Command::FAILURE, $exit);
+        $this->assertStringContainsString('The data source is no longer in the conversion mode', $display);
+        $this->assertSame([], $command->resetDb->executed);
+        $this->assertSame([], $this->events, 'reset, upgrade ani mapy neběžely');
+
+        $job = $this->jobs($config)->lastOf($this->sourceId);
+        $this->assertSame(Job::STATE_FAILED, $job?->state);
+        $this->assertStringContainsString('Nothing was deleted.', (string) $job->message);
+        $this->assertFalse($this->lockHeld());
+        $this->assertFalse(DataSourceUpgradeLock::forDataSource($this->dsPath, $this->dsPath . '/run')->isHeld());
     }
 
     public function testDeclinedConfirmationCreatesNoJob(): void

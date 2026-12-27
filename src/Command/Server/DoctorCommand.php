@@ -250,12 +250,16 @@ class DoctorCommand extends Command
             $id = basename($dsDir);
             try {
                 $cfg = new DataSourceConfig($dsDir);
-                // Resetovatelný zdroj dat na produkci: enableReset, nebo režim
-                // převodu (#185 D72 — ten jde resetovat i z aplikace).
-                $resetReason = $mode === 'production' ? $cfg->productionResetReason() : null;
-                if ($resetReason === 'enableReset') {
-                    $output->writeln("  ⚠ {$id}: enableReset is set — data source is resettable on a production server.");
-                } elseif ($resetReason !== null) {
+                // Starý příznak enableReset se už nečte (#56 D11, U7) — ať
+                // správce ví, že zdroj dat podle něj resetovat nejde a čím
+                // ho nahradit. V každém režimu serveru: konfigurace se
+                // mezi servery přenáší.
+                if ($cfg->hasLegacyEnableResetFlag()) {
+                    $output->writeln("  ⚠ {$id}: \"enableReset\" in main.json is no longer read — it does not allow ds-reset on a production server. A disposable testing data source belongs to the trial mode: shpd-ds ds-mode trial");
+                }
+                // Zdroj dat v režimu převodu jde na produkci resetovat
+                // i z aplikace (#185 D72).
+                if ($mode === 'production' && $cfg->isConversion()) {
                     $output->writeln("  ⚠ {$id}: conversion mode is on — data source is resettable on a production server, also from the application (shpd-ds ds-conversion off ends it).");
                 }
                 $conn = new DataSourceConnection($cfg);

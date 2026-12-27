@@ -64,7 +64,7 @@ class ImportRebuildCommand extends ConversionResetCommand
     {
         $this->configureResetCommand(
             'import-rebuild',
-            'Rebuild the data conversion from the decisions: reset the data source (users, settings, AI and the conversion records with snapshots, maps and decisions stay), run ds-upgrade, refresh the maps of the import source and convert its areas from the decisions — only in the conversion mode (ds-conversion); --job takes over the job created by the application, --no-convert leaves the areas unconverted, --yes skips the confirmation',
+            'Rebuild the data conversion from the decisions: reset the data source (users, settings, AI and the conversion records with snapshots, maps and decisions stay), run ds-upgrade, refresh the maps of the import source and convert its areas from the decisions — only in the conversion mode (ds-mode); --job takes over the job created by the application, --no-convert leaves the areas unconverted, --yes skips the confirmation',
         );
         $this->addOption('no-convert', null, InputOption::VALUE_NONE, 'Do not convert the areas after the maps are refreshed');
     }

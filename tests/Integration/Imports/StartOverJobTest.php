@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Shipard\Tests\Integration\Imports;
 
 use Shipard\Core\Config\DataSourceConfig;
+use Shipard\Core\Config\OperatingMode;
 use Shipard\Core\DataSource\DataSourceReset;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\RecordAction\RecordActionContext;
@@ -81,7 +82,7 @@ class StartOverJobTest extends ImportMapsTestCase
     private function config(bool $conversion = true): DataSourceConfig
     {
         $this->sandboxConfig();
-        MainConfigFile::patch($this->dsPath, static fn (array $raw): array => MainConfigPatcher::withConversion($raw, $conversion));
+        MainConfigFile::patch($this->dsPath, static fn (array $raw): array => MainConfigPatcher::withOperatingMode($raw, $conversion ? OperatingMode::Conversion : OperatingMode::Live, '2026-12-27T10:00:00Z'));
         return new DataSourceConfig($this->dsPath);
     }
 
@@ -208,8 +209,14 @@ class StartOverJobTest extends ImportMapsTestCase
                 return $this->upgradeExit;
             }
 
+            /** Zavolá se těsně před převzetím zámku — zdroj dat mezitím změní režim. */
+            public ?\Closure $beforeLock = null;
+
             protected function createUpgradeLock(string $dsDir): DataSourceUpgradeLock
             {
+                if ($this->beforeLock !== null) {
+                    ($this->beforeLock)();
+                }
                 return DataSourceUpgradeLock::forDataSource($dsDir, $this->runDir);
             }
 
@@ -412,6 +419,31 @@ class StartOverJobTest extends ImportMapsTestCase
         $this->assertSame([], $this->events);
         $this->assertSame($before, $this->mapRows());
         $this->assertNull($this->jobs($config)->lastOf($this->sourceId), 'úloha se nezaloží');
+    }
+
+    public function testModeLeftWhileWaitingForTheLockKeepsTheDecisionsAndTheData(): void
+    {
+        // #56 D11, U8: režim se ověřuje znovu pod zámkem upgradu, dřív než
+        // se zahodí rozhodnutí převodu.
+        $this->prepareDecisions();
+        $config = $this->config();
+        $before = $this->mapRows();
+        $command = $this->command($config);
+        $command->beforeLock = fn () => $this->config(conversion: false);
+
+        [$exit, $display] = $this->startOver($command);
+        $this->assertSame(Command::FAILURE, $exit);
+        $this->assertStringContainsString('The data source is no longer in the conversion mode', $display);
+        $this->assertSame(['plan:-:free'], $this->events, 'zahození, reset ani upgrade neběžely');
+        $this->assertSame([], $command->resetDb->executed);
+        $this->assertSame($before, $this->mapRows());
+        $this->assertSame('2023', $this->source()['first_fiscal_year']);
+
+        $job = $this->jobs($config)->lastOf($this->sourceId);
+        $this->assertSame(Job::STATE_FAILED, $job?->state);
+        $this->assertStringContainsString('Nothing was deleted.', (string) $job->message);
+        $this->assertFalse($this->lockHeld());
+        $this->assertFalse(DataSourceUpgradeLock::forDataSource($this->dsPath, $this->dsPath . '/run')->isHeld());
     }
 
     public function testDeclinedConfirmationCreatesNoJob(): void

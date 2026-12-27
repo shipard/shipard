@@ -978,8 +978,9 @@ class DoctorCommandTest extends TestCase
         $tester = new CommandTester($command);
         $tester->execute([]);
 
+        // #56 D11, U7: příznak se už nečte — doctor řekne, čím ho nahradit.
         $this->assertStringContainsString(
-            'test-0001-test-0001: enableReset is set — data source is resettable on a production server.',
+            'test-0001-test-0001: "enableReset" in main.json is no longer read — it does not allow ds-reset on a production server. A disposable testing data source belongs to the trial mode: shpd-ds ds-mode trial',
             $tester->getDisplay(),
         );
     }
@@ -1000,7 +1001,7 @@ class DoctorCommandTest extends TestCase
             'test-0001-test-0001: conversion mode is on — data source is resettable on a production server, also from the application',
             $display,
         );
-        $this->assertStringNotContainsString('enableReset is set', $display);
+        $this->assertStringNotContainsString('"enableReset" in main.json', $display);
     }
 
     public function testConversionModeSilentOnDevelopment(): void
@@ -1016,17 +1017,21 @@ class DoctorCommandTest extends TestCase
         $this->assertStringNotContainsString('conversion mode is on', $tester->getDisplay());
     }
 
-    public function testEnableResetSilentOnDevelopment(): void
+    public function testEnableResetWarnsAlsoOnDevelopmentAndOnlyWhenSet(): void
     {
+        // Konfigurace se mezi servery přenáší — starý příznak je vidět všude.
         $spec = $this->makeSpec();
         $command = $this->commandWithStubs($spec, 'development');
         $command->skipDbCheck = false;
         $this->createDataSourceFixture($spec, 'test-0001-test-0001', enableReset: true);
+        $this->createDataSourceFixture($spec, 'test-0002-test-0002');
 
         $tester = new CommandTester($command);
         $tester->execute([]);
 
-        $this->assertStringNotContainsString('enableReset is set', $tester->getDisplay());
+        $display = $tester->getDisplay();
+        $this->assertStringContainsString('test-0001-test-0001: "enableReset" in main.json is no longer read', $display);
+        $this->assertStringNotContainsString('test-0002-test-0002: "enableReset"', $display, 'enableReset: false se nehlásí');
     }
 
     public function testSocketPathNormalizationStripsUnixPrefix(): void

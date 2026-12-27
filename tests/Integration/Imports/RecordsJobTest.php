@@ -6,6 +6,7 @@ namespace Shipard\Tests\Integration\Imports;
 
 use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Config\DataSourceConfig;
+use Shipard\Core\Config\OperatingMode;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\DataSource\DataSourceReset;
 use Shipard\Core\RecordAction\RecordActionContext;
@@ -576,7 +577,7 @@ class RecordsJobTest extends RecordsTestCase
         $this->assertSame([], $this->heads());
 
         $this->sandboxConfig();
-        MainConfigFile::patch($this->dsPath, static fn (array $raw): array => MainConfigPatcher::withConversion($raw, true));
+        MainConfigFile::patch($this->dsPath, static fn (array $raw): array => MainConfigPatcher::withOperatingMode($raw, OperatingMode::Conversion, '2026-12-27T10:00:00Z'));
         $config = new DataSourceConfig($this->dsPath);
         $sandboxPaths = new RawPaths($this->dsPath);
         $seen = [];
