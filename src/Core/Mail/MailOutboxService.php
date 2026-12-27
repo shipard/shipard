@@ -210,6 +210,19 @@ class MailOutboxService
      */
     public function attemptSend(int $id, ?\DateTimeImmutable $now = null): bool
     {
+        return $this->attempt($id, $now, settling: false);
+    }
+
+    /**
+     * Tělo pokusu. `$settling` = pokus v rámci vyřízení celé fronty
+     * ({@see settleQueue()}): pod pojistkou `drop` se zpráva vůbec
+     * nesestavuje — zahodila by se, ať v ní je cokoli, a zpráva, kterou
+     * sestavit nejde (chybějící příloha), by jinak frontu nikdy neopustila.
+     * Běžný pokus sestavuje vždy: i server s pojistkou `drop` se má chovat
+     * jako produkce a chybu sestavení ukázat (#95 D6).
+     */
+    private function attempt(int $id, ?\DateTimeImmutable $now, bool $settling): bool
+    {
         $now ??= new \DateTimeImmutable();
         $nowStr = $now->format('Y-m-d H:i:s');
 
@@ -234,9 +247,11 @@ class MailOutboxService
         try {
             // Pojistka před výběrem transportu: řádek fronty si nechává
             // původní adresy, mění se jen obálka (#95 D3).
-            $safety = MailSafetyGuard::apply($this->composer->compose($row), $this->safety);
+            $safety = $settling && $this->safety->mode === MailSafetyConfig::MODE_DROP
+                ? MailSafetyResult::droppedUncomposed()
+                : MailSafetyGuard::apply($this->composer->compose($row), $this->safety);
 
-            if ($safety->isDropped()) {
+            if ($safety->isDropped() || $safety->email === null) {
                 $transportLabel = 'safety:' . $this->safety->mode;
                 $response       = 'mail safety: not sent';
             } else {
@@ -356,7 +371,10 @@ class MailOutboxService
      *  - `failed` dostane nový pokus ({@see retry()}) — jinak by ji po změně
      *    režimu poslal ven `mail-outbox-retry`;
      *  - každá `pending` dostane **jeden** pokus bez ohledu na `next_attempt`
-     *    a bez limitu dávky.
+     *    a bez limitu dávky;
+     *  - pod pojistkou `drop` se zpráva nesestavuje, takže se vyřídí vždy —
+     *    i ta, kterou sestavit nejde. Pod `redirect` a `allowlist` pokus
+     *    selhat může (sestavení, transport) a zpráva zůstane.
      *
      * `left` = zprávy, které ani pak nejsou vyřízené (`pending`, `sending`,
      * `failed`); rozhodnutí, co s tím, je na volajícím.
@@ -383,7 +401,7 @@ class MailOutboxService
         );
         foreach ($rows as $row) {
             $stats['processed']++;
-            if ($this->attemptSend((int) $row['id'], $now)) {
+            if ($this->attempt((int) $row['id'], $now, settling: true)) {
                 $stats['sent']++;
             }
         }

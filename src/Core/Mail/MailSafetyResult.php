@@ -8,7 +8,8 @@ use Symfony\Component\Mime\Email;
 
 /**
  * Co pojistka odchozí pošty udělala s jedním e-mailem (#95 D4, D6).
- * `email` je zpráva, která má odejít — u `dropped` se neposílá vůbec.
+ * `email` je zpráva, která má odejít — u `dropped` se neposílá vůbec
+ * a u zprávy zachycené bez sestavení ({@see droppedUncomposed()}) chybí.
  */
 final readonly class MailSafetyResult
 {
@@ -25,9 +26,19 @@ final readonly class MailSafetyResult
      */
     public function __construct(
         public string $action,
-        public Email $email,
+        public ?Email $email,
         public ?string $target = null,
     ) {
+    }
+
+    /**
+     * Zpráva zachycená dřív, než se sestavila: pojistka `drop` ji zahodí, ať
+     * v ní je cokoli, takže ji při vyřízení celé fronty není proč sestavovat
+     * ({@see MailOutboxService::settleQueue()}).
+     */
+    public static function droppedUncomposed(): self
+    {
+        return new self(self::ACTION_DROPPED, null);
     }
 
     public function isDropped(): bool

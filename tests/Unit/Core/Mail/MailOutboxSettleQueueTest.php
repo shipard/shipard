@@ -124,25 +124,63 @@ class MailOutboxSettleQueueTest extends TestCase
         }
     }
 
-    public function testMessageThatCannotBeSettledIsLeft(): void
+    /** Zprávu s id z `$broken` nejde sestavit (chybí příloha). */
+    private function composeExcept(int ...$broken): void
     {
-        // Zprávu 2 nejde sestavit (chybí příloha) — pokus selže a zpráva čeká dál.
-        $this->composer->method('compose')->willReturnCallback(static function (array $row): Email {
-            if ((int) $row['id'] === 2) {
-                throw new MailComposeException('Outbox #2: attachment 7 not found');
+        $this->composer->method('compose')->willReturnCallback(static function (array $row) use ($broken): Email {
+            if (in_array((int) $row['id'], $broken, true)) {
+                throw new MailComposeException("Outbox #{$row['id']}: attachment 7 not found");
             }
             return (new Email())->from('noreply@firma.cz')->to((string) $row['email_to'])->subject('x')->text('y');
         });
+    }
+
+    public function testDropSafetySettlesEvenAMessageThatCannotBeComposed(): void
+    {
+        // Pod `drop` se zpráva zahodí, ať v ní je cokoli — nesestavuje se,
+        // takže z fronty odejde i ta, kterou sestavit nejde. Jinak by přechod
+        // do ostrého provozu blokovala natrvalo.
+        $this->composer->expects($this->never())->method('compose');
+        $this->outbox->add(1);
+        $this->outbox->add(2, 'failed', ['attempt_count' => 6, 'last_error' => 'Outbox #2: attachment 7 not found']);
+
+        $stats = $this->service(['mode' => 'drop'])->settleQueue($this->now());
+
+        $this->assertSame(0, $stats['left']);
+        $this->assertSame(['sent' => 2], $this->outbox->states());
+        $this->assertSame('dropped', $this->outbox->rows[2]['safety_action']);
+        $this->assertNull($this->outbox->rows[2]['last_error']);
+        $this->assertSame([], $this->sent);
+    }
+
+    public function testOrdinaryAttemptUnderDropStillComposesTheMessage(): void
+    {
+        // Mimo vyřízení celé fronty se server s pojistkou `drop` chová jako
+        // produkce: chybu sestavení ukáže a zpráva čeká na další pokus.
+        $this->composeExcept(2);
+        $this->outbox->add(2);
+
+        $this->assertFalse($this->service(['mode' => 'drop'])->attemptSend(2, $this->now()));
+
+        $this->assertSame('pending', $this->outbox->rows[2]['state']);
+        $this->assertSame('Outbox #2: attachment 7 not found', $this->outbox->rows[2]['last_error']);
+        $this->assertSame(1, $this->outbox->rows[2]['attempt_count']);
+    }
+
+    public function testMessageThatCannotBeSettledUnderRedirectIsLeft(): void
+    {
+        // Přesměrovaná zpráva se posílá doopravdy — sestavit se musí a selhat může.
+        $this->composeExcept(2);
         $this->outbox->add(1);
         $this->outbox->add(2);
         $this->outbox->add(3);
 
-        $stats = $this->service(['mode' => 'drop'])->settleQueue($this->now());
+        $stats = $this->service(['mode' => 'redirect', 'redirectTo' => 'testy@firma.cz'])->settleQueue($this->now());
 
         $this->assertSame(['requeued' => 0, 'retried' => 0, 'processed' => 3, 'sent' => 2, 'left' => 1], $stats);
         $this->assertSame(['pending' => 1, 'sent' => 2], $this->outbox->states());
         $this->assertSame('Outbox #2: attachment 7 not found', $this->outbox->rows[2]['last_error']);
-        $this->assertSame([], $this->sent);
+        $this->assertCount(2, $this->sent);
     }
 
     public function testEmptyQueueIsSettled(): void

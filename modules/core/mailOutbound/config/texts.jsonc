@@ -23,9 +23,9 @@
             "name:en": "Outbound messages waiting in the queue: {count}. They are deleted with the data."
         },
         "goLive.unsettled": {
-            "name": "Outbound messages that could not be settled under the mail safety of the conversion mode: {count}. Check their last error in the outbound queue and run the transition again; with the data source safety set to drop (shpd-ds ds-mail-safety set drop) no transport is needed.",
-            "name:cs": "Zpráv, které se pod pojistkou pošty režimu převodu nepodařilo vyřídit: {count}. Podívej se na jejich poslední chybu ve frontě odchozí pošty a pusť přechod znovu; s pojistkou zdroje dat nastavenou na drop (shpd-ds ds-mail-safety set drop) není transport potřeba.",
-            "name:en": "Outbound messages that could not be settled under the mail safety of the conversion mode: {count}. Check their last error in the outbound queue and run the transition again; with the data source safety set to drop (shpd-ds ds-mail-safety set drop) no transport is needed."
+            "name": "Outbound messages that could not be settled under the mail safety of the conversion mode: {count}. Check their last error in the outbound queue and run the transition again; with the data source safety set to drop (shpd-ds ds-mail-safety set drop) every message is settled — it is neither composed nor sent.",
+            "name:cs": "Zpráv, které se pod pojistkou pošty režimu převodu nepodařilo vyřídit: {count}. Podívej se na jejich poslední chybu ve frontě odchozí pošty a pusť přechod znovu; s pojistkou zdroje dat nastavenou na drop (shpd-ds ds-mail-safety set drop) se vyřídí každá zpráva — nesestavuje se ani neposílá.",
+            "name:en": "Outbound messages that could not be settled under the mail safety of the conversion mode: {count}. Check their last error in the outbound queue and run the transition again; with the data source safety set to drop (shpd-ds ds-mail-safety set drop) every message is settled — it is neither composed nor sent."
         }
     }
 }

@@ -13,11 +13,13 @@ use Shipard\Core\DataSource\GoLiveHandlers;
 use Shipard\Core\Mail\MailComposer;
 use Shipard\Core\Mail\MailOutboxService;
 use Shipard\Core\Mail\MailSafetyConfig;
+use Shipard\Core\Mail\ResolvedTransport;
 use Shipard\Core\Mail\TransportResolver;
 use Shipard\Core\Settings\SettingsStore;
 use Shipard\Module\Core\MailOutbound\GoLive\MailGoLiveHandler;
 use Shipard\Tests\Unit\Core\DataSource\GoLiveContextFactory;
 use Shipard\Tests\Unit\Core\Mail\MemoryOutbox;
+use Symfony\Component\Mailer\Transport\TransportInterface;
 use Symfony\Component\Mime\Email;
 
 /**
@@ -138,8 +140,13 @@ class MailGoLiveHandlerTest extends TestCase
         $this->assertSame(0, $handler->servicesCreated, 'zkušební režim poštu nezadržuje — fronta se nevyřizuje');
     }
 
-    /** Služba nad frontou v paměti s pojistkou `drop`; zprávu s id z `$broken` nejde sestavit. */
-    private function service(MemoryOutbox $outbox, DataSourceConnection $db, array $broken = []): MailOutboxService
+    /**
+     * Služba nad frontou v paměti; zprávu s id z `$broken` nejde sestavit.
+     *
+     * @param array<string, mixed> $section sekce `mail.safety`
+     * @param list<int> $broken
+     */
+    private function service(MemoryOutbox $outbox, DataSourceConnection $db, array $section = ['mode' => 'drop'], array $broken = []): MailOutboxService
     {
         $composer = $this->createMock(MailComposer::class);
         $composer->method('compose')->willReturnCallback(static function (array $row) use ($broken): Email {
@@ -149,14 +156,18 @@ class MailGoLiveHandlerTest extends TestCase
             return (new Email())->from('noreply@firma.cz')->to((string) $row['email_to'])->subject('x')->text('y');
         });
         $resolver = $this->createMock(TransportResolver::class);
-        $resolver->expects($this->never())->method('resolve');
+        if ($section['mode'] === 'drop') {
+            $resolver->expects($this->never())->method('resolve');
+        } else {
+            $resolver->method('resolve')->willReturn(new ResolvedTransport($this->createMock(TransportInterface::class), 'relay:587'));
+        }
 
         return new MailOutboxService(
             $db,
             $resolver,
             $composer,
             $this->createMock(SettingsStore::class),
-            MailSafetyConfig::fromServerData(['mode' => 'production', 'mail' => ['safety' => ['mode' => 'drop']]]),
+            MailSafetyConfig::fromServerData(['mode' => 'production', 'mail' => ['safety' => $section]]),
         );
     }
 
@@ -177,7 +188,7 @@ class MailGoLiveHandlerTest extends TestCase
         $this->assertSame(self::GO_LIVE_NOW, $outbox->rows[1]['sent_at'], 'čas dává kontext');
     }
 
-    public function testUnsettledMessageBlocksTheTransition(): void
+    public function testDropSafetyLeavesNothingBehindEvenWhenAMessageCannotBeComposed(): void
     {
         $outbox = new MemoryOutbox();
         $outbox->add(1);
@@ -188,9 +199,25 @@ class MailGoLiveHandlerTest extends TestCase
         $findings = $this->handler($this->service($outbox, $db, broken: [2]))
             ->finishPrevious($this->goLiveContext($db, OperatingMode::Conversion, config: $this->config()));
 
+        $this->assertSame([], $findings, 'z bloku vždy vede cesta: pojistka drop');
+        $this->assertSame(['sent' => 2], $outbox->states());
+    }
+
+    public function testUnsettledMessageBlocksTheTransition(): void
+    {
+        // Vlastní pojistka zdroje dat přesměrovává — zpráva se posílá doopravdy a sestavit ji nejde.
+        $outbox = new MemoryOutbox();
+        $outbox->add(1);
+        $outbox->add(2);
+        $db = $this->createMock(DataSourceConnection::class);
+        $outbox->attach($db);
+
+        $findings = $this->handler($this->service($outbox, $db, ['mode' => 'redirect', 'redirectTo' => 'testy@firma.cz'], broken: [2]))
+            ->finishPrevious($this->goLiveContext($db, OperatingMode::Conversion, config: $this->config()));
+
         $this->assertSame([[
             'severity' => 'block',
-            'message' => 'Zpráv, které se pod pojistkou pošty režimu převodu nepodařilo vyřídit: 1. Podívej se na jejich poslední chybu ve frontě odchozí pošty a pusť přechod znovu; s pojistkou zdroje dat nastavenou na drop (shpd-ds ds-mail-safety set drop) není transport potřeba.',
+            'message' => 'Zpráv, které se pod pojistkou pošty režimu převodu nepodařilo vyřídit: 1. Podívej se na jejich poslední chybu ve frontě odchozí pošty a pusť přechod znovu; s pojistkou zdroje dat nastavenou na drop (shpd-ds ds-mail-safety set drop) se vyřídí každá zpráva — nesestavuje se ani neposílá.',
             'count' => 1,
             'module' => null,
         ]], GoLiveHandlers::toArrays($findings));

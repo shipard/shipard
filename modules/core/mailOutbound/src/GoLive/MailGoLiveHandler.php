@@ -22,7 +22,9 @@ use Shipard\Core\Mail\MailServiceFactory;
  *  - **z převodu:** {@see finishPrevious()} vyřídí celou frontu, dokud ještě
  *    platí pojistka převodu ({@see MailOutboxService::settleQueue()}): výchozí
  *    pojistka zprávy zahodí, vlastní sekce zdroje dat je přesměruje. Co se
- *    vyřídit nepodaří, je blok — přechod skončí před změnou režimu;
+ *    vyřídit nepodaří, je blok — přechod skončí před změnou režimu. Pod
+ *    pojistkou `drop` se vyřídí každá zpráva (nesestavuje se), takže
+ *    z bloku vždy vede cesta: `shpd-ds ds-mail-safety set drop`;
  *  - **ze zkušebního režimu** fronta zůstává (zkušební režim poštu
  *    nezadržuje) a po přechodu odejde; `check()` řekne kolik. S `--empty`
  *    zmizí s daty.
@@ -80,7 +82,7 @@ class MailGoLiveHandler implements GoLiveHandler
         return [GoLiveFinding::block($this->text(
             $context,
             'goLive.unsettled',
-            'Outbound messages that could not be settled under the mail safety of the conversion mode: {count}. Check their last error in the outbound queue and run the transition again; with the data source safety set to drop (shpd-ds ds-mail-safety set drop) no transport is needed.',
+            'Outbound messages that could not be settled under the mail safety of the conversion mode: {count}. Check their last error in the outbound queue and run the transition again; with the data source safety set to drop (shpd-ds ds-mail-safety set drop) every message is settled — it is neither composed nor sent.',
             ['count' => $stats['left']],
         ), $stats['left'])];
     }
