@@ -7,6 +7,7 @@ namespace Shipard\Module\Imports\Core\Ui;
 use Shipard\Core\Database\SearchCondition;
 use Shipard\Core\Logging\ErrorLogger;
 use Shipard\Core\Viewer\Detail\DetailHeader;
+use Shipard\Module\Imports\Core\Areas\Scope\SourceScope;
 use Shipard\Module\Imports\Core\Jobs\Job;
 use Shipard\Module\Imports\Core\Jobs\JobLog;
 use Shipard\Module\Imports\Core\Maps\EntryProposer;
@@ -271,6 +272,20 @@ class SourcesViewer extends ImportsViewerBase
         $this->addItem($source, $this->columnLabel('locked_by', 'Locked by'), (string) ($record['locked_by'] ?? ''));
 
         $period = [];
+        // Rozsah převodu (#225 D2, D6): vybrané volby a od kdy jsou osoby
+        // a položky používané. Zdroj, kterému rozsah nikdo nevybral, převádí celý plán.
+        $scope = SourceScope::ofSource($record);
+        $plan = $this->plan();
+        $this->addItem($period, $this->columnLabel('scope', 'Conversion scope'), match (true) {
+            !$scope->isChosen() => $this->text('scope.notChosen', 'not chosen — the whole plan is converted'),
+            $scope->choices === [] => $this->text('scope.nothing', 'nothing chosen'),
+            default => implode(', ', array_map(static fn (string $id): string => $plan->area($id)?->name ?? $id, $scope->choices ?? [])),
+        });
+        if ($scope->isChosen()) {
+            $this->addItem($period, $this->columnLabel('usage_from', 'Used from'), $scope->usageFrom !== null
+                ? (string) $this->formatDate($scope->usageFrom)
+                : $this->text('period.wholeHistory', 'the whole history'));
+        }
         $firstYear = trim((string) ($record['first_fiscal_year'] ?? ''));
         $this->addItem($period, $this->columnLabel('first_fiscal_year', 'First converted year'), $years?->find($firstYear)?->name ?? $firstYear);
         if ($active !== null) {

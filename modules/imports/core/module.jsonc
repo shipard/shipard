@@ -90,7 +90,9 @@
         "Shipard\\Module\\Imports\\Core\\Command\\ImportRebuildCommand",
         // Začít od začátku — zahození rozhodnutí převodu, reset zdroje dat a ds-upgrade (#196 D146–D148).
         "Shipard\\Module\\Imports\\Core\\Command\\ImportStartOverCommand",
-        "Shipard\\Module\\Imports\\Core\\Command\\ImportConvertCommand"
+        "Shipard\\Module\\Imports\\Core\\Command\\ImportConvertCommand",
+        // Rozsah převodu — výpis, nastavení a změna (#225 D8).
+        "Shipard\\Module\\Imports\\Core\\Command\\ImportScopeCommand"
     ],
 
     // Druhy přenosu snímku do surové vrstvy (#185 D50). První je klient

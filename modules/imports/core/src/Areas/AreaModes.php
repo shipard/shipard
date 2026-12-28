@@ -161,12 +161,22 @@ final class AreaModes
      * Způsob „nerozhodnuto“ dává jen Reset oblasti ({@see AreaReset}, D88) —
      * dialog Způsob ho nenabízí.
      *
+     * Změna rozsahu převodu (`Scope\ScopeSetup`, #225 D8) mění způsoby víc
+     * oblastí najednou: pravidlo „nepřevádí se“ se pak ověřuje proti
+     * **cílovému stavu** všech oblastí (`$targetModes`), ne proti dnešku,
+     * a mapy obnoví volající jednou na konci (`$refreshMaps = false`).
+     *
+     * @param array<string, AreaMode>|null $targetModes způsoby oblastí po celé
+     *        změně; `null` = dnešní způsoby z evidence
+     * @param bool $refreshMaps obnovit mapu, které se změnila politika nebo
+     *        návrhy, a přepočítat potřebu položek — `false`, když to hned
+     *        po změně udělá volající celou obnovou map
      * @throws AreaRuleException oblast není v plánu, je zamčená, potřebují ji
      *         převáděné oblasti (`skip`, #225 D2), nemá mapu nebo (oblast
      *         `settings`) zdroj její parametry nenavrhuje
      * @throws \LogicException konektor porušuje pravidla definic map (z obnovy mapy)
      */
-    public function change(string $areaId, AreaMode $mode, ?int $userId): AreaModeChange
+    public function change(string $areaId, AreaMode $mode, ?int $userId, ?array $targetModes = null, bool $refreshMaps = true): AreaModeChange
     {
         $area = $this->plan->area($areaId)
             ?? throw new AreaRuleException(AreaRuleException::UNKNOWN_AREA, "The conversion plan has no area '{$areaId}'.", ['area' => $areaId]);
@@ -175,7 +185,7 @@ final class AreaModes
         $maps = $this->mapsOf($areaId);
 
         // „Nepřevádí se“ jen u oblasti, kterou nepotřebuje žádná převáděná (#225 D2).
-        $neededBy = ScopeResolver::neededBy($this->plan, $areaId, AreaStore::modesOf($rows));
+        $neededBy = ScopeResolver::neededBy($this->plan, $areaId, $targetModes ?? AreaStore::modesOf($rows));
         $rule = AreaModeRules::violation($area, AreaStore::isLocked($row), $mode, $this->hasSource($area), $neededBy);
         if ($rule !== null) {
             throw new AreaRuleException($rule, "Area '{$areaId}' cannot be switched to the mode '{$mode->value}' ({$rule}).", [
@@ -198,7 +208,7 @@ final class AreaModes
             default => [],
         };
 
-        return NestedTransaction::run($this->db->getDibiConnection(), function () use ($areaId, $mode, $userId, $row, $maps, $creates, $created, $revertKeys): AreaModeChange {
+        return NestedTransaction::run($this->db->getDibiConnection(), function () use ($areaId, $mode, $userId, $row, $maps, $creates, $created, $revertKeys, $refreshMaps): AreaModeChange {
             $this->areas->setMode($areaId, $mode, $userId);
 
             $refreshed = [];
@@ -221,13 +231,13 @@ final class AreaModes
                 if ($policy !== $current) {
                     $this->maps->setPolicy((int) $map['id'], $policy);
                 }
-                if ($this->refresh((string) $source['code'], $definition->id)) {
+                if ($refreshMaps && $this->refresh((string) $source['code'], $definition->id)) {
                     $refreshed[] = $source['code'] . ':' . $definition->id;
                 }
             }
             // Způsob oblasti mění, co se převádí — a tím které položky map
             // převod potřebuje (#225 D4). Obnova mapy je už přepočítala.
-            if ($refreshed === []) {
+            if ($refreshed === [] && $refreshMaps) {
                 (new NeededEntries($this->db, $this->plan))->recomputeAll();
             }
             return new AreaModeChange($areaId, AreaStore::modeOf($row), $mode, $refreshed);

@@ -14,6 +14,10 @@ use Shipard\Core\RecordAction\RecordActionResult;
 use Shipard\Core\RecordAction\RecordActionValidationException;
 use Shipard\Module\Imports\Core\Areas\AreaRuleException;
 use Shipard\Module\Imports\Core\Areas\AreaRuleTexts;
+use Shipard\Module\Imports\Core\Areas\Scope\ScopeInput;
+use Shipard\Module\Imports\Core\Areas\Scope\ScopeRefused;
+use Shipard\Module\Imports\Core\Areas\Scope\ScopeSetup;
+use Shipard\Module\Imports\Core\Areas\Scope\ScopeTexts;
 use Shipard\Module\Imports\Core\Areas\Scope\SourceScope;
 use Shipard\Module\Imports\Core\Connector\ConnectorMissing;
 use Shipard\Module\Imports\Core\Maps\MapKeyCollision;
@@ -112,9 +116,19 @@ class SetupAction extends ImportActionBase
             );
         }
 
-        $setup = new SourceSetup($context->db, $dsConfig, $this->connectors($context), $this->targets($context), $this->plan($context));
         try {
-            $result = $setup->apply($record, $year);
+            if (SourceScope::ofSource($record)->isChosen()) {
+                // Zdroj s vybraným rozsahem: rozsah zapisuje jen `ScopeSetup`
+                // (#225 D8) — tady se dosavadnímu rozsahu mění první rok.
+                $setup = new ScopeSetup($context->db, $dsConfig, $this->connectors($context), $this->targets($context), $this->plan($context), $context->config);
+                $result = $setup->apply($record, ScopeInput::ofSource($record)->withDocumentsYear($year->key), $context->userId)->refresh
+                    ?? throw new \LogicException('The scope setup did not refresh the maps.');
+            } else {
+                $setup = new SourceSetup($context->db, $dsConfig, $this->connectors($context), $this->targets($context), $this->plan($context));
+                $result = $setup->apply($record, $year);
+            }
+        } catch (ScopeRefused $e) {
+            throw RecordActionValidationException::form(ScopeTexts::refused($context->config, $e));
         } catch (RawSnapshotUnavailable) {
             throw $noSnapshot();
         } catch (MapKeyCollision $e) {

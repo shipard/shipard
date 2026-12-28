@@ -114,6 +114,8 @@
     "group.map": { "name": "Map", "name:cs": "Mapa", "name:en": "Map" },
     "group.entries": { "name": "Entries", "name:cs": "Položky", "name:en": "Entries" },
     "group.refresh": { "name": "Refresh", "name:cs": "Obnova", "name:en": "Refresh" },
+    "scope.notChosen": { "name": "not chosen — the whole plan is converted", "name:cs": "nikdo nevybral — převádí se celý plán", "name:en": "not chosen — the whole plan is converted" },
+    "scope.nothing": { "name": "nothing chosen", "name:cs": "nic vybraného", "name:en": "nothing chosen" },
     "period.wholeHistory": { "name": "the whole history", "name:cs": "celá historie", "name:en": "the whole history" },
     "notice.mapWithoutConnector": { "name": "The connector of the source does not define this map any more — it cannot be refreshed.", "name:cs": "Konektor zdroje tuhle mapu už nedefinuje — obnovit ji nejde.", "name:en": "The connector of the source does not define this map any more — it cannot be refreshed." },
     "action.decideEntries": { "name": "Decide entries ({count})", "name:cs": "Rozhodnout položky ({count})", "name:en": "Decide entries ({count})" },

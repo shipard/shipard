@@ -12,6 +12,7 @@ use Shipard\Core\RecordAction\RecordActionResult;
 use Shipard\Core\RecordAction\RecordActionValidationException;
 use Shipard\Module\Imports\Core\Actions\RefreshMapsAction;
 use Shipard\Module\Imports\Core\Actions\SetupAction;
+use Shipard\Module\Imports\Core\Areas\AreaStore;
 use Shipard\Module\Imports\Core\Connector\ImportConnector;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Connector\ImportPeriod;
@@ -216,5 +217,43 @@ class SourceSetupTest extends ImportMapsTestCase
         $this->assertNull($source['first_fiscal_year']);
         $this->assertNull($source['convert_from']);
         $this->assertSame([], $this->store->mapsOf($sourceId));
+    }
+
+    public function testSourceWithAChosenScopeGoesThroughTheScopeSetup(): void
+    {
+        $this->loadSnapshot();
+        $sourceId = (int) $this->sourceRow($this->code)['id'];
+        $dates = fn (): array => [
+            $this->source()['first_fiscal_year'],
+            $this->day($this->source()['convert_from']),
+            $this->day($this->source()['usage_from']),
+        ];
+
+        // Rozsah bez Dokladů první rok nevolí (#225 D6) — akce se nenabízí.
+        $this->registry->setScope($sourceId, ['persons']);
+        $this->registry->setUsageFrom($sourceId, '2023-01-01');
+        $this->assertFalse($this->action()->available(RawRegistry::SOURCES, $this->source(), $this->context()));
+
+        // S Doklady rok zapisuje služba rozsahu (D8): dvě data, každé své.
+        $this->registry->setScope($sourceId, ['persons', 'documents']);
+        $this->assertTrue($this->action()->available(RawRegistry::SOURCES, $this->source(), $this->context()));
+        $result = $this->runSetup([SetupAction::FIELD_YEAR => '2024']);
+        $this->assertStringContainsString('Převod začíná rokem Rok 2024.', (string) $result->message);
+        $this->assertSame(['2024', '2024-01-01', '2023-01-01'], $dates());
+        $this->assertSame(['persons', 'documents'], json_decode((string) $this->source()['scope'], true));
+        // Statistika map jde za používané období, ne za období dokladů.
+        $this->assertSame('2023-01-01', $this->day($this->map('persons')['period_from']));
+
+        // Způsoby srovná s rozsahem; nerozhodnutou oblast Úvodního nastavení nechá tomu kroku.
+        $modes = AreaStore::modesOf((new AreaStore($this->db))->rows());
+        $this->assertSame(
+            ['undecided', 'source', 'manual', 'skip'],
+            [($modes['fiscalYears'] ?? null)?->value ?? 'undecided', $modes['documents']->value, $modes['persons']->value, $modes['places']->value],
+        );
+
+        // Dřívější první rok: používané nezačínají po dokladech — posunou se s ním.
+        $this->runSetup([SetupAction::FIELD_YEAR => '2022']);
+        $this->assertSame(['2022', '2022-01-01', '2022-01-01'], $dates());
+        $this->assertSame('2022-01-01', $this->day($this->map('persons')['period_from']));
     }
 }

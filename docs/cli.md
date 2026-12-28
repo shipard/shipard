@@ -3038,6 +3038,69 @@ běžet úloha. Exit 0 = hotovo bez nálezů, exit 1 = nález, vrácená nebo
 odmítnutá oblast; u oblasti záznamů exit 1 i při jediném záznamu
 s nálezem.
 
+#### `import-scope <kód> [--choices=…] [--accounts=…] [--item-kinds=…] [--number-series=…] [--documents-from=…] [--usage-from=…] [--dry-run] [--json]`
+
+Modul: `imports.core` (doplněk)
+
+```bash
+shpd-ds import-scope oldShipard-11111111111111                       # dnešní rozsah, důvody a způsoby oblastí
+shpd-ds import-scope oldShipard-11111111111111 --choices=persons,items --accounts=standard --item-kinds=standard --usage-from=2026
+shpd-ds import-scope oldShipard-11111111111111 --choices=persons,items,documents,costCenters --documents-from=2025
+shpd-ds import-scope oldShipard-11111111111111 --usage-from=all       # jen jedna věc, rozsah zůstává
+shpd-ds import-scope oldShipard-11111111111111 --choices=items --dry-run
+shpd-ds import-scope oldShipard-11111111111111 --json
+```
+
+**Rozsah převodu** z konzole (#225 D8, [import-converter.md](import-converter.md)
+§ 6a → Rozsah převodu). Bez voleb vypíše, co zdroj převádí: vybrané volby,
+obě období a po krocích plánu u každé oblasti její způsob a **proč** do
+rozsahu patří (`chosen` = vybraná volba, `always` = v rozsahu vždy,
+`needed by …` = podklad, který potřebuje jmenovaná oblast, `out of the
+scope` = nepřevádí se). Zdroj, kterému rozsah nikdo nevybral, převádí celý
+plán.
+
+S volbami rozsah nastaví nebo změní — jedinou cestou zápisu rozsahu,
+službou `Areas\Scope\ScopeSetup`, v jedné transakci:
+
+1. uloží rozsah a „používané od“; s Doklady první převáděný rok, bez
+   nich ho vyprázdní,
+2. nastaví způsoby oblastí: mimo rozsah „nepřevádí se“ (i hotové —
+   Hotovo se sundá), nově v rozsahu „ze zdroje“, kde zdroj oblast plní,
+   jinak „výchozí Shipardu“, jinak „ručně“; rozhodnutou oblast v rozsahu
+   nemění,
+3. obnoví mapy a přepočítá, které položky převod potřebuje.
+
+| Opce | Význam |
+|------|--------|
+| `--choices=<a,b,…>` | Vybrané volby a jejich doplňky (id oblastí plánu — `persons`, `items`, `places`, `documents`; doplňky Dokladů `costCenters`, `cashDesks`, `docKinds`). Bez opce se mění dosavadní rozsah; u zdroje bez rozsahu je povinná |
+| `--accounts=source\|standard` | Odkud vzít účty: starý rozvrh, nebo výchozí osnova Shipardu |
+| `--item-kinds=source\|standard` | Odkud vzít druhy položek |
+| `--number-series=source\|standard` | Odkud vzít číselné řady dokladů |
+| `--documents-from=<rok>` | První převáděný rok dokladů (klíč roku ve zdroji). S Doklady v rozsahu povinný, dokud zdroj rok nemá |
+| `--usage-from=<rok\|all>` | Od kterého roku zdroje se osoby a položky berou jako používané; `all` = celá historie. S Doklady nesmí být pozdější než první převáděný rok |
+| `--dry-run` | Jen vypíše, co by se změnilo |
+| `--json` | Výstup jako JSON: `choices`, `firstYear`, `convertFrom`, `usageFrom`, `areas[]` (`area`, `inScope`, `reasons`, `chosen`, `forced`, `always`, `mode`, u změny `was`), `added`, `removed`, `unlocked`, `mismatched`, `ignored`, `applied` |
+
+Odpověď na podklad (`--accounts`, `--item-kinds`, `--number-series`) platí
+pro oblast, která do rozsahu patří. **Jiná odpověď** u už rozhodnuté
+oblasti je Reset oblasti: způsob se změní a Hotovo té oblasti
+i navazujících kroků se sundá. Odpověď pro oblast mimo rozsah se ignoruje
+a příkaz ji vyjmenuje (`ignored`).
+
+Výpis změny říká i oblasti, které po změně **zůstanou s daty z jiného
+způsobu** — oblast vyřazená z rozsahu, do které už převod zapisoval. Data
+převod nemaže; srovná je [`import-rebuild`](#import-rebuild-kód---jobid---yes---no-convert).
+To jde jen v režimu převodu, proto mimo něj příkaz takovou změnu
+**odmítne**; přidat oblast jde vždy.
+
+V terminálu vypíše změnu a zeptá se `[y/N]`; bez terminálu zapíše rovnou
+a změnu vypíše. Exit 1 se zprávou: zdroj je zamčený, běží jeho úloha,
+nemá aktivní snímek nebo konektor, volba není volbou plánu (podklad,
+doplněk bez své volby), s Doklady chybí první rok, rok zdroj nemá,
+„používané od“ je po prvním roce dokladů, oblast fiskálních roků je
+Hotovo a rok se má změnit, nebo by změna mimo režim převodu nechala
+v oblasti převedená data.
+
 #### `import-rebuild <kód> [--job=<id>] [--yes] [--no-convert]`
 
 Modul: `imports.core` (doplněk)
