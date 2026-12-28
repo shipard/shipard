@@ -6,7 +6,9 @@ namespace Shipard\Module\Imports\Core\Ui\Page;
 
 use Shipard\Core\Feed\FeedTexts;
 use Shipard\Core\Page\PageCard;
+use Shipard\Core\Page\PageCardBody;
 use Shipard\Core\Page\PageItem;
+use Shipard\Core\Viewer\Detail\ActionsContent;
 use Shipard\Module\Imports\Core\Areas\AreaMode;
 use Shipard\Module\Imports\Core\Areas\AreaState;
 use Shipard\Module\Imports\Core\Areas\AreaStatus;
@@ -110,6 +112,37 @@ final class StepCards
             // Čekající krok akce nemá; hotovému není co radit.
             action: $waiting || $done ? null : $action,
             lazy: true,
+        );
+    }
+
+    /**
+     * Karta **Mimo rozsah** (#225 D2): oblasti, které se podle vybraného
+     * rozsahu nepřevádějí — sbalená a tlumená, se jmenným seznamem
+     * a akcí, která otevře průvodce rozsahem. Není to krok plánu.
+     *
+     * @param list<AreaStatus> $areas vynechané oblasti v pořadí plánu
+     * @param array<string, mixed>|null $scopeAction akce záznamu zdroje, která rozsah mění; `null` = uživatel ji nemá
+     */
+    public function outOfScope(string $id, array $areas, ?array $scopeAction): PageCard
+    {
+        $blocks = [[
+            'type' => 'text',
+            'text' => $this->texts->t('card.outOfScopeText', 'Not converted: {areas}.', [
+                'areas' => implode(', ', array_map(static fn (AreaStatus $area): string => $area->area->name, $areas)),
+            ]),
+        ]];
+        if ($scopeAction !== null) {
+            // Tlumená karta tlačítka v hlavičce nemá — akce je v jejím těle.
+            $blocks[] = ActionsContent::block([[
+                'label'   => $this->texts->t('action.addToScope', 'Add to the conversion'),
+                'variant' => 'secondary',
+            ] + $scopeAction]);
+        }
+        return new PageCard(
+            id: $id,
+            title: $this->texts->t('card.outOfScope', 'Out of scope'),
+            muted: true,
+            body: new PageCardBody(content: ['type' => 'composite', 'blocks' => $blocks]),
         );
     }
 

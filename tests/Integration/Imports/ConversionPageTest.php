@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Shipard\Tests\Integration\Imports;
 
+use Shipard\Module\Imports\Core\Ui\Page\PageActions;
+use Shipard\Module\Imports\Core\Areas\Scope\ScopeSetup;
+use Shipard\Module\Imports\Core\Areas\Scope\ScopeInput;
 use Shipard\Core\Page\PageContext;
 use Shipard\Module\Imports\Core\Areas\AreaDiffReader;
 use Shipard\Module\Imports\Core\Areas\AreaMode;
@@ -223,6 +226,10 @@ class ConversionPageTest extends ImportMapsTestCase
         $setup = self::cards($page)['setup'];
         $this->assertEmpty($setup['subtitle'] ?? null);
         $this->assertEmpty($setup['action'] ?? null);
+        // Zdroj bez vybraného rozsahu vypadá jako dřív — jen průvodce se jmenuje Změnit výběr.
+        $this->assertSame('Změnit výběr', PageActions::find($page['actions'], PageActions::SCOPE)['label'] ?? null);
+        $this->assertStringNotContainsString('převádí se', $page['subtitle']);
+        $this->assertCount(8, $page['cards']);
 
         // Po obnově: úvodní nastavení umí zdroj dodat — převzít ho je hlavní akce stránky i karty.
         $this->refresher()->refresh($this->code);
@@ -327,6 +334,75 @@ class ConversionPageTest extends ImportMapsTestCase
     }
 
     // ── Oblasti kroku ──────────────────────────────────────────────────────
+
+    // ── Rozsah převodu ─────────────────────────────────────────────────────
+
+    /** Stránka zdroje s vybraným rozsahem ukazuje jen to, co se převádí (#225 D2). */
+    public function testPageFollowsTheChosenScope(): void
+    {
+        $this->loadSnapshot();
+        $this->openAreas(
+            'fiscalYears', 'chartParameters', 'accounts', 'balances', 'bankAccounts', 'cashDesks', 'costCenters', 'persons', 'units',
+            'itemKinds', 'vatGroups', 'items', 'placeKinds', 'places', 'docKinds', 'numberSeries', 'vatRegistrations', 'documents',
+        );
+        $config = $this->pageConfig();
+        $plan = ConversionPlan::fromConfig($config);
+        $setup = new ScopeSetup($this->db, $this->dsConfig, $this->connectors(), $this->targets(), $plan, $config);
+        $setup->apply($this->sourceRow($this->code), new ScopeInput(
+            ['persons', 'items'],
+            ['accounts' => AreaMode::Standard, 'itemKinds' => AreaMode::Standard],
+            usageYear: '2023',
+        ), self::USER);
+
+        $page = $this->build();
+        // Hlavička říká, co se převádí, od kdy jsou osoby a položky používané a odkud je rozvrh.
+        $this->assertStringEndsWith(
+            ' · převádí se: Osoby, Položky · používané od roku 2023, s výchozím účtovým rozvrhem Shipardu',
+            $page['subtitle'],
+        );
+        $this->assertStringNotContainsString('období', $page['subtitle']);
+        $this->assertSame('Změnit výběr', PageActions::find($page['actions'], PageActions::SCOPE)['label'] ?? null);
+
+        // Kroky jen z vynechaných oblastí chybí a čísla jdou bez mezer; poslední karta je Mimo rozsah.
+        $this->assertSame(
+            ['1 · Úvodní nastavení', '2 · Účetní rozvrh', '3 · Osoby', '4 · Položky', 'Mimo rozsah'],
+            array_column($page['cards'], 'title'),
+        );
+        $out = self::cards($page)[ConversionPage::CARD_OUT_OF_SCOPE];
+        $this->assertSame([true, false, false], [$out['muted'], $out['open'], $out['lazy']]);
+        $this->assertEmpty($out['action'] ?? null);
+        $blocks = $out['content']['blocks'];
+        $this->assertSame(['text', 'actions'], array_column($blocks, 'type'));
+        $this->assertStringStartsWith('Nepřevádí se: Fiskální roky, ', $blocks[0]['text']);
+        foreach (['Střediska', 'Místa', 'Číselné řady', 'Doklady'] as $name) {
+            $this->assertStringContainsString($name, $blocks[0]['text']);
+        }
+        $this->assertStringNotContainsString('Osoby', $blocks[0]['text']);
+        $this->assertSame(
+            [PageActions::SCOPE, 'Přidat do převodu', 'record_action', ['table' => RawRegistry::SOURCES, 'recordId' => $this->sourceId()]],
+            [$blocks[1]['items'][0]['id'], $blocks[1]['items'][0]['label'], $blocks[1]['items'][0]['kind'], $blocks[1]['items'][0]['target']],
+        );
+        $this->assertTrue($blocks[1]['items'][0]['dialog']['live'], 'tentýž průvodce');
+
+        // V kartě kroku nejsou ani jednotlivé vynechané oblasti.
+        $this->assertSame(['parameters', 'ownPerson'], array_keys($this->pageItems('setup')));
+        $this->assertSame(['chartParameters', 'accounts'], array_keys($this->pageItems('chart')));
+        $this->assertSame(['units', 'itemKinds', 'vatGroups', 'items'], array_keys($this->pageItems('items')));
+
+        // Oblast mimo rozsah, kterou někdo přepnul na jiný způsob, je ve svém kroku zpět — je na ní co dělat.
+        $this->setMode(self::CC, AreaMode::Manual);
+        $page = $this->build();
+        $this->assertSame(
+            ['1 · Úvodní nastavení', '2 · Účetní rozvrh', '3 · Číselníky', '4 · Osoby', '5 · Položky', 'Mimo rozsah'],
+            array_column($page['cards'], 'title'),
+        );
+        $this->assertSame([self::CC], array_keys($this->pageItems('codebooks')));
+        $this->assertStringNotContainsString('Střediska', self::cards($page)[ConversionPage::CARD_OUT_OF_SCOPE]['content']['blocks'][0]['text']);
+
+        // Kdo průvodce spustit nesmí, vidí v kartě jen seznam.
+        $plain = self::cards($this->buildPage(admin: false))[ConversionPage::CARD_OUT_OF_SCOPE];
+        $this->assertSame(['text'], array_column($plain['content']['blocks'], 'type'));
+    }
 
     public function testCardBodyShowsTheAreasWithActionsAndPreviews(): void
     {

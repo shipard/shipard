@@ -15,6 +15,7 @@ use Shipard\Module\Imports\Core\Areas\Records\RecordState;
 use Shipard\Module\Imports\Core\Areas\StepState;
 use Shipard\Module\Imports\Core\Jobs\Job;
 use Shipard\Module\Imports\Core\Overview\AreaAdvice;
+use Shipard\Module\Imports\Core\Ui\Page\PageActions;
 use Shipard\Module\Imports\Core\Ui\Page\StepCards;
 
 /**
@@ -237,6 +238,32 @@ class StepCardsTest extends TestCase
         $item = $cards->item($area, null, null, [], [], PageFixture::recordsJob(phase: Job::PHASE_RECORDS, done: 1, total: 5));
         $this->assertSame("Converting documents: 1 / 5 · From the source · {$counts}", $item->meta);
         $this->assertNull($item->action);
+    }
+
+    public function testOutOfScopeCardNamesTheAreasAndOffersTheWizard(): void
+    {
+        $areas = [
+            PageFixture::area('places', AreaState::Done, AreaMode::Skip),
+            PageFixture::area('documents', AreaState::Done, AreaMode::Skip),
+        ];
+        $scope = PageFixture::recordAction(PageActions::SCOPE, 'Change the choice');
+
+        $card = self::cards()->outOfScope('outOfScope', $areas, $scope);
+        $this->assertSame(['outOfScope', 'Out of scope', true, false, false, null], [
+            $card->id, $card->title, $card->muted, $card->open, $card->lazy, $card->action,
+        ]);
+        // Tlumená karta tlačítka v hlavičce nemá — průvodce otevírá akce v těle.
+        $blocks = $card->body?->content['blocks'] ?? [];
+        $this->assertSame(['text', 'actions'], array_column($blocks, 'type'));
+        $this->assertSame('Not converted: Places, Documents.', $blocks[0]['text']);
+        $this->assertSame([PageActions::SCOPE, 'Add to the conversion', 'record_action', 'secondary'], [
+            $blocks[1]['items'][0]['id'], $blocks[1]['items'][0]['label'], $blocks[1]['items'][0]['kind'], $blocks[1]['items'][0]['variant'],
+        ]);
+        $this->assertSame('outOfScope', PageContract::result(new PageResult(title: 'Data conversion', cards: [$card]))['cards'][0]['id']);
+
+        // Kdo rozsah měnit nesmí, vidí jen seznam.
+        $plain = self::cards()->outOfScope('outOfScope', $areas, null);
+        $this->assertSame(['text'], array_column($plain->body?->content['blocks'] ?? [], 'type'));
     }
 
     public function testCardAndItemPassThePageContract(): void

@@ -167,8 +167,8 @@ final class NextStepNotice
                 'text'  => $t->t('next.resolveRecords.text', 'Convert has nothing more to convert, but records with a finding remain — the area cannot be marked as done while they last. The button Findings shows them; each says where it is resolved. Then run Check or Convert again.'),
             ],
             NextStep::Done => [
-                'title' => $t->t('next.done.title', 'The conversion plan is done'),
-                'text'  => $t->t('next.done.text', 'Every area of every step is marked as done. Further steps of the conversion come with the next stages.'),
+                'title' => $t->t('next.done.title', 'The conversion is done'),
+                'text'  => $t->t('next.done.text', 'Every area that is converted is marked as done.'),
             ],
         };
     }

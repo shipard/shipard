@@ -11,6 +11,7 @@ use Shipard\Core\Page\PageCardBody;
 use Shipard\Core\Page\PageContext;
 use Shipard\Core\Page\PageResult;
 use Shipard\Module\Imports\Core\Areas\AreaDiffReader;
+use Shipard\Module\Imports\Core\Areas\AreaMode;
 use Shipard\Module\Imports\Core\Areas\AreaState;
 use Shipard\Module\Imports\Core\Areas\AreaStatus;
 use Shipard\Module\Imports\Core\Areas\AreaStore;
@@ -35,6 +36,7 @@ use Shipard\Module\Imports\Core\Raw\SourceState;
 use Shipard\Module\Imports\Core\Status\ConversionStatusProvider;
 use Shipard\Module\Imports\Core\Ui\Page\NextStepNotice;
 use Shipard\Module\Imports\Core\Ui\Page\PageActions;
+use Shipard\Module\Imports\Core\Ui\Page\PageScope;
 use Shipard\Module\Imports\Core\Ui\Page\StepCards;
 use Shipard\Module\Imports\Core\Ui\Preview\AreaPreviews;
 use Shipard\Module\Imports\Core\Ui\Preview\PreviewContext;
@@ -44,6 +46,11 @@ use Shipard\Module\Imports\Core\Ui\Preview\PreviewContext;
  * zdroje převodu, „Další krok“ s hlavní akcí, akce zdroje a karta na každý
  * krok plánu; po rozbalení karty oblasti kroku se stavem, akcemi a náhledem
  * toho, co převod v cíli postavil.
+ *
+ * U zdroje s vybraným rozsahem (#225 D2) stránka mezi kroky ukazuje jen
+ * to, co se převádí: krok jen z vynechaných oblastí se nekreslí, karty se
+ * číslují bez mezer a vynechané oblasti jmenuje poslední karta Mimo rozsah
+ * ({@see PageScope}). Zdroj bez rozsahu vypadá jako dřív.
  *
  * Stránka jen čte. Co se má stát, provedou akce záznamu zdroje převodu
  * a oblasti (`recordActions`) a navigace — po akci se stránka načte znovu,
@@ -59,6 +66,11 @@ class ConversionPage implements ContentPage
     public const string PAGE_ID = ConversionStatusProvider::PAGE;
     public const string TEXTS_ITEM = 'imports.core.pageTexts';
     public const string SOURCES_VIEWER = ConversionStatusProvider::SOURCES_VIEWER;
+
+    /** Karta s oblastmi mimo vybraný rozsah — není krok plánu. */
+    public const string CARD_OUT_OF_SCOPE = 'outOfScope';
+    /** Oblast, jejíž způsob říká hlavička stránky (účtový rozvrh). */
+    private const string AREA_ACCOUNTS = 'accounts';
 
     /** Za kolik sekund se stránka načte znovu, dokud pro zdroj běží úloha. */
     public const int REFRESH_SECONDS = 5;
@@ -125,13 +137,20 @@ class ConversionPage implements ContentPage
         $menu = $actions->sourceMenu($main);
 
         $users = $this->userNames($ctx, array_map(static fn (AreaStatus $area): mixed => $area->row['locked_by'] ?? null, $plan->areas()));
+        $scope = PageScope::of($source, $this->plan($ctx));
         $stepCards = [];
-        foreach ($plan->steps as $index => $step) {
+        $position = 0;
+        foreach ($plan->steps as $step) {
+            // Krok jen z oblastí mimo rozsah se nekreslí; čísla karet jdou bez mezer.
+            if ($scope->shown($step) === []) {
+                continue;
+            }
+            $position++;
             $stepTakeSetup = $step->step->id === ConversionPlan::STEP_SETUP ? $takeSetup : 0;
             $advise = self::advise($next, $step);
             $stepCards[] = $cards->card(
                 $step,
-                $index + 1,
+                $position,
                 $plan->steps,
                 $current !== null && $step->step->id === $current->step->id,
                 $stepTakeSetup,
@@ -144,10 +163,14 @@ class ConversionPage implements ContentPage
                 $advise,
             );
         }
+        $outOfScope = $scope->hidden($plan);
+        if ($outOfScope !== []) {
+            $stepCards[] = $cards->outOfScope(self::CARD_OUT_OF_SCOPE, $outOfScope, PageActions::find($ctx->recordActions(RawRegistry::SOURCES, $source, $sourceId), PageActions::SCOPE));
+        }
 
         return new PageResult(
             title: $title,
-            subtitle: $this->subtitle($ctx, $texts, $source, $status),
+            subtitle: $this->subtitle($ctx, $texts, $source, $status, $scope, $plan),
             badges: $ctx->dsConfig?->isConversion() === true
                 ? [['label' => $texts->t('badge.conversionMode', 'Conversion mode'), 'style' => 'primary']]
                 : [],
@@ -186,12 +209,13 @@ class ConversionPage implements ContentPage
         if ($step === null) {
             return null;
         }
+        $scope = PageScope::of($source, $this->plan($ctx));
         return PlanShare::during(
             $ctx->db,
             $source,
             $plan,
             $ctx->tables,
-            fn (): PageCardBody => $this->stepBody($ctx, $source, $step, $status->runningJob),
+            fn (): PageCardBody => $this->stepBody($ctx, $source, $step, $status->runningJob, $scope),
         );
     }
 
@@ -199,7 +223,7 @@ class ConversionPage implements ContentPage
      * @param array<string, mixed> $source
      * @param Job|null $running běžící úloha zdroje převodu
      */
-    private function stepBody(PageContext $ctx, array $source, StepStatus $step, ?Job $running): PageCardBody
+    private function stepBody(PageContext $ctx, array $source, StepStatus $step, ?Job $running, PageScope $scope): PageCardBody
     {
         $texts = $ctx->texts(self::TEXTS_ITEM);
         $telling = new AreaTelling($ctx->config, $ctx->language);
@@ -218,7 +242,8 @@ class ConversionPage implements ContentPage
         $waiting = $step->state === StepState::Locked;
 
         $items = [];
-        foreach ($step->areas as $area) {
+        // Oblasti mimo rozsah karta kroku neukazuje — jmenuje je karta Mimo rozsah.
+        foreach ($scope->shown($step) as $area) {
             $areaActions = $waiting ? [] : $this->areaActions($ctx, $area);
             // Běžící úloha převodu záznamů oblasti: místo akce je vidět její průběh.
             $job = $running?->isRecordsOf($area->area->id) === true ? $running : null;
@@ -353,11 +378,13 @@ class ConversionPage implements ContentPage
 
     /**
      * Kód zdroje · čas aktivního snímku · převáděné období — bez snímku
-     * nebo prvního roku jen to, co je.
+     * nebo prvního roku jen to, co je. U zdroje s vybraným rozsahem navíc,
+     * co se převádí, od kdy jsou osoby a položky používané a odkud je
+     * účtový rozvrh (#225 D2).
      *
      * @param array<string, mixed> $source
      */
-    private function subtitle(PageContext $ctx, FeedTexts $texts, array $source, ConversionStatus $status): string
+    private function subtitle(PageContext $ctx, FeedTexts $texts, array $source, ConversionStatus $status, PageScope $scope, PlanStatus $plan): string
     {
         $parts = [(string) $source['code']];
         $snapshotAt = $status->snapshot['snapshot_at'] ?? null;
@@ -372,7 +399,35 @@ class ConversionPage implements ContentPage
                 ? $texts->t('header.period', 'period {from} → {to}', ['from' => $from, 'to' => $to])
                 : $texts->t('header.periodFrom', 'period from {from}', ['from' => $from]);
         }
+        if ($scope->isChosen()) {
+            $chosen = $scope->chosenNames($this->plan($ctx));
+            if ($chosen !== []) {
+                $parts[] = $texts->t('header.scope', 'converting: {areas}', ['areas' => implode(', ', $chosen)]);
+            }
+            $how = array_values(array_filter([
+                $this->usedSince($ctx, $texts, $scope->scope->usageFrom),
+                match ($plan->area(self::AREA_ACCOUNTS)?->mode) {
+                    AreaMode::Standard => $texts->t('header.chartStandard', 'with the default chart of accounts of Shipard'),
+                    AreaMode::Source => $texts->t('header.chartSource', 'with the chart of accounts of the old system'),
+                    default => null,
+                },
+            ]));
+            if ($how !== []) {
+                $parts[] = implode(', ', $how);
+            }
+        }
         return implode(' · ', $parts);
+    }
+
+    /** Od kdy jsou osoby a položky používané: rok, začíná-li období prvním lednem, jinak datum. */
+    private function usedSince(PageContext $ctx, FeedTexts $texts, ?string $usageFrom): ?string
+    {
+        if ($usageFrom === null) {
+            return null;
+        }
+        return str_ends_with($usageFrom, '-01-01')
+            ? $texts->t('header.usedSinceYear', 'used since the year {year}', ['year' => substr($usageFrom, 0, 4)])
+            : $texts->t('header.usedSinceDate', 'used since {date}', ['date' => (string) DisplayDate::date($usageFrom, $ctx->language)]);
     }
 
     // ── Akce ───────────────────────────────────────────────────────────────
