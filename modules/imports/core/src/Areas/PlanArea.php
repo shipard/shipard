@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Shipard\Module\Imports\Core\Areas;
 
 use Shipard\Module\Imports\Core\Areas\Preview\PlanPreview;
+use Shipard\Module\Imports\Core\Areas\Scope\AreaScope;
 
 /**
  * Oblast plánu převodu (#185 D67, task U1) — jednotka převodu. Čistá data
@@ -38,6 +39,13 @@ use Shipard\Module\Imports\Core\Areas\Preview\PlanPreview;
  *
  * Oblast se stromem (D123): `treeColumn` jmenuje sloupec nadřazeného
  * záznamu téže tabulky — jediný odkaz, který smí mířit do vlastní oblasti.
+ *
+ * Rozsah převodu (#225 D2): `scope` říká roli oblasti — volba uživatele,
+ * doplněk volby, vždy v rozsahu, nebo (bez klíče) podklad, který se převádí,
+ * jen když ho něco potřebuje ({@see Scope\ScopeResolver}). **`optional` tím
+ * ztrácí význam „smí se nepřevádět“** — to nově říká potřeba
+ * ({@see AreaModeRules}); zůstává mu jediný: odkaz do volitelné oblasti smí
+ * být prázdný ({@see ValueReferences::emptiesValue()}).
  */
 final readonly class PlanArea
 {
@@ -58,7 +66,8 @@ final readonly class PlanArea
      * @param string $name název v jazyce konfigurace
      * @param string|null $table cílová tabulka oblasti; `null` u oblasti `settings`
      * @param string $step id kroku, do kterého oblast patří
-     * @param bool $optional smí mít způsob „nepřevádí se“
+     * @param bool $optional odkaz do oblasti smí zůstat prázdný (#185
+     *        D115) — oblast proto nikdo nepotřebuje a jde nepřevádět vždy
      * @param list<string> $requiresModules bez těchto modulů se oblast nezobrazí
      * @param list<PlanChild> $children závislé tabulky — jejich řádky se
      *        zakládají a srovnávají s nadřazeným záznamem
@@ -102,6 +111,7 @@ final readonly class PlanArea
      *        {@see ConversionPlan::visibleFor()}) — konfigurace je nenese,
      *        jejich řádky od konektoru obnova map zahodí
      *        ({@see \Shipard\Module\Imports\Core\Connector\PlanScope})
+     * @param AreaScope $scope role oblasti v rozsahu převodu (#225 D2)
      */
     public function __construct(
         public string $id,
@@ -126,6 +136,7 @@ final readonly class PlanArea
         public bool $sourceMode = true,
         public array $requiredReferences = [],
         public array $hiddenChildren = [],
+        public AreaScope $scope = new AreaScope(),
     ) {
     }
 
@@ -144,6 +155,15 @@ final readonly class PlanArea
             'skipWhenNotConverted' => array_values(array_intersect($this->skipWhenNotConverted, $references)),
             'requiredReferences' => array_values(array_intersect($this->requiredReferences, $references)),
         ]);
+    }
+
+    /**
+     * Táž oblast s jinou rolí v rozsahu — plán zdroje dat z `scope.with`
+     * vypouští oblasti, které nemá ({@see ConversionPlan::visibleFor()}).
+     */
+    public function withScope(AreaScope $scope): self
+    {
+        return $this->with(['scope' => $scope]);
     }
 
     /**

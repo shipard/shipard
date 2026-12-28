@@ -11,6 +11,7 @@ use Shipard\Core\Server\DataSourceModules;
 use Shipard\Core\Utils\JsoncParser;
 use Shipard\Module\Imports\Core\Areas\Preview\PlanPreview;
 use Shipard\Module\Imports\Core\Areas\Records\RecordFormats;
+use Shipard\Module\Imports\Core\Areas\Scope\AreaScope;
 use Shipard\Module\Imports\Core\Connector\MapDefinition;
 
 /**
@@ -124,6 +125,7 @@ final readonly class ConversionPlan
                 treeColumn: self::treeColumn($area['treeColumn'] ?? null, $areaId),
                 sourceMode: ($area['sourceMode'] ?? true) !== false,
                 requiredReferences: self::references($area['requiredReferences'] ?? [], $areaId, 'requiredReferences'),
+                scope: AreaScope::fromArray($area['scope'] ?? null, $areaId),
             );
         }
         return new PlanStep(
@@ -295,7 +297,9 @@ final readonly class ConversionPlan
      * Plán bez oblastí, kterým chybí modul, a bez kroků, kterým žádná
      * oblast nezbyla (D66). Krok, který zmizel, už nikoho neblokuje —
      * z `requires` ostatních kroků se vypustí; stejně tak oblast, která
-     * zmizela, z `references` ostatních oblastí (D104). Závislá tabulka,
+     * zmizela, z `references` ostatních oblastí (D104) a z jejich
+     * `scope.with` (#225 D2); doplněk, jehož volba zmizela, je podklad.
+     * Závislá tabulka,
      * které chybí modul, z oblasti zmizí i se sloupci náhledu nad ní a oblast
      * zůstává (D157, {@see PlanArea::withoutChildren()}).
      *
@@ -335,7 +339,12 @@ final readonly class ConversionPlan
             $requires = array_values(array_filter($step->requires, static fn (string $id): bool => isset($kept[$id])));
             $areas = array_map(static function (PlanArea $area) use ($keptAreas): PlanArea {
                 $references = array_values(array_filter($area->references, static fn (string $id): bool => isset($keptAreas[$id])));
-                return $references === $area->references ? $area : $area->withReferences($references);
+                $area = $references === $area->references ? $area : $area->withReferences($references);
+                $with = array_values(array_filter($area->scope->with, static fn (string $id): bool => isset($keptAreas[$id])));
+                $extraOf = $area->scope->extraOf !== null && isset($keptAreas[$area->scope->extraOf]) ? $area->scope->extraOf : null;
+                return $with === $area->scope->with && $extraOf === $area->scope->extraOf
+                    ? $area
+                    : $area->withScope(new AreaScope($area->scope->choice, $area->scope->always, $extraOf, $with));
             }, $step->areas);
             $steps[] = new PlanStep($step->id, $step->name, $step->order, $requires, $areas, $step->module);
         }

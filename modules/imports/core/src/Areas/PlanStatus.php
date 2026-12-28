@@ -26,6 +26,10 @@ use Shipard\Module\Imports\Core\Overview\ConversionStatus;
  * převodu nemá: ve způsobu „ze zdroje“ čte {@see RecordsReader} skupiny
  * záznamů zdroje a výsledky po záznamech; „aktuální“ znamená aktuální mapy
  * oblastí, na které záznamy odkazují.
+ *
+ * Oblast, která se nepřevádí (způsob `skip`), je hotová bez zámku (#225
+ * D2) — krok z vynechaných oblastí nikoho nezdrží. U oblasti záznamů se
+ * pak čte jen počet převedených záznamů (data z jiného způsobu, D89).
  */
 final readonly class PlanStatus
 {
@@ -207,6 +211,8 @@ final readonly class PlanStatus
             ? $records?->read($area, $source, $row, $status->snapshot)
             : null;
         $stale = $stale || ($read !== null && $read->problem !== null);
+        // Záznamy převedené do cíle u oblasti, která se nepřevádí (D89, #225 D2).
+        $converted = $mode === AreaMode::Skip ? ($records?->converted($source, $area) ?? 0) : 0;
         return new AreaStatus(
             area: $area,
             row: $row,
@@ -216,7 +222,8 @@ final readonly class PlanStatus
             hasDefinition: $hasSource,
             stale: $stale,
             diff: null,
-            state: AreaState::ofRecords($mode, $locked, $hasSource, $stale, $read),
+            state: AreaState::ofRecords($mode, $locked, $hasSource, $stale, $read, $converted),
+            lineageRows: $converted,
             records: $read,
         );
     }
@@ -231,6 +238,21 @@ final readonly class PlanStatus
             }
         }
         return $areas;
+    }
+
+    /**
+     * Způsoby oblastí — podklad pravidla, kdy jde oblast nepřevádět
+     * ({@see Scope\ScopeResolver::neededBy()}).
+     *
+     * @return array<string, AreaMode> id oblasti → způsob
+     */
+    public function modes(): array
+    {
+        $modes = [];
+        foreach ($this->areas() as $area) {
+            $modes[$area->area->id] = $area->mode;
+        }
+        return $modes;
     }
 
     public function area(string $areaId): ?AreaStatus

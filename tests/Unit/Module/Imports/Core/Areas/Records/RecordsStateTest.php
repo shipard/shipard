@@ -111,9 +111,15 @@ class RecordsStateTest extends TestCase
         $settled = self::read([[RecordState::Converted, 'FV', 3], [RecordState::Converted, 'FP', 2]]);
         $open = self::read([[RecordState::Converted, 'FV', 3]]);
 
-        // Jiný způsob než „ze zdroje“ oblast záznamů nemá.
-        foreach ([AreaMode::Undecided, AreaMode::Skip, AreaMode::Manual, AreaMode::Standard] as $mode) {
+        // Jiný způsob než „ze zdroje“ a „nepřevádí se“ oblast záznamů nemá.
+        foreach ([AreaMode::Undecided, AreaMode::Manual, AreaMode::Standard] as $mode) {
             $this->assertSame(AreaState::Undecided, AreaState::ofRecords($mode, false, true, false, $settled), $mode->value);
+        }
+        // Oblast, která se nepřevádí, je hotová i bez zámku a bez konektoru (#225 D2)…
+        foreach ([true, false] as $locked) {
+            $this->assertSame(AreaState::Done, AreaState::ofRecords(AreaMode::Skip, $locked, false, true, null));
+            // …s převedenými záznamy má data z jiného způsobu (D89).
+            $this->assertSame(AreaState::Mismatch, AreaState::ofRecords(AreaMode::Skip, $locked, true, false, null, 4));
         }
         $this->assertSame(AreaState::Stale, AreaState::ofRecords(AreaMode::Source, false, false, false, $settled));
         $this->assertSame(AreaState::Stale, AreaState::ofRecords(AreaMode::Source, false, true, true, $settled));

@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Shipard\Tests\Integration\Imports;
 
+use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Module\ModuleProvisionContext;
 use Shipard\Module\Imports\Core\Areas\AreaMode;
 use Shipard\Module\Imports\Core\Areas\AreaRuleException;
+use Shipard\Module\Imports\Core\Areas\AreaRuleTexts;
 use Shipard\Module\Imports\Core\Areas\AreasProvisioner;
 use Shipard\Module\Imports\Core\Areas\AreaStore;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
@@ -116,7 +118,25 @@ class AreaModesTest extends ImportMapsTestCase
         } catch (AreaRuleException $e) {
             $this->assertSame(AreaRuleException::NO_MAP, $e->rule);
         }
-        $this->assertSame(AreaRuleException::NOT_OPTIONAL, $this->refuse('accounts', AreaMode::Skip));
+        // Účty potřebují převáděné oblasti (nerozhodnutá se počítá) — vynechat nejdou (#225 D2)…
+        $this->assertSame(AreaRuleException::NEEDED_BY, $this->refuse('accounts', AreaMode::Skip));
+        try {
+            $modes->change('accounts', AreaMode::Skip, self::USER);
+            $this->fail('Účty potřebné převáděnými oblastmi neměly jít vynechat.');
+        } catch (AreaRuleException $e) {
+            // Názvy oblastí jsou z plánu služby — test ho čte bez konfigurace, tedy anglicky.
+            $this->assertSame('Bank accounts, Cash desks, Item kinds, Items, Document kinds, Documents', $e->params['areas'] ?? null);
+            $this->assertSame(
+                'Oblast Účty z převodu vynechat nejde — potřebují ji převáděné oblasti: ' . $e->params['areas'] . '.',
+                AreaRuleTexts::ofException(ConfigRuntime::load($this->realDsPath, 'cs'), $e, 'Účty'),
+            );
+        }
+        // …a oblast, která je v rozsahu vždy, nejde vynechat nikdy.
+        $this->openAreas(self::AREA_OWN_PERSON);
+        $this->assertSame(AreaRuleException::NOT_OPTIONAL, $this->refuse(self::AREA_OWN_PERSON, AreaMode::Skip));
+        $this->assertNotContains(AreaMode::Skip, $modes->available(self::AREA_OWN_PERSON));
+        (new AreaStore($this->db))->setMode(self::AREA_OWN_PERSON, AreaMode::Manual, null);
+        (new AreaStore($this->db))->setLocked(self::AREA_OWN_PERSON, true, null);
         $this->assertSame(AreaRuleException::UNKNOWN_AREA, $this->refuse('unknownArea', AreaMode::Manual));
         // Odmítnutá změna řádek nezakládá.
         $this->assertNull($this->area('accounts'));

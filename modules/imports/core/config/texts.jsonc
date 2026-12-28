@@ -707,6 +707,11 @@
         "name:cs": "Oblast {area} z převodu vynechat nejde.",
         "name:en": "The area {area} cannot be left out of the conversion."
     },
+    "area.rule.neededBy": {
+        "name": "The area {area} cannot be left out of the conversion — these converted areas need it: {areas}.",
+        "name:cs": "Oblast {area} z převodu vynechat nejde — potřebují ji převáděné oblasti: {areas}.",
+        "name:en": "The area {area} cannot be left out of the conversion — these converted areas need it: {areas}."
+    },
     "area.rule.noMap": {
         "name": "The area {area} has no map of the import source.",
         "name:cs": "Oblast {area} nemá mapu zdroje převodu.",

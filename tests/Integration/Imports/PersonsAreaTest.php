@@ -225,8 +225,8 @@ class PersonsAreaTest extends ImportMapsTestCase
         $this->assertSame('toConvert', $this->state());
     }
 
-    /** Krok Osoby se otevírá po Účetním rozvrhu — souběžně s Číselníky (D94). */
-    public function testPersonsStepOpensAfterTheChartNextToTheCodebooks(): void
+    /** Krok Osoby se otevírá hned po Úvodním nastavení — na Účetní rozvrh nečeká (#225 D3). */
+    public function testPersonsStepOpensRightAfterTheSetup(): void
     {
         $this->loadSnapshot();
         $this->openAreas(self::AREA);
@@ -239,9 +239,9 @@ class PersonsAreaTest extends ImportMapsTestCase
         $modes->change(self::FY, AreaMode::Manual, self::USER);
         $areas->setLocked(self::FY, true, self::USER);
         $this->db->updateWhere(RawRegistry::SOURCES, ['first_fiscal_year' => '2023', 'convert_from' => '2023-01-01'], '[id] = %i', (int) $this->sourceRow($this->code)['id']);
-        $this->assertSame('locked', $this->stepStates()['persons']);
+        $this->assertSame(['chart' => 'undecided', 'codebooks' => 'locked', 'persons' => 'undecided'], array_slice($this->stepStates(), 1, 3));
 
-        // Hotový rozvrh otevře oba kroky; převod stojí na prvním z nich.
+        // Hotový rozvrh otevře i číselníky; převod stojí na prvním otevřeném kroku.
         $modes->change(self::ACC, AreaMode::Manual, self::USER);
         $areas->setLocked(self::ACC, true, self::USER);
         $this->assertSame(

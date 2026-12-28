@@ -25,7 +25,7 @@ final class AreaRuleTexts
 
     /**
      * @param string $area název oblasti (nebo její id, když v plánu není)
-     * @param array<string, scalar> $params další parametry pravidla (`areas` u {@see AreaRuleException::DEPENDENT_LOCKED})
+     * @param array<string, scalar> $params další parametry pravidla (`areas` u {@see AreaRuleException::DEPENDENT_LOCKED} a {@see AreaRuleException::NEEDED_BY})
      */
     public static function of(?ConfigRuntime $config, string $rule, string $area, array $params = []): string
     {
@@ -39,6 +39,7 @@ final class AreaRuleTexts
             AreaRuleException::STEP_LOCKED => Texts::t($config, 'area.rule.stepLocked', 'The step of the area {area} waits for the previous steps.', $params),
             AreaRuleException::STALE => Texts::t($config, 'area.rule.stale', 'The map of the area {area} is not up to date — refresh the maps first.', $params),
             AreaRuleException::NOT_OPTIONAL => Texts::t($config, 'area.rule.notOptional', 'The area {area} cannot be left out of the conversion.', $params),
+            AreaRuleException::NEEDED_BY => Texts::t($config, 'area.rule.neededBy', 'The area {area} cannot be left out of the conversion — these converted areas need it: {areas}.', $params),
             AreaRuleException::FIRST_YEAR_LOCKED => Texts::t($config, 'area.rule.firstYearLocked', 'The first converted year cannot be changed while the area {area} is marked as done — the year decides about its entries. Unlock the area first.', $params),
             AreaRuleException::NO_SETTINGS_SOURCE => Texts::t($config, 'area.rule.noSettingsSource', 'The import source does not propose the parameters of the area {area} — fill them manually in Settings.', $params),
             AreaRuleException::SETTINGS_UNAVAILABLE => Texts::t($config, 'area.rule.settingsUnavailable', 'The parameters of the area {area} cannot be read from the import source — load a new snapshot first.', $params),

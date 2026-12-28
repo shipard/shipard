@@ -22,6 +22,7 @@ use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Areas\ConversionPlanRules;
 use Shipard\Module\Imports\Core\Areas\PlanStep;
 use Shipard\Module\Imports\Core\Areas\Records\RecordFormats;
+use Shipard\Module\Imports\Core\Areas\Scope\ScopeResolver;
 
 /**
  * Krok Smlouvy v plánu převodu a formát záznamů smlouvy (#185 D125, D126,
@@ -152,6 +153,60 @@ class BuildingsImportPlanTest extends TestCase
         );
         $this->assertSame(['contractKinds'], $contracts?->skipWhenNotConverted);
         $this->assertSame('facility.buildings.contracts', $contracts?->preview?->viewer);
+    }
+
+    /**
+     * Smlouvy jsou volba rozsahu převodu (#225 D2): přivedou své druhy
+     * a místa (`with`), osoby, položky s jejich podklady, řady a vlastní
+     * účty — fiskální roky, saldokonta ani registrace DPH ne.
+     */
+    public function testContractsAreAChoiceOfTheConversionScope(): void
+    {
+        $plan = ConversionPlan::fromConfig(self::config(true));
+
+        $scope = $plan->area('contracts')?->scope;
+        $this->assertTrue($scope?->choice);
+        $this->assertSame(['contractKinds', 'places'], $scope?->with);
+
+        $resolved = ScopeResolver::resolve($plan, ['contracts']);
+        $expected = [
+            'parameters', 'ownPerson',
+            'chartParameters', 'accounts', 'bankAccounts',
+            'persons',
+            'units', 'itemKinds', 'vatGroups', 'items',
+            'placeKinds', 'places',
+            'numberSeries',
+            'contractKinds', 'contracts',
+        ];
+        $this->assertSame($expected, $resolved->inScope());
+        // Osoby, Položky a Místa jdou se Smlouvami, ať je uživatel vybral, nebo ne.
+        $this->assertSame(['persons', 'items', 'places'], $resolved->forced());
+        // Důvod je volba, ne mezilehlá oblast: vlastní účty potřebují Smlouvy, ne jejich druhy.
+        $this->assertSame(['contracts'], $resolved->area('bankAccounts')?->reasons);
+        $this->assertSame(['contracts'], $resolved->area('placeKinds')?->reasons);
+        foreach (['fiscalYears', 'balances', 'vatRegistrations', 'documents', 'costCenters', 'cashDesks', 'docKinds'] as $id) {
+            $this->assertFalse($resolved->includes($id), $id);
+        }
+
+        // S Doklady zůstávají mimo jen jejich doplňky.
+        $both = ScopeResolver::resolve($plan, ['documents', 'contracts']);
+        $this->assertSame(['cashDesks', 'costCenters', 'docKinds'], $both->outOfScope());
+        $this->assertSame(['documents', 'contracts'], $both->area('persons')?->reasons);
+
+        // Druhy smluv a Místa drží Smlouvy přes `with` (druhy i přes
+        // `skipWhenNotConverted`); odkaz druhu na volitelná Místa je nedrží.
+        // Smlouvy nikdo nepotřebuje.
+        $this->assertSame(['contracts'], ScopeResolver::neededBy($plan, 'contractKinds', []));
+        $this->assertSame(['contracts'], ScopeResolver::neededBy($plan, 'places', []));
+        $this->assertSame([], ScopeResolver::neededBy($plan, 'contracts', []));
+
+        // Bez doplňku volba v plánu není.
+        try {
+            ScopeResolver::resolve(ConversionPlan::fromConfig(self::config(false)), ['contracts']);
+            $this->fail('contracts are not in the plan without the addon');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString("'contracts'", $e->getMessage());
+        }
     }
 
     public function testWithoutTheAddonThePlanHasNoContractsStep(): void

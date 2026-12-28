@@ -178,7 +178,7 @@ class PlanStatusTest extends ImportMapsTestCase
         $this->assertSame(['setup' => 'undecided', 'chart' => 'locked', 'codebooks' => 'locked', 'persons' => 'locked', 'items' => 'locked', 'places' => 'locked', 'docsPrep' => 'locked', 'documents' => 'locked'], self::stepStates($this->planStatus()));
         $this->db->updateWhere(RawRegistry::SOURCES, ['first_fiscal_year' => '2023', 'convert_from' => '2023-01-01'], '[id] = %i', (int) $this->sourceRow($this->code)['id']);
         $status = $this->planStatus();
-        $this->assertSame(['setup' => 'done', 'chart' => 'undecided', 'codebooks' => 'locked', 'persons' => 'locked', 'items' => 'locked', 'places' => 'done', 'docsPrep' => 'locked', 'documents' => 'locked'], self::stepStates($status));
+        $this->assertSame(['setup' => 'done', 'chart' => 'undecided', 'codebooks' => 'locked', 'persons' => 'done', 'items' => 'locked', 'places' => 'done', 'docsPrep' => 'locked', 'documents' => 'locked'], self::stepStates($status));
         $this->assertSame('chart', $status->currentStep()?->step->id);
         $this->assertTrue($status->area('fiscalYears')->hasDefinition);
 
@@ -207,7 +207,7 @@ class PlanStatusTest extends ImportMapsTestCase
             ]);
         }
         $this->assertSame('ready', self::areaStates($this->planStatus())[self::ACC]);
-        $this->assertSame(['setup' => 'done', 'chart' => 'ready', 'codebooks' => 'locked', 'persons' => 'locked', 'items' => 'locked', 'places' => 'done', 'docsPrep' => 'locked', 'documents' => 'locked'], self::stepStates($this->planStatus()));
+        $this->assertSame(['setup' => 'done', 'chart' => 'ready', 'codebooks' => 'locked', 'persons' => 'done', 'items' => 'locked', 'places' => 'done', 'docsPrep' => 'locked', 'documents' => 'locked'], self::stepStates($this->planStatus()));
 
         // Hotovo odemkne číselníky; krok má stav své nejhorší oblasti.
         $store->setLocked(self::ACC, true, self::USER);
@@ -215,7 +215,7 @@ class PlanStatusTest extends ImportMapsTestCase
         $modes->change(self::CC, AreaMode::Skip, self::USER);
         $modes->change(self::BA, AreaMode::Source, self::USER);
         $status = $this->planStatus();
-        $this->assertSame([self::AREA_PARAMETERS => 'done', 'fiscalYears' => 'done', self::AREA_OWN_PERSON => 'done', self::AREA_CHART_PARAMETERS => 'done', self::ACC => 'done', self::AREA_BALANCES => 'done', self::BA => 'toDecide', self::AREA_CASH_DESKS => 'done', self::CC => 'ready', self::AREA_PERSONS => 'done', self::AREA_UNITS => 'done', self::AREA_ITEM_KINDS => 'done', self::AREA_VAT_GROUPS => 'done', self::AREA_ITEMS => 'done', self::AREA_PLACE_KINDS => 'done', self::AREA_PLACES => 'done', self::AREA_DOC_KINDS => 'done', self::AREA_NUMBER_SERIES => 'done', self::AREA_VAT_REGISTRATIONS => 'done', self::AREA_DOCUMENTS => 'undecided'], self::areaStates($status));
+        $this->assertSame([self::AREA_PARAMETERS => 'done', 'fiscalYears' => 'done', self::AREA_OWN_PERSON => 'done', self::AREA_CHART_PARAMETERS => 'done', self::ACC => 'done', self::AREA_BALANCES => 'done', self::BA => 'toDecide', self::AREA_CASH_DESKS => 'done', self::CC => 'done', self::AREA_PERSONS => 'done', self::AREA_UNITS => 'done', self::AREA_ITEM_KINDS => 'done', self::AREA_VAT_GROUPS => 'done', self::AREA_ITEMS => 'done', self::AREA_PLACE_KINDS => 'done', self::AREA_PLACES => 'done', self::AREA_DOC_KINDS => 'done', self::AREA_NUMBER_SERIES => 'done', self::AREA_VAT_REGISTRATIONS => 'done', self::AREA_DOCUMENTS => 'undecided'], self::areaStates($status));
         $this->assertSame('toDecide', self::stepStates($status)['codebooks']);
         $this->assertNull($status->area(self::CC)->diff);
         $this->assertSame('codebooks', $status->stepOf(self::BA)?->step->id);
@@ -236,11 +236,11 @@ class PlanStatusTest extends ImportMapsTestCase
         $this->db->updateWhere(MapStore::MAPS, ['refreshed_at' => new \DateTimeImmutable('2000-01-01 00:00:00')], '[source] = %i', (int) $this->sourceRow($this->code)['id']);
         $status = $this->planStatus();
         $this->assertSame([self::AREA_PARAMETERS => 'done', 'fiscalYears' => 'done', self::AREA_OWN_PERSON => 'done', self::AREA_CHART_PARAMETERS => 'done', self::ACC => 'stale', self::AREA_BALANCES => 'done', self::BA => 'done', self::AREA_CASH_DESKS => 'done', self::CC => 'done', self::AREA_PERSONS => 'done', self::AREA_UNITS => 'done', self::AREA_ITEM_KINDS => 'done', self::AREA_VAT_GROUPS => 'done', self::AREA_ITEMS => 'done', self::AREA_PLACE_KINDS => 'done', self::AREA_PLACES => 'done', self::AREA_DOC_KINDS => 'done', self::AREA_NUMBER_SERIES => 'done', self::AREA_VAT_REGISTRATIONS => 'done', self::AREA_DOCUMENTS => 'undecided'], self::areaStates($status));
-        $this->assertSame(['setup' => 'done', 'chart' => 'stale', 'codebooks' => 'locked', 'persons' => 'locked', 'items' => 'locked', 'places' => 'done', 'docsPrep' => 'locked', 'documents' => 'locked'], self::stepStates($status));
+        $this->assertSame(['setup' => 'done', 'chart' => 'stale', 'codebooks' => 'locked', 'persons' => 'done', 'items' => 'locked', 'places' => 'done', 'docsPrep' => 'locked', 'documents' => 'locked'], self::stepStates($status));
         $store->setLocked(self::ACC, false, self::USER);
         $status = $this->planStatus();
         $this->assertSame('stale', self::areaStates($status)[self::ACC]);
-        $this->assertSame(['setup' => 'done', 'chart' => 'stale', 'codebooks' => 'locked', 'persons' => 'locked', 'items' => 'locked', 'places' => 'done', 'docsPrep' => 'locked', 'documents' => 'locked'], self::stepStates($status));
+        $this->assertSame(['setup' => 'done', 'chart' => 'stale', 'codebooks' => 'locked', 'persons' => 'done', 'items' => 'locked', 'places' => 'done', 'docsPrep' => 'locked', 'documents' => 'locked'], self::stepStates($status));
     }
 
     public function testLockedAreaShowsNewValuesOfTheSnapshot(): void

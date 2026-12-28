@@ -79,7 +79,12 @@ use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
  *   sloupec v tabulce oblasti existuje, má `reference` na **tutéž**
  *   tabulku, není přirozeným klíčem a je nullable (kořen stromu nadřazený
  *   záznam nemá). Je to jediný odkaz do vlastní oblasti — v `references`
- *   oblast sama sebe dál jmenovat nesmí.
+ *   oblast sama sebe dál jmenovat nesmí,
+ * - role v rozsahu převodu (`scope`, #225 D2): `choice`, `always`
+ *   a `extraOf` se vylučují; `extraOf` míří na jinou oblast plánu s `choice`
+ *   a doplněk sám je `optional` — nevybraný doplněk nechává odkaz na sebe
+ *   prázdný; `with` jmenuje existující oblasti, ne oblast samu a žádnou
+ *   dvakrát.
  *
  * Pravidla bez tabulek hlídá čtení plánu ({@see ConversionPlan::fromConfig()}),
  * všechna test nad cfgItemem a obnova map.
@@ -181,6 +186,7 @@ final class ConversionPlanRules
                 }
                 array_push($violations, ...self::standardViolations($area));
                 array_push($violations, ...self::previewViolations($area));
+                array_push($violations, ...self::scopeViolations($area, $plan));
                 foreach ($area->modeParameters as $mode => $values) {
                     array_push($violations, ...self::modeParameterViolations($area, (string) $mode, $values, $modeParameters));
                 }
@@ -235,6 +241,47 @@ final class ConversionPlanRules
         foreach ($plan->steps() as $step) {
             foreach ($step->areas as $position => $area) {
                 array_push($violations, ...self::referenceViolations($area, $position, $step, $plan, $steps));
+            }
+        }
+        return $violations;
+    }
+
+    /**
+     * Role oblasti v rozsahu převodu (#225 D2).
+     *
+     * @return list<string>
+     */
+    private static function scopeViolations(PlanArea $area, ConversionPlan $plan): array
+    {
+        $scope = $area->scope;
+        $violations = [];
+        if (((int) $scope->choice) + ((int) $scope->always) + ((int) $scope->isExtra()) > 1) {
+            $violations[] = "Conversion plan: scope of the area '{$area->id}' may be only one of choice, always and extraOf";
+        }
+        if ($scope->extraOf !== null) {
+            $target = $plan->area($scope->extraOf);
+            if ($scope->extraOf === $area->id) {
+                $violations[] = "Conversion plan: area '{$area->id}' is an extra of itself";
+            } elseif ($target === null) {
+                $violations[] = "Conversion plan: area '{$area->id}' is an extra of the unknown area '{$scope->extraOf}'";
+            } elseif (!$target->scope->choice) {
+                $violations[] = "Conversion plan: area '{$area->id}' is an extra of the area '{$scope->extraOf}', which is not a choice";
+            }
+            if (!$area->optional) {
+                $violations[] = "Conversion plan: area '{$area->id}' is an extra of a choice, so it must be optional";
+            }
+        }
+        $seen = [];
+        foreach ($scope->with as $id) {
+            if (isset($seen[$id])) {
+                $violations[] = "Conversion plan: area '{$area->id}' names '{$id}' in scope.with twice";
+                continue;
+            }
+            $seen[$id] = true;
+            if ($id === $area->id) {
+                $violations[] = "Conversion plan: area '{$area->id}' names itself in scope.with";
+            } elseif ($plan->area($id) === null) {
+                $violations[] = "Conversion plan: area '{$area->id}' names the unknown area '{$id}' in scope.with";
             }
         }
         return $violations;

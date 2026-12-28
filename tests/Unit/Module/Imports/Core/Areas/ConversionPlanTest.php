@@ -456,6 +456,110 @@ class ConversionPlanTest extends TestCase
         }
     }
 
+    /** Role oblasti v rozsahu převodu (#225 D2, tasks/import-scope-rules.md U1). */
+    public function testScopeIsReadAndSurvivesTheModuleFilter(): void
+    {
+        $plan = ConversionPlan::fromArray(['steps' => [
+            self::step('chart', [], [
+                self::area('accounts', 'economy_accounting_accounts', ['scope' => ['with' => ['kinds']]]),
+                self::area('kinds', extra: ['requiresModules' => ['economy.codebooks']]),
+                self::area('always', extra: ['scope' => ['always' => true]]),
+            ], 10),
+            self::step('documents', ['chart'], [
+                self::area('centers', extra: ['optional' => true, 'scope' => ['extraOf' => 'documents']]),
+                self::area('documents', extra: [
+                    'scope' => ['choice' => true, 'with' => ['accounts', 'kinds']],
+                    'requiresModules' => ['docs.core'],
+                ]),
+            ], 20),
+        ]]);
+        $this->assertSame([], ConversionPlanRules::structure($plan));
+
+        // Bez klíče je oblast podklad.
+        $kinds = $plan->area('kinds')?->scope;
+        $this->assertTrue($kinds?->isUnderlay());
+        $this->assertFalse($kinds?->isSelectable());
+        $this->assertSame([], $kinds?->with);
+        // Podklad smí mít `with`.
+        $this->assertTrue($plan->area('accounts')?->scope->isUnderlay());
+        $this->assertSame(['kinds'], $plan->area('accounts')?->scope->with);
+        $this->assertTrue($plan->area('always')?->scope->always);
+        $this->assertFalse($plan->area('always')?->scope->isUnderlay());
+        $documents = $plan->area('documents')?->scope;
+        $this->assertTrue($documents?->choice);
+        $this->assertTrue($documents?->isSelectable());
+        $this->assertSame(['accounts', 'kinds'], $documents?->with);
+        $centers = $plan->area('centers')?->scope;
+        $this->assertSame('documents', $centers?->extraOf);
+        $this->assertTrue($centers?->isExtra());
+        $this->assertTrue($centers?->isSelectable());
+
+        // Oblast, která zmizela s modulem, vypadne i z `with`…
+        $visible = $plan->visibleFor(['docs.core']);
+        $this->assertSame(['accounts'], $visible->area('documents')?->scope->with);
+        $this->assertTrue($visible->area('documents')?->scope->choice);
+        $this->assertSame([], $visible->area('accounts')?->scope->with);
+        $this->assertSame([], ConversionPlanRules::structure($visible));
+        // …a doplněk, jehož volba zmizela, je podklad.
+        $withoutChoice = $plan->visibleFor(['economy.codebooks']);
+        $this->assertNull($withoutChoice->area('centers')?->scope->extraOf);
+        $this->assertTrue($withoutChoice->area('centers')?->scope->isUnderlay());
+        $this->assertSame([], ConversionPlanRules::structure($withoutChoice));
+        // Nic nezmizelo → táž oblast.
+        $this->assertSame($plan->area('documents'), $plan->visibleFor(['docs.core', 'economy.codebooks'])->area('documents'));
+        // Role přežije i zúžení odkazů.
+        $this->assertTrue($plan->area('documents')?->withReferences([])->scope->choice);
+
+        foreach ([
+            [['scope' => 'choice'], "scope of the area 'bankAccounts' must be an object"],
+            [['scope' => ['choice']], "scope of the area 'bankAccounts' must be an object"],
+            [['scope' => ['chosen' => true]], "scope of the area 'bankAccounts' has an unknown key 'chosen'"],
+            [['scope' => ['choice' => 1]], "scope.choice of the area 'bankAccounts' must be a boolean"],
+            [['scope' => ['always' => 'yes']], "scope.always of the area 'bankAccounts' must be a boolean"],
+            [['scope' => ['extraOf' => '']], "scope.extraOf of the area 'bankAccounts' must be a non-empty string"],
+            [['scope' => ['with' => 'accounts']], "scope.with of the area 'bankAccounts' must be a list"],
+            [['scope' => ['with' => [7]]], "scope.with of the area 'bankAccounts' must be non-empty strings"],
+        ] as [$extra, $message]) {
+            try {
+                ConversionPlan::fromArray(['steps' => [self::step('codebooks', [], [self::area('bankAccounts', extra: $extra)])]]);
+                $this->fail('scope should be refused: ' . json_encode($extra));
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString($message, $e->getMessage());
+            }
+        }
+    }
+
+    /** Pravidla role v rozsahu (#225 D2): role se vylučují, doplněk míří na volbu a je volitelný. */
+    public function testScopeRules(): void
+    {
+        $violationsOf = static function (array $scope, array $extra = []): array {
+            return ConversionPlanRules::structure(ConversionPlan::fromArray(['steps' => [
+                self::step('chart', [], [
+                    self::area('accounts', 'economy_accounting_accounts'),
+                    self::area('persons', 'base_persons_persons', ['scope' => ['choice' => true]]),
+                    self::area('centers', extra: ['scope' => $scope] + $extra),
+                ]),
+            ]]));
+        };
+        $this->assertSame([], $violationsOf(['extraOf' => 'persons'], ['optional' => true]));
+        $this->assertSame([], $violationsOf(['choice' => true, 'with' => ['accounts', 'persons']]));
+
+        foreach ([
+            [['choice' => true, 'always' => true], [], "scope of the area 'centers' may be only one of choice, always and extraOf"],
+            [['choice' => true, 'extraOf' => 'persons'], ['optional' => true], "scope of the area 'centers' may be only one of choice, always and extraOf"],
+            [['always' => true, 'extraOf' => 'persons'], ['optional' => true], "scope of the area 'centers' may be only one of choice, always and extraOf"],
+            [['extraOf' => 'centers'], ['optional' => true], "area 'centers' is an extra of itself"],
+            [['extraOf' => 'nonsense'], ['optional' => true], "area 'centers' is an extra of the unknown area 'nonsense'"],
+            [['extraOf' => 'accounts'], ['optional' => true], "area 'centers' is an extra of the area 'accounts', which is not a choice"],
+            [['extraOf' => 'persons'], [], "area 'centers' is an extra of a choice, so it must be optional"],
+            [['with' => ['centers']], [], "area 'centers' names itself in scope.with"],
+            [['with' => ['nonsense']], [], "area 'centers' names the unknown area 'nonsense' in scope.with"],
+            [['with' => ['accounts', 'accounts']], [], "area 'centers' names 'accounts' in scope.with twice"],
+        ] as [$scope, $extra, $message]) {
+            $this->assertSame(["Conversion plan: {$message}"], $violationsOf($scope, $extra), json_encode($scope));
+        }
+    }
+
     public function testReferencedAreaIsConvertedEarlier(): void
     {
         $plan = static fn (array $references, string $area = 'bankAccounts'): ConversionPlan => ConversionPlan::fromArray(['steps' => [
@@ -1473,8 +1577,8 @@ class ConversionPlanTest extends TestCase
                 'cashDesks? → economy_codebooks_cash_desks',
                 'costCenters? → economy_codebooks_cost_centers',
             ]],
-            // Osoby po účetním rozvrhu, souběžně s číselníky (D94).
-            'persons' => ['requires' => ['chart'], 'areas' => [
+            // Osoby hned po úvodním nastavení (#225 D3) — na účty neodkazují.
+            'persons' => ['requires' => ['setup'], 'areas' => [
                 'persons → base_persons_persons',
             ]],
             // Položky po účetním rozvrhu (D105): jednotky, druhy a daňové skupiny (#223 U34)
@@ -1561,6 +1665,36 @@ class ConversionPlanTest extends TestCase
             array_map(static fn (PreviewColumn $c): ?string => $c->column, $cashDesks?->preview?->columns ?? []),
         );
         $this->assertSame('economy.codebooks.cashDesks', $cashDesks?->preview?->viewer);
+        // Role oblastí v rozsahu převodu (#225 D2): volby, doplňky Dokladů, oblasti
+        // v rozsahu vždy; všechno ostatní je podklad.
+        $roles = [];
+        foreach ($plan->areas() as $area) {
+            $scope = $area->scope;
+            $role = match (true) {
+                $scope->always => 'always',
+                $scope->choice => 'choice',
+                $scope->isExtra() => 'extraOf ' . $scope->extraOf,
+                default => null,
+            };
+            if ($role !== null || $scope->with !== []) {
+                $roles[$area->id] = ($role ?? 'underlay') . ($scope->with === [] ? '' : ' + ' . implode(', ', $scope->with));
+            }
+        }
+        $this->assertSame([
+            'parameters' => 'always',
+            'ownPerson' => 'always',
+            'accounts' => 'underlay + chartParameters',
+            'cashDesks' => 'extraOf documents',
+            'costCenters' => 'extraOf documents',
+            'persons' => 'choice',
+            'items' => 'choice',
+            'places' => 'choice',
+            'docKinds' => 'extraOf documents',
+            'documents' => 'choice + fiscalYears, balances',
+        ], $roles);
+        // Osoby na účty neodkazují — nečekají na Účetní rozvrh (#225 D3).
+        $this->assertSame([], $plan->area('persons')?->references);
+
         // Krok Položky (D105): Jednotky s mapou bez způsobu „ze zdroje“ (D137), Druhy
         // s výchozími daty i mapou, Položky s odkazy.
         $units = $plan->area('units');

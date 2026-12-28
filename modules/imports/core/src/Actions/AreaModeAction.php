@@ -19,6 +19,7 @@ use Shipard\Module\Imports\Core\Areas\AreaRuleException;
 use Shipard\Module\Imports\Core\Areas\AreaRuleTexts;
 use Shipard\Module\Imports\Core\Areas\AreaStore;
 use Shipard\Module\Imports\Core\Areas\PlanArea;
+use Shipard\Module\Imports\Core\Areas\Scope\ScopeResolver;
 use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
 
 /**
@@ -44,7 +45,7 @@ class AreaModeAction extends PlanActionBase
         $area = $this->planArea($record, $context);
         $current = AreaStore::modeOf($record);
         $options = [];
-        foreach ($area === null ? [] : AreaModeRules::available($area, false, $this->hasMap($record, $context)) as $mode) {
+        foreach ($area === null ? [] : AreaModeRules::available($area, false, $this->hasMap($record, $context), $this->neededBy($record, $context)) as $mode) {
             $options[] = ['value' => $mode->value, 'label' => AreaModeNames::of($context->config, $mode)];
         }
         // Bez plánu se akce nenabízí; pole dialogu ale musí mít aspoň jednu volbu.
@@ -159,5 +160,22 @@ class AreaModeAction extends PlanActionBase
     private function hasMap(array $record, RecordActionContext $context): bool
     {
         return $this->areaOf($record, $context)['area']->hasDefinition ?? false;
+    }
+
+    /**
+     * Převáděné oblasti, které oblast potřebují (#225 D2) — s nimi se
+     * „nepřevádí se“ nenabízí. Způsoby bere ze stavu plánu, bez otevřeného
+     * zdroje převodu z evidence.
+     *
+     * @param array<string, mixed> $record
+     * @return list<string>
+     */
+    private function neededBy(array $record, RecordActionContext $context): array
+    {
+        $source = $this->openSource($context);
+        $modes = $source !== null
+            ? $this->planStatus($source, $context)->modes()
+            : AreaStore::modesOf((new AreaStore($context->db))->rows());
+        return ScopeResolver::neededBy($this->plan($context), (string) ($record['area'] ?? ''), $modes);
     }
 }

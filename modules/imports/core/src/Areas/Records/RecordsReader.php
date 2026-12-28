@@ -46,6 +46,18 @@ final class RecordsReader
     }
 
     /**
+     * Záznamy oblasti převedené do cíle — u oblasti, která se nepřevádí,
+     * jsou to data z jiného způsobu (D89, #225 D2). Jeden dotaz na evidenci
+     * výsledků, zdroj se nečte.
+     *
+     * @param array<string, mixed> $source řádek zdroje převodu
+     */
+    public function converted(array $source, PlanArea $area): int
+    {
+        return $this->store->counts((int) $source['id'], $area->id)->of(RecordState::Converted);
+    }
+
+    /**
      * @param array<string, mixed> $source řádek zdroje převodu
      * @param array<string, mixed>|null $areaRow řádek evidence oblasti
      * @param array<string, mixed>|null $snapshot aktivní snímek zdroje

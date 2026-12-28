@@ -37,9 +37,13 @@ class AreaStateTest extends TestCase
         $settled = self::diff(AreaDiffGroup::Unchanged);
 
         $this->assertSame(AreaState::Undecided, AreaState::of(AreaMode::Undecided, false, true, false, null));
-        // „Nepřevádí se“ a „ručně“ jsou rovnou připravené k zamčení.
-        $this->assertSame(AreaState::Ready, AreaState::of(AreaMode::Skip, false, false, true, null));
+        // „Nepřevádí se“ je hotové i bez zámku (#225 D2), „ručně“ je připravené k zamčení.
+        $this->assertSame(AreaState::Done, AreaState::of(AreaMode::Skip, false, false, true, null));
+        $this->assertSame(AreaState::Done, AreaState::of(AreaMode::Skip, false, true, false, null));
         $this->assertSame(AreaState::Ready, AreaState::of(AreaMode::Manual, false, false, true, null));
+        // Data z jiného způsobu mají přednost (D89).
+        $this->assertSame(AreaState::Mismatch, AreaState::of(AreaMode::Skip, false, true, false, null, null, 0, 3));
+        $this->assertSame(AreaState::Mismatch, AreaState::of(AreaMode::Skip, true, true, false, null, null, 0, 3));
 
         // Ze zdroje: bez mapy nebo s neaktuální mapou nejdřív obnova.
         $this->assertSame(AreaState::Stale, AreaState::of(AreaMode::Source, false, false, false, null));
@@ -91,7 +95,7 @@ class AreaStateTest extends TestCase
 
         // S plánem je počet jen v něm; „nepřevádí se“ a nerozhodnutá oblast položky nemají.
         $this->assertSame(AreaState::Ready, AreaState::of(AreaMode::Source, false, true, false, self::diff(AreaDiffGroup::Unchanged), null, 0, 0, 5));
-        $this->assertSame(AreaState::Ready, AreaState::of(AreaMode::Skip, false, true, false, null, null, 0, 0, 5));
+        $this->assertSame(AreaState::Done, AreaState::of(AreaMode::Skip, false, true, false, null, null, 0, 0, 5));
         $this->assertSame(AreaState::Done, AreaState::of(AreaMode::Skip, true, true, false, null, null, 0, 0, 5));
         $this->assertSame(AreaState::Undecided, AreaState::of(AreaMode::Undecided, false, true, false, null, null, 0, 0, 5));
     }

@@ -204,7 +204,7 @@ class ConversionPageTest extends ImportMapsTestCase
         $this->assertTrue($cards['setup']['open']);
         $this->assertSame([['label' => 'Nerozhodnuto', 'style' => 'concept']], $cards['setup']['badges']);
         // Čekající kroky: ztlumené, bez akce, se jmény kroků, na které čekají.
-        foreach (['chart' => 'Čeká na: Úvodní nastavení', 'codebooks' => 'Čeká na: Účetní rozvrh', 'persons' => 'Čeká na: Účetní rozvrh', 'items' => 'Čeká na: Účetní rozvrh'] as $id => $label) {
+        foreach (['chart' => 'Čeká na: Úvodní nastavení', 'codebooks' => 'Čeká na: Účetní rozvrh', 'persons' => 'Čeká na: Úvodní nastavení', 'items' => 'Čeká na: Účetní rozvrh'] as $id => $label) {
             $this->assertTrue($cards[$id]['muted'], $id);
             $this->assertSame($label, $cards[$id]['badges'][0]['label']);
             $this->assertArrayNotHasKey('action', array_filter($cards[$id], static fn (mixed $value): bool => $value !== null));
@@ -313,11 +313,11 @@ class ConversionPageTest extends ImportMapsTestCase
             $this->assertEmpty($card['action'] ?? null);
             $this->assertEmpty($card['open'] ?? false);
         }
-        // Oblast záznamů se plní jen ze zdroje — jiný způsob dialog nenabízí.
+        // Oblast záznamů se plní jen ze zdroje, nebo se nepřevádí (#225 D2) — jiný způsob dialog nenabízí.
         $documents = self::cards($page)['documents'];
         $this->assertSame(['8 · Doklady', 'Doklady: zvolit způsob', 'neutral', true], [$documents['title'], $documents['subtitle'], $documents['tone'], $documents['open']]);
         $this->assertSame('imports.core.mode', $page['actions'][0]['id']);
-        $this->assertSame(['source'], array_column($page['actions'][0]['dialog']['fields'][0]['options'], 'value'));
+        $this->assertSame(['source', 'skip'], array_column($page['actions'][0]['dialog']['fields'][0]['options'], 'value'));
 
         // Obnova map starší než aktivní snímek: zase se stojí před plánem.
         $this->db->updateWhere(MapStore::MAPS, ['refreshed_at' => new \DateTimeImmutable('2000-01-01 00:00:00')], '[source] = %i', $this->sourceId());

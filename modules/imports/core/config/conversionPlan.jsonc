@@ -53,7 +53,26 @@
     //   `table`           cílová tabulka — musí mít `exchangeKey` a původ
     //                     záznamu (`source_kind` + `source_ref`, D70);
     //                     oblasti `records` stačí původ záznamu
-    //   `optional`        smí mít způsob „nepřevádí se“ (výchozí false)
+    //   `optional`        odkaz do oblasti smí zůstat prázdný (#185 D115,
+    //                     výchozí false) — oblast proto nikdo nepotřebuje
+    //                     a jde nepřevádět vždy. Jestli jde nepřevádět
+    //                     oblast bez `optional`, říká potřeba (`scope`)
+    //   `scope`           role oblasti v rozsahu převodu (#225 D2):
+    //                       `{choice: true}` — volba uživatele (Osoby,
+    //                         Položky, Místa, Doklady)
+    //                       `{extraOf: "<volba>"}` — volitelný doplněk volby
+    //                         (Střediska u Dokladů); oblast je `optional`
+    //                       `{always: true}` — v rozsahu vždy, nejde
+    //                         nepřevádět
+    //                       bez klíče — **podklad**: převádí se, jen když ho
+    //                         něco potřebuje
+    //                     K roli (i k podkladu) smí být `with: [oblasti]` —
+    //                     co oblast potřebuje a na co neodkazuje (oblast
+    //                     `settings`, fiskální roky). Oblast potřebuje svoje
+    //                     `with` a z `references` oblasti, které nejsou
+    //                     `optional`, nebo jsou ve `skipWhenNotConverted`
+    //                     (`Areas\Scope\ScopeResolver` — rozsah z voleb
+    //                     i pravidlo, kdy jde oblast nepřevádět)
     //   `requiresModules` bez těchto modulů se oblast nezobrazí; krok bez
     //                     zobrazených oblastí také ne
     //   `children`        závislé tabulky (etapa 3b): `{table, foreignKey}` —
@@ -146,6 +165,7 @@
                     // Začátek fiskálního roku, domácí měna a agenda DPH —
                     // před fiskálními roky, které se podle nich zakládají.
                     "id": "parameters",
+                    "scope": { "always": true },
                     "kind": "settings",
                     "name": "Data source parameters", "name:cs": "Parametry zdroje dat", "name:en": "Data source parameters",
                     "parameters": ["economy.fiscalYearStartMonth", "economy.homeCurrency", "economy.vatAgenda"],
@@ -187,6 +207,7 @@
                     // klíč obou map je chyba obnovy (D93).
                     "id": "ownPerson",
                     "name": "Own company", "name:cs": "Vlastní firma", "name:en": "Own company",
+                    "scope": { "always": true },
                     "table": "base_persons_persons",
                     "children": [
                         { "table": "base_persons_addresses", "foreignKey": "person" },
@@ -219,6 +240,7 @@
                     // Systémové účty (261…, 756…, 799…) doplní obojí.
                     "id": "accounts",
                     "name": "Accounts", "name:cs": "Účty", "name:en": "Accounts",
+                    "scope": { "with": ["chartParameters"] },
                     "table": "economy_accounting_accounts",
                     "standard": "accountChart",
                     "ensure": ["systemAccounts"],
@@ -295,6 +317,7 @@
                     // u bankovních účtů (D107).
                     "id": "cashDesks",
                     "name": "Cash desks", "name:cs": "Pokladny", "name:en": "Cash desks",
+                    "scope": { "extraOf": "documents" },
                     "table": "economy_codebooks_cash_desks",
                     "optional": true,
                     "references": ["accounts"],
@@ -320,6 +343,7 @@
                 {
                     "id": "costCenters",
                     "name": "Cost centers", "name:cs": "Střediska", "name:en": "Cost centers",
+                    "scope": { "extraOf": "documents" },
                     "table": "economy_codebooks_cost_centers",
                     "optional": true,
                     "preview": {
@@ -335,11 +359,12 @@
             ]
         },
         {
-            // Osoby (#185 D94) — po Účetním rozvrhu, souběžně s Číselníky.
+            // Osoby (#185 D94) — hned po Úvodním nastavení (#225 D3): na
+            // účty neodkazují, na Účetní rozvrh proto nečekají.
             "id": "persons",
             "order": 40,
             "name": "Persons", "name:cs": "Osoby", "name:en": "Persons",
-            "requires": ["chart"],
+            "requires": ["setup"],
             "areas": [
                 {
                     // Partneři zdroje bez vlastní firmy (ta má oblast
@@ -349,6 +374,7 @@
                     // říká konektor.
                     "id": "persons",
                     "name": "Persons", "name:cs": "Osoby", "name:en": "Persons",
+                    "scope": { "choice": true },
                     "table": "base_persons_persons",
                     "children": [
                         { "table": "base_persons_addresses", "foreignKey": "person" },
@@ -457,6 +483,7 @@
                     // v cíli zná až převodník.
                     "id": "items",
                     "name": "Items", "name:cs": "Položky", "name:en": "Items",
+                    "scope": { "choice": true },
                     "table": "economy_items",
                     "references": ["units", "itemKinds", "vatGroups", "accounts"],
                     "preview": { "kind": "items", "viewer": "economy.items" },
@@ -504,6 +531,7 @@
                     // mapě, ne jen mezi sourozenci.
                     "id": "places",
                     "name": "Places", "name:cs": "Místa", "name:en": "Places",
+                    "scope": { "choice": true },
                     "table": "base_places_places",
                     "optional": true,
                     "treeColumn": "parent",
@@ -542,6 +570,7 @@
                     // dokladu jen u druhu s účtem; cíl přes mapu účtů.
                     "id": "docKinds",
                     "name": "Document kinds", "name:cs": "Druhy dokladů", "name:en": "Document kinds",
+                    "scope": { "extraOf": "documents" },
                     "table": "docs_core_kinds",
                     "optional": true,
                     "children": [
@@ -643,6 +672,7 @@
                 {
                     "id": "documents",
                     "name": "Documents", "name:cs": "Doklady", "name:en": "Documents",
+                    "scope": { "choice": true, "with": ["fiscalYears", "balances"] },
                     "kind": "records",
                     "format": "shpd.docs.document.v1",
                     "table": "docs_core_heads",

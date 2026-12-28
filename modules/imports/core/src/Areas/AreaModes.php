@@ -9,6 +9,7 @@ use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Database\NestedTransaction;
 use Shipard\Core\Database\TableDefinition;
+use Shipard\Module\Imports\Core\Areas\Scope\ScopeResolver;
 use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
 use Shipard\Module\Imports\Core\Areas\Standard\StandardReader;
 use Shipard\Module\Imports\Core\Connector\ConnectorMissing;
@@ -146,27 +147,40 @@ final class AreaModes
         if ($area === null) {
             return [];
         }
-        return AreaModeRules::available($area, AreaStore::isLocked($this->areas->row($areaId)), $this->hasSource($area));
+        $rows = $this->areas->rows();
+        return AreaModeRules::available(
+            $area,
+            AreaStore::isLocked($rows[$areaId] ?? null),
+            $this->hasSource($area),
+            ScopeResolver::neededBy($this->plan, $areaId, AreaStore::modesOf($rows)),
+        );
     }
 
     /**
      * Způsob „nerozhodnuto“ dává jen Reset oblasti ({@see AreaReset}, D88) —
      * dialog Způsob ho nenabízí.
      *
-     * @throws AreaRuleException oblast není v plánu, je zamčená, není volitelná, nemá mapu
-     *         nebo (oblast `settings`) zdroj její parametry nenavrhuje
+     * @throws AreaRuleException oblast není v plánu, je zamčená, potřebují ji
+     *         převáděné oblasti (`skip`, #225 D2), nemá mapu nebo (oblast
+     *         `settings`) zdroj její parametry nenavrhuje
      * @throws \LogicException konektor porušuje pravidla definic map (z obnovy mapy)
      */
     public function change(string $areaId, AreaMode $mode, ?int $userId): AreaModeChange
     {
         $area = $this->plan->area($areaId)
             ?? throw new AreaRuleException(AreaRuleException::UNKNOWN_AREA, "The conversion plan has no area '{$areaId}'.", ['area' => $areaId]);
-        $row = $this->areas->row($areaId);
+        $rows = $this->areas->rows();
+        $row = $rows[$areaId] ?? null;
         $maps = $this->mapsOf($areaId);
 
-        $rule = AreaModeRules::violation($area, AreaStore::isLocked($row), $mode, $this->hasSource($area));
+        // „Nepřevádí se“ jen u oblasti, kterou nepotřebuje žádná převáděná (#225 D2).
+        $neededBy = ScopeResolver::neededBy($this->plan, $areaId, AreaStore::modesOf($rows));
+        $rule = AreaModeRules::violation($area, AreaStore::isLocked($row), $mode, $this->hasSource($area), $neededBy);
         if ($rule !== null) {
-            throw new AreaRuleException($rule, "Area '{$areaId}' cannot be switched to the mode '{$mode->value}' ({$rule}).", ['area' => $area->name]);
+            throw new AreaRuleException($rule, "Area '{$areaId}' cannot be switched to the mode '{$mode->value}' ({$rule}).", [
+                'area' => $area->name,
+                'areas' => implode(', ', array_map(fn (string $id): string => $this->plan->area($id)?->name ?? $id, $neededBy)),
+            ]);
         }
 
         // Navrhuje se v novém způsobu „založit“? Ve způsobech „ručně“

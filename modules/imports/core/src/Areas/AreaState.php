@@ -36,7 +36,11 @@ enum AreaState: string
     case LockedToConvert = 'lockedToConvert';
     /** Převedeno (nebo není co převádět) a jde zamknout. */
     case Ready = 'ready';
-    /** Zamčeno a převedeno — Hotovo. */
+    /**
+     * Zamčeno a převedeno — Hotovo. Oblast, která se nepřevádí (způsob
+     * `skip`), je hotová i bez zámku (#225 D2): nikoho nezdrží a Hotovo se
+     * u ní nenabízí.
+     */
     case Done = 'done';
 
     /** Čím menší, tím horší. */
@@ -115,7 +119,8 @@ enum AreaState: string
         }
         return match ($mode) {
             AreaMode::Undecided => self::Undecided,
-            AreaMode::Skip => self::Ready,
+            // Vynechaná oblast je hotová bez zámku (#225 D2).
+            AreaMode::Skip => self::Done,
             AreaMode::Manual => $mapPending > 0 || ($diff !== null && $diff->count(AreaDiffGroup::ToDecide) > 0) || $targetMissing > 0
                 ? self::ToDecide
                 : self::Ready,
@@ -148,7 +153,9 @@ enum AreaState: string
      *
      * | Stav | Kdy |
      * |---|---|
-     * | `undecided` | způsob není „ze zdroje“ (jiný oblast záznamů nemá) |
+     * | `undecided` | způsob není zvolený |
+     * | `mismatch` | oblast se nepřevádí, ale má převedené záznamy (D89) |
+     * | `done` | oblast se nepřevádí (způsob `skip`, #225 D2) — i bez zámku |
      * | `stale` | konektor záznamy nedodává, mapy odkazovaných oblastí nejsou aktuální, podklad nejde přečíst |
      * | `toConvert` | převoditelné záznamy čekají na převod, nebo mají nález |
      * | `ready` | všechny převoditelné záznamy jsou převedené nebo „nepřevádí se“ a žádný nemá nález |
@@ -156,9 +163,14 @@ enum AreaState: string
      *
      * @param bool $hasSource konektor zdroje záznamy oblasti dodává
      * @param bool $stale mapy odkazovaných oblastí nejsou aktuální, nebo podklad nejde přečíst
+     * @param int $converted záznamy oblasti převedené do cíle — u oblasti,
+     *        která se nepřevádí, znamenají stav `mismatch`
      */
-    public static function ofRecords(AreaMode $mode, bool $locked, bool $hasSource, bool $stale, ?RecordsRead $records): self
+    public static function ofRecords(AreaMode $mode, bool $locked, bool $hasSource, bool $stale, ?RecordsRead $records, int $converted = 0): self
     {
+        if ($mode === AreaMode::Skip) {
+            return $converted > 0 ? self::Mismatch : self::Done;
+        }
         if ($mode !== AreaMode::Source) {
             return self::Undecided;
         }

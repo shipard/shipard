@@ -14,7 +14,10 @@ final class AreaRuleException extends \RuntimeException
 {
     public const UNKNOWN_AREA = 'unknownArea';
     public const LOCKED = 'locked';
+    /** Způsob: oblast je v rozsahu převodu vždy (`scope.always`) — nepřevádět nejde. */
     public const NOT_OPTIONAL = 'notOptional';
+    /** Způsob: oblast potřebují převáděné oblasti (parametr `areas`, #225 D2) — nepřevádět nejde. */
+    public const NEEDED_BY = 'neededBy';
     public const NO_MAP = 'noMap';
     /** Způsob: oblast zdroj převodu neplní (`fromSource: false`). */
     public const NOT_FROM_SOURCE = 'notFromSource';

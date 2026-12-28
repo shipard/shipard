@@ -242,6 +242,10 @@
                     // místo, které se nepřevádí, ze smlouvy vypadne.
                     "id": "contracts",
                     "name": "Contracts", "name:cs": "Smlouvy", "name:en": "Contracts",
+                    // Volba rozsahu převodu (#225 D2): se smlouvami jdou
+                    // vždy jejich druhy a místa — obojí je volitelná
+                    // oblast, kterou by odkaz sám do rozsahu nepřivedl.
+                    "scope": { "choice": true, "with": ["contractKinds", "places"] },
                     "kind": "records",
                     "format": "shpd.buildings.contract.v1",
                     "table": "facility_buildings_contracts",

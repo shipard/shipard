@@ -481,7 +481,7 @@ class AreaConverterTest extends ImportMapsTestCase
             $this->areaStates(),
         );
         // Navazující krok čeká, dokud předchozí není znovu převedený.
-        $this->assertSame(['setup' => 'done', 'chart' => 'lockedToConvert', 'codebooks' => 'locked', 'persons' => 'locked', 'items' => 'locked', 'places' => 'done', 'docsPrep' => 'locked', 'documents' => 'locked'], $this->stepStates());
+        $this->assertSame(['setup' => 'done', 'chart' => 'lockedToConvert', 'codebooks' => 'locked', 'persons' => 'done', 'items' => 'locked', 'places' => 'done', 'docsPrep' => 'locked', 'documents' => 'locked'], $this->stepStates());
         $this->assertSame(AreaRuleException::STEP_LOCKED, $converter->convert($this->source(), self::CC)->refused);
 
         // Potvrzení akce řekne i to, co přijde s dalšími kroky.

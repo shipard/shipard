@@ -57,6 +57,18 @@ final class AreaStore
     }
 
     /**
+     * Způsoby oblastí z řádků evidence — podklad pravidla, kdy jde oblast
+     * nepřevádět ({@see Scope\ScopeResolver::neededBy()}).
+     *
+     * @param array<string, array<string, mixed>> $rows řádky z {@see rows()}
+     * @return array<string, AreaMode> id oblasti → způsob
+     */
+    public static function modesOf(array $rows): array
+    {
+        return array_map(self::modeOf(...), $rows);
+    }
+
+    /**
      * Doplní řádky oblastí plánu, které v evidenci chybí — se způsobem
      * `undecided`. Řádky oblastí mimo plán nechává být.
      *
