@@ -149,6 +149,8 @@
     "reason.unusedSince": { "name": "Unused in the converted period (last used {date})", "name:cs": "Nepoužito v převáděném období (naposledy {date})", "name:en": "Unused in the converted period (last used {date})" },
     "reason.neverUsed": { "name": "Never used in the source", "name:cs": "Ve zdroji nikdy nepoužito", "name:en": "Never used in the source" },
     "reason.sameCode": { "name": "Same code in the target", "name:cs": "Stejný kód v cíli", "name:en": "Same code in the target" },
+    "reason.samePrefix": { "name": "The only account under {prefix}", "name:cs": "Jediný účet pod {prefix}", "name:en": "The only account under {prefix}" },
+    "reason.samePrefixPlain": { "name": "The only account under the same synthetic account", "name:cs": "Jediný účet pod stejnou syntetikou", "name:en": "The only account under the same synthetic account" },
     "reason.create": { "name": "Missing in the target — to be created from the source", "name:cs": "V cíli neexistuje — založit podle zdroje", "name:en": "Missing in the target — to be created from the source" },
 
     // --- oblasti převodu (AreasViewer, #185 D67) ---

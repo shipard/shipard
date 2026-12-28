@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Shipard\Module\Imports\Core\Maps;
 
 use Shipard\Api\TableLoader;
+use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Config\DataSourceConfig;
 use Shipard\Core\Config\ServerConfig;
 use Shipard\Core\Database\DataSourceConnection;
@@ -15,6 +16,7 @@ use Shipard\Core\Module\ModulePathResolver;
 use Shipard\Module\Core\Exchange\Resolve\ReferenceException;
 use Shipard\Module\Core\Exchange\Resolve\ReferenceResolver;
 use Shipard\Module\Core\Exchange\Resolve\ReferenceValue;
+use Shipard\Module\Imports\Core\Areas\AreaDiffReader;
 
 /**
  * Cílové tabulky map (#185 D29, task U3, U6): cíl položky je reference
@@ -112,6 +114,69 @@ final class TargetTables
         return $row === null
             || (string) ($row[RecordLineage::KIND_COLUMN] ?? '') !== RecordLineage::importKind($sourceKind)
             || (string) ($row[RecordLineage::REF_COLUMN] ?? '') !== $sourceKey;
+    }
+
+    /**
+     * Živé záznamy cílové tabulky seskupené podle předpony přirozeného
+     * klíče (#225 D5) — podklad návrhu „jediný záznam pod předponou“
+     * ({@see PrefixProposals}). **Jeden dotaz na mapu**, ne po položkách.
+     * Živý = mimo archiv i koš: návrh na archivovaný účet by se schválil
+     * a pak se na něj neúčtovalo.
+     *
+     * @param int $length délka předpony ve znacích
+     * @param array<string, int|string> $where sloupec → hodnota; sloupec,
+     *        který tabulka nemá, znamená žádné kandidáty
+     * @param ConfigRuntime|null $config konfigurace zdroje dat — sada stavů
+     *        tabulky; bez ní výchozí stavy archivu a koše
+     * @return array<string, list<array{key: string, kind: ?string, ref: ?string}>>
+     *         předpona → záznamy pod ní (klíč a původ záznamu)
+     */
+    public function prefixCandidates(string $table, int $length, array $where, ?ConfigRuntime $config = null): array
+    {
+        $definition = $this->tables[$table] ?? null;
+        $keyColumn = $definition?->exchangeKey;
+        if ($definition === null || $keyColumn === null || $keyColumn === '' || $length < 1) {
+            return [];
+        }
+        $known = [];
+        foreach ($definition->columns as $column) {
+            $known[$column->id] = true;
+        }
+        $conditions = [];
+        $params = [];
+        foreach ($where as $column => $value) {
+            if (!isset($known[$column])) {
+                return [];
+            }
+            $conditions[] = '[' . $column . '] = ' . (is_int($value) ? '%i' : '%s');
+            $params[] = $value;
+        }
+        $dead = (new AreaDiffReader($this->db, $this->tables, $config))->archivedStates($definition);
+        if ($definition->docStates !== null && $dead !== []) {
+            $conditions[] = '[' . $definition->docStates->stateColumn . '] NOT IN %in';
+            $params[] = $dead;
+        }
+        $lineage = RecordLineage::has($table, $definition);
+        $columns = $lineage ? [$keyColumn, RecordLineage::KIND_COLUMN, RecordLineage::REF_COLUMN] : [$keyColumn];
+
+        $byPrefix = [];
+        foreach ($this->db->fetchAll(
+            'SELECT %n FROM %n' . ($conditions === [] ? '' : ' WHERE ' . implode(' AND ', $conditions)) . ' ORDER BY [' . $keyColumn . ']',
+            $columns,
+            $table,
+            ...$params,
+        ) as $row) {
+            $key = (string) ($row[$keyColumn] ?? '');
+            if (mb_strlen($key) < $length) {
+                continue;
+            }
+            $byPrefix[mb_substr($key, 0, $length)][] = [
+                'key'  => $key,
+                'kind' => $lineage && $row[RecordLineage::KIND_COLUMN] !== null ? (string) $row[RecordLineage::KIND_COLUMN] : null,
+                'ref'  => $lineage && $row[RecordLineage::REF_COLUMN] !== null ? (string) $row[RecordLineage::REF_COLUMN] : null,
+            ];
+        }
+        return $byPrefix;
     }
 
     /**

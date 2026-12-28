@@ -112,6 +112,10 @@ final readonly class PlanArea
      *        jejich řádky od konektoru obnova map zahodí
      *        ({@see \Shipard\Module\Imports\Core\Connector\PlanScope})
      * @param AreaScope $scope role oblasti v rozsahu převodu (#225 D2)
+     * @param PrefixRule|null $proposeByPrefix návrh „zmapovat“ podle
+     *        předpony klíče (#225 D5) — jen oblast s tabulkou a mapou;
+     *        platí ve způsobu, kde se „založit“ nenavrhuje
+     *        ({@see \Shipard\Module\Imports\Core\Maps\PrefixProposals})
      */
     public function __construct(
         public string $id,
@@ -137,6 +141,7 @@ final readonly class PlanArea
         public array $requiredReferences = [],
         public array $hiddenChildren = [],
         public AreaScope $scope = new AreaScope(),
+        public ?PrefixRule $proposeByPrefix = null,
     ) {
     }
 

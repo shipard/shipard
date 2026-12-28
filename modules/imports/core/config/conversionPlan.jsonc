@@ -57,6 +57,16 @@
     //                     výchozí false) — oblast proto nikdo nepotřebuje
     //                     a jde nepřevádět vždy. Jestli jde nepřevádět
     //                     oblast bez `optional`, říká potřeba (`scope`)
+    //   `proposeByPrefix` návrh „zmapovat“ podle předpony klíče (#225 D5):
+    //                     `{length, where?}` — položce bez cíle „stejný kód“
+    //                     se navrhne **jediný** živý záznam cílové tabulky
+    //                     (ne archiv, ne koš), jehož klíč začíná prvními
+    //                     `length` znaky kandidáta a který splňuje `where`
+    //                     (sloupec → hodnota). Jen ve způsobu, kde se
+    //                     „založit“ nenavrhuje (výchozí Shipardu, ručně);
+    //                     kandidát musí být delší než předpona. Navrhovatel
+    //                     `samePrefix` (`Maps\PrefixProposals`). Jen oblast
+    //                     s tabulkou a mapou, sloupce `where` musí tabulka mít
     //   `scope`           role oblasti v rozsahu převodu (#225 D2):
     //                       `{choice: true}` — volba uživatele (Osoby,
     //                         Položky, Místa, Doklady)
@@ -242,6 +252,9 @@
                     "name": "Accounts", "name:cs": "Účty", "name:en": "Accounts",
                     "scope": { "with": ["chartParameters"] },
                     "table": "economy_accounting_accounts",
+                    // Účet zdroje bez stejného čísla v cíli: jediný
+                    // analytický účet pod stejnou syntetikou (#225 D5).
+                    "proposeByPrefix": { "length": 3, "where": { "account_level": 4 } },
                     "standard": "accountChart",
                     "ensure": ["systemAccounts"],
                     "modeParameters": {

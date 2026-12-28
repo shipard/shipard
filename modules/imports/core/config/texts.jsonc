@@ -845,6 +845,21 @@
         "name:cs": "Položek se stejným kódem v cíli: {count} ({maps}). Schválí se podle návrhu. Pokračovat?",
         "name:en": "Entries with the same code in the target: {count} ({maps}). They will be approved as proposed. Continue?"
     },
+    "bulkSamePrefix.label": {
+        "name": "Approve “the only account under the synthetic account” proposals",
+        "name:cs": "Schválit návrhy „jediný účet pod syntetikou“",
+        "name:en": "Approve “the only account under the synthetic account” proposals"
+    },
+    "bulkSamePrefix.confirm": {
+        "name": "Entries with the only account under their synthetic account in the target: {count}. They will be approved as proposed. Continue?",
+        "name:cs": "Položek s jediným účtem pod svou syntetikou v cíli: {count}. Schválí se podle návrhu. Pokračovat?",
+        "name:en": "Entries with the only account under their synthetic account in the target: {count}. They will be approved as proposed. Continue?"
+    },
+    "bulkAllSamePrefix.confirm": {
+        "name": "Entries with the only account under their synthetic account in the target: {count} ({maps}). They will be approved as proposed. Continue?",
+        "name:cs": "Položek s jediným účtem pod svou syntetikou v cíli: {count} ({maps}). Schválí se podle návrhu. Pokračovat?",
+        "name:en": "Entries with the only account under their synthetic account in the target: {count} ({maps}). They will be approved as proposed. Continue?"
+    },
     "bulkAllUnused.confirm": {
         "name": "Entries unused in the converted period: {count} ({maps}). They will be approved as not converted. Continue?",
         "name:cs": "Položek nepoužitých v převáděném období: {count} ({maps}). Schválí se jako „nepřevádět“. Pokračovat?",

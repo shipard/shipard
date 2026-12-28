@@ -7,6 +7,7 @@ namespace Shipard\Module\Imports\Core\Maps;
 use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Database\RecordLineage;
+use Shipard\Module\Imports\Core\Areas\AreaStore;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Areas\ConvertTelling;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
@@ -328,6 +329,17 @@ final class EntryDecisions
                 (string) ($entry['source_key'] ?? ''),
             );
 
+        // Jediný záznam pod předponou klíče (#225 D5) — totéž pravidlo jako obnova map.
+        $area = $this->plan->area((string) ($map['area'] ?? ''));
+        $prefixTarget = !$policy->proposes() || $exists || $area === null ? null : PrefixProposals::load(
+            $this->targets,
+            $area,
+            (new AreaStore($this->db))->mode($area->id),
+            (string) $map['target_table'],
+            $this->store->sourceKindOf((int) $map['id']),
+            $this->config,
+        )->targetFor($candidate, (string) ($entry['source_key'] ?? ''));
+
         $proposal = ProposalRules::propose(
             $policy,
             // V oblasti, kterou převod nestaví, se „založit“ nenavrhuje (D86, D91).
@@ -337,6 +349,7 @@ final class EntryDecisions
             $exists,
             is_array($entry['create_values'] ?? null) && $entry['create_values'] !== [],
             $proposeUnused,
+            $prefixTarget,
         );
         // Vstupy založení patřily ke zrušenému rozhodnutí (D127).
         $this->store->updateEntry((int) $entry['id'], $proposal->columns() + [CreateInputs::COLUMN => null]);

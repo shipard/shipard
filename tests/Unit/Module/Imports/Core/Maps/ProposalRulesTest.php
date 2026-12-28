@@ -26,8 +26,44 @@ class ProposalRulesTest extends TestCase
         bool $exists = false,
         bool $createValues = false,
         bool $proposeUnused = true,
+        ?string $prefixTarget = null,
     ): Proposal {
-        return ProposalRules::propose($policy, $proposeCreate, $used, $candidate, $exists, $createValues, $proposeUnused);
+        return ProposalRules::propose($policy, $proposeCreate, $used, $candidate, $exists, $createValues, $proposeUnused, $prefixTarget);
+    }
+
+    /** Jediný záznam pod předponou klíče (#225 D5): za „stejný kód“, před „založit“. */
+    public function testPrefixTargetComesAfterTheSameCodeAndBeforeCreate(): void
+    {
+        $prefix = $this->propose(proposeCreate: true, candidate: '518200', createValues: true, prefixTarget: '518100');
+        $this->assertSame(EntryState::Proposed, $prefix->state);
+        $this->assertSame(EntryAction::Map, $prefix->action);
+        $this->assertSame('@518100', $prefix->targetRef);
+        $this->assertSame(EntryProposer::SamePrefix, $prefix->proposedBy);
+
+        // Přesná shoda kódu má přednost.
+        $same = $this->propose(candidate: '518200', exists: true, prefixTarget: '518100');
+        $this->assertSame('@518200', $same->targetRef);
+        $this->assertSame(EntryProposer::SameCode, $same->proposedBy);
+
+        // Nepoužitá hodnota se nepřevádí, i když pod předponou účet je.
+        $this->assertSame(EntryProposer::Unused, $this->propose(used: false, candidate: '518200', prefixTarget: '518100')->proposedBy);
+        // Nepřeváděná mapa nenavrhuje nic.
+        $this->assertEquals(Proposal::unmapped(), $this->propose(policy: MapPolicy::Skip, candidate: '518200', prefixTarget: '518100'));
+        // Bez jediného záznamu pod předponou jako dosud.
+        $this->assertSame(EntryProposer::Create, $this->propose(proposeCreate: true, candidate: '518200', createValues: true)->proposedBy);
+        $this->assertEquals(Proposal::unmapped(), $this->propose(candidate: '518200', prefixTarget: ''));
+    }
+
+    public function testPrefixProposalIsAHeuristicTheRefreshMayRecompute(): void
+    {
+        $this->assertTrue(EntryProposer::SamePrefix->isHeuristic());
+        $this->assertFalse(ProposalRules::isDecided(['state' => 'proposed', 'proposed_by' => 'samePrefix']));
+        $this->assertTrue(ProposalRules::isDecided(['state' => 'approved', 'proposed_by' => 'samePrefix']));
+        // Pravidlo D153 se na něj nevztahuje — zmizelý cíl je nález „cíl neexistuje“.
+        $this->assertFalse(ProposalRules::isStaleSameCode(
+            ['state' => 'approved', 'action' => 'map', 'target_ref' => '@518100', 'proposed_by' => 'samePrefix'],
+            true,
+        ));
     }
 
     public function testUnusedValueIsProposedToBeSkippedBeforeAnythingElse(): void

@@ -383,6 +383,11 @@ final class MapRefresher
         // záznamu rozhoduje člověk (D91).
         $proposeCreate = $definition->proposeCreate
             && ($area === null || $area->proposesCreate($this->areas->mode($area->id)));
+        // Kde se „založit“ nenavrhuje, smí oblast navrhnout jediný záznam
+        // pod předponou klíče (#225 D5) — kandidáti jedním dotazem na mapu.
+        $prefixes = $policy->proposes() && $area !== null
+            ? self::prefixes($this->targets, $area, $this->areas->mode($area->id), $definition->targetTable, $kind, $this->runtime(...))
+            : PrefixProposals::none();
         // O položkách oblasti rozhoduje první převáděný rok (etapa 3b):
         // obnova rozhodnutí zapisuje místo návrhu; zamčené oblasti je nechá.
         $derived = $area !== null && $area->decisions === PlanArea::DECISIONS_FIRST_YEAR;
@@ -446,7 +451,7 @@ final class MapRefresher
                 $values += $decide !== null ? $decide($value->key) : ($entry === null ? Proposal::unmapped()->columns() : []);
             } elseif ($entry === null || !ProposalRules::isDecided($entry) || ProposalRules::isStaleSameCode($entry, isset($stale[(int) $entry['id']]))) {
                 // Návrh maže i stopy schválení (`approved_by`, `approved_at`).
-                $values += $this->proposal($kind, $definition, $policy, $value, $values['create_values'] !== null, $proposeCreate)->columns();
+                $values += $this->proposal($kind, $definition, $policy, $value, $values['create_values'] !== null, $proposeCreate, $prefixes)->columns();
                 if ($entry !== null && isset($stale[(int) $entry['id']])) {
                     $reverted++;
                 }
@@ -565,23 +570,32 @@ final class MapRefresher
         }
         $table = $definition->targetTable;
         if (!isset($this->archives[$table])) {
-            if ($this->runtime === null) {
-                try {
-                    $this->runtime = ConfigRuntime::load($this->dsConfig->getDataSourceDir(), $this->dsConfig->getDefaultLanguage());
-                } catch (\Throwable) {
-                    // Bez zkompilované konfigurace jde říct jen, že tabulka stavy má.
-                    $this->runtime = false;
-                }
-            }
             $this->archives[$table] = SourceArchiveRules::tableHasArchive(
                 $this->targets->tables()[$table] ?? null,
-                $this->runtime === false ? null : $this->runtime,
+                $this->runtime(),
             );
         }
         $violations = SourceArchiveRules::violations($value, $table, $this->archives[$table]);
         if ($violations !== []) {
             throw new \LogicException("Map '{$definition->id}': " . implode('; ', $violations));
         }
+    }
+
+    /**
+     * Zkompilovaná konfigurace zdroje dat — sady stavů cílových tabulek.
+     * Čte se jednou a jen tehdy, když ji obnova potřebuje; bez ní (zdroj
+     * dat před `ds-upgrade`) platí výchozí stavy archivu a koše.
+     */
+    private function runtime(): ?ConfigRuntime
+    {
+        if ($this->runtime === null) {
+            try {
+                $this->runtime = ConfigRuntime::load($this->dsConfig->getDataSourceDir(), $this->dsConfig->getDefaultLanguage());
+            } catch (\Throwable) {
+                $this->runtime = false;
+            }
+        }
+        return $this->runtime === false ? null : $this->runtime;
     }
 
     /**
@@ -605,6 +619,19 @@ final class MapRefresher
         return $children === [] ? null : $children;
     }
 
+    /**
+     * Kandidáti návrhu podle předpony — konfigurace (sada stavů cíle) se
+     * čte jen u oblasti, která pravidlo má a ve způsobu, kde platí.
+     *
+     * @param \Closure(): ?ConfigRuntime $config
+     */
+    private static function prefixes(TargetTables $targets, PlanArea $area, AreaMode $mode, string $table, string $kind, \Closure $config): PrefixProposals
+    {
+        return $area->proposeByPrefix === null || $area->proposesCreate($mode)
+            ? PrefixProposals::none()
+            : PrefixProposals::load($targets, $area, $mode, $table, $kind, $config());
+    }
+
     /** @param bool $proposeCreate mapa „založit“ navrhuje a způsob oblasti to dovoluje */
     private function proposal(
         string $kind,
@@ -613,6 +640,7 @@ final class MapRefresher
         SourceValue $value,
         bool $hasCreateValues,
         bool $proposeCreate,
+        PrefixProposals $prefixes,
     ): Proposal
     {
         $used = $value->stats->usedInPeriod();
@@ -631,6 +659,8 @@ final class MapRefresher
             $exists,
             $hasCreateValues,
             $definition->proposeUnused,
+            // Předpona až po „stejný kód“: přesná shoda má přednost.
+            $exists ? null : $prefixes->targetFor($candidate, $value->key),
         );
     }
 

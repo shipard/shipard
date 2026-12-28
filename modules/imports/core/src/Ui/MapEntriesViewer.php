@@ -65,6 +65,9 @@ class MapEntriesViewer extends ImportsViewerBase
             } elseif ($id === 'action') {
                 $conditions[] = 'e.`action` = %s';
                 $params[] = $value;
+            } elseif ($id === 'proposed_by') {
+                $conditions[] = 'e.`proposed_by` = %s';
+                $params[] = $value;
             } elseif ($id === 'used_in_period' || $id === 'present') {
                 $conditions[] = 'e.`' . $id . '` = %i';
                 $params[] = $value === '1' ? 1 : 0;
@@ -274,6 +277,7 @@ class MapEntriesViewer extends ImportsViewerBase
             ['id' => 'targetMissing', 'label' => $this->text('filter.targetMissing', 'Target missing'), 'type' => 'select', 'keyword' => 'missing-target', 'options' => $this->yesNoOptions()],
             ['id' => 'state', 'label' => $this->columnLabel('state', 'State'), 'type' => 'select', 'keyword' => 'state', 'placement' => ViewerFilter::PLACEMENT_BAR, 'options' => $this->enumOptions(self::STATES)],
             ['id' => 'action', 'label' => $this->columnLabel('action', 'Action'), 'type' => 'select', 'keyword' => 'action', 'placement' => ViewerFilter::PLACEMENT_BAR, 'options' => $this->enumOptions(self::ACTIONS)],
+            ['id' => 'proposed_by', 'label' => $this->columnLabel('proposed_by', 'Proposed by'), 'type' => 'select', 'keyword' => 'proposed-by', 'options' => $this->enumOptions(self::PROPOSERS)],
             ['id' => 'used_in_period', 'label' => $this->columnLabel('used_in_period', 'Used in the period'), 'type' => 'select', 'keyword' => 'used', 'options' => $this->yesNoOptions()],
             ['id' => 'present', 'label' => $this->columnLabel('present', 'In the snapshot'), 'type' => 'select', 'keyword' => 'present', 'options' => $this->yesNoOptions()],
         ];
@@ -759,9 +763,25 @@ class MapEntriesViewer extends ImportsViewerBase
                 ? $this->text('reason.unusedSince', 'Unused in the converted period (last used {date})', ['date' => (string) $this->formatDate($stats->lastUseTotal)])
                 : $this->text('reason.neverUsed', 'Never used in the source'),
             EntryProposer::SameCode => $this->text('reason.sameCode', 'Same code in the target'),
+            EntryProposer::SamePrefix => $this->samePrefixReason($row),
             EntryProposer::Create => $this->text('reason.create', 'Missing in the target — to be created from the source'),
             default => trim((string) ($row['reason'] ?? '')),
         };
+    }
+
+    /**
+     * Důvod návrhu „jediný záznam pod předponou“ (#225 D5) — předponu dává
+     * pravidlo oblasti mapy a kandidát položky („Jediný účet pod 518“).
+     *
+     * @param array<string, mixed> $row
+     */
+    private function samePrefixReason(array $row): string
+    {
+        $length = $this->plan()->area((string) ($row['area'] ?? ''))?->proposeByPrefix?->length;
+        $candidate = (string) ($row['same_code_candidate'] ?? '');
+        return $length === null || $candidate === ''
+            ? $this->text('reason.samePrefixPlain', 'The only account under the same synthetic account')
+            : $this->text('reason.samePrefix', 'The only account under {prefix}', ['prefix' => mb_substr($candidate, 0, $length)]);
     }
 
     /** @param array<string, mixed> $row */

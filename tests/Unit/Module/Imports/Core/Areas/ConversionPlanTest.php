@@ -826,6 +826,50 @@ class ConversionPlanTest extends TestCase
         }
     }
 
+    /** Návrh podle předpony klíče (#225 D5): tvar pravidla, jeho místo a sloupce podmínky. */
+    public function testProposeByPrefixIsReadAndFollowsTheRules(): void
+    {
+        $planOf = static fn (array $area): ConversionPlan => ConversionPlan::fromArray(['steps' => [self::step('chart', [], [$area])]]);
+        $accounts = static fn (mixed $rule, array $extra = []): array => self::area('accounts', 'economy_accounting_accounts', ['proposeByPrefix' => $rule] + $extra);
+
+        $plan = $planOf($accounts(['length' => 3, 'where' => ['account_level' => 4]]));
+        $rule = $plan->area('accounts')?->proposeByPrefix;
+        $this->assertSame(3, $rule?->length);
+        $this->assertSame(['account_level' => 4], $rule?->where);
+        $this->assertSame([], ConversionPlanRules::violations($plan, self::tables()));
+        // Filtr modulů staví oblast znovu — pravidlo s ní zůstává.
+        $this->assertSame(3, $plan->visibleFor([])->area('accounts')?->proposeByPrefix?->length);
+        $this->assertNull($planOf(self::area('accounts', 'economy_accounting_accounts'))->area('accounts')?->proposeByPrefix);
+
+        foreach ([
+            'must be an object' => 3,
+            "has unknown keys: column" => ['length' => 3, 'column' => 'number'],
+            "needs 'length' between 1 and 20" => ['length' => 0],
+            "needs 'length' between 1 and 20 " => ['where' => ['account_level' => 4]],
+            "'where' must be an object" => ['length' => 3, 'where' => ['account_level']],
+            "'where' must map column names" => ['length' => 3, 'where' => ['account_level' => [4]]],
+        ] as $message => $invalid) {
+            try {
+                $planOf($accounts($invalid));
+                $this->fail("proposeByPrefix must be refused: {$message}");
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString("area 'accounts': 'proposeByPrefix'", $e->getMessage());
+                $this->assertStringContainsString(trim($message), $e->getMessage());
+            }
+        }
+
+        // Sloupec podmínky musí tabulka mít.
+        $this->assertContains(
+            "Conversion plan: proposeByPrefix of the area 'accounts': 'nope' is not a column of 'economy_accounting_accounts'",
+            ConversionPlanRules::violations($planOf($accounts(['length' => 3, 'where' => ['nope' => 1]])), self::tables()),
+        );
+        // Oblast bez mapy cíle nenavrhuje.
+        $this->assertContains(
+            "Conversion plan: area 'accounts' has proposeByPrefix, but only a table area with a map proposes targets",
+            ConversionPlanRules::structure($planOf($accounts(['length' => 3], ['fromSource' => false, 'standard' => 'accountChart']))),
+        );
+    }
+
     public function testTreeColumnIsANullableReferenceToTheTableOfTheArea(): void
     {
         $column = static fn (string $id, ?string $reference, bool $nullable = true): array => ['id' => $id, 'name' => $id, 'type' => 'int', 'nullable' => $nullable]

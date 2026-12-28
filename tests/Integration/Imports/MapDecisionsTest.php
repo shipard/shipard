@@ -20,6 +20,7 @@ use Shipard\Core\Viewer\Detail\DetailContent;
 use Shipard\Module\Imports\Core\Actions\ApproveCreateAction;
 use Shipard\Module\Imports\Core\Actions\ApproveEntryAction;
 use Shipard\Module\Imports\Core\Actions\ApproveSameCodeAction;
+use Shipard\Module\Imports\Core\Actions\ApproveSamePrefixAction;
 use Shipard\Module\Imports\Core\Actions\ApproveUnusedAction;
 use Shipard\Module\Imports\Core\Actions\RefreshMapsAction;
 use Shipard\Module\Imports\Core\Actions\ResetEntryAction;
@@ -31,6 +32,7 @@ use Shipard\Module\Imports\Core\Maps\MapStore;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Texts;
 use Shipard\Module\Imports\Core\Ui\LineageDetailExtension;
+use Shipard\Module\Imports\Core\Ui\MapEntriesViewer;
 use Shipard\Module\Test\ImportConnector\TestSystemConnector;
 use Shipard\Module\Test\ImportConnector\WithOwnerAmongPersons;
 
@@ -496,6 +498,106 @@ class MapDecisionsTest extends ImportMapsTestCase
         $refused = $this->gateway(MapStore::ENTRIES)->saveDocument(['id' => $other, 'action' => 'create']);
         $this->assertFalse($refused->isSuccess());
         $this->assertSame(['action', 'create_unavailable'], [$refused->getValidation()->getErrors()[0]->column, $refused->getValidation()->getErrors()[0]->code]);
+    }
+
+    // ── Návrh podle syntetiky (#225 D5) ────────────────────────────────────
+
+    /**
+     * Účet zdroje bez stejného čísla v cíli dostane návrh na jediný živý
+     * analytický účet pod stejnou syntetikou — jen kde se „založit“
+     * nenavrhuje. Syntetika `9Z1` v žádné osnově není, takže kandidáty
+     * dává jen test.
+     */
+    public function testTheOnlyAccountUnderTheSyntheticAccountIsProposedWhereNothingIsCreated(): void
+    {
+        $source = '9Z1' . $this->prefix;
+        $this->loadSnapshot('converter.sql', ["'321{p}'" => "'{$source}'"]);
+        $target = fn (string $suffix, array $extra = []): int => $this->db->insertRow(self::ACCOUNTS, $extra + [
+            'number' => $source . $suffix, 'name' => 'Target ' . $suffix, 'account_level' => 4,
+            'g1' => '9', 'g2' => '9Z', 'g3' => '9Z1', 'docState' => 40, 'docStateMain' => 3,
+        ]);
+        $state = function (int $id, int $docState, int $main): void {
+            $this->db->updateWhere(self::ACCOUNTS, ['docState' => $docState, 'docStateMain' => $main], '[id] = %i', $id);
+        };
+        $proposal = function (): string {
+            $this->refresher()->refresh($this->code);
+            return $this->decisions(TestSystemConnector::MAP_ACCOUNTS)['9Z1'];
+        };
+        $a = $target('A');
+        // Syntetický účet (jiná úroveň) kandidát není.
+        $target('S', ['account_level' => 3]);
+
+        // Nerozhodnutá oblast i způsob „ze zdroje“: účet má vzniknout, ne splynout s jiným.
+        $this->assertSame('proposed/create/-/create', $proposal());
+        $this->areaModes()->change('accounts', AreaMode::Source, self::USER);
+        $this->assertSame('proposed/create/-/create', $proposal());
+
+        // Ručně (a výchozí Shipardu): jediný analytický účet pod 9Z1.
+        $this->areaModes()->change('accounts', AreaMode::Manual, self::USER);
+        $this->assertSame('proposed/map/@9Z1A/samePrefix', $proposal());
+        // Stejný kód má přednost před předponou; nepoužitý účet se nepřevádí.
+        $this->assertSame('proposed/skip/-/unused', $this->decisions(TestSystemConnector::MAP_ACCOUNTS)['799']);
+
+        // Dva živé účty pod syntetikou — není z čeho vybrat. Archiv ani koš se nepočítají.
+        $b = $target('B');
+        $this->assertSame('unmapped/-/-/-', $proposal());
+        $state($b, 70, 5);
+        $this->assertSame('proposed/map/@9Z1A/samePrefix', $proposal());
+        $state($b, 90, 4);
+        $this->assertSame('proposed/map/@9Z1A/samePrefix', $proposal());
+        // Jediný živý účet v archivu — návrh na archivovaný účet nevznikne.
+        $state($a, 70, 5);
+        $this->assertSame('unmapped/-/-/-', $proposal());
+        $state($a, 40, 3);
+
+        // Řádek, který převod založil z téže položky, kandidát není.
+        $this->db->updateWhere(self::ACCOUNTS, ['source_kind' => 'import.' . TestSystemConnector::KIND, 'source_ref' => $source], '[id] = %i', $a);
+        $this->assertSame('unmapped/-/-/-', $proposal());
+        $this->db->updateWhere(self::ACCOUNTS, ['source_kind' => null, 'source_ref' => null], '[id] = %i', $a);
+        $this->assertSame('proposed/map/@9Z1A/samePrefix', $proposal());
+
+        // Stejné číslo v cíli vyhrává.
+        $same = $target('');
+        $this->assertSame('proposed/map/@9Z1/sameCode', $proposal());
+        $this->db->deleteWhere(self::ACCOUNTS, '[id] = %i', $same);
+        $this->assertSame('proposed/map/@9Z1A/samePrefix', $proposal());
+
+        $mapId = (int) $this->map(TestSystemConnector::MAP_ACCOUNTS)['id'];
+        // Viewer položek: filtr podle navrhovatele a důvod se syntetikou.
+        $viewer = new MapEntriesViewer($this->db, MapStore::ENTRIES);
+        $viewer->setConfig($this->config);
+        $viewer->setDsConfig($this->dsConfig);
+        $viewer->setLanguage('cs');
+        $viewer->setTables($this->tables);
+        $rows = $viewer->selectRows($source, [['id' => 'map', 'value' => (string) $mapId], ['id' => 'proposed_by', 'value' => 'samePrefix']], 0);
+        $this->assertSame([$source], array_column($rows, 'source_key'));
+        $this->assertSame('Jediný účet pod 9Z1', $viewer->renderGridRow($rows[0])['cells']['reason']);
+        $this->assertSame([], $viewer->selectRows($source, [['id' => 'map', 'value' => (string) $mapId], ['id' => 'proposed_by', 'value' => 'sameCode']], 0));
+
+        // Hromadné schválení na mapě i na zdroji; potvrzení říká počet.
+        $sourceId = (int) $this->sourceRow($this->code)['id'];
+        $this->assertTrue($this->isAvailable(ApproveSamePrefixAction::class, RawRegistry::SOURCES, $sourceId));
+        $confirm = (string) (new ApproveSamePrefixAction())->describe(MapStore::MAPS, $this->row(MapStore::MAPS, $mapId), $this->detailContext(MapStore::MAPS))->confirm;
+        // Další účty fixtury mohou mít jediný účet pod syntetikou v osnově zdroje dat testu.
+        $proposed = count(array_filter($this->decisions(TestSystemConnector::MAP_ACCOUNTS), static fn (string $decision): bool => str_ends_with($decision, '/samePrefix')));
+        $this->assertStringContainsString("jediným účtem pod svou syntetikou v cíli: {$proposed}.", $confirm);
+        $this->assertSame(RecordActionResult::SUCCESS, $this->runAction(ApproveSamePrefixAction::class, MapStore::MAPS, $mapId)->level);
+        $this->assertSame('approved/map/@9Z1A/samePrefix', $this->decisions(TestSystemConnector::MAP_ACCOUNTS)['9Z1']);
+        $this->assertFalse($this->isAvailable(ApproveSamePrefixAction::class, MapStore::MAPS, $mapId));
+        $this->assertFalse($this->isAvailable(ApproveSamePrefixAction::class, RawRegistry::SOURCES, $sourceId));
+
+        // Schválení je rozhodnutí: druhý účet pod syntetikou ho nemění a zmizelý
+        // cíl obnova nevrací (D153 platí jen pro „stejný kód“) — hlásí ho nález.
+        $state($b, 40, 3);
+        $this->assertSame('approved/map/@9Z1A/samePrefix', $proposal());
+        $state($a, 90, 4);
+        $this->assertSame('approved/map/@9Z1A/samePrefix', $proposal());
+        $missing = $this->store->targetMissingIds($mapId, $this->targets()->targetMissingCondition(self::ACCOUNTS, 'e'));
+        $this->assertArrayHasKey($this->entryId(TestSystemConnector::MAP_ACCOUNTS, '9Z1'), $missing);
+
+        // Zrušení rozhodnutí navrhuje týmž pravidlem jako obnova: teď jediný živý účet B.
+        $this->assertSame(RecordActionResult::SUCCESS, $this->runAction(ResetEntryAction::class, MapStore::ENTRIES, $this->entryId(TestSystemConnector::MAP_ACCOUNTS, '9Z1'))->level);
+        $this->assertSame('proposed/map/@9Z1B/samePrefix', $this->decisions(TestSystemConnector::MAP_ACCOUNTS)['9Z1']);
     }
 
     // ── Mapa ───────────────────────────────────────────────────────────────

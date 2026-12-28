@@ -51,7 +51,8 @@ final class ProposalRules
 
     /**
      * Návrh pro položku bez rozhodnutí, v pořadí U6: nepoužito v období →
-     * stejný kód v cíli → založit v cíli → nezmapováno. U nepřeváděné mapy
+     * stejný kód v cíli → jediný záznam pod předponou klíče (#225 D5) →
+     * založit v cíli → nezmapováno. U nepřeváděné mapy
      * se nenavrhuje nic — statistika zůstává podkladem pro rozhodnutí.
      * Mapa bez návrhu „nepoužito“ ({@see \Shipard\Module\Imports\Core\Connector\MapDefinition::$proposeUnused})
      * první krok přeskočí.
@@ -61,6 +62,9 @@ final class ProposalRules
      * @param bool $candidateExists kandidát v cílové tabulce existuje
      * @param bool $hasCreateValues konektor dodal hodnoty pro založení
      * @param bool $proposeUnused mapa navrhuje „nepřevádět“ u nepoužitých hodnot
+     * @param string|null $prefixTarget klíč jediného živého záznamu cíle pod
+     *        předponou kandidáta ({@see PrefixProposals::targetFor()});
+     *        `null` = mapa pravidlo nemá, nebo takový záznam není
      */
     public static function propose(
         MapPolicy $policy,
@@ -70,6 +74,7 @@ final class ProposalRules
         bool $candidateExists,
         bool $hasCreateValues,
         bool $proposeUnused = true,
+        ?string $prefixTarget = null,
     ): Proposal {
         if (!$policy->proposes()) {
             return Proposal::unmapped();
@@ -79,6 +84,9 @@ final class ProposalRules
         }
         if ($candidate !== null && $candidate !== '' && $candidateExists) {
             return new Proposal(EntryState::Proposed, EntryAction::Map, '@' . $candidate, EntryProposer::SameCode);
+        }
+        if ($prefixTarget !== null && $prefixTarget !== '') {
+            return new Proposal(EntryState::Proposed, EntryAction::Map, '@' . $prefixTarget, EntryProposer::SamePrefix);
         }
         if ($proposeCreate && $hasCreateValues) {
             return new Proposal(EntryState::Proposed, EntryAction::Create, null, EntryProposer::Create);

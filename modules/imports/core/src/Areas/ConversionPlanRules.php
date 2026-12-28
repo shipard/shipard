@@ -181,6 +181,9 @@ final class ConversionPlanRules
                 } elseif ($area->requiredReferences !== []) {
                     $violations[] = "Conversion plan: area '{$area->id}' has requiredReferences, but it is not a records area";
                 }
+                if ($area->proposeByPrefix !== null && ($area->kind !== PlanArea::KIND_TABLE || !$area->fromSource)) {
+                    $violations[] = "Conversion plan: area '{$area->id}' has proposeByPrefix, but only a table area with a map proposes targets";
+                }
                 if ($area->treeColumn !== null && ($area->kind !== PlanArea::KIND_TABLE || !$area->allowsSourceMode())) {
                     $violations[] = "Conversion plan: area '{$area->id}' has treeColumn, but only a table area filled from the source may be a tree";
                 }
@@ -370,11 +373,29 @@ final class ConversionPlanRules
                 array_push($violations, ...self::childViolations($area, $child, $tables, $documentTables));
             }
             if ($table !== null) {
+                array_push($violations, ...self::prefixViolations($area, $table));
                 array_push($violations, ...self::treeViolations($area, $table));
                 array_push($violations, ...self::previewTableViolations($area, $table, $tables));
             }
         }
         return self::namingModules($violations, $plan);
+    }
+
+    /**
+     * Návrh podle předpony klíče (#225 D5) proti definici tabulky oblasti:
+     * sloupce podmínky `where` musí tabulka mít.
+     *
+     * @return list<string>
+     */
+    private static function prefixViolations(PlanArea $area, TableDefinition $table): array
+    {
+        $violations = [];
+        foreach (array_keys($area->proposeByPrefix?->where ?? []) as $column) {
+            if (self::column($table, (string) $column) === null) {
+                $violations[] = "Conversion plan: proposeByPrefix of the area '{$area->id}': '{$column}' is not a column of '{$area->table}'";
+            }
+        }
+        return $violations;
     }
 
     /**
