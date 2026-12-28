@@ -46,6 +46,13 @@ final class RecordActionInput
         return is_string($value) ? $value : null;
     }
 
+    /** Hodnota pole `lookup` (id záznamu) nebo celočíselného pole `number`; jinak `null`. */
+    public function int(string $field): ?int
+    {
+        $value = $this->values[$field] ?? null;
+        return is_int($value) ? $value : null;
+    }
+
     public function bool(string $field): bool
     {
         return ($this->values[$field] ?? false) === true;

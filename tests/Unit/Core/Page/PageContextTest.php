@@ -33,7 +33,22 @@ final class PageContextTest extends TestCase
         $this->tearDownUiExtensionFixtures();
     }
 
-    private function context(bool $isAdmin, bool $withExtensions = true): PageContext
+    public function testChoiceCellIsOfferedOnlyToTheUserWhoMayRunTheAction(): void
+    {
+        $lookup = ['table' => 'test_targets'];
+        $args = [self::UI_TABLE, 7, 'test.uiExtensions.ping', 'target', $lookup];
+
+        $cell = $this->context(isAdmin: false)->choiceCell(...$args);
+        $this->assertSame('test.uiExtensions.ping', $cell['choice']['action']['id']);
+        $this->assertSame(['table' => self::UI_TABLE, 'recordId' => 7], $cell['choice']['action']['target']);
+
+        // Akce jen pro správce, zdroj dat jen ke čtení, stránka bez rozšíření.
+        $this->assertNull($this->context(isAdmin: false)->choiceCell(self::UI_TABLE, 7, 'test.uiExtensions.purge', 'target', $lookup));
+        $this->assertNull($this->context(isAdmin: true, readOnly: true)->choiceCell(...$args));
+        $this->assertNull($this->context(isAdmin: true, withExtensions: false)->choiceCell(...$args));
+    }
+
+    private function context(bool $isAdmin, bool $withExtensions = true, bool $readOnly = false): PageContext
     {
         return new PageContext(
             pageId: 'test.pages.demo',
@@ -43,6 +58,7 @@ final class PageContextTest extends TestCase
             userId: 1,
             isAdmin: $isAdmin,
             extensions: $withExtensions ? $this->uiExtensionsOf() : null,
+            readOnly: $readOnly,
         );
     }
 

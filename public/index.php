@@ -368,7 +368,7 @@ function dispatch(
 		'app'     => dispatchApp($route, $auth, $db, $resolved->config, $tables, $resolved->isPathAddressed(), $resolved->state->getEffectiveState(), $serverConfig, $resolved->state->isCronEnabled()),
 		'form'    => dispatchForm($route, $request, $auth, $tables, $db, $formRegistry ?? new FormRegistry(), $configRuntime, $modulePathResolver, $documentRegistry ?? new \Shipard\Core\Document\DocumentRegistry(), resolveLanguage($request, $resolved->config), $resolved->config, $lookupRegistry ?? new LookupRegistry(), $documentEventDispatcher),
 		'lookup'  => dispatchLookup($route, $request, $auth, $tables, $db, $lookupRegistry ?? new LookupRegistry(), $configRuntime),
-		'viewer'  => dispatchViewer($route, $request, $auth, $viewerRegistry, $tables, $db, $configRuntime, resolveLanguage($request, $resolved->config), $documentRegistry, $resolved->config, $modulePathResolver, $serverConfig),
+		'viewer'  => dispatchViewer($route, $request, $auth, $viewerRegistry, $tables, $db, $configRuntime, resolveLanguage($request, $resolved->config), $documentRegistry, $resolved->config, $modulePathResolver, $serverConfig, $resolved->isReadOnly()),
 		'mail'    => dispatchMail($route, $request, $auth, $tables, $db, $resolved, $documentRegistry ?? new \Shipard\Core\Document\DocumentRegistry(), $configRuntime, $documentEventDispatcher),
 		'senderRules' => dispatchSenderRules($route, $request, $auth, $tables, $db, $resolved, $documentRegistry ?? new \Shipard\Core\Document\DocumentRegistry(), $configRuntime, $documentEventDispatcher),
 		'registry' => dispatchRegistry($route, $request, $auth, $tables, $db, $resolved, $documentRegistry ?? new \Shipard\Core\Document\DocumentRegistry(), $configRuntime),
@@ -391,7 +391,7 @@ function dispatch(
 		'assets' => dispatchAssets($route, $request, $db, $configRuntime, $resolved, $documentRegistry, $tables, $documentEventDispatcher),
 		'docs'    => dispatchDocs($route, $request, $db, $configRuntime, $resolved, $documentRegistry, $tables, $documentEventDispatcher),
 		'miniApps' => dispatchMiniApps($route, $request, $auth, $db, $configRuntime, $resolved->config, resolveLanguage($request, $resolved->config), $documentRegistry, $tables, $documentEventDispatcher),
-		'pages' => dispatchPages($route, $auth, $db, $viewerRegistry, $configRuntime, $resolved->config, $serverConfig, resolveLanguage($request, $resolved->config), $tables),
+		'pages' => dispatchPages($route, $auth, $db, $viewerRegistry, $configRuntime, $resolved->config, $serverConfig, resolveLanguage($request, $resolved->config), $tables, $resolved->isReadOnly()),
 		'recordAction' => dispatchRecordAction($route, $request, $auth, $tables, $db, $viewerRegistry, $configRuntime, $resolved->config, $serverConfig, resolveLanguage($request, $resolved->config), $documentRegistry, $documentEventDispatcher, $resolved->isPathAddressed()),
 		'bank'    => dispatchBank($route, $request, $auth, $tables, $db, $resolved, $configRuntime, $documentRegistry ?? new \Shipard\Core\Document\DocumentRegistry(), $documentEventDispatcher, $journalEventDispatcher, $openItemLookup, $journalContributors),
 		'personsRegistry' => dispatchPersonsRegistry($route, $request, $tables, $db, $configRuntime, $resolved, $documentRegistry ?? new \Shipard\Core\Document\DocumentRegistry(), $serverConfig),
@@ -1326,6 +1326,7 @@ function dispatchPages(
 	?ServerConfig $serverConfig,
 	string $language,
 	array $tables = [],
+	bool $readOnly = false,
 ): Response {
 	// Kontext se staví až po kontrole práv v controlleru.
 	$contextFactory = static fn (string $pageId): \Shipard\Core\Page\PageContext => new \Shipard\Core\Page\PageContext(
@@ -1339,6 +1340,7 @@ function dispatchPages(
 		$auth->isAdmin,
 		$serverConfig,
 		$viewerRegistry->uiExtensions(),
+		$readOnly,
 	);
 
 	$registry = \Shipard\Core\Page\PageRegistry::fromConfig($configRuntime);
@@ -2076,6 +2078,7 @@ function dispatchViewer(
 	?\Shipard\Core\Config\DataSourceConfig $dsConfig = null,
 	?ModulePathResolver $modulePathResolver = null,
 	?ServerConfig $serverConfig = null,
+	bool $readOnly = false,
 ): Response {
 	$ctrl     = new ViewerController();
 	$viewerId = $route->table ?? '';
@@ -2089,7 +2092,8 @@ function dispatchViewer(
 
 	return match ($route->action) {
 		'meta'   => $ctrl->meta($viewerId, $auth, $registry, $tables, $db, $config, $language),
-		'rows'   => $ctrl->rows($viewerId, $request, $auth, $registry, $tables, $db, $config, $language),
+		'rows'   => $ctrl->rows($viewerId, $request, $auth, $registry, $tables, $db, $config, $language, $readOnly),
+		'row'    => $ctrl->row($viewerId, (int) $route->id, $request, $auth, $registry, $tables, $db, $config, $language, $readOnly),
 		'detail' => $ctrl->detail($viewerId, (int) $route->id, $auth, $registry, $tables, $db, $config, $language, $documentRegistry, $dsConfig, $prints, $serverConfig),
 		default  => Response::error('INTERNAL_ERROR', "Unknown viewer action: {$route->action}", 500),
 	};

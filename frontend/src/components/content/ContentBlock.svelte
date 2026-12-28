@@ -27,6 +27,8 @@
   import TableScroll from '../ui/TableScroll.svelte';
   import MarkdownView from '../ui/MarkdownView.svelte';
   import Button from '../ui/Button.svelte';
+  import ChoiceCell from '../ui/ChoiceCell.svelte';
+  import { cellWithOverride, choiceAriaLabel, isChoiceCell, rowLabelOf } from '../ui/choiceCell.js';
   import { resolveIcon, iconCopy, iconConfirm } from '../../icons.js';
   import { t } from '../../i18n/index.js';
   import { contentActionButtons } from './contentActions.js';
@@ -35,6 +37,24 @@
   let { block = null, onAction = null, isBusy = null, other = undefined } = $props();
 
   const actionButtons = $derived(contentActionButtons(block, typeof onAction === 'function'));
+
+  // Výběr v buňce tabulky (#225 D9): akce vrací novou podobu buňky
+  // (`choice` výsledku) a řádek se překreslí na místě — zůstává, dokud
+  // hostitel nepošle nový blok. Nový blok místní náhrady zahodí.
+  let choiceOverrides = $state({});
+  let seenBlock = block;
+  $effect(() => {
+    if (block !== seenBlock) {
+      seenBlock = block;
+      choiceOverrides = {};
+    }
+  });
+
+  function choiceDone(rowIndex, columnId, data) {
+    if (data?.choice) {
+      choiceOverrides = { ...choiceOverrides, [`${rowIndex}:${columnId}`]: data.choice };
+    }
+  }
 
   // Blok `code` s `copy: true` (#191 D41): tlačítko vloží do schránky přesně
   // `text` bloku. Bez `navigator.clipboard` (nezabezpečený kontext) se
@@ -61,7 +81,7 @@
 
 {:else if block?.type === 'table'}
   <TableScroll>
-    <table class="shpd-content__table">
+    <table class="shpd-content__table" data-choice-scope>
       <thead>
         <tr>
           {#each block.columns ?? [] as col (col.id)}
@@ -80,7 +100,7 @@
           <!-- row._class (error | total | muted) — klasifikace řádku od
                backendu: chybové a součtové řádky účetního deníku,
                tlumené plánované řádky (odpisy majetku). -->
-          {#each block.rows ?? [] as row}
+          {#each block.rows ?? [] as row, rowIndex}
             <tr
               class:shpd-content__tr--error={row._class === 'error'}
               class:shpd-content__tr--total={row._class === 'total'}
@@ -90,8 +110,16 @@
                    akci řádku (typicky open_detail dokladu). Bez
                    onAction (read-only modal, formulář) zůstává prostý text. -->
               {#each block.columns ?? [] as col (col.id)}
+                {@const cell = cellWithOverride(row, rowIndex, col.id, choiceOverrides)}
                 <td class="shpd-content__td" class:shpd-content__td--num={col.align === 'right'}>
-                  {#if col.link && row._action && onAction}
+                  {#if isChoiceCell(cell)}
+                    <!-- Výběr v buňce (#225 D9): zavolá akci záznamu sám. -->
+                    <ChoiceCell
+                      choice={cell.choice}
+                      label={choiceAriaLabel(col.label, rowLabelOf(row, block.columns))}
+                      onDone={(data) => choiceDone(rowIndex, col.id, data)}
+                    />
+                  {:else if col.link && row._action && onAction}
                     <button type="button" class="shpd-content__cell-link" onclick={() => onAction(row._action)}>
                       {row[col.id] ?? '—'}
                     </button>

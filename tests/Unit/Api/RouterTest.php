@@ -82,6 +82,21 @@ class RouterTest extends TestCase
 		$this->assertSame('economy.salesRegistration.uploadCertificate', $result->key);
 	}
 
+	// Jeden řádek gridu (#225 D9)
+	public function testViewerSingleGridRow(): void
+	{
+		$result = $this->router->resolve('/api/v1/_ui/viewer/imports.core.mapEntries/rows/15', 'GET');
+
+		$this->assertInstanceOf(Route::class, $result);
+		$this->assertRoute($result, 'viewer', 'row', 'imports.core.mapEntries', 15);
+
+		$zero = $this->router->resolve('/api/v1/_ui/viewer/imports.core.mapEntries/rows/0', 'GET');
+		$this->assertInstanceOf(Response::class, $zero);
+
+		$rows = $this->router->resolve('/api/v1/_ui/viewer/imports.core.mapEntries/rows', 'GET');
+		$this->assertRoute($rows, 'viewer', 'rows', 'imports.core.mapEntries');
+	}
+
 	// Popis dialogu živé akce (#225 D1)
 	public function testRecordActionDescribePost(): void
 	{

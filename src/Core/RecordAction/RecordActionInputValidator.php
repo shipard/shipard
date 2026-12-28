@@ -166,6 +166,13 @@ final class RecordActionInputValidator
                 }
                 $option = $field->optionValue($raw);
                 return $option !== null ? [$option, null] : [null, self::NOT_IN_OPTIONS];
+
+            case RecordActionField::LOOKUP:
+                // Jen celé kladné id (#225 D9); z JSON smí přijít i jako text.
+                if (is_string($raw) && preg_match('/^[1-9]\d{0,17}$/', $raw) === 1) {
+                    $raw = (int) $raw;
+                }
+                return is_int($raw) && $raw > 0 ? [$raw, null] : [null, self::INVALID_VALUE];
         }
 
         return [null, self::INVALID_VALUE];

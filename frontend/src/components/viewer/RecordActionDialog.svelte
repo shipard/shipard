@@ -36,6 +36,7 @@
   import Checkbox from '../ui/Checkbox.svelte';
   import Select from '../ui/Select.svelte';
   import Notice from '../ui/Notice.svelte';
+  import LookupInput from '../ui/LookupInput.svelte';
   import SegmentedControl from '../ui/SegmentedControl.svelte';
   import SectionHeading from '../ui/SectionHeading.svelte';
   import ContentBlock from '../content/ContentBlock.svelte';
@@ -68,6 +69,10 @@
 
   // Živý dialog: poslední popis od serveru (dokud žádný nepřišel, platí
   // popis z detailu), běžící požadavek a jeho chyba.
+  // Popis vybraného záznamu polí `lookup` (#225 D9) — výchozí dává server,
+  // další si pole doplní výběrem.
+  let resolvedOf = $state({});
+
   let liveDialog = $state(null);
   let livePending = $state(false);
   let liveError = $state(null);
@@ -141,6 +146,9 @@
       reset();
       values = initialValues(dialogFields(action), new Date(), appInfoStore.timeZone);
       seen = seenTypes({}, dialogFields(action));
+      resolvedOf = Object.fromEntries(
+        dialogFields(action).filter((field) => field.type === 'lookup' && field.resolved).map((field) => [field.id, field.resolved]),
+      );
     } else {
       reset();
     }
@@ -306,6 +314,16 @@
               id={inputId}
               bind:value={() => shown(field, null), (v) => change(field, v)}
               options={field.options ?? []}
+              required={field.required ?? false}
+              disabled={off}
+              {error}
+            />
+          {:else if field.type === 'lookup'}
+            <LookupInput
+              id={inputId}
+              bind:value={() => shown(field, null), (v) => change(field, v)}
+              bind:resolved={() => resolvedOf[field.id] ?? null, (r) => { resolvedOf[field.id] = r; }}
+              lookup={field.lookup}
               required={field.required ?? false}
               disabled={off}
               {error}

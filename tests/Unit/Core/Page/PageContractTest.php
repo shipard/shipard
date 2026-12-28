@@ -277,7 +277,25 @@ final class PageContractTest extends TestCase
                 "body.items[0].action.kind 'open_form' is not allowed here",
             ],
             'items not a list' => [new PageCardBody(items: ['a' => new PageItem('i', 'Item')]), 'body.items must be a list'],
+            'choice without an action' => [
+                new PageCardBody(content: ['type' => 'table', 'columns' => [['id' => 'account', 'label' => 'Account']], 'rows' => [
+                    ['account' => ['choice' => ['field' => 'account', 'lookup' => ['table' => 'test_targets']]]],
+                ]]),
+                'body.content: table rows[0].account: choice needs an action with an id',
+            ],
         ];
+    }
+
+    public function testTableCellMayCarryAChoice(): void
+    {
+        $cell = \Shipard\Core\Viewer\ChoiceCell::cell('test.pages.choose', 'test_rows', 7, 'account', ['table' => 'test_targets']);
+        $body = PageContract::cardBody(new PageCardBody(content: [
+            'type' => 'table',
+            'columns' => [['id' => 'account', 'label' => 'Account']],
+            'rows' => [['account' => $cell]],
+        ]));
+
+        $this->assertSame($cell, $body['content']['rows'][0]['account']);
     }
 
     #[DataProvider('brokenBodies')]

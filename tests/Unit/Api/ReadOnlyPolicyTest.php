@@ -48,7 +48,7 @@ class ReadOnlyPolicyTest extends TestCase
 			['crud', 'list', $allow], ['crud', 'show', $allow], ['crud', 'docStateOptions', $allow],
 			['crud', 'create', $d403], ['crud', 'update', $d403], ['crud', 'patch', $d403], ['crud', 'delete', $d403],
 			// viewer / form / lookup / attachment
-			['viewer', 'meta', $allow], ['viewer', 'rows', $allow], ['viewer', 'detail', $allow],
+			['viewer', 'meta', $allow], ['viewer', 'rows', $allow], ['viewer', 'row', $allow], ['viewer', 'detail', $allow],
 			['form', 'meta', $allow], ['form', 'subtable', $allow], ['form', 'attachmentPreview', $allow],
 			['form', 'save', $d403], ['form', 'recalculate', $d403], ['form', 'subtableMove', $d403],
 			['form', 'subtableDelete', $d403],

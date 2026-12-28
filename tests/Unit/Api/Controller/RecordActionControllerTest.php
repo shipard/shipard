@@ -16,6 +16,7 @@ use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Database\TableDefinition;
 use Shipard\Core\Module\ModuleDefinition;
 use Shipard\Core\Module\ModuleUiExtensions;
+use Shipard\Module\Test\UiExtensions\FixtureChoiceAction;
 use Shipard\Module\Test\UiExtensions\FixtureContentAction;
 use Shipard\Module\Test\UiExtensions\FixtureDialogAction;
 use Shipard\Module\Test\UiExtensions\FixtureLiveAction;
@@ -781,6 +782,54 @@ final class RecordActionControllerTest extends TestCase
         );
 
         $this->assertSame([['documents' => true, 'year' => null, 'note' => 'n']], FixtureLiveAction::$described);
+    }
+
+    public function testLookupFieldTakesOnlyAPositiveRecordId(): void
+    {
+        $controller = $this->controller(extensions: $this->single('FixtureChoiceAction'));
+
+        foreach ([42, '42'] as $sent) {
+            FixtureChoiceAction::$lastInput = null;
+            $response = $controller->run(self::UI_TABLE, 7, self::LIVE, self::user(), self::json(['target' => $sent]));
+            $this->assertSame(200, $response->getStatus());
+            $this->assertSame(42, FixtureChoiceAction::$lastInput->int('target'));
+        }
+
+        foreach ([0, -3, 4.5, 'abc', '1 OR 1', true] as $sent) {
+            FixtureChoiceAction::$lastInput = null;
+            $response = $controller->run(self::UI_TABLE, 7, self::LIVE, self::user(), self::json(['target' => $sent]));
+            $this->assertSame(422, $response->getStatus(), var_export($sent, true));
+            $this->assertSame('invalid_value', $response->getPayload()['error']['details'][0]['code']);
+            $this->assertNull(FixtureChoiceAction::$lastInput);
+        }
+
+        $missing = $controller->run(self::UI_TABLE, 7, self::LIVE, self::user(), self::json(['target' => null]));
+        $this->assertSame('required', $missing->getPayload()['error']['details'][0]['code']);
+    }
+
+    public function testResultCarriesTheNewChoiceOfTheCell(): void
+    {
+        $response = $this->controller(extensions: $this->single('FixtureChoiceAction'))
+            ->run(self::UI_TABLE, 7, self::LIVE, self::user(), self::json(['target' => 42]));
+
+        $this->assertSame([
+            'action' => ['id' => self::LIVE, 'target' => ['table' => self::UI_TABLE, 'recordId' => 7]],
+            'field' => 'target',
+            'lookup' => ['table' => FixtureChoiceAction::LOOKUP_TABLE, 'filter' => ['level' => 4]],
+            'value' => 42,
+            'resolved' => ['primary' => 'Target 42'],
+            'placeholder' => null,
+        ], $response->getPayload()['data']['choice']);
+    }
+
+    public function testRefusedChoiceIsAFieldError(): void
+    {
+        $response = $this->controller(extensions: $this->single('FixtureChoiceAction'))
+            ->run(self::UI_TABLE, 7, self::LIVE, self::user(), self::json(['target' => 13]));
+
+        $this->assertSame(422, $response->getStatus());
+        $this->assertSame('target', $response->getPayload()['error']['details'][0]['field']);
+        $this->assertSame('This target cannot be chosen.', $response->getPayload()['error']['details'][0]['message']);
     }
 
     public function testDescribeOfAnOrdinaryActionIs404(): void

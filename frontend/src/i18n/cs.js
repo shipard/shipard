@@ -43,6 +43,9 @@ export default {
   'lookup.error': 'Chyba načítání',
   'lookup.editItem': 'Upravit',
   'lookup.createNew': 'Vytvořit nový záznam',
+  'choice.placeholder': 'Vyber…',
+  'choice.search': 'Hledat…',
+  'choice.failed': 'Výběr se nepodařilo uložit.',
   'multilookup.placeholder': 'Hledat…',
   'multilookup.remove': 'Odebrat {name}',
 

@@ -26,6 +26,7 @@ class RecordActionFieldTest extends TestCase
             RecordActionField::checkbox('g', 'G'),
             RecordActionField::select('h', 'H', [['value' => 'x', 'label' => 'X']]),
             RecordActionField::file('i', 'I', 1024),
+            RecordActionField::lookup('k', 'K', 'test_targets'),
             RecordActionField::notice('j', 'J'),
         ];
 
@@ -277,5 +278,54 @@ class RecordActionFieldTest extends TestCase
         $this->assertNull(RecordActionField::parseDateTime('2026-11-25T25:00'));
         $this->assertNull(RecordActionField::parseDateTime('2026-11-25 14:30'));
         $this->assertNull(RecordActionField::parseDateTime('now'));
+    }
+
+    public function testLookupFieldCarriesTheLookupAndItsFilter(): void
+    {
+        $field = RecordActionField::lookup('account', 'Account', 'economy_accounting_accounts', ['account_level' => 4], required: true);
+
+        $this->assertSame([
+            'id' => 'account',
+            'type' => 'lookup',
+            'label' => 'Account',
+            'required' => true,
+            'lookup' => ['table' => 'economy_accounting_accounts', 'filter' => ['account_level' => 4]],
+        ], $field->toArray());
+        $this->assertTrue($field->hasValue());
+    }
+
+    public function testLookupDefaultGoesWithItsResolvedRecord(): void
+    {
+        $resolved = ['primary' => '518100', 'secondary' => 'Služby'];
+        $field = RecordActionField::lookup('account', 'Account', 'accounts', default: 7, resolved: $resolved)->toArray();
+
+        $this->assertSame(7, $field['default']);
+        $this->assertSame($resolved, $field['resolved']);
+        $this->assertSame(['table' => 'accounts'], $field['lookup']);
+        $this->assertArrayNotHasKey(
+            'resolved',
+            RecordActionField::lookup('account', 'Account', 'accounts', resolved: $resolved)->toArray(),
+            'bez výchozí hodnoty není co popisovat',
+        );
+    }
+
+    public function testLookupRefusesWhatIsNotATableAFilterOrAnId(): void
+    {
+        foreach ([
+            static fn () => RecordActionField::lookup('a', 'A', 'accounts; DROP'),
+            static fn () => RecordActionField::lookup('a', 'A', 'accounts', ['level' => [4]]),
+            static fn () => RecordActionField::lookup('a', 'A', 'accounts', default: 0),
+            static fn () => RecordActionField::lookup('a', 'A', 'accounts', default: 7, resolved: ['name' => 'x']),
+            static fn () => RecordActionField::lookup('a', 'A', 'accounts')->disabledWith('7'),
+        ] as $idx => $make) {
+            try {
+                $make();
+                $this->fail("case {$idx} should be refused");
+            } catch (\InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+
+        $this->assertSame(7, RecordActionField::lookup('a', 'A', 'accounts')->disabledWith(7)->toArray()['value']);
     }
 }

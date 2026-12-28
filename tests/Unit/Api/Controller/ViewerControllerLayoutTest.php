@@ -9,6 +9,8 @@ use Shipard\Api\Controller\ViewerController;
 use Shipard\Api\Request;
 use Shipard\Api\Response;
 use Shipard\Core\Database\DataSourceConnection;
+use Shipard\Core\Module\ModuleDefinition;
+use Shipard\Core\Module\ModuleUiExtensions;
 use Shipard\Core\Viewer\TableViewer;
 use Shipard\Core\Viewer\ViewerDefinition;
 use Shipard\Core\Viewer\ViewerRegistry;
@@ -82,6 +84,30 @@ class GridStubViewer extends TableViewer
 }
 
 /**
+ * Stub gridu s výběrem v buňce (#225 D9): řádek 2 má rozbitý výběr,
+ * řádek 9 neexistuje.
+ */
+class ChoiceGridStubViewer extends GridStubViewer
+{
+	public const string ACTION = 'test.choice.choose';
+
+	public function gridRecord(int $id): ?array
+	{
+		return $id === 9 ? null : ['id' => $id, 'amount' => 10 * $id];
+	}
+
+	public function renderGridRow(array $rowData): array
+	{
+		$id = (int) $rowData['id'];
+		$choice = $id === 2
+			? ['choice' => ['field' => 'target']]
+			: $this->choiceCell($id, self::ACTION, 'target', ['table' => 'test_targets'], null, null, 'Choose');
+
+		return ['id' => $id, 'cells' => ['name' => 'row ' . $id, 'amount' => $choice ?? 'plain']];
+	}
+}
+
+/**
  * Stub vieweru s nevalidním defaultLayout — grid nepodporuje, ale hlásí ho.
  */
 class BadDefaultLayoutStubViewer extends ListOnlyStubViewer
@@ -134,8 +160,103 @@ class ViewerControllerLayoutTest extends TestCase
 			icon: null,
 		));
 
+		$this->registry->register(new ViewerDefinition(
+			id: 'test.choice',
+			name: 'Choice',
+			table: 'test_choice_rows',
+			class: ChoiceGridStubViewer::class,
+			moduleId: 'test',
+			icon: 'table',
+		));
+		$this->registry->setUiExtensions(ModuleUiExtensions::fromModules([ModuleDefinition::fromArray([
+			'id' => 'test.choice',
+			'name' => 'addon',
+			'recordActions' => [
+				['id' => 'choose', 'table' => 'test_choice_rows', 'class' => 'Shipard\\Module\\Test\\UiExtensions\\FixtureChoiceAction'],
+			],
+		])]));
+
 		$this->ctrl = new ViewerController();
 		GridStubViewer::$lastSort = null;
+	}
+
+	private function rowRequest(array $query = ['layout' => 'grid']): Request
+	{
+		return Request::fromArray('GET', '/_ui/viewer/x/rows/1', $query, '', []);
+	}
+
+	// ── jeden řádek gridu a výběr v buňce (#225 D9) ─────────────────────────
+
+	public function testRowGivesOneGridRowWithItsChoice(): void
+	{
+		$response = $this->ctrl->row('test.choice', 1, $this->rowRequest(), $this->auth(), $this->registry, [], $this->db);
+
+		$this->assertSame(200, $this->getStatus($response));
+		$row = $response->getPayload()['data']['row'];
+		$this->assertSame(1, $row['id']);
+		$this->assertSame('row 1', $row['cells']['name']);
+		$this->assertSame([
+			'action' => ['id' => ChoiceGridStubViewer::ACTION, 'target' => ['table' => 'test_choice_rows', 'recordId' => 1]],
+			'field' => 'target',
+			'lookup' => ['table' => 'test_targets'],
+			'value' => null,
+			'resolved' => null,
+			'placeholder' => 'Choose',
+		], $row['cells']['amount']['choice']);
+	}
+
+	public function testRowsCarryTheChoiceToo(): void
+	{
+		$response = $this->ctrl->rows('test.grid', $this->rowsRequest(['layout' => 'grid']), $this->auth(), $this->registry, [], $this->db);
+		$this->assertSame(200, $this->getStatus($response));
+
+		$this->expectException(\UnexpectedValueException::class);
+		$this->expectExceptionMessage("Viewer 'test.choice' grid row cells.amount: choice needs an action with an id");
+		$this->ctrl->rows('test.choice', $this->rowsRequest(['layout' => 'grid']), $this->auth(), $this->registry, [], $this->db);
+	}
+
+	public function testReadOnlyDataSourceGetsPlainTextInsteadOfTheChoice(): void
+	{
+		$response = $this->ctrl->row('test.choice', 1, $this->rowRequest(), $this->auth(), $this->registry, [], $this->db, readOnly: true);
+
+		$this->assertSame('plain', $response->getPayload()['data']['row']['cells']['amount']);
+	}
+
+	public function testRowOfAMissingRecordIs404(): void
+	{
+		$response = $this->ctrl->row('test.choice', 9, $this->rowRequest(), $this->auth(), $this->registry, [], $this->db);
+
+		$this->assertSame(404, $this->getStatus($response));
+		$this->assertSame('RECORD_NOT_FOUND', $response->getPayload()['error']['code']);
+	}
+
+	public function testRowOfAViewerWithoutGridRecordIs404(): void
+	{
+		$response = $this->ctrl->row('test.grid', 1, $this->rowRequest(), $this->auth(), $this->registry, [], $this->db);
+
+		$this->assertSame(404, $this->getStatus($response));
+	}
+
+	public function testRowIsOnlyForTheGridLayout(): void
+	{
+		foreach ([
+			['test.choice', []],
+			['test.choice', ['layout' => 'list']],
+			['test.listOnly', ['layout' => 'grid']],
+		] as [$viewerId, $query]) {
+			$response = $this->ctrl->row($viewerId, 1, $this->rowRequest($query), $this->auth(), $this->registry, [], $this->db);
+			$this->assertSame(400, $this->getStatus($response));
+			$this->assertSame('LAYOUT_NOT_SUPPORTED', $response->getPayload()['error']['code']);
+		}
+
+		$unknown = $this->ctrl->row('test.nope', 1, $this->rowRequest(), $this->auth(), $this->registry, [], $this->db);
+		$this->assertSame(404, $this->getStatus($unknown));
+	}
+
+	public function testRowWithABrokenChoiceIsAnError(): void
+	{
+		$this->expectException(\UnexpectedValueException::class);
+		$this->ctrl->row('test.choice', 2, $this->rowRequest(), $this->auth(), $this->registry, [], $this->db);
 	}
 
 	private function auth(): AuthContext

@@ -34,6 +34,9 @@ export default {
   'lookup.error': 'Loading error',
   'lookup.editItem': 'Edit',
   'lookup.createNew': 'Create new',
+  'choice.placeholder': 'Choose…',
+  'choice.search': 'Search…',
+  'choice.failed': 'The choice could not be saved.',
   'multilookup.placeholder': 'Search…',
   'multilookup.remove': 'Remove {name}',
 

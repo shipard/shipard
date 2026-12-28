@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Shipard\Core\Viewer\Detail;
 
+use Shipard\Core\Viewer\ChoiceCell;
+
 /**
  * Typy obsahu detailu záznamu (#137 D30) — jediný seznam, který hlídají
  * unit `DetailContractTest` (žádný zdroj neposílá `html`) a integrační
@@ -63,7 +65,8 @@ final class DetailContent
     /**
      * Co na tvaru bloků obsahu (včetně vnořených `composite.blocks`)
      * neodpovídá kontraktu — prázdný seznam = v pořádku. Dnes hlídá blok
-     * `code` ({@see CodeContent::problems()}: `copy` je boolean); tvary
+     * `code` ({@see CodeContent::problems()}: `copy` je boolean) a výběry
+     * v buňkách bloku `table` ({@see ChoiceCell::tableProblems()}); tvary
      * `tree` a `actions` hlídají jejich pomocníci při skládání.
      *
      * @param array<mixed> $content
@@ -72,7 +75,12 @@ final class DetailContent
     public static function blockProblems(array $content): array
     {
         $type = $content['type'] ?? null;
-        $problems = $type === CodeContent::TYPE ? CodeContent::problems($content) : [];
+        $problems = match ($type) {
+            CodeContent::TYPE => CodeContent::problems($content),
+            // Buňka tabulky je skalár, nebo výběr (#225 D9).
+            'table' => ChoiceCell::tableProblems($content),
+            default => [],
+        };
         if ($type === 'composite') {
             foreach ($content['blocks'] ?? [] as $block) {
                 if (is_array($block)) {

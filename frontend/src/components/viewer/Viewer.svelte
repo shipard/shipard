@@ -36,6 +36,7 @@
   import PanelResizer from '../ui/PanelResizer.svelte';
   import { t } from '../../i18n/index.js';
   import { translateError } from '../../i18n/errors.js';
+  import { replaceRowById } from '../ui/choiceCell.js';
   import { navigationStore } from '../../stores/navigation.svelte.js';
   import { layoutStore } from '../../stores/layout.svelte.js';
   import { viewerListWidthStore } from '../../stores/viewerListWidth.svelte.js';
@@ -531,6 +532,22 @@
     detail = null;
     pageNumber = 0;
     fetchRowsExplicit(tab.viewerId, '', activeViewGroup, activeBottomTab, activeFilters, 0, effectiveLayout, activeSort);
+  }
+
+  /**
+   * Po výběru v buňce gridu (#225 D9): řádek se načte znovu a nahradí na
+   * místě — zůstává, i když už filtru neodpovídá; seznam se načte až
+   * změnou filtru, hledání nebo obnovou. Otevřený detail téhož záznamu se
+   * obnoví, pokud v něm není rozepsaný text.
+   */
+  async function handleChoiceDone(row) {
+    const result = await get(`/_ui/viewer/${tab.viewerId}/rows/${encodeURIComponent(row.id)}?layout=grid`);
+    if (result?.success && result.data?.row) {
+      rows = replaceRowById(rows, result.data.row);
+    }
+    if (row.id === selectedRowId && !detailDirty) {
+      fetchDetail(row.id, { silent: true });
+    }
   }
 
   function handleRowClick(row) {
@@ -1657,6 +1674,7 @@
           onRowClick={handleRowClick}
           onRowDblClick={handleRowDblClick}
           onLoadMore={handleGridLoadMore}
+          onChoiceDone={handleChoiceDone}
         />
       {:else if isTree}
         {#if treeTooMany}

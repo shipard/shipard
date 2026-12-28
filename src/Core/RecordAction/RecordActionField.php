@@ -33,11 +33,12 @@ final class RecordActionField
     public const string CHECKBOX = 'checkbox';
     public const string SELECT = 'select';
     public const string FILE = 'file';
+    public const string LOOKUP = 'lookup';
     public const string NOTICE = 'notice';
 
     public const array TYPES = [
         self::TEXT, self::TEXTAREA, self::PASSWORD, self::NUMBER, self::DATE,
-        self::DATETIME, self::CHECKBOX, self::SELECT, self::FILE, self::NOTICE,
+        self::DATETIME, self::CHECKBOX, self::SELECT, self::FILE, self::LOOKUP, self::NOTICE,
     ];
 
     /** `display` pole `select`: volby jako přepínač místo rozbalovací nabídky. */
@@ -79,6 +80,8 @@ final class RecordActionField
         public readonly string|int|float|bool|null $value = null,
         public readonly ?string $disabledReason = null,
         public readonly ?string $display = null,
+        public readonly ?array $lookup = null,
+        public readonly ?array $resolved = null,
     ) {
         if (preg_match('/^[a-z][a-zA-Z0-9_]*$/', $id) !== 1) {
             throw new \InvalidArgumentException("Record action field id '{$id}' must match [a-z][a-zA-Z0-9_]*");
@@ -234,6 +237,51 @@ final class RecordActionField
         return new self($id, self::FILE, $label, $required, null, $hint, accept: $accept, maxBytes: $maxBytes);
     }
 
+    /**
+     * Jeden záznam z velké tabulky (#225 D9) — hodnota je celé kladné id.
+     * Hledá týž lookup jako pole formuláře (`GET /_ui/lookup/{table}/search`),
+     * `$filter` jsou jeho povolené filtry. Jestli záznam existuje a smí být
+     * vybrán, ověřuje akce — validace vstupu hlídá jen tvar.
+     *
+     * @param array<string, scalar> $filter
+     * @param array{primary: string, secondary?: ?string}|null $resolved popis výchozího záznamu
+     */
+    public static function lookup(
+        string $id,
+        string $label,
+        string $table,
+        array $filter = [],
+        bool $required = false,
+        ?int $default = null,
+        ?array $resolved = null,
+        ?string $hint = null,
+    ): self {
+        if (preg_match('/^[a-z][a-z0-9_]*$/', $table) !== 1) {
+            throw new \InvalidArgumentException("Record action field '{$id}': lookup table '{$table}' is not a table name");
+        }
+        foreach ($filter as $name => $value) {
+            if (!is_string($name) || !is_scalar($value)) {
+                throw new \InvalidArgumentException("Record action field '{$id}': lookup filter must be {name: scalar}");
+            }
+        }
+        if ($default !== null && $default <= 0) {
+            throw new \InvalidArgumentException("Record action field '{$id}': default must be a positive record id");
+        }
+        if ($resolved !== null && !is_string($resolved['primary'] ?? null)) {
+            throw new \InvalidArgumentException("Record action field '{$id}': resolved must be {primary, secondary?}");
+        }
+        return new self(
+            $id,
+            self::LOOKUP,
+            $label,
+            $required,
+            $default,
+            $hint,
+            lookup: ['table' => $table] + ($filter !== [] ? ['filter' => $filter] : []),
+            resolved: $default !== null ? $resolved : null,
+        );
+    }
+
     /** Text v dialogu bez hodnoty (upozornění, co akce udělá). */
     public static function notice(string $id, string $text): self
     {
@@ -286,6 +334,9 @@ final class RecordActionField
                 throw new \InvalidArgumentException("Record action field '{$this->id}': value of a disabled select is not one of the options");
             }
             $value = $option;
+        }
+        if ($this->type === self::LOOKUP && $value !== null && (!is_int($value) || $value <= 0)) {
+            throw new \InvalidArgumentException("Record action field '{$this->id}': value of a disabled lookup must be a record id");
         }
         return clone($this, ['disabled' => true, 'value' => $value, 'disabledReason' => $reason]);
     }
@@ -377,6 +428,8 @@ final class RecordActionField
             'step' => $this->step,
             'accept' => $this->accept,
             'maxBytes' => $this->maxBytes,
+            'lookup' => $this->lookup,
+            'resolved' => $this->resolved,
         ] as $key => $value) {
             if ($value !== null) {
                 $field[$key] = $value;

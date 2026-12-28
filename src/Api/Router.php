@@ -1761,6 +1761,15 @@ class Router
 				}
 				return new Route('viewer', 'detail', $viewerId, (int) $tail);
 			}
+
+			// /_ui/viewer/{viewerId}/rows/{id} — jeden řádek gridu (#225 D9)
+			if ($segment === 'rows' && ctype_digit($tail)) {
+				$viewerId = substr($beforeTail, 0, $detailSlash);
+				if ($viewerId === '' || (int) $tail <= 0) {
+					return Response::error('NOT_FOUND', 'Not found', 404);
+				}
+				return new Route('viewer', 'row', $viewerId, (int) $tail);
+			}
 		}
 
 		// /_ui/viewer/{viewerId}/meta or /_ui/viewer/{viewerId}/rows

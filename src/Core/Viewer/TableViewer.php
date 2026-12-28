@@ -93,6 +93,9 @@ abstract class TableViewer
     /** @var array{userId: ?int, isAdmin: bool, serverConfig: ?ServerConfig}|null uživatel pro akce záznamu z modulů */
     private ?array $recordActionUser = null;
 
+    /** Zdroj dat jen ke čtení — výběr v buňce se nenabízí ({@see self::choiceCell()}). */
+    private bool $readOnly = false;
+
     public function __construct(
         protected DataSourceConnection $db,
         protected string $table,
@@ -152,6 +155,12 @@ abstract class TableViewer
     public function setRecordActionUser(?int $userId, bool $isAdmin, ?ServerConfig $serverConfig = null): void
     {
         $this->recordActionUser = ['userId' => $userId, 'isAdmin' => $isAdmin, 'serverConfig' => $serverConfig];
+    }
+
+    /** Zdroj dat jen ke čtení — volá `ViewerController` před řádky gridu. */
+    public function setReadOnly(bool $readOnly): void
+    {
+        $this->readOnly = $readOnly;
     }
 
     public function setDefinition(ViewerDefinition $definition): void
@@ -412,6 +421,56 @@ abstract class TableViewer
     public function renderGridRow(array $rowData): array
     {
         return [];
+    }
+
+    /**
+     * Jeden záznam v podobě, v jaké ho `selectRows()` dává
+     * `renderGridRow()` — pro překreslení řádku gridu na místě po výběru
+     * v buňce (#225 D9, `GET /_ui/viewer/{id}/rows/{recordId}?layout=grid`).
+     * Vrací ho **bez ohledu na filtry a hledání seznamu**: řádek po výběru
+     * zůstává, i když už filtru neodpovídá. Viewer s výběrem v buňce
+     * přepisuje; `null` = záznam není (404).
+     *
+     * @return array<string, mixed>|null
+     */
+    public function gridRecord(int $id): ?array
+    {
+        return null;
+    }
+
+    /**
+     * Buňka gridu s výběrem záznamu (#225 D9, {@see ChoiceCell}): výběr
+     * zavolá akci záznamu `$actionId` nad řádkem této tabulky s hodnotou
+     * `{<$field>: <id>}`. Vrací `null`, když uživatel výběr dostat nesmí
+     * (zdroj dat jen ke čtení, akce není mezi akcemi aktivních modulů nebo
+     * je jen pro správce, viewer neví, komu řádky kreslí) — viewer pak
+     * do buňky dá prostý text. Jestli záznam výběr má mít (zámek, stav),
+     * rozhoduje viewer před voláním.
+     *
+     * @param array{table: string, filter?: array<string, scalar>, prefer?: array<string, scalar>} $lookup
+     * @param array{primary: string, secondary?: ?string}|null $resolved popis vybraného záznamu
+     * @return array{choice: array<string, mixed>}|null
+     */
+    protected function choiceCell(
+        int $recordId,
+        string $actionId,
+        string $field,
+        array $lookup,
+        ?int $value = null,
+        ?array $resolved = null,
+        ?string $placeholder = null,
+    ): ?array {
+        if ($this->recordActionUser === null || $this->table === '' || !ChoiceCell::offered(
+            $this->uiExtensions,
+            $this->table,
+            $actionId,
+            $this->recordActionUser['isAdmin'],
+            $this->readOnly,
+        )) {
+            return null;
+        }
+
+        return ChoiceCell::cell($actionId, $this->table, $recordId, $field, $lookup, $value, $resolved, $placeholder);
     }
 
     /**

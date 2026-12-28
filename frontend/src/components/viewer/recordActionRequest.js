@@ -61,6 +61,9 @@ export function initialValues(fields, now = new Date(), zone = null) {
       case 'select':
         values[field.id] = def ?? null;
         break;
+      case 'lookup':
+        values[field.id] = Number.isInteger(def) ? def : null;
+        break;
       case 'date':
         values[field.id] = def === NOW ? todayIn(zone, now) : (def ?? '');
         break;

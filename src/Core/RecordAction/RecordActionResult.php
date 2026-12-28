@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Shipard\Core\RecordAction;
 
+use Shipard\Core\Viewer\ChoiceCell;
 
 /**
  * Výsledek provedené akce záznamu (#172 D14): zpráva pro uživatele
@@ -27,11 +28,15 @@ final class RecordActionResult
 
     public const array LEVELS = [self::SUCCESS, self::INFO, self::WARNING];
 
-    /** @param list<array<string, mixed>> $content bloky sdíleného obsahu */
+    /**
+     * @param list<array<string, mixed>> $content bloky sdíleného obsahu
+     * @param array<string, mixed>|null $choice nová buňka s výběrem ({@see ChoiceCell})
+     */
     public function __construct(
         public readonly string $message,
         public readonly string $level = self::SUCCESS,
         public readonly array $content = [],
+        public readonly ?array $choice = null,
     ) {
         if (trim($message) === '') {
             throw new \InvalidArgumentException('Record action result needs a message');
@@ -42,6 +47,12 @@ final class RecordActionResult
             );
         }
         RecordActionContent::assert($content, 'Record action result content');
+        if ($choice !== null) {
+            $problems = ChoiceCell::problems($choice);
+            if ($problems !== []) {
+                throw new \UnexpectedValueException('Record action result: ' . $problems[0]);
+            }
+        }
     }
 
     public static function success(string $message): self
@@ -66,15 +77,30 @@ final class RecordActionResult
      */
     public function withContent(array $content): self
     {
-        return new self($this->message, $this->level, $content);
+        return new self($this->message, $this->level, $content, $this->choice);
     }
 
-    /** @return array{message: string, level: string, content?: list<array<string, mixed>>} */
+    /**
+     * Tentýž výsledek s novou podobou buňky, ze které byla akce spuštěna
+     * (#225 D9) — výběr v bloku `table` se podle ní překreslí na místě.
+     * Řádek gridu si frontend načte sám (`GET …/rows/{id}`).
+     *
+     * @param array<string, mixed> $choice buňka z {@see ChoiceCell::cell()}
+     */
+    public function withChoice(array $choice): self
+    {
+        return new self($this->message, $this->level, $this->content, $choice);
+    }
+
+    /** @return array{message: string, level: string, content?: list<array<string, mixed>>, choice?: array<string, mixed>} */
     public function toArray(): array
     {
         $data = ['message' => $this->message, 'level' => $this->level];
         if ($this->content !== []) {
             $data['content'] = $this->content;
+        }
+        if ($this->choice !== null) {
+            $data['choice'] = $this->choice[ChoiceCell::KEY];
         }
 
         return $data;

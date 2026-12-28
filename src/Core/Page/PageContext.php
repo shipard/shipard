@@ -13,6 +13,7 @@ use Shipard\Core\Feed\FeedTexts;
 use Shipard\Core\Module\ModuleUiExtensions;
 use Shipard\Core\RecordAction\RecordActionContext;
 use Shipard\Core\RecordAction\RecordActions;
+use Shipard\Core\Viewer\ChoiceCell;
 
 /**
  * Kontext jednoho sestavení stránky modulu (#194 D1) — co třída stránky
@@ -38,6 +39,7 @@ final readonly class PageContext
         public bool $isAdmin = false,
         public ?ServerConfig $serverConfig = null,
         private ?ModuleUiExtensions $extensions = null,
+        public bool $readOnly = false,
     ) {
     }
 
@@ -78,6 +80,34 @@ final readonly class PageContext
             $record,
             $recordId,
         );
+    }
+
+    /**
+     * Buňka bloku `table` s výběrem záznamu (#225 D9, {@see ChoiceCell}):
+     * výběr zavolá akci záznamu `$actionId` nad řádkem `$table` s hodnotou
+     * `{<$field>: <id>}`. Vrací `null`, když uživatel stránky výběr dostat
+     * nesmí (zdroj dat jen ke čtení, akce není mezi akcemi aktivních modulů
+     * nebo je jen pro správce) — stránka pak do buňky dá prostý text.
+     *
+     * @param array{table: string, filter?: array<string, scalar>, prefer?: array<string, scalar>} $lookup
+     * @param array{primary: string, secondary?: ?string}|null $resolved popis vybraného záznamu
+     * @return array{choice: array<string, mixed>}|null
+     */
+    public function choiceCell(
+        string $table,
+        int $recordId,
+        string $actionId,
+        string $field,
+        array $lookup,
+        ?int $value = null,
+        ?array $resolved = null,
+        ?string $placeholder = null,
+    ): ?array {
+        if (!ChoiceCell::offered($this->extensions, $table, $actionId, $this->isAdmin, $this->readOnly)) {
+            return null;
+        }
+
+        return ChoiceCell::cell($actionId, $table, $recordId, $field, $lookup, $value, $resolved, $placeholder);
     }
 
     /**

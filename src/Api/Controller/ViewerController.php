@@ -27,6 +27,7 @@ use Shipard\Core\Viewer\ViewerFilter;
 use Shipard\Core\Viewer\ViewerRegistry;
 use Shipard\Module\Core\Mail\Sent\SentMessageStore;
 use Shipard\Module\Core\Mail\Sent\SentMessageTransportInfo;
+use Shipard\Core\Viewer\ChoiceCell;
 
 class ViewerController
 {
@@ -107,7 +108,7 @@ class ViewerController
 		return Response::success($meta);
 	}
 
-	public function rows(string $viewerId, Request $request, AuthContext $auth, ViewerRegistry $registry, array $tables, DataSourceConnection $db, ?ConfigRuntime $config = null, ?string $language = null): Response
+	public function rows(string $viewerId, Request $request, AuthContext $auth, ViewerRegistry $registry, array $tables, DataSourceConnection $db, ?ConfigRuntime $config = null, ?string $language = null, bool $readOnly = false): Response
 	{
 		$def = $registry->get($viewerId);
 		if ($def === null) {
@@ -125,6 +126,8 @@ class ViewerController
 		if ($viewer === null) {
 			return Response::error('VIEWER_CLASS_NOT_FOUND', "Viewer class for '{$viewerId}' not found", 500);
 		}
+
+		self::tellViewerWhoAsks($viewer, $auth, $readOnly);
 
 		$params = $request->getQueryParams();
 		$search = isset($params['search']) && is_string($params['search']) ? $params['search'] : null;
@@ -201,7 +204,7 @@ class ViewerController
 		if ($layout === 'grid') {
 			// Grid řádky ikonu nemají — default icon se nedoplňuje.
 			foreach ($rawRows as $row) {
-				$rows[] = $viewer->renderGridRow($row);
+				$rows[] = self::checkedGridRow($viewerId, $viewer->renderGridRow($row));
 			}
 		} else {
 			$defaultIcon = $def->icon;
@@ -240,6 +243,76 @@ class ViewerController
 		}
 
 		return Response::success($result);
+	}
+
+	/**
+	 * `GET /_ui/viewer/{id}/rows/{recordId}?layout=grid` — jeden řádek gridu
+	 * (#225 D9): po výběru v buňce se řádek překreslí na místě. Vrací ho
+	 * bez ohledu na filtry a hledání seznamu; viewer ho dává metodou
+	 * `gridRecord()`, bez ní je odpověď 404. Odpověď `{row}`.
+	 */
+	public function row(string $viewerId, int $recordId, Request $request, AuthContext $auth, ViewerRegistry $registry, array $tables, DataSourceConnection $db, ?ConfigRuntime $config = null, ?string $language = null, bool $readOnly = false): Response
+	{
+		$def = $registry->get($viewerId);
+		if ($def === null) {
+			return Response::error('VIEWER_NOT_FOUND', "Viewer '{$viewerId}' not found", 404);
+		}
+
+		if ($def->table !== null) {
+			$guardErr = TableAccessGuard::guardTable($def->table, $auth, $tables[$def->table] ?? null);
+			if ($guardErr !== null) {
+				return $guardErr;
+			}
+		}
+
+		$viewer = $registry->createViewer($viewerId, $db, $config, $language);
+		if ($viewer === null) {
+			return Response::error('VIEWER_CLASS_NOT_FOUND', "Viewer class for '{$viewerId}' not found", 500);
+		}
+
+		$layout = $request->getQueryParams()['layout'] ?? null;
+		if ($layout !== 'grid' || $viewer->getGridColumns() === null) {
+			return Response::error('LAYOUT_NOT_SUPPORTED', "Viewer '{$viewerId}' gives single rows only for the grid layout", 400);
+		}
+
+		self::tellViewerWhoAsks($viewer, $auth, $readOnly);
+
+		$record = $viewer->gridRecord($recordId);
+		if ($record === null) {
+			return Response::error('RECORD_NOT_FOUND', "Record {$recordId} not found", 404);
+		}
+
+		return Response::success(['row' => self::checkedGridRow($viewerId, $viewer->renderGridRow($record))]);
+	}
+
+	/**
+	 * Řádky kreslí viewer pro konkrétního uživatele (#225 D9): výběr
+	 * v buňce se nabízí jen tomu, kdo smí akci spustit, a ne ve zdroji dat
+	 * jen ke čtení.
+	 */
+	private static function tellViewerWhoAsks(TableViewer $viewer, AuthContext $auth, bool $readOnly): void
+	{
+		$viewer->setReadOnly($readOnly);
+		if ($auth->isAuthenticated) {
+			$viewer->setRecordActionUser($auth->userId, $auth->isAdmin);
+		}
+	}
+
+	/**
+	 * Řádek gridu po kontrole výběrů v buňkách: výběr bez akce, pole nebo
+	 * lookupu je chyba vieweru, ne tiše rozbitá buňka.
+	 *
+	 * @param array<string, mixed> $row
+	 * @return array<string, mixed>
+	 */
+	private static function checkedGridRow(string $viewerId, array $row): array
+	{
+		$cells = is_array($row['cells'] ?? null) ? $row['cells'] : [];
+		$problems = ChoiceCell::problemsIn($cells, "Viewer '{$viewerId}' grid row cells");
+		if ($problems !== []) {
+			throw new \UnexpectedValueException($problems[0]);
+		}
+		return $row;
 	}
 
 	/**

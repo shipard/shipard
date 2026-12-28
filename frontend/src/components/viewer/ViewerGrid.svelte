@@ -6,6 +6,8 @@
   // stavový proužek přes globální docState_* třídy.
   import SpanBadge from './SpanBadge.svelte';
   import { normalizeSpans } from './viewerSpans.js';
+  import ChoiceCell from '../ui/ChoiceCell.svelte';
+  import { choiceAriaLabel, isChoiceCell, rowLabelOf } from '../ui/choiceCell.js';
   import { t } from '../../i18n/index.js';
 
   let {
@@ -24,6 +26,9 @@
     onRowClick,
     onRowDblClick,
     onLoadMore,
+    /** Po výběru v buňce (#225 D9): `onChoiceDone(row, data)` — Viewer řádek
+     *  načte znovu a nahradí na místě. */
+    onChoiceDone,
   } = $props();
 
   let scrollEl = $state(null);
@@ -90,7 +95,7 @@
       {t('common.empty')}
     </div>
   {:else}
-    <table class="shpd-grid__table">
+    <table class="shpd-grid__table" data-choice-scope>
       <colgroup>
         {#if showIndex}
           <col style="width: 2.75rem;" />
@@ -139,8 +144,18 @@
                 <td class="shpd-grid__td shpd-grid__td--index">{entry.index}</td>
               {/if}
               {#each columns as col (col.id)}
-                <td class="shpd-grid__td" class:shpd-grid__td--num={col.align === 'right'}>
-                  {@render cellSpans(entry.row.cells?.[col.id])}
+                {@const cell = entry.row.cells?.[col.id]}
+                <td class="shpd-grid__td" class:shpd-grid__td--num={col.align === 'right'} class:shpd-grid__td--choice={isChoiceCell(cell)}>
+                  {#if isChoiceCell(cell)}
+                    <!-- Výběr v buňce (#225 D9) — klik do něj řádek neoznačí. -->
+                    <ChoiceCell
+                      choice={cell.choice}
+                      label={choiceAriaLabel(col.label, rowLabelOf(entry.row.cells, columns))}
+                      onDone={(data) => onChoiceDone?.(entry.row, data)}
+                    />
+                  {:else}
+                    {@render cellSpans(cell)}
+                  {/if}
                 </td>
               {/each}
             </tr>
@@ -323,6 +338,14 @@
 
   .shpd-grid__tr--selected:hover > .shpd-grid__td {
     background-color: var(--shpd-color-bg-selected-hover);
+  }
+
+  /* Buňka s výběrem (#225 D9): ovládací prvek má vlastní výšku — menší
+     svislé odsazení drží výšku řádku; chyba pod výběrem se smí zalomit. */
+  .shpd-grid__td--choice {
+    padding-top: 0.125rem;
+    padding-bottom: 0.125rem;
+    white-space: normal;
   }
 
   /* Číselné sloupce — zarovnání + tabular-nums, hlavička i buňky. */
