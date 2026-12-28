@@ -40,10 +40,17 @@ use Shipard\Module\Imports\Core\Raw\RawRegistry;
  * **`need` je odvozená hodnota** — nikdy se podle ní nemaže ani nemění
  * rozhodnutí. Rozhodnutá položka s `need = 0` se převádí dál podle
  * rozhodnutí.
+ *
+ * Vedle potřeby se ukládá **`need_count`** (#225 D9): kolik položek
+ * převáděných oblastí na položku odkazuje — seznam Položky map ho ukazuje
+ * jako „Použito v“. Počítá se jen tam, kde se počítá potřeba z odkazů;
+ * jinde je `NULL`.
  */
 final class NeededEntries
 {
     public const COLUMN = 'need';
+    /** Kolik položek převáděných oblastí na položku odkazuje; `NULL` = nepočítá se. */
+    public const COUNT_COLUMN = 'need_count';
     public const NONE = 0;
     public const OPTIONAL = 1;
     public const NEEDED = 2;
@@ -153,7 +160,10 @@ final class NeededEntries
 
         // id oblasti → klíč položky → potřeba, kterou dávají odkazy pozdějších oblastí.
         $wanted = [];
+        // id oblasti → klíč položky → kolik položek na ni odkazuje.
+        $usedBy = [];
         $updates = [self::NONE => [], self::OPTIONAL => [], self::NEEDED => []];
+        $countUpdates = [];
         foreach (array_reverse($this->plan->areas()) as $area) {
             $isComputed = isset($computed[$area->id]);
             // Odkazy, které něco mění: do oblasti s počítanou potřebou.
@@ -174,11 +184,16 @@ final class NeededEntries
                 if ($gives) {
                     // Fronta: položka se čte znovu, když jí potřebu zvedl odkaz z vlastní mapy (strom).
                     $queue = array_keys($need);
+                    // Položka se do „Použito v“ počítá jednou, i když ji fronta čte znovu.
+                    $counted = [];
                     while ($queue !== []) {
                         $key = (string) array_pop($queue);
                         if (!self::givesReferences($rows[$key], $need[$key])) {
                             continue;
                         }
+                        $first = !isset($counted[$key]);
+                        $counted[$key] = true;
+                        $seen = [];
                         foreach (self::referencesOf($rows[$key]) as $reference) {
                             $to = $areaOfMap[(string) $reference->map] ?? null;
                             if ($to === null || !isset($computed[$to])) {
@@ -186,6 +201,10 @@ final class NeededEntries
                             }
                             $level = $this->levelOf($area, $to, $mode);
                             $refKey = (string) $reference->key;
+                            if ($first && !isset($seen[$to][$refKey])) {
+                                $seen[$to][$refKey] = true;
+                                $usedBy[$to][$refKey] = ($usedBy[$to][$refKey] ?? 0) + 1;
+                            }
                             if ($to !== $area->id || (string) $reference->map !== (string) $map['map_id']) {
                                 $wanted[$to][$refKey] = max($wanted[$to][$refKey] ?? self::NONE, $level);
                             } elseif (isset($need[$refKey]) && $need[$refKey] < $level) {
@@ -202,7 +221,17 @@ final class NeededEntries
                     if ((int) $row[self::COLUMN] !== $need[$key]) {
                         $updates[$need[$key]][] = (int) $row['id'];
                     }
+                    $count = $usedBy[$area->id][$key] ?? 0;
+                    if ($row[self::COUNT_COLUMN] === null || (int) $row[self::COUNT_COLUMN] !== $count) {
+                        $countUpdates[$count][] = (int) $row['id'];
+                    }
                 }
+            }
+        }
+        // Počet použití potřebu nemění — do počtu změněných položek se nepočítá.
+        foreach ($countUpdates as $count => $ids) {
+            foreach (array_chunk($ids, self::CHUNK) as $chunk) {
+                $this->db->execute('UPDATE [' . MapStore::ENTRIES . '] SET [' . self::COUNT_COLUMN . '] = %i WHERE [id] IN %in', $count, $chunk);
             }
         }
 
@@ -281,7 +310,7 @@ final class NeededEntries
     {
         $entries = [];
         foreach ($this->db->fetchAll(
-            'SELECT [id], [source_key], [' . self::COLUMN . ']'
+            'SELECT [id], [source_key], [' . self::COLUMN . '], [' . self::COUNT_COLUMN . ']'
             . ($withValues ? ', [present], [action], [create_values], [create_children]' : '')
             . ' FROM [' . MapStore::ENTRIES . '] WHERE [map] = %i ORDER BY [id]',
             $mapId,
@@ -310,6 +339,12 @@ final class NeededEntries
             $mapIds,
             self::NEEDED,
         );
-        return $this->db->getAffectedRows();
+        $changed = $this->db->getAffectedRows();
+        // Kde se potřeba nepočítá z odkazů, není ani počet použití.
+        $this->db->execute(
+            'UPDATE [' . MapStore::ENTRIES . '] SET [' . self::COUNT_COLUMN . '] = NULL WHERE [map] IN %in AND [' . self::COUNT_COLUMN . '] IS NOT NULL',
+            $mapIds,
+        );
+        return $changed;
     }
 }

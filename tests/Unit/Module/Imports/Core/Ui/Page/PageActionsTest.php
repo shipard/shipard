@@ -7,8 +7,12 @@ namespace Shipard\Tests\Unit\Module\Imports\Core\Ui\Page;
 use PHPUnit\Framework\TestCase;
 use Shipard\Module\Imports\Core\Areas\AreaMode;
 use Shipard\Module\Imports\Core\Areas\AreaState;
+use Shipard\Module\Imports\Core\Areas\AreaStatus;
+use Shipard\Module\Imports\Core\Areas\PlanArea;
 use Shipard\Module\Imports\Core\Areas\Records\RecordState;
+use Shipard\Module\Imports\Core\Areas\TargetChoice;
 use Shipard\Module\Imports\Core\Overview\AreaAdvice;
+use Shipard\Module\Imports\Core\Overview\MapCounts;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Ui\Page\PageActions;
 
@@ -171,6 +175,45 @@ class PageActionsTest extends TestCase
         $menu = $actions->areaMenu($stuck, $areaActions, $findings);
         $this->assertSame([AreaAdvice::ACTION_CHECK_RECORDS, AreaAdvice::ACTION_CONVERT, 'openRecords', 'openArea'], array_column($menu, 'id'));
         $this->assertSame(['viewerId' => 'imports.core.records', 'filters' => ['area' => 'documents']], $menu[2]['target']);
+    }
+
+    /**
+     * Rozhodnout účty (#225 D9): oblast s výběrem cíle v řádku má v menu
+     * odkaz na položky, které čekají a návrh nemají — s popiskem z plánu.
+     */
+    public function testAreaWithATargetChoiceLinksToTheEntriesWithoutAProposal(): void
+    {
+        $actions = self::actions();
+        $status = static fn (int $unmapped, bool $locked = false, ?TargetChoice $choice = new TargetChoice('Decide accounts')): AreaStatus => new AreaStatus(
+            area: new PlanArea('accounts', 'Accounts', 'economy_accounting_accounts', 'chart', targetChoice: $choice),
+            row: ['id' => 5],
+            mode: AreaMode::Standard,
+            locked: $locked,
+            map: ['id' => 31],
+            hasDefinition: true,
+            stale: false,
+            diff: null,
+            state: $locked ? AreaState::Done : AreaState::ToDecide,
+            counts: new MapCounts(pendingUnmapped: $unmapped, pending: $unmapped),
+        );
+        $link = static function (AreaStatus $area) use ($actions): ?array {
+            foreach ($actions->areaMenu($area, [], null) as $action) {
+                if ($action['id'] === 'chooseTargets') {
+                    return $action;
+                }
+            }
+            return null;
+        };
+
+        $action = $link($status(12));
+        $this->assertSame(['Decide accounts (12)', 'open_viewer', 'secondary'], [$action['label'], $action['kind'], $action['variant']]);
+        $this->assertSame(['viewerId' => 'imports.core.mapEntries', 'filters' => ['map' => '31', 'need' => 'toChoose']], $action['target']);
+
+        // Nic nečeká, oblast je hotová, nebo plán popisek nedává — odkaz není.
+        $this->assertNull($link($status(0)));
+        $this->assertNull($link($status(12, locked: true)));
+        $this->assertNull($link($status(12, choice: new TargetChoice())));
+        $this->assertNull($link($status(12, choice: null)));
     }
 
     public function testAreaMenuHoldsTheOtherActionsOnce(): void

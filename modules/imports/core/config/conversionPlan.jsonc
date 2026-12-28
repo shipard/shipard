@@ -57,6 +57,13 @@
     //                     výchozí false) — oblast proto nikdo nepotřebuje
     //                     a jde nepřevádět vždy. Jestli jde nepřevádět
     //                     oblast bez `optional`, říká potřeba (`scope`)
+    //   `targetChoice`    cíl položky mapy jde vybrat v řádku seznamu
+    //                     Položky map (#225 D9): cílová tabulka má lookup.
+    //                     `true`, nebo `{label}` — s popiskem má oblast
+    //                     na stránce Převod dat odkaz do seznamu položek
+    //                     bez návrhu. Nabídka výběru po otevření dává
+    //                     přednost záznamům podle `proposeByPrefix`
+    //                     (filtr lookupu `<sloupec klíče>_prefix`)
     //   `proposeByPrefix` návrh „zmapovat“ podle předpony klíče (#225 D5):
     //                     `{length, where?}` — položce bez cíle „stejný kód“
     //                     se navrhne **jediný** živý záznam cílové tabulky
@@ -229,6 +236,7 @@
                     // klíč obou map je chyba obnovy (D93).
                     "id": "ownPerson",
                     "name": "Own company", "name:cs": "Vlastní firma", "name:en": "Own company",
+                    "targetChoice": true,
                     "scope": { "always": true },
                     "table": "base_persons_persons",
                     "children": [
@@ -267,6 +275,7 @@
                     // Účet zdroje bez stejného čísla v cíli: jediný
                     // analytický účet pod stejnou syntetikou (#225 D5).
                     "proposeByPrefix": { "length": 3, "where": { "account_level": 4 } },
+                    "targetChoice": { "label": "Decide accounts", "label:cs": "Rozhodnout účty", "label:en": "Decide accounts" },
                     "standard": "accountChart",
                     "ensure": ["systemAccounts"],
                     "modeParameters": {
@@ -308,6 +317,7 @@
                 {
                     "id": "bankAccounts",
                     "name": "Bank accounts", "name:cs": "Bankovní účty", "name:en": "Bank accounts",
+                    "targetChoice": true,
                     "table": "economy_codebooks_bank_accounts",
                     // Účet v účetnictví bere bankovní účet z mapy účtů (#185 D107).
                     "references": ["accounts"],
@@ -342,6 +352,7 @@
                     // u bankovních účtů (D107).
                     "id": "cashDesks",
                     "name": "Cash desks", "name:cs": "Pokladny", "name:en": "Cash desks",
+                    "targetChoice": true,
                     "scope": {
                         "extraOf": "documents", "preselected": true,
                         "description": "Cash desks and documents paid in cash.", "description:cs": "Pokladny a doklady placené hotově.", "description:en": "Cash desks and documents paid in cash."
@@ -371,6 +382,7 @@
                 {
                     "id": "costCenters",
                     "name": "Cost centers", "name:cs": "Střediska", "name:en": "Cost centers",
+                    "targetChoice": true,
                     "scope": {
                         "extraOf": "documents", "preselected": true,
                         "description": "Cost centers on documents.", "description:cs": "Střediska na dokladech.", "description:en": "Cost centers on documents."
@@ -405,6 +417,7 @@
                     // říká konektor.
                     "id": "persons",
                     "name": "Persons", "name:cs": "Osoby", "name:en": "Persons",
+                    "targetChoice": true,
                     "scope": {
                         "choice": true,
                         "description": "Companies and people with addresses and bank accounts.", "description:cs": "Firmy a lidé s adresami a bankovními účty.", "description:en": "Companies and people with addresses and bank accounts."
@@ -519,6 +532,7 @@
                     // v cíli zná až převodník.
                     "id": "items",
                     "name": "Items", "name:cs": "Položky", "name:en": "Items",
+                    "targetChoice": true,
                     "scope": {
                         "choice": true,
                         "description": "Goods, services and accounting items.", "description:cs": "Zboží, služby a účetní položky.", "description:en": "Goods, services and accounting items."
@@ -572,6 +586,7 @@
                     // mapě, ne jen mezi sourozenci.
                     "id": "places",
                     "name": "Places", "name:cs": "Místa", "name:en": "Places",
+                    "targetChoice": true,
                     "scope": {
                         "choice": true,
                         "description": "Places with their hierarchy.", "description:cs": "Místa s jejich hierarchií.", "description:en": "Places with their hierarchy."

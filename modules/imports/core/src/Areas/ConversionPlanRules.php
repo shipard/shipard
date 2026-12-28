@@ -186,6 +186,9 @@ final class ConversionPlanRules
                 if ($area->proposeByPrefix !== null && ($area->kind !== PlanArea::KIND_TABLE || !$area->fromSource)) {
                     $violations[] = "Conversion plan: area '{$area->id}' has proposeByPrefix, but only a table area with a map proposes targets";
                 }
+                if ($area->targetChoice !== null && ($area->kind !== PlanArea::KIND_TABLE || !$area->fromSource)) {
+                    $violations[] = "Conversion plan: area '{$area->id}' has targetChoice, but only a table area with a map has targets to choose";
+                }
                 if ($area->treeColumn !== null && ($area->kind !== PlanArea::KIND_TABLE || !$area->allowsSourceMode())) {
                     $violations[] = "Conversion plan: area '{$area->id}' has treeColumn, but only a table area filled from the source may be a tree";
                 }

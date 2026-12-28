@@ -125,9 +125,17 @@
     "action.openEntries": { "name": "Open entries", "name:cs": "Otevřít položky", "name:en": "Open entries" },
 
     // --- seznam a detail položek map (MapEntriesViewer) ---
-    "need.2": { "name": "Needed", "name:cs": "Potřebná", "name:en": "Needed" },
     "need.1": { "name": "Offered — the conversion does not wait for it", "name:cs": "Nabízená — převod na ni nečeká", "name:en": "Offered — the conversion does not wait for it" },
     "need.0": { "name": "Not needed by the scope of the conversion", "name:cs": "Rozsah převodu ji nepotřebuje", "name:en": "Not needed by the scope of the conversion" },
+    // Filtr Potřeba (#225 D9).
+    "need.needed": { "name": "Needed", "name:cs": "Potřebné", "name:en": "Needed" },
+    "need.proposed": { "name": "With a proposal", "name:cs": "S návrhem", "name:en": "With a proposal" },
+    "need.toChoose": { "name": "To choose", "name:cs": "K výběru", "name:en": "To choose" },
+    "need.other": { "name": "Others", "name:cs": "Ostatní", "name:en": "Others" },
+    "entry.chooseTarget": { "name": "Choose the target", "name:cs": "Vyber cíl", "name:en": "Choose the target" },
+    "action.backToPage": { "name": "Data conversion", "name:cs": "Převod dat", "name:en": "Data conversion" },
+    "action.chooseTargets": { "name": "{label} ({count})", "name:cs": "{label} ({count})", "name:en": "{label} ({count})" },
+    "reason.choosePrefix": { "name": "Choose from {count} accounts under {prefix}", "name:cs": "Vyber z {count} účtů pod {prefix}", "name:en": "Choose from {count} accounts under {prefix}" },
     "entry.needOptional": { "name": "the conversion does not wait for it", "name:cs": "převod na ni nečeká", "name:en": "the conversion does not wait for it" },
     "entry.needNone": { "name": "not needed", "name:cs": "nepotřebná", "name:en": "not needed" },
     "entry.absent": { "name": "not in the snapshot", "name:cs": "není ve snímku", "name:en": "not in the snapshot" },

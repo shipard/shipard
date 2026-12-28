@@ -185,7 +185,9 @@ class ImportUiTest extends ImportMapsTestCase
         }
         $this->assertSame(['A', 'B', 'C', 'D'], array_keys($cells));
         $this->assertSame(['3', '6 500,00', '15.01.2024'], [$cells['A']['count'], $cells['A']['amount']['text'], $cells['A']['last_use']]);
-        $this->assertSame([['text' => $this->prefix . 'A — Target cost center']], $cells['A']['target']);
+        // Cíl je u mapy s lookupem cílové tabulky výběr (#225 D9) — drží navržený záznam.
+        $this->assertSame(['primary' => $this->prefix . 'A — Target cost center'], $cells['A']['target']['choice']['resolved']);
+        $this->assertSame('Vyber cíl', $cells['B']['target']['choice']['placeholder']);
         $this->assertSame(['Převést na cíl', 'Stejný kód', 'Stejný kód v cíli'], [$cells['A']['action'], $cells['A']['proposer'], $cells['A']['reason']]);
         $this->assertSame('V cíli neexistuje — založit podle zdroje', $cells['B']['reason']);
         $this->assertSame('Ve zdroji nikdy nepoužito', $cells['D']['reason']);
@@ -195,8 +197,8 @@ class ImportUiTest extends ImportMapsTestCase
         $this->store->updateEntry((int) $this->entries(self::CC)['B']['id'], ['state' => 'approved', 'action' => 'map', 'target_ref' => '@' . $this->prefix . 'Q']);
         $approved = $rows('imports.core.mapEntries', ['layout' => 'grid', 'filter' => ['map' => (string) $mapId, 'state' => 'approved']], $admin)['data']['rows'];
         $this->assertCount(1, $approved);
-        // Cíl, který cílová tabulka nezná, je vidět červeně.
-        $this->assertSame([['text' => '@' . $this->prefix . 'Q', 'class' => 'danger']], $approved[0]['cells']['target']);
+        // Cíl, který cílová tabulka nezná, výběr pojmenuje — vybrat jde jiný.
+        $this->assertSame([null, '@' . $this->prefix . 'Q — ve zdroji dat není'], [$approved[0]['cells']['target']['choice']['value'], $approved[0]['cells']['target']['choice']['placeholder']]);
 
         // Schválené „založit“ (D68): bez řádku v cíli klíč s dovětkem, s řádkem
         // s původem položky popisek záznamu z cíle.
@@ -232,6 +234,54 @@ class ImportUiTest extends ImportMapsTestCase
      * s různými cílovými tabulkami, zúžené filtrem Mapa; cíl v archivu
      * existuje.
      */
+    /**
+     * Seznam Položky map (#225 D9): filtr Potřeba se nabízí jen se zdrojem,
+     * který má vybraný rozsah — bez něj platí jen z odkazu; lišta vede zpět
+     * na stránku Převod dat a tabulka má sloupec „Použito v“.
+     */
+    public function testEntriesListOffersTheNeedFilterWithAScopeAndLinksBackToThePage(): void
+    {
+        $this->prepare();
+        $resolver = new ModulePathResolver([dirname(__DIR__, 3) . '/modules']);
+        $registry = ViewerLoader::load($this->dsConfig, $resolver, 'cs');
+        $registry->setTables($this->tables);
+        $controller = new ViewerController();
+        $admin = new AuthContext(true, 1, 'session', 'shpd_st_test', isAdmin: true);
+        $meta = fn (): array => $controller->meta('imports.core.mapEntries', $admin, $registry, $this->tables, $this->db, $this->config, 'cs')->getPayload()['data'];
+        $need = static function (array $meta): array {
+            foreach ($meta['filters'] as $filter) {
+                if ($filter['id'] === 'need') {
+                    return $filter;
+                }
+            }
+            return [];
+        };
+
+        $filter = $need($meta());
+        $this->assertSame('hidden', $filter['placement']);
+        $this->assertSame(['needed', 'proposed', 'toChoose', 'other'], array_column($filter['options'], 'value'));
+        $this->assertSame(['Potřebné', 'S návrhem', 'K výběru', 'Ostatní'], array_column($filter['options'], 'label'));
+
+        $toolbar = $meta()['toolbar'];
+        $this->assertSame(['edit', 'openConversion'], array_column($toolbar, 'id'));
+        $this->assertSame(['Převod dat', 'open_page', ['pageId' => 'imports.core.conversion']], [$toolbar[1]['label'], $toolbar[1]['kind'], $toolbar[1]['target']]);
+        $this->assertContains('Použito v', array_column($meta()['gridColumns'] ?? $meta()['grid']['columns'] ?? [], 'label'));
+
+        // Filtr z odkazu platí i bez rozsahu a jeho hodnotu umí server pojmenovat.
+        $mapId = (int) $this->map(self::CC)['id'];
+        $request = Request::fromArray('GET', '/_ui/viewer/imports.core.mapEntries/rows', ['layout' => 'grid', 'filter' => ['map' => (string) $mapId, 'need' => 'toChoose']], '', []);
+        $payload = $controller->rows('imports.core.mapEntries', $request, $admin, $registry, $this->tables, $this->db, $this->config, 'cs')->getPayload()['data'];
+        $this->assertSame('K výběru', $payload['filterLabels']['need']);
+        foreach ($payload['rows'] as $row) {
+            $this->assertSame('Nezmapováno', $row['cells']['state'][0]['text']);
+        }
+
+        // S vybraným rozsahem je filtr v nabídce „+ Filtr“.
+        $this->registry->setScope((int) $this->sourceRow($this->code)['id'], ['persons']);
+        $this->assertSame('more', $need($meta())['placement'] ?? 'more');
+        $this->assertArrayHasKey('keywords', $need($meta()));
+    }
+
     public function testEntriesWhoseTargetDoesNotExistAreFilteredAndMarked(): void
     {
         $this->targetBankAccount('X');
@@ -278,7 +328,7 @@ class ImportUiTest extends ImportMapsTestCase
         // Řádek v tabulce i v seznamu nese štítek ve stavu, cíl je červeně; detail má odznak.
         $grid = $this->rowById($rows(['layout' => 'grid', 'filter' => ['map' => (string) $ccMap]]), $a)['cells'];
         $this->assertSame([['text' => 'Schváleno', 'class' => 'success'], $missing], $grid['state']);
-        $this->assertSame([['text' => '@' . $this->prefix . 'A', 'class' => 'danger']], $grid['target']);
+        $this->assertSame([null, '@' . $this->prefix . 'A — ve zdroji dat není'], [$grid['target']['choice']['value'], $grid['target']['choice']['placeholder']]);
         $this->assertContains($missing, $this->rowById($rows(['filter' => ['map' => (string) $ccMap]]), $a)['t2']);
         $this->assertNotContains($missing, $this->rowById($rows(['filter' => ['map' => (string) $ccMap]]), $b)['t2']);
         $this->assertSame(['Schváleno', 'Cíl neexistuje'], $badges($a));
@@ -287,7 +337,7 @@ class ImportUiTest extends ImportMapsTestCase
         $this->db->insertRow(self::COST_CENTERS, ['code' => $this->prefix . 'A', 'name' => 'Archived', 'docState' => 70, 'docStateMain' => 5]);
         $this->assertSame([], $filtered(['targetMissing' => '1', 'map' => (string) $ccMap]));
         $this->assertSame(['Schváleno'], $badges($a));
-        $this->assertSame([['text' => $this->prefix . 'A — Archived']], $this->rowById($rows(['layout' => 'grid', 'filter' => ['map' => (string) $ccMap]]), $a)['cells']['target']);
+        $this->assertSame(['primary' => $this->prefix . 'A — Archived'], $this->rowById($rows(['layout' => 'grid', 'filter' => ['map' => (string) $ccMap]]), $a)['cells']['target']['choice']['resolved']);
     }
 
     public function testAreasViewerAndTheLockOfAnAreaOnItsMapAndEntries(): void

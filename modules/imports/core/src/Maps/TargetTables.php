@@ -292,6 +292,66 @@ final class TargetTables
     }
 
     /**
+     * Id živých záznamů cílové tabulky podle referencí `@klíč` (#225 D9) —
+     * jeden dotaz pro celou stránku seznamu; výběr v řádku nese id, mapa
+     * klíč. Reference, kterou tabulka nezná nebo ji drží víc záznamů, ve
+     * výsledku chybí.
+     *
+     * @param list<string> $refs
+     * @return array<string, int> reference → id
+     */
+    public function ids(string $table, array $refs): array
+    {
+        $keys = [];
+        foreach ($refs as $ref) {
+            if (str_starts_with($ref, '@') && strlen($ref) > 1) {
+                $keys[substr($ref, 1)] = true;
+            }
+        }
+        $definition = $this->tables[$table] ?? null;
+        $keyColumn = $definition?->exchangeKey;
+        if ($keys === [] || $definition === null || $keyColumn === null || $keyColumn === '') {
+            return [];
+        }
+        $sql = ['SELECT [id], %n AS [ref_key] FROM %n WHERE %n IN %in', $keyColumn, $table, $keyColumn, array_map('strval', array_keys($keys))];
+        if ($definition->docStates !== null) {
+            $sql[] = 'AND [' . $definition->docStates->stateColumn . '] <> 90';
+        }
+        $ids = [];
+        $twice = [];
+        foreach ($this->db->fetchAll(...$sql) as $row) {
+            $ref = '@' . (string) $row['ref_key'];
+            if (isset($ids[$ref])) {
+                $twice[$ref] = true;
+            }
+            $ids[$ref] = (int) $row['id'];
+        }
+        return array_diff_key($ids, $twice);
+    }
+
+    /**
+     * Reference `@klíč` záznamu cílové tabulky podle id (#225 D9) — lookup
+     * vrací id, mapa ukládá klíč. `null` = záznam není, je v koši, nebo
+     * nemá hodnotu klíče; jestli je klíč jednoznačný, ověří až
+     * {@see refProblem()}.
+     */
+    public function refOf(string $table, int $id): ?string
+    {
+        $definition = $this->tables[$table] ?? null;
+        $keyColumn = $definition?->exchangeKey;
+        if ($definition === null || $keyColumn === null || $keyColumn === '') {
+            return null;
+        }
+        $sql = ['SELECT %n AS [ref_key] FROM %n WHERE [id] = %i', $keyColumn, $table, $id];
+        if ($definition->docStates !== null) {
+            $sql[] = 'AND [' . $definition->docStates->stateColumn . '] <> 90';
+        }
+        $row = $this->db->fetchRow(...$sql);
+        $key = $row === null ? '' : (string) ($row['ref_key'] ?? '');
+        return $key === '' ? null : '@' . $key;
+    }
+
+    /**
      * Popisky záznamů cílové tabulky podle referencí `@klíč` — jeden dotaz
      * pro celou stránku seznamu. Reference, kterou tabulka nezná, ve
      * výsledku chybí.

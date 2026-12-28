@@ -74,6 +74,28 @@ final class PrefixProposals
     }
 
     /**
+     * Kolik živých záznamů cílové tabulky leží pod předponou kandidáta
+     * (#225 D9) — z kolika se vybírá, když návrh není. 0 = mapa pravidlo
+     * nemá, nebo kandidát není delší než předpona.
+     *
+     * @return array{count: int, prefix: string}
+     */
+    public function choiceFor(?string $candidate, string $sourceKey): array
+    {
+        if ($this->length === 0 || $candidate === null || mb_strlen($candidate) <= $this->length) {
+            return ['count' => 0, 'prefix' => ''];
+        }
+        $prefix = mb_substr($candidate, 0, $this->length);
+        $count = 0;
+        foreach ($this->byPrefix[$prefix] ?? [] as $row) {
+            if ($this->lineageKind === null || $row['kind'] !== $this->lineageKind || $row['ref'] !== $sourceKey) {
+                $count++;
+            }
+        }
+        return ['count' => $count, 'prefix' => $prefix];
+    }
+
+    /**
      * Klíč jediného živého záznamu pod předponou kandidáta; `null`, když
      * žádný není, je jich víc, nebo kandidát není delší než předpona
      * (syntetický účet zdroje se nenavrhuje).

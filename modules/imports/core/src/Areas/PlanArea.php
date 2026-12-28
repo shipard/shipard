@@ -112,6 +112,9 @@ final readonly class PlanArea
      *        jejich řádky od konektoru obnova map zahodí
      *        ({@see \Shipard\Module\Imports\Core\Connector\PlanScope})
      * @param AreaScope $scope role oblasti v rozsahu převodu (#225 D2)
+     * @param TargetChoice|null $targetChoice cíl položky mapy jde vybrat
+     *        v řádku seznamu Položky map (`targetChoice`, #225 D9) —
+     *        cílová tabulka má lookup
      * @param PrefixRule|null $proposeByPrefix návrh „zmapovat“ podle
      *        předpony klíče (#225 D5) — jen oblast s tabulkou a mapou;
      *        platí ve způsobu, kde se „založit“ nenavrhuje
@@ -146,6 +149,7 @@ final readonly class PlanArea
         public AreaScope $scope = new AreaScope(),
         public ?PrefixRule $proposeByPrefix = null,
         public ?EmptyReferences $emptyReferences = null,
+        public ?TargetChoice $targetChoice = null,
     ) {
     }
 

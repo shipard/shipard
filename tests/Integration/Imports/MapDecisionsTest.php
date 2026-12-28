@@ -10,7 +10,10 @@ use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Core\Document\DocumentRegistry;
 use Shipard\Core\Document\TableGateway;
 use Shipard\Core\Module\ModuleExtensionContext;
+use Shipard\Core\Module\ModuleLoader;
 use Shipard\Core\Module\ModulePathResolver;
+use Shipard\Core\Module\ModuleResolver;
+use Shipard\Core\Module\ModuleUiExtensions;
 use Shipard\Core\RecordAction\RecordAction;
 use Shipard\Core\RecordAction\RecordActionContext;
 use Shipard\Core\RecordAction\RecordActionInput;
@@ -22,10 +25,12 @@ use Shipard\Module\Imports\Core\Actions\ApproveEntryAction;
 use Shipard\Module\Imports\Core\Actions\ApproveSameCodeAction;
 use Shipard\Module\Imports\Core\Actions\ApproveSamePrefixAction;
 use Shipard\Module\Imports\Core\Actions\ApproveUnusedAction;
+use Shipard\Module\Imports\Core\Actions\ChooseTargetAction;
 use Shipard\Module\Imports\Core\Actions\RefreshMapsAction;
 use Shipard\Module\Imports\Core\Actions\ResetEntryAction;
 use Shipard\Module\Imports\Core\Actions\SkipEntryAction;
 use Shipard\Module\Imports\Core\Areas\AreaMode;
+use Shipard\Module\Imports\Core\Areas\AreaStore;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Maps\MapStore;
@@ -598,6 +603,139 @@ class MapDecisionsTest extends ImportMapsTestCase
         // Zrušení rozhodnutí navrhuje týmž pravidlem jako obnova: teď jediný živý účet B.
         $this->assertSame(RecordActionResult::SUCCESS, $this->runAction(ResetEntryAction::class, MapStore::ENTRIES, $this->entryId(TestSystemConnector::MAP_ACCOUNTS, '9Z1'))->level);
         $this->assertSame('proposed/map/@9Z1B/samePrefix', $this->decisions(TestSystemConnector::MAP_ACCOUNTS)['9Z1']);
+    }
+
+    /**
+     * Výběr cíle v řádku (#225 D9): účet bez návrhu má ve sloupci Cíl výběr
+     * z cílové tabulky s předností účtů pod svou syntetikou a důvod říká,
+     * z kolika se vybírá. Akce `chooseTarget` převede id na `@klíč`, rovnou
+     * schválí „zmapovat“ a řádek jde načíst bez ohledu na filtr seznamu.
+     */
+    public function testTargetChosenInTheRowIsAnApprovedDecision(): void
+    {
+        $source = '9Z1' . $this->prefix;
+        $this->loadSnapshot('converter.sql', ["'321{p}'" => "'{$source}'"]);
+        $target = fn (string $suffix, array $extra = []): int => $this->db->insertRow(self::ACCOUNTS, $extra + [
+            'number' => $source . $suffix, 'name' => 'Target ' . $suffix, 'account_level' => 4,
+            'g1' => '9', 'g2' => '9Z', 'g3' => '9Z1', 'docState' => 40, 'docStateMain' => 3,
+        ]);
+        $a = $target('A');
+        $b = $target('B');
+        $synthetic = $target('S', ['account_level' => 3]);
+        $this->areaModes()->change('accounts', AreaMode::Manual, self::USER);
+        $this->refresher()->refresh($this->code);
+        $this->assertSame('unmapped/-/-/-', $this->decisions(TestSystemConnector::MAP_ACCOUNTS)['9Z1']);
+
+        $mapId = (int) $this->map(TestSystemConnector::MAP_ACCOUNTS)['id'];
+        $entryId = $this->entryId(TestSystemConnector::MAP_ACCOUNTS, '9Z1');
+        $errors = [];
+        $modules = ModuleResolver::resolve(
+            ModuleLoader::loadAllModules(new ModulePathResolver([dirname(__DIR__, 3) . '/modules'])),
+            $this->dsConfig->getModules(),
+            $errors,
+        );
+        $viewer = function (bool $admin = true) use ($modules): MapEntriesViewer {
+            $viewer = new MapEntriesViewer($this->db, MapStore::ENTRIES);
+            $viewer->setConfig($this->config);
+            $viewer->setDsConfig($this->dsConfig);
+            $viewer->setLanguage('cs');
+            $viewer->setTables($this->tables);
+            $viewer->setUiExtensions(ModuleUiExtensions::fromModules($modules));
+            $viewer->setRecordActionUser(self::USER, $admin);
+            return $viewer;
+        };
+        $cells = fn (bool $admin = true): array => $viewer($admin)->renderGridRow($viewer($admin)->gridRecord($entryId) ?? [])['cells'];
+        $toChoose = [['id' => 'map', 'value' => (string) $mapId], ['id' => 'need', 'value' => MapEntriesViewer::NEED_TO_CHOOSE]];
+        $proposed = [['id' => 'map', 'value' => (string) $mapId], ['id' => 'need', 'value' => MapEntriesViewer::NEED_PROPOSED]];
+        $keys = fn (array $filters): array => array_column($viewer()->selectRows('', $filters, 0), 'source_key');
+
+        // Bez návrhu: řádek je „K výběru“, důvod říká počet účtů pod syntetikou a Cíl je výběr.
+        $this->assertContains($source, $keys($toChoose));
+        $this->assertNotContains($source, $keys($proposed));
+        $this->assertSame('Vyber z 2 účtů pod 9Z1', $cells()['reason']);
+        $this->assertSame([
+            'action' => ['id' => ChooseTargetAction::ID, 'target' => ['table' => MapStore::ENTRIES, 'recordId' => $entryId]],
+            'field' => 'target',
+            'lookup' => ['table' => self::ACCOUNTS, 'filter' => ['account_level' => 4], 'prefer' => ['number_prefix' => '9Z1']],
+            'value' => null,
+            'resolved' => null,
+            'placeholder' => 'Vyber cíl',
+        ], $cells()['target']['choice']);
+        // Kdo akci dostat nesmí, má v buňce text.
+        $this->assertArrayNotHasKey('choice', (array) $cells(false)['target']);
+
+        // Dialog akce z detailu má týž lookup.
+        $action = new ChooseTargetAction();
+        $record = $this->row(MapStore::ENTRIES, $entryId);
+        $this->assertTrue($action->available(MapStore::ENTRIES, $record, $this->detailContext(MapStore::ENTRIES)));
+        $field = $action->describe(MapStore::ENTRIES, $record, $this->detailContext(MapStore::ENTRIES))->toArray(true)['dialog']['fields'][0];
+        $this->assertSame(['target', 'lookup', self::ACCOUNTS, ['account_level' => 4]], [$field['id'], $field['type'], $field['lookup']['table'], $field['lookup']['filter']]);
+        $choose = fn (?int $id): RecordActionResult => $action->execute(
+            MapStore::ENTRIES,
+            $this->row(MapStore::ENTRIES, $entryId),
+            new RecordActionInput(['target' => $id]),
+            $this->executeContext(MapStore::ENTRIES),
+        );
+        $refused = function (?int $id) use ($choose): array {
+            try {
+                $choose($id);
+            } catch (RecordActionValidationException $e) {
+                return array_keys($e->fieldErrors());
+            }
+            $this->fail('Výběr měl být odmítnut.');
+        };
+
+        // Id, které v cílové tabulce není, a prázdný výběr jsou chyba pole.
+        $this->assertSame(['target'], $refused(null));
+        $this->assertSame(['target'], $refused(999999999));
+        $this->assertSame('unmapped/-/-/-', $this->decisions(TestSystemConnector::MAP_ACCOUNTS)['9Z1']);
+
+        // Výběr: uloží se klíč, ne id, a rozhodnutí je rovnou schválené člověkem.
+        $this->assertSame(RecordActionResult::SUCCESS, $choose($b)->level);
+        $this->assertSame('approved/map/@9Z1B/user', $this->decisions(TestSystemConnector::MAP_ACCOUNTS)['9Z1']);
+        $this->assertSame(self::USER, (int) $this->row(MapStore::ENTRIES, $entryId)['approved_by']);
+
+        // Řádek po výběru zůstává k načtení, i když filtru „K výběru“ už nevyhovuje,
+        // a výběr drží vybraný účet — jde změnit.
+        $this->assertNotContains($source, $keys($toChoose));
+        $choice = $cells()['target']['choice'];
+        $this->assertSame([$b, ['primary' => $source . 'B — Target B']], [$choice['value'], $choice['resolved']]);
+        $this->assertSame(RecordActionResult::SUCCESS, $choose($a)->level);
+        $this->assertSame('approved/map/@9Z1A/user', $this->decisions(TestSystemConnector::MAP_ACCOUNTS)['9Z1']);
+
+        // Jediný účet pod syntetikou má návrh: je „S návrhem“ a výběr téhož účtu návrh schválí.
+        $this->runAction(ResetEntryAction::class, MapStore::ENTRIES, $entryId);
+        $this->db->updateWhere(self::ACCOUNTS, ['docState' => 70, 'docStateMain' => 5], '[id] = %i', $b);
+        $this->refresher()->refresh($this->code);
+        $this->assertSame('proposed/map/@9Z1A/samePrefix', $this->decisions(TestSystemConnector::MAP_ACCOUNTS)['9Z1']);
+        $this->assertContains($source, $keys($proposed));
+        $this->assertNotContains($source, $keys($toChoose));
+        $this->assertSame($a, $cells()['target']['choice']['value']);
+        $this->assertSame(RecordActionResult::SUCCESS, $choose($a)->level);
+        $this->assertSame('approved/map/@9Z1A/samePrefix', $this->decisions(TestSystemConnector::MAP_ACCOUNTS)['9Z1']);
+        // Účet mimo výběr lookupu (syntetický) akce neodmítá — pravidlo cíle je existence záznamu.
+        $this->assertSame(RecordActionResult::SUCCESS, $choose($synthetic)->level);
+        $this->assertSame('approved/map/@9Z1S/user', $this->decisions(TestSystemConnector::MAP_ACCOUNTS)['9Z1']);
+
+        // Schválené „nepřevádět“ výběr nemá — rozhodnutí se nejdřív ruší.
+        $this->runAction(SkipEntryAction::class, MapStore::ENTRIES, $entryId);
+        $this->assertFalse($this->isAvailable(ChooseTargetAction::class, MapStore::ENTRIES, $entryId));
+        $this->assertArrayNotHasKey('choice', (array) $cells()['target']);
+        $this->runAction(ResetEntryAction::class, MapStore::ENTRIES, $entryId);
+
+        // Zamčená oblast: výběr se nenabídne a akce rozhodnutí odmítne.
+        $this->assertTrue($this->isAvailable(ChooseTargetAction::class, MapStore::ENTRIES, $entryId));
+        (new AreaStore($this->db))->setLocked('accounts', true, self::USER);
+        $this->assertFalse($this->isAvailable(ChooseTargetAction::class, MapStore::ENTRIES, $entryId));
+        $this->assertArrayNotHasKey('choice', (array) $cells()['target']);
+        $this->assertSame(['target'], $refused($a));
+
+        // Mapa oblasti bez pravidla předpony: výběr bez filtru a přednosti.
+        $this->targetCostCenter('A');
+        $this->refresher()->refresh($this->code);
+        $ccEntry = $this->entryId(self::CC, 'B');
+        $ccCell = $viewer()->renderGridRow($viewer()->gridRecord($ccEntry) ?? [])['cells']['target'];
+        $this->assertSame(['table' => self::COST_CENTERS], $ccCell['choice']['lookup']);
     }
 
     // ── Mapa ───────────────────────────────────────────────────────────────

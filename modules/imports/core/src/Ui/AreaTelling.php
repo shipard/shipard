@@ -192,6 +192,31 @@ final class AreaTelling
     }
 
     /**
+     * Odkaz **Rozhodnout účty** (#225 D9): položky mapy oblasti, které
+     * čekají na rozhodnutí a návrh nemají — agenda Položky map s filtrem
+     * Potřeba „K výběru“, kde jde cíl vybrat v řádku. Popisek dává plán
+     * (`targetChoice.label`); `null`, když ho oblast nemá, položky jdou jen
+     * číst, nebo žádná položka bez návrhu nečeká.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function chooseTargetsAction(?AreaStatus $status): ?array
+    {
+        $label = $status?->area->targetChoice?->label;
+        $count = $status?->counts?->pendingUnmapped ?? 0;
+        if ($status === null || $label === null || $status->map === null || $status->locked || $count === 0) {
+            return null;
+        }
+        return [
+            'id'      => 'chooseTargets',
+            'label'   => $this->text('action.chooseTargets', '{label} ({count})', ['label' => $label, 'count' => $this->count($count)]),
+            'kind'    => 'open_viewer',
+            'variant' => 'secondary',
+            'target'  => ['viewerId' => self::ENTRIES_VIEWER, 'filters' => ['map' => (string) (int) $status->map['id'], 'need' => MapEntriesViewer::NEED_TO_CHOOSE]],
+        ];
+    }
+
+    /**
      * Akce **Položky bez cíle** (#195 D152): položky mapy oblasti schválené
      * „zmapovat“ na cíl, který v cílové tabulce není — agenda Položky map
      * s filtrem „Cíl neexistuje“. `null`, když oblast mapu nemá, nebo

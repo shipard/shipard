@@ -21,6 +21,7 @@
   import ViewerBar from './ViewerBar.svelte';
   import SetPasswordPrompt from './SetPasswordPrompt.svelte';
   import ActionHost from '../actions/ActionHost.svelte';
+  import { NAV_ACTION_KINDS } from '../../utils/navActionCall.js';
   import { noticeStore } from '../../stores/notice.svelte.js';
   import AssetsDepreciationRunDialog from './AssetsDepreciationRunDialog.svelte';
   import PrintPreviewDialog from './PrintPreviewDialog.svelte';
@@ -779,6 +780,12 @@
       openDepreciationRun(null);
     } else if (actionId === 'runDue') {
       handleRunDue();
+    } else {
+      // Navigační akce lišty (#225 D9): viewer ji posílá s `kind`
+      // (`open_page`, `open_viewer`…) a provede ji sdílený spouštěč akcí —
+      // odkaz ze seznamu Položky map zpět na stránku Převod dat.
+      const action = (meta?.toolbar ?? []).find(a => a.id === actionId);
+      if (action && NAV_ACTION_KINDS.includes(action.kind)) actionHost?.run(action);
     }
   }
 

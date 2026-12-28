@@ -112,6 +112,19 @@
             "system": true
         },
         {
+            // Kolik položek převáděných oblastí na položku odkazuje
+            // (#225 D9) — počítá se s `need` a ukládá vedle něj; NULL =
+            // nepočítá se (zdroj bez rozsahu, mapa, jejíž položky jsou
+            // potřebné všechny).
+            "id": "need_count",
+            "name": "Used by",
+            "name:cs": "Použito v",
+            "name:en": "Used by",
+            "type": "int",
+            "nullable": true,
+            "system": true
+        },
+        {
             // map | create | skip; NULL u nezmapované položky.
             "id": "action",
             "name": "Action",

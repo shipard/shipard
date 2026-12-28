@@ -87,6 +87,12 @@ class NeededEntriesTest extends ImportMapsTestCase
         return array_map(static fn (array $entry): int => (int) $entry['need'], $this->entries($mapId));
     }
 
+    /** @return array<string, ?int> klíč položky bez prefixu → kolik položek na ni odkazuje */
+    private function usedBy(string $mapId): array
+    {
+        return array_map(static fn (array $entry): ?int => $entry['need_count'] === null ? null : (int) $entry['need_count'], $this->entries($mapId));
+    }
+
     private function decisionsOf(): EntryDecisions
     {
         return new EntryDecisions($this->db, $this->targets(), null, $this->plan(), $this->connectors());
@@ -114,12 +120,21 @@ class NeededEntriesTest extends ImportMapsTestCase
         // Bankovní účty potřebují jen doklady — bez nich nic.
         $this->assertSame([0], array_values(array_unique($this->need(self::BA))));
 
+        // „Použito v“ (#225 D9): kolik položek převáděných oblastí na položku odkazuje —
+        // jen kde se potřeba počítá z odkazů; u volby a potřebného podkladu se nepočítá.
+        $this->assertSame(['221' => 0, '321' => 0, '395' => 0, '501' => 1, '518' => 1, '799' => 0], $this->usedBy(self::ACC));
+        $this->assertSame(['A' => 2, 'S' => 1, 'X' => 1], $this->usedBy(self::KINDS_MAP));
+        $this->assertSame([null], array_values(array_unique($this->usedBy(self::ITEMS_MAP))));
+        $this->assertSame([null], array_values(array_unique($this->usedBy(self::CC))));
+        $this->assertSame([0], array_values(array_unique($this->usedBy(self::BA))));
+
         // Druhý běh nezapíše nic.
         $this->assertSame(0, $this->needs()->recompute($this->sourceId));
 
         // „Nepřevádět“ položku: její druh a účet už nic nepotřebuje — přepočet běží s rozhodnutím.
         $this->skip(self::ITEMS_MAP, 'I3');
         $this->assertSame(['A' => 2, 'S' => 2, 'X' => 0], $this->need(self::KINDS_MAP));
+        $this->assertSame(['A' => 2, 'S' => 1, 'X' => 0], $this->usedBy(self::KINDS_MAP));
         $this->skip(self::ITEMS_MAP, 'I4');
         $this->assertSame(['501' => 1, '518' => 0], array_intersect_key($this->need(self::ACC), ['501' => 1, '518' => 1]));
 
@@ -130,6 +145,7 @@ class NeededEntriesTest extends ImportMapsTestCase
         ]]);
         $this->assertSame(1, $this->needs()->recompute($this->sourceId));
         $this->assertSame(['321' => 1, '501' => 1, '518' => 0], array_intersect_key($this->need(self::ACC), ['321' => 1, '501' => 1, '518' => 1]));
+        $this->assertSame(['321' => 1, '501' => 1, '518' => 0], array_intersect_key($this->usedBy(self::ACC), ['321' => 1, '501' => 1, '518' => 1]));
 
         // Poslední položka typu A pryč: druh A nikdo nepotřebuje a s ním ani jeho účty.
         $this->skip(self::ITEMS_MAP, 'I2');
@@ -217,9 +233,12 @@ class NeededEntriesTest extends ImportMapsTestCase
         $this->registry->setScope($this->sourceId, [self::AREA_ITEMS]);
         $this->assertGreaterThan(0, $this->needs()->recompute($this->sourceId));
         $this->assertSame(0, $this->need(self::ACC)['799']);
+        $this->assertSame(0, $this->usedBy(self::ACC)['799']);
         $this->registry->clearScope($this->sourceId);
         $this->assertGreaterThan(0, $this->needs()->recomputeAll());
         $this->assertSame(2, $this->need(self::ACC)['799']);
+        // Bez rozsahu se „Použito v“ nepočítá.
+        $this->assertNull($this->usedBy(self::ACC)['799']);
         $this->assertSame(0, $this->needs()->recompute($this->sourceId));
     }
 

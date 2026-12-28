@@ -31,6 +31,41 @@
         "name:cs": "Schválit",
         "name:en": "Approve"
     },
+    "chooseTarget.label": {
+        "name": "Choose the target",
+        "name:cs": "Vybrat cíl",
+        "name:en": "Choose the target"
+    },
+    "chooseTarget.title": {
+        "name": "Choose the target of the entry",
+        "name:cs": "Vybrat cíl položky",
+        "name:en": "Choose the target of the entry"
+    },
+    "chooseTarget.field": {
+        "name": "Target",
+        "name:cs": "Cíl",
+        "name:en": "Target"
+    },
+    "chooseTarget.intro": {
+        "name": "The entry is mapped to the chosen record and the decision is approved right away.",
+        "name:cs": "Položka se zmapuje na vybraný záznam a rozhodnutí je rovnou schválené.",
+        "name:en": "The entry is mapped to the chosen record and the decision is approved right away."
+    },
+    "chooseTarget.submit": {
+        "name": "Choose",
+        "name:cs": "Vybrat",
+        "name:en": "Choose"
+    },
+    "chooseTarget.gone": {
+        "name": "The chosen record does not exist in the data source.",
+        "name:cs": "Vybraný záznam ve zdroji dat není.",
+        "name:en": "The chosen record does not exist in the data source."
+    },
+    "chooseTarget.done": {
+        "name": "The target has been chosen and the entry approved.",
+        "name:cs": "Cíl je vybraný a položka schválená.",
+        "name:en": "The target has been chosen and the entry approved."
+    },
     "approve.done": {
         "name": "The entry has been approved.",
         "name:cs": "Položka je schválená.",

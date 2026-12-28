@@ -134,7 +134,7 @@ final class PageActions
 
     /**
      * Menu oblasti: ostatní akce jejího záznamu, Rozhodnout položky,
-     * Položky bez cíle, Otevřít položky, u oblasti záznamů Nálezy a Otevřít záznamy,
+     * odkaz na položky k výběru (Rozhodnout účty, #225 D9), Položky bez cíle, Otevřít položky, u oblasti záznamů Nálezy a Otevřít záznamy,
      * a Otevřít oblast — bez akce, která je hlavním tlačítkem.
      *
      * @param list<array<string, mixed>> $areaActions
@@ -146,6 +146,7 @@ final class PageActions
         $menu = [
             ...$areaActions,
             $this->telling->decideEntriesAction($area),
+            $this->telling->chooseTargetsAction($area),
             $this->telling->targetMissingEntriesAction($area),
             $this->telling->openEntriesAction($area),
             $this->telling->recordFindingsAction($area),

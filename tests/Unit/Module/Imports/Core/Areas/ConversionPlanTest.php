@@ -877,6 +877,66 @@ class ConversionPlanTest extends TestCase
         );
     }
 
+    /**
+     * Výběr cíle v řádku (#225 D9): tvar vlastnosti, kdo ji smí mít, a ve
+     * skutečném plánu doplňku ji má jen oblast, jejíž cílová tabulka má
+     * v některém modulu lookup — a naopak každá taková oblast s mapou.
+     */
+    public function testTargetChoiceIsReadAndNeedsALookupOfTheTargetTable(): void
+    {
+        $planOf = static fn (array $area): ConversionPlan => ConversionPlan::fromArray(['steps' => [self::step('chart', [], [$area])]]);
+        $accounts = static fn (mixed $choice, array $extra = []): array => self::area('accounts', 'economy_accounting_accounts', ['targetChoice' => $choice] + $extra);
+
+        $this->assertNull($planOf(self::area('accounts', 'economy_accounting_accounts'))->area('accounts')?->targetChoice);
+        $this->assertNull($planOf($accounts(false))->area('accounts')?->targetChoice);
+        $this->assertNull($planOf($accounts(true))->area('accounts')?->targetChoice?->label);
+        $plan = $planOf($accounts(['label' => 'Decide accounts']));
+        $this->assertSame('Decide accounts', $plan->area('accounts')?->targetChoice?->label);
+        $this->assertSame([], ConversionPlanRules::violations($plan, self::tables()));
+        // Filtr modulů staví oblast znovu — vlastnost s ní zůstává.
+        $this->assertSame('Decide accounts', $plan->visibleFor([])->area('accounts')?->targetChoice?->label);
+
+        foreach ([
+            "must be true or an object with 'label'" => 'yes',
+            'has unknown keys: viewer' => ['label' => 'x', 'viewer' => 'y'],
+            "needs a non-empty 'label'" => ['label' => ' '],
+        ] as $message => $invalid) {
+            try {
+                $planOf($accounts($invalid));
+                $this->fail("targetChoice must be refused: {$message}");
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString("area 'accounts': 'targetChoice' {$message}", $e->getMessage());
+            }
+        }
+        // Oblast bez mapy nemá co vybírat.
+        $this->assertContains(
+            "Conversion plan: area 'accounts' has targetChoice, but only a table area with a map has targets to choose",
+            ConversionPlanRules::structure($planOf($accounts(true, ['fromSource' => false, 'standard' => 'accountChart']))),
+        );
+
+        // Skutečný plán proti registracím lookupů ve stromu modulů.
+        $lookups = [];
+        foreach (glob(self::MODULES . '/*/*/module.jsonc') ?: [] as $path) {
+            foreach (JsoncParser::parseFile($path)['lookups'] ?? [] as $lookup) {
+                $lookups[(string) ($lookup['table'] ?? '')] = true;
+            }
+        }
+        $checked = 0;
+        foreach (ConversionPlan::fromArray(ConfigLocalizer::localize(JsoncParser::parseFile(self::PLAN_FILE), 'cs'))->areas() as $area) {
+            if ($area->kind !== PlanArea::KIND_TABLE || !$area->fromSource || $area->hasDerivedDecisions()) {
+                $this->assertNull($area->targetChoice, "oblast {$area->id} výběr cíle mít nemá");
+                continue;
+            }
+            $this->assertSame(
+                isset($lookups[(string) $area->table]),
+                $area->targetChoice !== null,
+                "oblast {$area->id}: targetChoice právě tehdy, když má tabulka {$area->table} lookup",
+            );
+            $checked++;
+        }
+        $this->assertGreaterThanOrEqual(8, $checked);
+    }
+
     /** Odkaz, který smí zůstat prázdný (#225 D7): tvar pravidla, kdy platí a co hlídá plán. */
     public function testEmptyReferencesAreReadAndApplyOnlyWithoutTheOtherArea(): void
     {

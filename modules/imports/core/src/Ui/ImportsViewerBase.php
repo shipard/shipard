@@ -165,8 +165,7 @@ abstract class ImportsViewerBase extends TableViewer
      */
     protected function readOnlyNotice(int $mapId, string $areaId): ?array
     {
-        $this->readOnlyMaps ??= (new MapStore($this->db))->readOnlyMaps($this->plan());
-        return match ($this->readOnlyMaps[$mapId] ?? null) {
+        return match ($this->readOnlyReason($mapId)) {
             MapStore::READ_ONLY_LOCKED => ['type' => 'notice', 'tone' => 'info', 'text' => $this->text(
                 'notice.areaLocked',
                 'The area {area} is marked as done — the entries of its map are read-only. Unlock the area to change them.',
@@ -175,6 +174,13 @@ abstract class ImportsViewerBase extends TableViewer
             MapStore::READ_ONLY_DERIVED => ['type' => 'notice', 'tone' => 'info', 'text' => EntryDecisions::derivedText($this->config)],
             default => null,
         };
+    }
+
+    /** Proč položky mapy jdou jen číst (`MapStore::READ_ONLY_*`), nebo `null` — jedno čtení na odpověď. */
+    protected function readOnlyReason(int $mapId): ?string
+    {
+        $this->readOnlyMaps ??= (new MapStore($this->db))->readOnlyMaps($this->plan());
+        return $this->readOnlyMaps[$mapId] ?? null;
     }
 
     /**

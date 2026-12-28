@@ -283,6 +283,40 @@ final class EntryDecisions
     }
 
     /**
+     * „Zmapovat“ na záznam, který vybral člověk (#225 D9) — rozhodnutí bez
+     * ohledu na návrh, rovnou schválené. Cíl je reference `@klíč`, nikdy
+     * id (D29): rozhodnutí musí přežít přestavbu zdroje dat.
+     *
+     * @param array<string, mixed> $entry položka z {@see MapStore::entry()}
+     * @param array<string, mixed> $map řádek mapy
+     * @param string $ref reference `@klíč` do cílové tabulky mapy
+     * @throws DecisionRefused oblast je jen ke čtení, nebo cíl neexistuje
+     */
+    public function mapTo(array $entry, array $map, string $ref, ?int $userId): void
+    {
+        $this->refuseLocked($entry);
+        if ($ref === '' || $this->targets->refProblem((string) $map['target_table'], $ref) !== null) {
+            throw new DecisionRefused(Texts::t(
+                $this->config,
+                'approve.targetMissing',
+                'The target {target} does not exist in the data source.',
+                ['target' => $ref === '' ? '–' : $ref],
+            ));
+        }
+        // Výběr téhož cíle, jaký návrh dal, je schválení návrhu — navrhovatel zůstává.
+        $proposed = (string) ($entry['action'] ?? '') === EntryAction::Map->value && (string) ($entry['target_ref'] ?? '') === $ref;
+        $this->store->updateEntry((int) $entry['id'], [
+            'action' => EntryAction::Map->value,
+            'target_ref' => $ref,
+            CreateInputs::COLUMN => null,
+            'state' => EntryState::Approved->value,
+            'approved_by' => $userId,
+            'approved_at' => new \DateTimeImmutable(),
+        ] + ($proposed ? [] : ['proposed_by' => EntryProposer::User->value, 'reason' => null]));
+        $this->decided($entry);
+    }
+
+    /**
      * „Nepřevádět“ — rozhodnutí člověka bez ohledu na návrh.
      *
      * @param array<string, mixed> $entry
