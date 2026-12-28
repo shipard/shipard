@@ -74,6 +74,13 @@
 - **původ záznamu** (D70, D71) — záznam založený převodníkem nese
   `source_kind` = `import.<druh zdroje>` a `source_ref` = klíč ve zdroji;
   v detailu má štítek **Převzato převodem**,
+- **rozsah převodu** (#225 D2–D8) — uživatel vybere, co chce převést
+  (Osoby, Položky, Místa, Doklady a jejich doplňky), a plán z rolí oblastí
+  odvodí, co se převádí jako podklad a co vůbec; v podkladu se rozhoduje
+  jen o položkách, na které vybrané záznamy odkazují (`need`), starému
+  účtu se navrhne jediný účet pod jeho syntetikou, položka se bez Dokladů
+  převede i bez účtu a osoby a položky mají vlastní začátek „používané
+  od“; rozsah nastavuje a mění příkaz `import-scope`,
 - **převodní můstek účtů** (D43) — report nad surovou vrstvou a mapami:
   obraty starých účtů seskupené podle nového účtu.
 
@@ -147,10 +154,10 @@ tak je najde `ds-delete` i `ds-list`, i když evidence už neexistuje.
 
 | Tabulka | Popis |
 |---------|-------|
-| `imports_core_sources` | Zdroj převodu — kód `<kind>-<id>`, stav `open` / `locked` |
+| `imports_core_sources` | Zdroj převodu — kód `<kind>-<id>`, stav `open` / `locked`, první převáděný rok, rozsah převodu `scope` a začátek používaného období `usage_from` (#225 D6) |
 | `imports_core_snapshots` | Snímek — surová databáze, stav, změřené počty řádků, vymazaná tajemství a podezřelé sloupce, stav příloh |
 | `imports_core_maps` | Mapa zdroje — cílová tabulka, politika, výchozí cíl, období statistiky |
-| `imports_core_map_entries` | Položka mapy — hodnota zdroje, statistika, akce, cíl `@klíč`, stav, kdo navrhl |
+| `imports_core_map_entries` | Položka mapy — hodnota zdroje, statistika, akce, cíl `@klíč`, stav, kdo navrhl, potřeba `need` (odvozená — #225 D4) |
 | `imports_core_jobs` | Úloha převodu na pozadí — druh, zdroj, režim, stav, kdo a odkud, fáze, průběh, výsledek |
 | `imports_core_areas` | Oblast plánu převodu — způsob plnění, zámek Hotovo, kdy byla převedená (#185 D67), způsob navržený zdrojem (D82) a nálezy posledního Převést |
 | `imports_core_records` | Výsledek převodu jednoho záznamu oblasti záznamů (dokladu) — klíč ve zdroji, skupina, popis, datum, stav, záznam v cíli, otisk pokynu, nálezy a poznámky, čas kontroly a převodu (#185 D117) |
@@ -178,8 +185,8 @@ záznam bez původu patří lidem. Přestavět z rozhodnutí cílové tabulky
 smaže a svou poslední fází je podle rozhodnutí map postaví znovu —
 i v oblastech označených Hotovo. **Začít od začátku** (#196 D146–D150)
 zahodí i rozhodnutí — mapy s položkami a návrhy, způsoby a Hotovo oblastí,
-první převáděný rok a parametry Nastavení z plánu (jediné místo
-`Areas\ConversionDiscard`) — a po resetu začíná převod Úvodním
+první převáděný rok, rozsah převodu s používaným obdobím a parametry
+Nastavení z plánu (jediné místo `Areas\ConversionDiscard`) — a po resetu začíná převod Úvodním
 nastavením; snímky, párování a historie úloh zůstávají.
 
 ## Příkazy
@@ -201,6 +208,7 @@ Všechny v `shpd-ds`, jen se zapnutým doplňkem. Popis v
 | `import-maps-refresh <kód> [--map=<id>] [--json]` | Obnoví mapy zdroje z aktivního snímku a konektoru — položky, statistika, návrhy |
 | `import-convert <kód> [--area=<id>] [--dry-run] [--json]` | **Převést** — srovná cílové tabulky oblastí s rozhodnutími map (založit, aktualizovat, archivovat, obnovit); `--dry-run` jen plán (exit 0 / 1) |
 | `import-convert <kód> --area=documents [--dry-run] [--job=<id>] [--group] [--from] [--to] [--key] [--limit]` | **Převést doklady** jako úloha v evidenci — pokyn po pokynu, každý ve vlastní transakci; `--dry-run` = **Zkontrolovat** bez zápisu do cíle, filtry zúží běh (exit 1 i při jediném záznamu s nálezem) |
+| `import-scope <kód> [--choices=…] [--accounts=…] [--item-kinds=…] [--number-series=…] [--documents-from=…] [--usage-from=…] [--dry-run] [--json]` | **Rozsah převodu** — bez voleb vypíše rozsah, důvody a způsoby oblastí; s volbami ho nastaví nebo změní: uloží rozsah a období, nastaví způsoby oblastí a obnoví mapy (#225 D8) |
 | `import-rebuild <kód> [--job=<id>] [--yes] [--no-convert]` | **Přestavět z rozhodnutí** — jen v režimu převodu: reset zdroje dat, `ds-upgrade`, obnova map, převod oblastí z rozhodnutí a převod dokladů jako úloha v evidenci; `--no-convert` převod vynechá (exit 0 / 1) |
 | `import-start-over <kód> [--job=<id>] [--yes]` | **Začít od začátku** — jen v režimu převodu: zahození rozhodnutí převodu (mapy, způsoby a Hotovo oblastí, první rok, parametry plánu), reset zdroje dat a `ds-upgrade` jako úloha v evidenci; snímky, párování a úlohy zůstávají (exit 0 / 1) |
 
@@ -234,7 +242,7 @@ doplněk sám; jde jen přes `Core\Database\DatabaseManager`.
 | `Connector\MapDefinition`, `SourceValue`, `SourceStats`, `SourceFiscalYear`, `ImportPeriod` | Datové třídy rozhraní |
 | `Connector\MapDefinitionRules` | Pravidla definic map — cílová tabulka s `exchangeKey` a původem záznamu, unikátní id, oblast mapy je v plánu a má stejnou tabulku (mapa pro oblast mimo plán zdroje dat pravidla oblasti ani chybějící tabulkou neporušuje, D125), nejvýš jedna mapa na oblast, mapa oblasti bez výchozí politiky `skip`, mapa účtů konektoru s obraty je jednou z jeho map |
 | `Connector\AccountTurnoverSource`, `AccountTurnover` | **Volitelné rozhraní konektoru**: mapa účtů a obraty účtů zdroje v intervalu dat — podklad převodního můstku |
-| `Connector\SettingsSource`, `SettingProposal`, `SettingsSourceRules` | **Volitelné rozhraní konektoru**: návrhy parametrů zdroje dat (vrstva C) z aktivního snímku a pro převáděné období (`ImportPeriod::ofSource()`) pro oblasti `settings` plánu a jejich pravidla (D73) |
+| `Connector\SettingsSource`, `SettingProposal`, `SettingsSourceRules` | **Volitelné rozhraní konektoru**: návrhy parametrů zdroje dat (vrstva C) z aktivního snímku a pro období dokladů (`ImportPeriod::ofRecords()`) pro oblasti `settings` plánu a jejich pravidla (D73) |
 | `Connector\AreaModeSource`, `AreaModeProposal`, `AreaModeSourceRules` | **Volitelné rozhraní konektoru**: návrh způsobu volitelné oblasti („ze zdroje“ / „nepřevádí se“) s důvodem; počítá ho celá obnova map a ukládá do evidence oblastí (D82) |
 | `Reports\AccountBridgeBuilder`, `BridgeContext` | Report **Převodní můstek účtů**: otevřené zdroje, obraty z konektoru, položky mapy a názvy cílů po jednom dotazu; zdroj, který nejde spočítat, přeskočí se zprávou |
 | `Bridge\BridgeComposer`, `BridgeSection`, `BridgeTexts` | Čisté složení můstku: seskupení podle nového účtu, skupiny „Nepřevádí se“ a „Nezmapováno“, kontroly, zobrazení `issues` |
@@ -296,6 +304,12 @@ doplněk sám; jde jen přes `Core\Database\DatabaseManager`.
 | `Areas\Records\RecordStore`, `RecordResult`, `RecordState`, `RecordCounts` | Jediný zápis `imports_core_records`; stavy výsledku, počty po stavech a skupinách jedním dotazem, souhrn nálezů |
 | `Areas\Records\RecordsReader`, `RecordsRead` | Podklad stavu oblasti záznamů bez stavby pokynů — skupiny z konektoru, počty a časy z evidence |
 | `Actions\CheckRecordsAction` | Akce **Zkontrolovat** — založí úlohu převodu záznamů v režimu kontroly |
+| `Areas\Scope\AreaScope`, `ScopeResolver`, `ScopePlan`, `ScopeArea` | **Rozsah převodu** (#225 D2): role oblasti z klíče `scope` plánu; čistý výpočet oblastí v rozsahu z voleb uživatele s důvody a jediné místo pravidla „oblast potřebuje oblast“ (`needs()`, `neededBy()`) |
+| `Areas\Scope\SourceScope` | Jediné čtení rozsahu a obou období z řádku zdroje (`scope`, `convert_from`, `usage_from`); `scope = NULL` = celý plán jako dřív |
+| `Areas\Scope\ScopeSetup`, `ScopeInput`, `ScopeChange`, `ScopeRefused`, `ScopeTexts` | **Jediný zápis rozsahu** (D8): `plan()` / `apply()` — rozsah a období, způsoby oblastí proti cílovému stavu, obnova map; co se změní, odmítnutí a jejich věty |
+| `Maps\NeededEntries` | Jediný výpočet a zápis **potřeby položek** `need` (D4) — z rozsahu, způsobů oblastí a odkazů v hodnotách položek |
+| `Maps\PrefixProposals`, `Areas\PrefixRule` | Návrh „zmapovat“ na **jediný záznam pod předponou klíče** (`proposeByPrefix`, D5 — jediný účet pod syntetikou) |
+| `Areas\EmptyReferences` | Odkaz oblasti, který **smí zůstat prázdný**, dokud se nepřevádí jiná oblast (`emptyReferences`, D7 — položka bez účtu bez Dokladů) |
 | `Maps\SourceYears` | Roky zdroje z konektoru a snímku pro výběr prvního převáděného roku |
 | `Maps\SourceSetup` | Úvodní nastavení v jedné transakci: první rok a obnova map |
 | `Overview\NextStep`, `ConversionState` | **Další krok převodu** — první nesplněná podmínka, nakonec oblast plánu, na které převod stojí; čisté rozhodování bez databáze |
@@ -656,7 +670,9 @@ v `config/main.json` zdroje dat (zapisuje jen `shpd-ds raw-source`).
   `SourceChildrenRulesTest`), tvar a pravidla odkazů v hodnotách
   (`ValueReferenceTest`, `SourceReferenceRulesTest`), pravidla návrhů způsobu oblasti
   (`AreaModeSourceRulesTest`) a rozhodnutí z prvního roku
-  (`FirstYearDecisionsTest`); `Status/` — položky stavového řádku;
+  (`FirstYearDecisionsTest`); `Areas/Scope/` — výpočet rozsahu z voleb,
+  rozsah na řádku zdroje a vstup nastavení rozsahu; `Status/` — položky
+  stavového řádku;
   `Bridge/` — složení převodního můstku účtů.
 - `tests/Unit/Module/Imports/Core/Jobs/`, `Actions/` — evidence úloh
   (životní cyklus, *Přerušeno*, souběh, řídký zápis průběhu) nad
@@ -698,7 +714,10 @@ v `config/main.json` zdroje dat (zapisuje jen `shpd-ds raw-source`).
   Převést, přesun pod místo založené v tomtéž běhu, podstrom místa, které
   se nepřevádí, archivace od listů, cyklus a konflikt kódu), položka stavového řádku nad
   skutečnou evidencí (`ConversionStatusItemTest`) a převodní můstek účtů
-  přes `ReportRunner` včetně exportu (`AccountBridgeReportTest`).
+  přes `ReportRunner` včetně exportu (`AccountBridgeReportTest`), rozsah
+  převodu (`ScopeSetupTest` — nastavení a změna rozsahu a příkaz
+  `import-scope`; `NeededEntriesTest` — potřeba položek; položka bez účtu
+  v `ItemsAreaTest`, návrh podle syntetiky v `MapDecisionsTest`).
   `RawSourceCommandTest` a `RawFetchCommandTest` běží nad kopií
   konfigurace v dočasném adresáři; `raw-fetch` jde celou cestou bez sshd —
   obal místo `ssh` pouští **skutečnou bránu** se syntetickou databází

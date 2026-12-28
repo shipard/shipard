@@ -1,6 +1,6 @@
 # Task: Převod — rozsah převodu, pravidla (#225 D2–D8)
 
-**Stav:** naplánováno — zadání 2026-12-28; průvodce a výběr v řádku navazují v `tasks/import-scope-wizard.md`
+**Stav:** hotovo — 2026-12-28 (#225 D2–D8); integrační testy nad testovacím konektorem, nad zdrojem převodu s reálnými daty zatím neověřeno (odchylky na konci); průvodce a výběr v řádku navazují v `tasks/import-scope-wizard.md`
 
 **Issue:** #225 (D2–D8), #185 (D33, D34, D67, D82, D84, D86, D89, D91, D94, D102–D104, D107, D114, D115, D144, D157)
 
@@ -447,3 +447,52 @@ Commit a push dělá člověk.
 - Rozdělení tržeb za služby na analytiky při převodu na osnovu Shipardu —
   otevřená otázka v #225.
 - Chování Převést v ostrém provozu — #227.
+
+## Odchylky od zadání (implementace 2026-12-28)
+
+Schválené při plánování:
+
+- **Oblast `scope.always` nejde nepřevádět** — způsob „nepřevádí se“
+  odmítne pravidlo kódem `notOptional`, i když ji nic nepotřebuje.
+- **Hotový krok, jehož předchůdce se znovu otevře** (oblast mimo rozsah se
+  vrátí do rozsahu): zámky navazujícího kroku zůstávají a krok se ukazuje
+  jako „Čeká na…“, dokud se předchůdce nedokončí.
+- **Oblast v rozsahu bez mapy a bez výchozích dat** dostane způsob „ručně“
+  (tabulka U9 pro ni způsob neříká).
+
+Upřesnění při implementaci:
+
+- **U6:** „převáděná oblast“ je oblast se způsobem jiným než „nepřevádí
+  se“; odkazy, podle kterých se počítá `need`, dává jen oblast, kde se
+  z mapy smí zakládat. Agenda Položky map dostala navíc filtr a štítek
+  **Potřeba**, řádek oblasti počty „k výběru zbývá“ a „rozsah nepotřebuje“.
+- **U7:** filtr **Navrhl** nabízí všechny navrhovatele, ne jen nového.
+- **U8:** `emptyReferences` bez `unless` platí vždy; účet s rozhodnutím
+  „nepřevádět“ se u měkkého odkazu chová jako nerozhodnutý (sloupec se
+  vynechá).
+- **U9 — Reset oblasti při jiné odpovědi** = sundání zámků oblastí
+  z rozsahu Resetu oblasti a přímá změna způsobu; navazující oblasti si
+  způsob nechají.
+- **U9 — mimo režim převodu** služba odmítne každou změnu způsobu, která
+  by nechala oblast s daty z jiného způsobu (širší než „odebrání oblasti“
+  ze zadání — totéž platí pro jinou odpověď na podklad).
+- **U9:** odpověď na podklad, který v rozsahu není, se ignoruje
+  a `ScopeChange` ji vyjmenuje; s Doklady v rozsahu je první rok povinný;
+  „používané od“ při prvním výběru rozsahu = první rok dokladů, bez
+  Dokladů dosavadní začátek; nerozhodnuté oblasti kroku Úvodní nastavení
+  zůstávají beze změny; Parametry osnovy v rozsahu dostanou „ze zdroje“.
+- **U10:** příkaz se v terminálu ptá `[y/N]` (zadání řeší jen běh bez
+  terminálu); názvy oblastí ve výpisu jsou v jazyce konfigurace.
+- **Fiskální roky bez Dokladů** (past): v režimu převodu je provisioner
+  nezakládá — vzniknou až po přechodu do ostrého provozu z parametrů
+  (pravidlo `FiscalYearsProvisioning`, kryjí ho jeho stávající testy);
+  že rozsah Smluv fiskální roky neobsahuje, hlídá
+  `BuildingsImportPlanTest`, a že je krok Úvodní nastavení hotový i s roky
+  „nepřevádí se“, `ScopeSetupTest`.
+- **Testy:** `ScopeSetupTest` nepřevádí výchozí data Shipardu (sdílený
+  testovací zdroj dat by si je nechal) — položku s prázdným účtem a ručně
+  doplněný účet kryje `ItemsAreaTest`.
+
+Neověřeno: celý průchod nad zdrojem převodu s reálnými daty a soukromým
+konektorem (zdroje dat v režimu převodu potřebují `ds-upgrade` — nové
+sloupce `scope`, `usage_from`, `need`).

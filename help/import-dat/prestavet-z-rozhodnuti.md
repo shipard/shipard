@@ -45,8 +45,9 @@ nejde (viz [Zkušební režim a ostrý provoz](../zkusebni-rezim.md)).
 **Zůstanou:**
 
 - **rozhodnutí převodu**: mapy s položkami a tvými rozhodnutími, způsoby
-  oblastí, označení **Hotovo** a první převáděný rok — z nich se cíl
-  postaví znovu, i v oblastech označených Hotovo,
+  oblastí, označení **Hotovo**, rozsah převodu, první převáděný rok
+  a začátek používaného období — z nich se cíl postaví znovu, i v oblastech
+  označených Hotovo,
 - vše ostatní ze sekce **Import dat**: zdroje převodu, jejich snímky
   a historie úloh,
 - uživatelé a jejich přihlášení,
@@ -91,6 +92,11 @@ Rozhodnutí akce **nezahazuje**. Když chceš zahodit i je, použij místo ní
      znovu, i v oblastech označených Hotovo;
    - **co se smaže**: kolik tabulek a přibližně kolik řádků — všechna data
      zdroje dat; zůstanou uživatelé, nastavení zdroje dat, AI a snímky;
+   - *Hodnoty doplněné ručně, které rozhodnutí v mapách neznají: N (účet
+     položky)* — jen když takové jsou: položkám převedeným bez účtu jsi
+     účet vyplnil ručně a přestavba ho nezachová. Chceš-li účty zachovat,
+     rozhodni je nejdřív v mapě **Účty** (viz
+     [Kroky a oblasti převodu](kroky-a-oblasti.md#položky));
    - *Chceš zahodit i rozhodnutí? Použij Začít od začátku.* — to je jiná
      akce, viz [Začít převod od začátku](zacit-od-zacatku.md);
    - že akce běží na pozadí a zdroj dat je mezitím krátce nepoužitelný.

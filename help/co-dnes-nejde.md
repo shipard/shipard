@@ -431,6 +431,13 @@ roky s měsíci, vlastní firmu s adresami, registrace DPH, účty, bankovní
 jednotky, druhy položek a číselné řady umí naplnit výchozími daty Shipardu (viz
 [Kroky a oblasti převodu](import-dat/kroky-a-oblasti.md)).
 
+**Rozsah převodu z aplikace nenastavíš.** Co se z původního systému
+převádí (jen osoby a položky, nebo i doklady) a od kterého roku se osoby
+a položky berou jako používané, nastavuje správce serveru z konzole.
+V aplikaci rozsah jen vidíš — v detailu zdroje převodu. Průvodce výběrem
+rozsahu přijde později (viz
+[Kroky a oblasti převodu](import-dat/kroky-a-oblasti.md#rozsah-převodu-co-se-převádí)).
+
 **Rozhodnutý parametr převod nepřepíše.** Když je první měsíc fiskálního
 roku, domácí měna nebo agenda DPH už nastavená jinak, než navrhuje původní
 systém, převod ji nechá být a ohlásí konflikt — hodnotu změníš jen sám

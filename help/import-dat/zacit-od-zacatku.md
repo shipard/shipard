@@ -11,7 +11,7 @@ modules: [imports.core]
 Akce **Začít od začátku** na stránce **Převod dat** (i v detailu zdroje
 převodu) vrátí zdroj převodu do stavu **hned po načtení snímku**: zahodí
 **všechna rozhodnutí převodu** — mapy s položkami a návrhy, způsoby
-oblastí, označení **Hotovo**, první převáděný rok i parametry
+oblastí, označení **Hotovo**, rozsah převodu, první převáděný rok i parametry
 **Nastavení**, které převod nastavil — a **smaže data zdroje dat**. Tím se
 liší od akce [Přestavět z rozhodnutí](prestavet-z-rozhodnuti.md), která
 data smaže také, ale rozhodnutí nechá a cíl z nich postaví znovu. Snímky
@@ -68,7 +68,8 @@ s **Úvodním nastavením** a dalšími kroky převodu.
 3. V okně **Začít převod od začátku** si přečti poznámky:
    - **co se zahodí** — s počty: kolik je schválených položek map, návrhů
      AI, způsobů oblastí, označení **Hotovo** a parametrů Nastavení
-     z oblastí nastavení, a že se zahodí první převáděný rok. Jsou-li
+     z oblastí nastavení, a že se zahodí rozsah převodu s prvním
+     převáděným rokem. Jsou-li
      v mapách návrhy AI, okno dodá *Návrhy AI se zahodí také — jejich
      vytvoření stálo peníze.*;
    - **co se smaže** — kolik tabulek a přibližně kolik řádků, tedy všechna

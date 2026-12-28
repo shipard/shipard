@@ -37,7 +37,10 @@ z mapy (D141–D144; zadání `tasks/import-cash-desks.md`, § 2, § 5, § 6a,
 § 6b) a **cíl, který neexistuje** — schválené „zmapovat“ na záznam, který
 v cílové tabulce není, jako nález plánu oblasti, stav a rada, obnova map
 a filtr položek (#195 D151–D155; zadání
-`tasks/import-map-target-missing.md`, § 5, § 6a, § 7).
+`tasks/import-map-target-missing.md`, § 5, § 6a, § 7) a **rozsah
+převodu** — role oblastí, potřebné položky map, návrh účtu podle
+syntetiky, položka bez účtu, dvě období a příkaz `import-scope`
+(#225 D2–D8; zadání `tasks/import-scope-rules.md`, § 3, § 4, § 5, § 6a).
 Žije v doplňku `imports.core` ([README](../modules/imports/core/README.md)).
 
 Surová vrstva drží snímek cizího systému. Převodník říká, **kam která hodnota
@@ -286,9 +289,10 @@ accountingFirstMonth = 4“).
   metoda proto musí být levná: konfigurační soubor snímku
   (`RawSnapshotReader::configJson()`, [raw-layer.md](raw-layer.md) kap. 3),
   nejvýš pár dotazů do surové vrstvy.
-- **Převáděné období** dostává konektor stejné jako `sourceValues()`
-  (`ImportPeriod::ofSource()` — od začátku prvního převáděného roku do
-  konce snímku). Hodnota, která se ve zdroji v čase mění (měna fiskálního
+- **Období** dostává konektor to, které platí pro doklady
+  (`ImportPeriod::ofRecords()` — od začátku prvního převáděného roku do
+  konce snímku; když se doklady nepřevádějí, používané období, § 4).
+  Hodnota, která se ve zdroji v čase mění (měna fiskálního
   roku, plátcovství DPH), se navrhuje podle prvního převáděného roku, ne
   podle celé historie. Bez zvoleného roku je období celá historie a co na
   prvním roce stojí, konektor nenavrhne.
@@ -359,11 +363,12 @@ formulář zapisuje jen `Maps\MapStore`, evidenci oblastí
 |---------|-------|
 | `source_key`, `source_label` | klíč a popis hodnoty ve zdroji |
 | `stats` | JSON `SourceStats::toArray()` |
-| `used_in_period`, `present` | použito v převáděném období; je v aktivním snímku |
+| `used_in_period`, `present` | použito v používaném období (§ 4); je v aktivním snímku |
+| `need` | potřebuje převod rozhodnutí položky? 0 = vybraný rozsah ji nepotřebuje, 1 = odkazuje na ni jen něco, co smí vzniknout i bez ní, 2 = potřebná (výchozí). **Odvozená hodnota** — počítá a zapisuje ji jen `Maps\NeededEntries` (§ 6a → Rozsah převodu); nikdy se podle ní nemaže ani nemění rozhodnutí |
 | `action` | `map` / `create` / `skip`; `NULL` u nezmapované položky. Schválené „založit“ zůstává `create` (D68) |
 | `target_ref` | cíl akce `map`, reference `@klíč`; u `create` prázdný — záznam se dohledá podle původu |
 | `state` | `unmapped` / `proposed` / `approved` |
-| `proposed_by` | `sameCode` / `unused` / `create` / `ai` / `user` / `firstYear` (rozhodnutí odvozené z prvního převáděného roku, § 5) |
+| `proposed_by` | `sameCode` / `samePrefix` (jediný záznam pod předponou klíče, #225 D5) / `unused` / `create` / `ai` / `user` / `firstYear` (rozhodnutí odvozené z prvního převáděného roku, § 5) |
 | `reason` | volný text důvodu (AI); heuristiky ho nechávají prázdný |
 | `same_code_candidate`, `create_values` | podklady návrhů z poslední obnovy |
 | `create_children` | JSON závislých záznamů z poslední obnovy (`tabulka → [{key, values}]`); jen s `create_values`, tabulka bez řádků se neukládá |
@@ -373,7 +378,13 @@ formulář zapisuje jen `Maps\MapStore`, evidenci oblastí
 | `approved_by`, `approved_at` | kdo a kdy schválil |
 
 Na zdroji převodu (`imports_core_sources`) přibyly `first_fiscal_year` (klíč
-roku ve zdroji) a `convert_from` (začátek toho roku, dopočítává se).
+roku ve zdroji) a `convert_from` (začátek toho roku, dopočítává se) a s
+rozsahem převodu (#225 D6) `scope` (JSON seznam vybraných voleb a doplňků
+plánu; `NULL` = rozsah nikdo nevybral a převádí se celý plán) a
+`usage_from` (začátek roku, od kterého se osoby a položky berou jako
+používané; `NULL` = celá historie). Rozsah a obě data čte jen
+`Areas\Scope\SourceScope`, zapisuje `RawRegistry` a o hodnotách rozhoduje
+jen `Areas\Scope\ScopeSetup` (§ 6a → Rozsah převodu).
 
 Stavy, akce, politiky a navrhovatelé jsou enumy `Maps\MapPolicy`,
 `EntryAction`, `EntryState`, `EntryProposer` s texty v cfgItemech
@@ -406,6 +417,32 @@ dopočte `convert_from` a obnovu map spustí po uložení. Když se ta nepovede
 
 Dokud rok zvolený není, počítá se za celou historii a dalším krokem přehledu
 je úvodní nastavení.
+
+### Dvě období (#225 D6)
+
+Zdroj s **vybraným rozsahem** (§ 6a → Rozsah převodu) má dvě data, každé
+pro něco jiného:
+
+| Sloupec | Platí pro | Období |
+|---------|-----------|--------|
+| `convert_from` | doklady a fiskální roky — první převáděný rok | `ImportPeriod::ofRecords()`: záznamy oblasti záznamů, návrhy parametrů zdroje dat; rozhodnutí oblasti fiskálních roků |
+| `usage_from` | osoby a položky — od kdy jsou „používané“ | `ImportPeriod::ofUsage()`: statistika a návrhy map (`used_in_period`, návrh „nepoužito“ a „založit“), návrhy způsobu oblastí, aktuálnost mapy (`period_from`) |
+
+Bez Dokladů v rozsahu zdroj **první rok nemá** (akce Úvodní nastavení se
+nenabízí, formulář zdroje rok odmítne) a období záznamů je používané
+období. S Doklady nesmí používané období začínat **po** prvním roce —
+osobě z převáděného dokladu by chyběl návrh; výslovnou volbu služba
+odmítne (`SourceScope::usageStartsTooLate()`), dosavadní začátek se
+s dřívějším prvním rokem posune. Z řádku zdroje období skládají jen ty
+dvě metody `ImportPeriod`.
+
+**`$period->from` není první převáděný rok.** Konektor dostává
+v `sourceValues()` používané období; o položkách fiskálních roků rozhoduje
+první rok, který obnova map předává pravidlu `FirstYearDecisions` zvlášť.
+
+Zdroj, kterému rozsah **nikdo nevybral** (`scope = NULL`, převod
+rozpracovaný před #225), se chová jako dřív: v rozsahu je celý plán
+a používané období začíná prvním převáděným rokem (`usage_from` se nečte).
 
 ## 5. Obnova map
 
@@ -574,10 +611,29 @@ obnově znovu a v tomto pořadí:
 
 | Pořadí | Podmínka | Návrh |
 |--------|----------|-------|
-| 1 | hodnota není použitá v období a mapa má `proposeUnused` | `skip`, navrhl `unused` |
+| 1 | hodnota není použitá v používaném období (§ 4) a mapa má `proposeUnused` | `skip`, navrhl `unused` |
 | 2 | `sameCodeCandidate` v cílové tabulce existuje | `map` na `@kandidát`, navrhl `sameCode` |
-| 3 | mapa má `proposeCreate`, konektor dodal `createValues` a oblast mapy „založit“ navrhuje (`PlanArea::proposesCreate()` — ne způsob „ručně“ ani „výchozí Shipardu“, § 6a, D86, D91) | `create`, navrhl `create` |
-| 4 | jinak | `unmapped` |
+| 3 | oblast mapy má `proposeByPrefix`, „založit“ se v jejím způsobu nenavrhuje a pod předponou kandidáta je v cílové tabulce **právě jeden** živý záznam (#225 D5, níže) | `map` na `@ten záznam`, navrhl `samePrefix` |
+| 4 | mapa má `proposeCreate`, konektor dodal `createValues` a oblast mapy „založit“ navrhuje (`PlanArea::proposesCreate()` — ne způsob „ručně“ ani „výchozí Shipardu“, § 6a, D86, D91) | `create`, navrhl `create` |
+| 5 | jinak | `unmapped` |
+
+**Návrh podle předpony klíče** (#225 D5, `Maps\PrefixProposals`). Oblast
+plánu smí mít pravidlo `proposeByPrefix: {length, where?}`
+(`Areas\PrefixRule`); dnes Účty — `{length: 3, where: {account_level:
+4}}`: starému účtu, který pod stejným číslem ve výchozí osnově není, se
+navrhne **jediný analytický účet pod jeho syntetikou** („Jediný účet pod
+518“). Kandidát musí být delší než předpona (syntetický účet zdroje se
+nenavrhuje), počítají se jen živé záznamy (ne archiv, ne koš) a řádek
+s původem téže položky ne. Platí jen ve způsobu, kde se „založit“
+nenavrhuje (výchozí Shipardu, ručně) — ve způsobu „ze zdroje“ má účet
+vzniknout, ne splynout s jiným. Kandidáty čte jeden dotaz na mapu
+(`TargetTables::prefixCandidates()`), totéž pravidlo používá zrušení
+rozhodnutí položky. `samePrefix` je heuristika jako ostatní: obnova ho
+přepočítává, dokud není schválený; schválený, jehož cíl zmizel, hlásí
+nález „cíl neexistuje“ (pravidlo D153 pro „stejný kód“ se na něj
+nevztahuje). Hromadné schválení: akce **Schválit návrhy „jediný účet pod
+syntetikou“** na mapě i na zdroji (`ApproveSamePrefixAction`), filtr
+Navrhl ve vieweru Položky map.
 
 Mapa s `proposeUnused: false` (vlastní firma, D78) krok 1 přeskakuje:
 statistika se ukládá dál, jen z ní návrh nevzniká, a kandidát stejného
@@ -602,8 +658,8 @@ Akce záznamu (`recordActions`, `admin: true`), služba `Maps\EntryDecisions`:
 | položka | **Schválit** | návrh → `approved`, `approved_by`, `approved_at`. U `create` jen ověří, že založit půjde (níže) — nic nezakládá |
 | položka | **Nepřevádět** | `action = skip`, `approved`, `proposed_by = user` |
 | položka | **Zrušit rozhodnutí** | položka dostane návrh, jaký by jí dala obnova |
-| mapa | **Schválit návrhy „stejný kód“ / „nepoužito“ / „založit“** | hromadně; potvrzení ukáže počet. Jedna po druhé, chyba jedné ostatní nezastaví, souhrn chyb je ve výsledku |
-| zdroj | **Schválit návrhy „stejný kód“ / „nepoužito“ / „založit“** | totéž **napříč všemi mapami zdroje** (D40); potvrzení ukáže počet podle map, chyba nese i název mapy |
+| mapa | **Schválit návrhy „stejný kód“ / „jediný účet pod syntetikou“ / „nepoužito“ / „založit“** | hromadně; potvrzení ukáže počet. Jedna po druhé, chyba jedné ostatní nezastaví, souhrn chyb je ve výsledku |
+| zdroj | **Schválit návrhy „stejný kód“ / „jediný účet pod syntetikou“ / „nepoužito“ / „založit“** | totéž **napříč všemi mapami zdroje** (D40); potvrzení ukáže počet podle map, chyba nese i název mapy |
 | zdroj | **Úvodní nastavení** | první převáděný rok a obnova map (§ 7) |
 | zdroj | **Obnovit mapy** | `MapRefresher`; jen s konektorem a aktivním snímkem |
 | zdroj | **Převést vše** | Převést pro všechny oblasti, které převést jdou (§ 6a) |
@@ -731,7 +787,8 @@ nese.
 ## 6a. Plán kroků, oblasti a Převést (D66–D68, D72, D75, D84–D89, D91)
 
 Zadání `tasks/import-areas.md`, výchozí data Shipardu, krok Účetní rozvrh
-a Reset oblasti `tasks/import-standard-mode.md`. Kód v
+a Reset oblasti `tasks/import-standard-mode.md`, rozsah převodu
+`tasks/import-scope-rules.md` (#225). Kód v
 `modules/imports/core/src/Areas/`.
 
 ### Plán převodu (D66)
@@ -753,11 +810,13 @@ konektoru, nebo (druh `settings`, D73) vyjmenované parametry zdroje dat.
 | `docsPrep` Příprava dokladů | `docKinds` (`docs_core_kinds`, `optional`; druhy dokladů zdroje s pravidly účtování jako závislými záznamy — D159), `numberSeries` (`docs_core_number_series`; řady zdroje, nebo výchozí řady Shipardu — D110; výchozí druh odkazem na druhy dokladů — D160), `vatRegistrations` (`economy_codebooks_vat_registrations`; odkazuje na osoby — správce daně, D80, D112) — D109 |
 | `documents` Doklady | `documents` (`docs_core_heads`; **oblast záznamů** — bez mapy, pokyny výměnného formátu, § 6b) — D113 |
 
-Kroky `codebooks`, `persons` a `items` stojí na kroku `chart` a jsou
-**souběžné**: po hotovém účetním rozvrhu se otevřou všechny, na sebe
-nečekají a všechny drží oblasti rozvrhu zamčené (Odemknout jde odzadu,
-Reset oblasti vrací hotové oblasti všech). Rada „Další krok“ vede po pořadí
-plánu — číselníky, osoby, položky. Krok `docsPrep` stojí na krocích
+Kroky `codebooks` a `items` stojí na kroku `chart` a jsou **souběžné**:
+po hotovém účetním rozvrhu se otevřou oba, na sebe nečekají a oba drží
+oblasti rozvrhu zamčené (Odemknout jde odzadu, Reset oblasti vrací hotové
+oblasti obou). Krok `persons` stojí jen na kroku `setup` (#225 D3): Osoby
+jdou rozhodnout a převést hned po Úvodním nastavení, na účetní rozvrh
+nečekají a Reset ani odemknutí Účtů je nezasahují. Rada „Další krok“ vede
+po pořadí plánu — číselníky, osoby, položky. Krok `docsPrep` stojí na krocích
 `codebooks` a `persons` (D109): otevře se, až jsou oba hotové, a jeho
 hotové oblasti drží zamčené oblasti obou i všeho před nimi. Krok
 `documents` stojí na krocích `docsPrep` a `items` (D113). Krok `places`
@@ -765,8 +824,11 @@ stojí jen na kroku `setup` (D121): otevře se hned po Úvodním nastavení,
 na účetní rozvrh nečeká a žádný krok nečeká na něj — doklady na místa
 neodkazují.
 
-- Oblast: `id`, `name` (+ `:cs`, `:en`), `table`, `optional` (smí mít
-  způsob „nepřevádí se“), `requiresModules` (bez těchto modulů se oblast
+- Oblast: `id`, `name` (+ `:cs`, `:en`), `table`, `optional` (odkaz do
+  oblasti smí zůstat prázdný, D115 — oblast proto nikdo nepotřebuje a jde
+  nepřevádět vždy; jestli jde nepřevádět oblast bez `optional`, říká
+  potřeba, níže Rozsah převodu), `scope` (role oblasti v rozsahu převodu),
+  `requiresModules` (bez těchto modulů se oblast
   nezobrazí; krok bez zobrazených oblastí také ne —
   `ConversionPlan::forDataSource()` nad aktivními moduly zdroje dat).
 - **Oblast bez tabulky** (`kind: "settings"`, `PlanArea::isSettings()`,
@@ -904,6 +966,154 @@ neodkazují.
   s původem záznamu. Plán
   s porušeným pravidlem se nenačte; všechna pravidla hlídá test nad
   cfgItemem.
+
+### Rozsah převodu (#225 D2–D8)
+
+Zadání `tasks/import-scope-rules.md`. Převod nemusí být celý: uživatel
+vybere, **co chce převést**, a plán z toho odvodí, které oblasti se
+převádějí, které jen jako podklad a které vůbec. Kód v
+`modules/imports/core/src/Areas/Scope/`.
+
+**Role oblasti** říká klíč `scope` oblasti plánu (`Scope\AreaScope`):
+
+| Role | Zápis | Oblasti |
+|------|-------|---------|
+| volba | `{choice: true}` | Osoby, Položky, Místa, Doklady; Smlouvy doplňku Budovy |
+| doplněk volby | `{extraOf: "documents"}` — oblast je `optional` | Střediska, Pokladny, Druhy dokladů |
+| vždy | `{always: true}` — nejde nepřevádět | Parametry zdroje dat, Vlastní firma |
+| podklad | bez klíče — převádí se, jen když ho něco potřebuje | Účty, Bankovní účty, Jednotky, Druhy položek, Číselné řady… |
+
+K roli (i k podkladu) smí být `with: [oblasti]` — co oblast potřebuje a na
+co neodkazuje: Doklady fiskální roky a saldokonta, Účty parametry osnovy,
+Smlouvy své druhy a místa. Pravidla zápisu hlídá `ConversionPlanRules`,
+`visibleFor()` z `with` vypouští oblasti vypnutých modulů.
+
+**Co oblast potřebuje** je na jednom místě — `ScopeResolver::needs()`:
+svoje `with` a z `references` oblasti, které nejsou `optional`, nebo jsou
+ve `skipWhenNotConverted`. Totéž pravidlo čtou obě otázky:
+
+- `ScopeResolver::resolve(plán, volby)` → `ScopePlan`: z voleb uživatele
+  oblasti v rozsahu (volby, doplňky, oblasti `always` a všechno, co oblast
+  v rozsahu potřebuje — do ustálení), u každé **důvody** (id voleb, kvůli
+  kterým v rozsahu je) a **vynucené volby** (Osoby, Položky a Místa jdou
+  se Smlouvami, ať je uživatel vybral, nebo ne). Čistá funkce bez
+  databáze; volba mimo plán, podklad jako volba a doplněk bez své volby
+  jsou výjimka.
+- `ScopeResolver::neededBy(plán, oblast, způsoby)` → kdo oblast potřebuje
+  nad **skutečnými způsoby** — způsob „nepřevádí se“ smí dostat jen
+  oblast, kterou nepotřebuje žádná převáděná oblast (níže Evidence oblastí
+  a způsob).
+
+**Rozsah na zdroji** (`scope`, `usage_from` — § 3, § 4) čte jen
+`Scope\SourceScope`. Zdroj se `scope = NULL` se chová jako před #225:
+v rozsahu je celý plán, nic se nemigruje.
+
+**Potřebné položky map** (`need`, D4 — `Maps\NeededEntries`, jediný zápis
+sloupce). V podkladu se nerozhoduje o všem, co zdroj má, jen o tom, na co
+vybrané záznamy odkazují:
+
+| `need` | Význam | Chování |
+|--------|--------|---------|
+| 2 | potřebná | čeká se na ni — počítá se k rozhodnutí, drží stav oblasti |
+| 1 | nabízená — odkazuje na ni jen něco, co smí vzniknout i bez ní | nabízí se k výběru, neblokuje; hromadná schválení ji berou |
+| 0 | výběr ji nepotřebuje | neblokuje, nepočítá se, hromadná schválení ji vynechají |
+
+Zdroj bez vybraného rozsahu má všude 2. Mapa volby, doplňku, oblasti
+`always` a mapa s odvozenými rozhodnutími má 2 celá; mapa podkladu, na
+který odkazuje převáděná oblast **záznamů**, také (odkazy dokladů dopředu
+neznáme). Jinak rozhodují odkazy v uložených hodnotách položek map
+převáděných oblastí (`create_values`, `create_children`) — odkazy dává jen
+položka ve snímku, kterou výběr sám potřebuje, s hodnotami pro založení,
+která není „zmapovat“ ani „nepřevádět“. Jeden průchod od konce plánu, mapa
+bez odkazů se nečte, zapisují se jen změněné řádky. Přepočet běží na konci
+obnovy map, po změně způsobu oblasti a po rozhodnutí položky mapy, jejíž
+oblast má odkazy (hromadná schválení jednou na konci —
+`EntryDecisions::deferNeed()`).
+
+**`need` je odvozená hodnota**: nikdy se podle ní nemaže ani nemění
+rozhodnutí; rozhodnutá položka s `need = 0` se převádí dál podle
+rozhodnutí. Čtou ji `PendingEntries` (na rozhodnutí čeká jen `need = 2`),
+`MapCounts` (čekající, nabízené, nepotřebné), plán převodu oblasti
+a hromadná schválení; viewer Položky map má filtr Potřeba a štítek
+u položky, řádek oblasti počty říká a detail oblasti před Hotovo
+upozorní, že nabízené položky půjdou po zamčení jen číst.
+
+**Odkaz, který smí zůstat prázdný** (`emptyReferences`, D7 —
+`Areas\EmptyReferences`, `PlanArea::softReferences()`). Oblast plánu smí
+říct `{to: [oblasti], unless: "<oblast>"}`: dokud se oblast `unless`
+nepřevádí, odkaz do oblasti z `to` být vyřešený nemusí. Dnes Druhy položek
+a Položky → Účty, dokud nejsou v rozsahu Doklady — položka se převede
+**bez účtu** a účty se vybírají, jen pokud je uživatel chce.
+
+- `ValueReferences`: odkaz s výsledkem „nerozhodnuto“ nebo „nepřevádí se“
+  není nález — vlastní sloupec se z hodnot **vynechá** (ne vynuluje),
+  závislý řádek (pravidlo účtování druhu položky) se **nezakládá**.
+  Ostatní výsledky (mimo snímek, cíl neexistuje) nálezem zůstávají.
+- `AreaDiff`: vyřešený odkaz se zapíše při založení a do řádku, kde je
+  sloupec prázdný; **vyplněný sloupec převod nepřepisuje** — ručně
+  doplněný účet položky přežije další Převést. Přeskočený závislý řádek
+  není „zmizel ve zdroji“. Počty nesou `skippedChildren()` (souhrn Převést
+  a řádek oblasti říkají, kolik závislých záznamů čeká na rozhodnutí
+  v jiné mapě) a `keptValues()` (dialog Přestavět z rozhodnutí upozorní
+  na ručně doplněné hodnoty, které přestavba nezachová).
+- `NeededEntries`: položka, na kterou vede jen takový odkaz, má `need = 1`
+  — Účty jdou označit Hotovo, i když zbývají účty k výběru.
+- Pravidla plánu: `to` je podmnožina `references`, sloupec odkazu musí být
+  nullable, `unless` je jiná oblast plánu. Oblast `unless`, kterou plán
+  zdroje dat nemá (vypnutý modul), znamená, že pravidlo platí vždy.
+
+S Doklady v rozsahu je všechno jako dřív: účet položky je povinný
+(`need = 2`) a nerozhodnutý odkaz je nález.
+
+**Nastavení a změna rozsahu** (D8) — jediná cesta zápisu je
+`Scope\ScopeSetup`: `plan(zdroj, ScopeInput)` nic nezapíše a vrátí
+`ScopeChange`, `apply(…, userId)` totéž provede v jedné transakci.
+`ScopeInput` nese volby a doplňky, odpovědi **odkud vzít podklady**
+(`accounts`, `itemKinds`, `numberSeries` → „ze zdroje“ / „výchozí
+Shipardu“), první rok dokladů a rok používaných (nebo celou historii).
+
+1. Uloží `scope` a `usage_from`; s Doklady první převáděný rok (povinný,
+   změnu hlídá `AreaLocks::guardFirstYearChange()`), bez nich ho vyprázdní.
+2. Nastaví způsoby oblastí:
+
+   | Oblast | Způsob po změně |
+   |--------|-----------------|
+   | mimo rozsah | „nepřevádí se“ — i zamčená, Hotovo se sundá |
+   | v rozsahu, dnes „nepřevádí se“ nebo nerozhodnutá | odpověď uživatele; jinak „ze zdroje“, když ji zdroj plní, jinak „výchozí Shipardu“, jinak „ručně“ (`ScopeSetup::defaultMode()`) |
+   | nerozhodnutá oblast kroku Úvodní nastavení | beze změny — řeší ji ten krok (Převzít úvodní nastavení ze zdroje) |
+   | v rozsahu s jiným způsobem | beze změny; **jiná odpověď** uživatele = Reset oblasti (Hotovo oblasti a navazujících kroků se sundá, D88) a nový způsob |
+
+   Způsoby se ověřují proti **cílovému stavu všech oblastí najednou**
+   (`AreaModeRules`), takže pořadí zápisu nerozhoduje;
+   `AreaModes::change()` k tomu bere cílové způsoby a obnovu map nechává
+   volajícímu.
+3. Obnoví mapy — a s nimi přepočítá `need`.
+
+`ScopeChange` vyjmenuje oblasti přidané, odebrané, se změněným způsobem,
+ty, kterým se sundalo Hotovo, ignorované odpovědi (podklad mimo rozsah)
+a oblasti, které po změně **zůstanou s daty z jiného způsobu** (stav
+`mismatch`, D89 — oblast vyřazená z rozsahu, do které už převod
+zapisoval, i převedené doklady). Data převod nemaže, srovná je Přestavět
+z rozhodnutí; ta jde jen v režimu převodu, proto mimo něj služba změnu,
+která by takovou oblast vyrobila, **odmítne** (`ScopeRefused`
+`keepsConvertedData`). Přidat oblast jde vždy. Další odmítnutí: běžící
+úloha zdroje, volba mimo plán, chybějící konektor nebo snímek, Doklady
+bez prvního roku, rok, který zdroj nemá, a používané období po prvním
+roce dokladů — věty pro aplikaci skládá `Scope\ScopeTexts`.
+
+Rozsah se nastavuje příkazem [`shpd-ds import-scope`](cli.md) (výpis
+rozsahu s důvody a způsoby, změna, `--dry-run`, `--json`); průvodce
+v aplikaci je další zadání (`tasks/import-scope-wizard.md`). Akce
+**Úvodní nastavení** u zdroje s vybraným rozsahem volá `ScopeSetup`
+s dosavadním rozsahem a novým prvním rokem; u zdroje bez rozsahu jde
+dosavadní cestou (`Maps\SourceSetup`). Detail zdroje převodu ukazuje
+rozsah a „Používané od“ ve skupině Období.
+
+**Bez Dokladů fiskální roky převodem nevzniknou** — oblast je mimo
+rozsah. V režimu převodu je nezakládá ani `ds-upgrade`; doplní je po
+přechodu do ostrého provozu (`FiscalYearsProvisioning`, příkaz
+`fiscal-years-ensure`). Převod Osob, Položek, Míst, Číselných řad ani
+Smluv na nich nestojí.
 
 ### Kroky z modulů (`importPlanSteps`, D125)
 
@@ -1288,7 +1498,7 @@ převodu (D75, níže).
 | `source` | tabulku plní Převést podle mapy; parametry oblasti `settings` nastaví Převést podle návrhů zdroje | otevřený zdroj má mapu oblasti; u oblasti `settings` jeho konektor navrhuje parametry (`SettingsSource`, jinak pravidlo `noSettingsSource`); ne u oblasti `fromSource: false` (pravidlo `notFromSource`) ani `sourceMode: false` (pravidlo `noSourceMode`, D137) |
 | `manual` | tabulku plní lidé, převodník do ní nezapisuje; parametry rozhoduje člověk v Nastavení | vždy |
 | `standard` | tabulku plní **výchozí data Shipardu** — Převést doplní, co z nich chybí (D84), a založí **vlastní záznamy** položek se schváleným „založit“ (D91) | jen oblast s plničem `standard` (jinak pravidlo `noStandard`) |
-| `skip` | oblast se vynechá | jen `optional` oblast |
+| `skip` | oblast se vynechá — je hotová bez zámku | oblast `optional`, nebo oblast, kterou **nepotřebuje žádná převáděná oblast** (`ScopeResolver::neededBy()` nad skutečnými způsoby, nerozhodnutá se počítá; jinak pravidlo `neededBy` jmenuje, kdo ji potřebuje); nikdy oblast `scope.always` (pravidlo `notOptional`) — #225 D3 |
 
 Způsob jde měnit jen u nezamčené oblasti. `Areas\AreaModes::change()` drží
 se způsobem `skip` **politiku mapy**: přechod na `skip` ji nastaví na
@@ -1372,13 +1582,13 @@ dotazy na řádky s původem (`AreaDiffReader::lineageRows()`).
 | Stav oblasti (`AreaState`) | Kdy |
 |----------------------------|-----|
 | `undecided` | způsob není zvolený |
-| `ready` | způsob `skip`; `manual` bez položek mapy k rozhodnutí; `source` — plán převodu nemá co zapsat ani žádný nález a nic nechybí z výchozích dat a parametrů způsobu; `standard` — nic nechybí, položky mapy jsou rozhodnuté a plán vlastních záznamů nemá co zapsat ani žádný nález |
+| `ready` | `manual` bez položek mapy k rozhodnutí; `source` — plán převodu nemá co zapsat ani žádný nález a nic nechybí z výchozích dat a parametrů způsobu; `standard` — nic nechybí, položky mapy jsou rozhodnuté a plán vlastních záznamů nemá co zapsat ani žádný nález |
 | `stale` | `source` a mapa chybí nebo není aktuální (§ 7) — i u zamčené oblasti. Oblast `settings`: návrhy zdroje nejdou přečíst — konektor nemá `SettingsSource`, zdroj nemá aktivní snímek, konfigurační soubor není platný JSON |
 | `mismatch` | „Data z jiného způsobu“ (D89): oblast ve způsobu `skip`, `manual` nebo `standard` má v cílové tabulce řádky s původem z položek své mapy — ve způsobu `standard` mimo řádky schválených „založit“ (D91) — i zamčená (níže) |
 | `toDecide` | položky mapy čekají na rozhodnutí — ve způsobech `source` a `standard` (po doplnění výchozích řádků), ve způsobu `manual` včetně schválených „založit“, která tam neplatí (D86); **schválené „zmapovat“ na cíl, který v cílové tabulce není** (#195 D152, nález `targetMissing` níže) — ve všech třech způsobech s mapou, ve způsobech `source` a `standard` až když Převést nemá co zapsat; oblast `settings` ve způsobu `manual` s parametrem, který nikdo nerozhodl |
 | `toConvert` | `source`, rozhodnuto, ale cíl rozhodnutím neodpovídá — i nález (konflikt, blokovaný záznam, závislý záznam, který ve zdroji zmizel) — nebo chybí výchozí řádky `ensure` či parametr způsobu; `standard` — chybí výchozí řádky nebo parametr, i nález (plnič doplnit nemůže, parametr je rozhodnutý jinak), nebo rozhodnuto a plán vlastních záznamů má co zapsat či nález (konflikt `keyTaken`, D91) |
 | `lockedToConvert` | zamčená oblast ve způsobu `source` nebo `standard`, jejíž cíl neodpovídá — „Hotovo, k převedení“; i zamčená oblast kteréhokoli způsobu s mapou, jejíž schválené položky míří na cíl, který neexistuje (#195 — Převést ji nezmění, řeší se odemčením a novým rozhodnutím) |
-| `done` | zamčená oblast (Hotovo): způsob `manual` nebo `skip`, u `source` a `standard` cíl odpovídá — u `standard` výchozí data i vlastní záznamy — a žádná schválená položka mapy nemíří na cíl, který neexistuje |
+| `done` | oblast ve způsobu `skip` — **i bez zámku** (#225 D3; nezamčená nedrží zámky dřívějších kroků a Reset oblasti dřívějšího kroku ji nevrací); zamčená oblast (Hotovo): způsob `manual`, u `source` a `standard` cíl odpovídá — u `standard` výchozí data i vlastní záznamy — a žádná schválená položka mapy nemíří na cíl, který neexistuje |
 
 Ve způsobu `standard` jde **nejdřív Převést, pak rozhodovat**: dokud
 chybí výchozí řádky, je oblast `toConvert` i s nerozhodnutými položkami
@@ -2681,6 +2891,13 @@ odvodí, které roky se založí. Dokud je oblast fiskálních roků označená
 Hotovo, **jiný rok zvolit nejde** — akce i formulář zdroje změnu odmítnou
 („První převáděný rok nejde změnit, dokud je oblast … označená jako
 hotová…“); stejný rok projde a jen obnoví mapy.
+**Zdroj s vybraným rozsahem** (#225 D6, D8): první rok patří dokladům —
+bez Dokladů v rozsahu se akce nenabízí; s nimi rok zapisuje služba rozsahu
+(`Scope\ScopeSetup` s dosavadním rozsahem, § 6a → Rozsah převodu), která
+srovná i způsoby oblastí s rozsahem a používané období, které by začínalo
+po novém prvním roce, posune s ním. Úvodní nastavení je pak hotové, když
+je rozsah vybraný a s Doklady i první rok (`SourceScope::isSet()`).
+
 Akce se nabízí jen zdroji s konektorem a aktivním snímkem — co chybí, říká
 Další krok. Hlavní tlačítko stránky Převod dat sleduje další krok: Úvodní
 nastavení, dokud rok není zvolený, potom Obnovit mapy, pak Převzít úvodní
@@ -3039,7 +3256,7 @@ nastavení**, které mapy založí znovu — bez dřívějších rozhodnutí
 |------------------|----------------|
 | mapy zdroje s položkami a návrhy — i návrhy AI (jejich vytvoření stálo peníze, dialog to říká zvlášť) | snímky a přílohy (nic se znovu nestahuje), mapy jiných, zamčených zdrojů |
 | způsoby oblastí, návrhy způsobu od zdroje, označení Hotovo, čas převodu a uložené nálezy — řádky oblastí zůstanou, jen se vrátí na nerozhodnuto | párování zdroje (`importSources` v `main.json`), evidence zdrojů a historie úloh |
-| první převáděný rok (`first_fiscal_year`, `convert_from`) | uživatelé, AI, ostatní nastavení zdroje dat |
+| první převáděný rok (`first_fiscal_year`, `convert_from`), rozsah převodu a používané období (`scope`, `usage_from` — #225; Přestavět z rozhodnutí je nechává) | uživatelé, AI, ostatní nastavení zdroje dat |
 | parametry Nastavení z plánu převodu — klíče oblastí `settings` i `modeParameters` oblastí, jen ty s hodnotou | režim převodu, data zdroje dat mimo reset (`keepOnReset`) |
 | data zdroje dat (reset, jako u přestavby) | |
 
@@ -3052,7 +3269,8 @@ zůstane“ dialogu přestavby), `execute(sourceId, plan)` v jedné transakci
 smaže mapy zdroje s položkami (`MapStore::deleteMapsOf()`), vrátí všechny
 řádky oblastí na nerozhodnuto (`AreaStore::resetAll()` — bez filtru, zdroj
 dat má nejvýš jeden otevřený zdroj, D75), zruší první rok
-(`RawRegistry::clearFirstYear()`) a smaže klíče Nastavení z plánu; zamčený
+(`RawRegistry::clearFirstYear()`) i rozsah a používané období
+(`RawRegistry::clearScope()`) a smaže klíče Nastavení z plánu; zamčený
 zdroj odmítne. Vrací `DiscardResult` s počty změřenými uvnitř transakce
 (ne z dialogu) a souhrnem „Discarded: N map(s) with M entries (K AI
 proposals), A area(s) reset, first year cleared, S setting(s) cleared.“,

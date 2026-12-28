@@ -408,6 +408,14 @@ nejmenuje a ten nejmenuje doplněk (`docs/import-converter.md` § 6a, § 6b):
   (`references` s `units`, #185 D139) — vlastní jednotku zdroje posílá
   konektor na řádku položkou mapy jednotek a pokyn ji po vyhodnocení nese
   jako id.
+- **Smlouvy jsou volba rozsahu převodu** (#225 D2,
+  `docs/import-converter.md` § 6a → Rozsah převodu): oblast má
+  `scope: {choice: true, with: ["contractKinds", "places"]}` — se
+  smlouvami jdou vždy jejich druhy a místa (obojí je volitelná oblast,
+  kterou by odkaz sám do rozsahu nepřivedl) a z odkazů Osoby, Položky
+  s podklady, Bankovní účty a Číselné řady. Fiskální roky, saldokonta
+  ani registrace DPH smlouvy nepotřebují: převod smluv bez Dokladů na
+  nich nestojí (`BuildingsImportPlanTest::testContractsAreAChoiceOfTheConversionScope`).
 
 Krok je v plánu jen ve zdroji dat se zapnutým doplňkem; složený plán
 (kroky převodníku + krok doplňku) proti pravidlům plánu ověřuje
