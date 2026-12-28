@@ -82,19 +82,23 @@ abstract class ApproveProposalsAction extends ImportActionBase
         $approved = 0;
         $errors = [];
         $skipped = new SkippedInputs();
-        foreach ($this->groups($table, $record, $context) as ['map' => $map, 'entries' => $entries, 'prefix' => $prefix]) {
-            foreach ($entries as $entry) {
-                try {
-                    $decisions->approve($entry, $map, $context->userId);
-                    $approved++;
-                } catch (InputsMissing $e) {
-                    // Položka bez povinného vstupu založení se přeskočí (D127).
-                    $skipped->add($decisions, $map, $e);
-                } catch (DecisionRefused $e) {
-                    $errors[] = $prefix . $entry['source_key'] . ': ' . $e->getMessage();
+        $groups = $this->groups($table, $record, $context);
+        // Potřeba položek se přepočítá jednou za celé hromadné schválení (#225 D4).
+        $decisions->deferNeed(function () use ($groups, $decisions, $context, $skipped, &$approved, &$errors): void {
+            foreach ($groups as ['map' => $map, 'entries' => $entries, 'prefix' => $prefix]) {
+                foreach ($entries as $entry) {
+                    try {
+                        $decisions->approve($entry, $map, $context->userId);
+                        $approved++;
+                    } catch (InputsMissing $e) {
+                        // Položka bez povinného vstupu založení se přeskočí (D127).
+                        $skipped->add($decisions, $map, $e);
+                    } catch (DecisionRefused $e) {
+                        $errors[] = $prefix . $entry['source_key'] . ': ' . $e->getMessage();
+                    }
                 }
             }
-        }
+        });
 
         $skippedText = $skipped->sentence($context->config);
         if ($errors === []) {
@@ -173,7 +177,7 @@ abstract class ApproveProposalsAction extends ImportActionBase
             if ((string) $map['policy'] === MapPolicy::Skip->value || isset($locked[(int) $map['id']])) {
                 continue;
             }
-            $count = ($counts[(int) $map['id']] ?? null)?->pendingProposed[$this->proposer()->value] ?? 0;
+            $count = ($counts[(int) $map['id']] ?? null)?->offeredProposed[$this->proposer()->value] ?? 0;
             if ($count > 0) {
                 $pending[$this->mapLabel($source, $map, $context)] = $count;
             }

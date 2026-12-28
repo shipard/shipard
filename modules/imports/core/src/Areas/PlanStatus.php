@@ -122,6 +122,7 @@ final readonly class PlanStatus
                     mapPending: $pending,
                     lineageRows: $lineage,
                     targetMissingEntries: $targetMissing,
+                    counts: $map === null ? null : ($status->counts[(int) $map['id']] ?? null),
                 );
             }
 

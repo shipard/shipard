@@ -559,6 +559,12 @@
         "text:cs": "{area}: připraveno — označit Hotovo",
         "text:en": "{area}: ready — mark as Done"
     },
+    // Položky mapy, na které převod nečeká (#225 D4): Hotovo je zamkne také.
+    "advice.lockOptional": {
+        "text": "{area}: ready — mark as Done (left to choose: {count, number}, the conversion does not wait for them)",
+        "text:cs": "{area}: připraveno — označit Hotovo (k výběru zbývá: {count, number}, převod na ně nečeká)",
+        "text:en": "{area}: ready — mark as Done (left to choose: {count, number}, the conversion does not wait for them)"
+    },
 
     // ── Oblast záznamů (#185 D118, D119, task import-records U8, U9) ──────────
     // Rada karty, průběh běžící úlohy u oblasti, Další krok a věta náhledu.

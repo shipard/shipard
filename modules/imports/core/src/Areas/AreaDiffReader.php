@@ -95,7 +95,7 @@ final class AreaDiffReader
         // pravidlo existence je jednou v `TargetTables`, ne po položkách.
         [$missingSql, $missingArgs] = (new TargetTables($this->db, $this->tables))->targetMissingCondition($table, 'e');
         foreach ($this->db->fetchAll(
-            'SELECT e.[id], e.[source_key], e.[source_label], e.[action], e.[state], e.[present], e.[target_ref], e.[create_values],'
+            'SELECT e.[id], e.[source_key], e.[source_label], e.[action], e.[state], e.[present], e.[need], e.[target_ref], e.[create_values],'
             . ' e.[create_children], e.[create_blocked], e.[create_archived]' . ($withInputs ? ', e.[' . CreateInputs::COLUMN . ']' : '')
             . ', (' . $missingSql . ') AS [target_missing]'
             . ' FROM [' . MapStore::ENTRIES . '] e WHERE e.[map] = %i ORDER BY e.[source_key]',

@@ -10,6 +10,9 @@ namespace Shipard\Module\Imports\Core\Maps;
  *
  * - položka je v aktivním snímku (`present = 1`) — zmizelá hodnota se
  *   nepřevádí a rozhodnutí nepotřebuje,
+ * - převod ji **potřebuje** (`need = 2`, {@see NeededEntries}, #225 D4) —
+ *   položka, kterou výběr nepotřebuje nebo na kterou odkazuje jen něco, co
+ *   smí vzniknout i bez ní, na rozhodnutí nečeká,
  * - a nemá schválené rozhodnutí, nebo má schválené „založit“ v oblasti,
  *   kde se z mapy nezakládá (`PlanArea::allowsCreate()` — způsob „ručně“),
  *   nebo má schválené „založit“, kterému chybí povinný vstup založení
@@ -26,11 +29,23 @@ final class PendingEntries
 
     /**
      * @param array<string, mixed> $row řádek položky nebo agregace se
-     *        sloupci `present`, `state`, `action` a příznakem
+     *        sloupci `present`, `need`, `state`, `action` a příznakem
      *        {@see INPUT_MISSING} (chybí = vstupy jsou úplné)
      * @param bool $allowsCreate smí mít položka v oblasti své mapy schválené „založit“
      */
     public static function isPending(array $row, bool $allowsCreate): bool
+    {
+        return NeededEntries::of($row) === NeededEntries::NEEDED && self::isOpen($row, $allowsCreate);
+    }
+
+    /**
+     * Položka ve snímku bez platného rozhodnutí — bez ohledu na to, jestli
+     * ji převod potřebuje. Podle potřeby se pak dělí na čekající
+     * ({@see isPending()}), nabízené a nepotřebné.
+     *
+     * @param array<string, mixed> $row
+     */
+    public static function isOpen(array $row, bool $allowsCreate): bool
     {
         if ((int) ($row['present'] ?? 0) !== 1) {
             return false;
@@ -54,7 +69,7 @@ final class PendingEntries
      */
     public static function condition(string $alias, array $mapsWithoutCreate, array $requiredInputs = []): array
     {
-        $present = $alias . '.`present` = 1';
+        $present = $alias . '.`present` = 1 AND ' . $alias . '.`' . NeededEntries::COLUMN . '` = ' . NeededEntries::NEEDED;
         $undecided = $alias . '.`state` <> %s';
 
         // Schválené „založit“, které čeká dál: mapa, kde se nezakládá,

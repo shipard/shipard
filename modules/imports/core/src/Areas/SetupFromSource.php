@@ -7,6 +7,7 @@ namespace Shipard\Module\Imports\Core\Areas;
 use Shipard\Core\Config\ConfigRuntime;
 use Shipard\Module\Imports\Core\Maps\DecisionRefused;
 use Shipard\Module\Imports\Core\Maps\EntryDecisions;
+use Shipard\Module\Imports\Core\Maps\NeededEntries;
 use Shipard\Module\Imports\Core\Maps\EntryState;
 use Shipard\Module\Imports\Core\Maps\InputsMissing;
 use Shipard\Module\Imports\Core\Maps\MapStore;
@@ -97,9 +98,30 @@ final class SetupFromSource
         $warnings = [];
         $skipped = new SkippedInputs();
         $areaIds = array_map(static fn (PlanArea $area): string => $area->id, $taken);
+        // Potřeba položek se přepočítá jednou za všechna schválení (#225 D4).
+        $this->decisions->deferNeed(function () use ($source, $areaIds, $userId, &$approved, &$warnings, $skipped): void {
+            $this->approveProposals($source, $areaIds, $userId, $approved, $warnings, $skipped);
+        });
+
+        return new SetupFromSourceResult(
+            $taken,
+            $this->converter->convertStep($source, ConversionPlan::STEP_SETUP),
+            $approved,
+            [...$warnings, ...array_filter([$skipped->sentence($this->config)])],
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $source
+     * @param list<string> $areaIds
+     * @param list<string> $warnings
+     */
+    private function approveProposals(array $source, array $areaIds, ?int $userId, int &$approved, array &$warnings, SkippedInputs $skipped): void
+    {
         foreach (self::mapsToApprove($this->maps, $this->plan, $source, $areaIds) as $map) {
             foreach ($this->maps->entriesOf((int) $map['id']) as $entry) {
-                if ((string) $entry['state'] !== EntryState::Proposed->value || empty($entry['present'])) {
+                // Položku, kterou výběr nepotřebuje, hromadné schválení nebere.
+                if ((string) $entry['state'] !== EntryState::Proposed->value || empty($entry['present']) || NeededEntries::of($entry) === NeededEntries::NONE) {
                     continue;
                 }
                 try {
@@ -113,12 +135,5 @@ final class SetupFromSource
                 }
             }
         }
-
-        return new SetupFromSourceResult(
-            $taken,
-            $this->converter->convertStep($source, ConversionPlan::STEP_SETUP),
-            $approved,
-            [...$warnings, ...array_filter([$skipped->sentence($this->config)])],
-        );
     }
 }

@@ -460,13 +460,16 @@ final class MapStore
 
     /**
      * Položky mapy s návrhem daného druhu, které čekají na schválení.
+     * Položku, kterou výběr nepotřebuje (`need = 0`, #225 D4), hromadné
+     * schválení nebere — schválit ji jde jen jednotlivě.
      *
      * @return list<array<string, mixed>>
      */
     public function proposedBy(int $mapId, EntryProposer $proposer): array
     {
         $rows = $this->db->fetchAll(
-            'SELECT * FROM [' . self::ENTRIES . '] WHERE [map] = %i AND [state] = %s AND [proposed_by] = %s ORDER BY [source_key]',
+            'SELECT * FROM [' . self::ENTRIES . '] WHERE [map] = %i AND [state] = %s AND [proposed_by] = %s'
+            . ' AND [' . NeededEntries::COLUMN . '] > ' . NeededEntries::NONE . ' ORDER BY [source_key]',
             $mapId,
             EntryState::Proposed->value,
             $proposer->value,
@@ -477,8 +480,9 @@ final class MapStore
     /**
      * Položky zdroje s návrhem daného druhu napříč mapami — pro hromadná
      * schválení na zdroji. Vynechá mapy s politikou `skip`, mapy, jejichž
-     * položky jdou jen číst ({@see readOnlyMaps()}), a položky, které
-     * v aktivním snímku chybí (nepřevádějí se, rozhodnutí nepotřebují).
+     * položky jdou jen číst ({@see readOnlyMaps()}), položky, které
+     * v aktivním snímku chybí (nepřevádějí se, rozhodnutí nepotřebují),
+     * a položky, které výběr nepotřebuje (`need = 0`, #225 D4).
      *
      * @return list<array{map: array<string, mixed>, entries: list<array<string, mixed>>}> jen mapy s položkami
      */
@@ -497,6 +501,7 @@ final class MapStore
         }
         foreach ($this->db->fetchAll(
             'SELECT * FROM [' . self::ENTRIES . '] WHERE [map] IN %in AND [state] = %s AND [proposed_by] = %s AND [present] = 1'
+            . ' AND [' . NeededEntries::COLUMN . '] > ' . NeededEntries::NONE
             . ' ORDER BY [map], [source_key]',
             array_keys($maps),
             EntryState::Proposed->value,
@@ -518,7 +523,8 @@ final class MapStore
         $counts = [];
         foreach ($this->db->fetchAll(
             'SELECT [proposed_by], COUNT(*) AS [cnt] FROM [' . self::ENTRIES . ']'
-            . ' WHERE [map] = %i AND [state] = %s AND [proposed_by] IS NOT NULL GROUP BY [proposed_by]',
+            . ' WHERE [map] = %i AND [state] = %s AND [proposed_by] IS NOT NULL'
+            . ' AND [' . NeededEntries::COLUMN . '] > ' . NeededEntries::NONE . ' GROUP BY [proposed_by]',
             $mapId,
             EntryState::Proposed->value,
         ) as $row) {
@@ -528,8 +534,8 @@ final class MapStore
     }
 
     /**
-     * Počty položek všech map zdroje podle stavu, akce, druhu návrhu
-     * a přítomnosti ve snímku — jeden dotaz pro přehled převodu, tab Mapy
+     * Počty položek všech map zdroje podle stavu, akce, druhu návrhu,
+     * přítomnosti ve snímku a potřeby (#225 D4) — jeden dotaz pro přehled převodu, tab Mapy
      * i hromadné akce na zdroji.
      *
      * @return array<int, MapCounts> id mapy → počty; mapa bez položek tu není
@@ -538,10 +544,10 @@ final class MapStore
     {
         $rows = [];
         foreach ($this->db->fetchAll(
-            'SELECT e.[map], e.[state], e.[action], e.[proposed_by], e.[present], COUNT(*) AS [cnt]'
+            'SELECT e.[map], e.[state], e.[action], e.[proposed_by], e.[present], e.[' . NeededEntries::COLUMN . '], COUNT(*) AS [cnt]'
             . ' FROM [' . self::ENTRIES . '] e JOIN [' . self::MAPS . '] m ON m.[id] = e.[map]'
             . ' WHERE m.[source] = %i'
-            . ' GROUP BY e.[map], e.[state], e.[action], e.[proposed_by], e.[present]',
+            . ' GROUP BY e.[map], e.[state], e.[action], e.[proposed_by], e.[present], e.[' . NeededEntries::COLUMN . ']',
             $sourceId,
         ) as $row) {
             $rows[(int) $row['map']][] = $row;

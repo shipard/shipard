@@ -167,6 +167,28 @@ class MapEntryDocument extends MapsDocument
         $data['approved_at'] = self::now();
     }
 
+    /**
+     * Rozhodnutí z formuláře mění, které položky odkazovaných map převod
+     * potřebuje (#225 D4) — přepočet v transakci uložení. Mapa oblasti bez
+     * odkazů nic nepřepočítává.
+     */
+    public function afterPersist(array $data): void
+    {
+        if ($this->db === null || !isset($data['id'])) {
+            return;
+        }
+        $db = new DataSourceConnection($this->db);
+        $store = new MapStore($db);
+        $entry = $store->entry((int) $data['id']);
+        $map = $entry === null ? null : $store->map((int) $entry['map']);
+        $plan = ConversionPlan::fromConfig($this->config);
+        $area = $map === null ? null : $plan->area((string) ($map['area'] ?? ''));
+        if ($area === null || ($area->references === [] && $area->treeColumn === null)) {
+            return;
+        }
+        (new NeededEntries($db, $plan))->recompute((int) $map['source']);
+    }
+
     /** Smí položka mapy dostat schválené „založit“ ({@see MapStore::allowsCreate()})? */
     private function allowsCreate(int $mapId): bool
     {

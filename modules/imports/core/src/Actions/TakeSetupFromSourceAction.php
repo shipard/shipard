@@ -87,7 +87,7 @@ class TakeSetupFromSourceAction extends PlanActionBase
         $counts = $store->entryCounts((int) $source['id']);
         $total = 0;
         foreach ($maps as $map) {
-            $total += array_sum(($counts[(int) $map['id']] ?? null)?->pendingProposed ?? []);
+            $total += array_sum(($counts[(int) $map['id']] ?? null)?->offeredProposed ?? []);
         }
         return $total;
     }

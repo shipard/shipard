@@ -96,6 +96,22 @@
             "system": true
         },
         {
+            // Potřebuje převod rozhodnutí položky (#225 D4)? 0 = výběr ji
+            // nepotřebuje, 1 = odkazuje na ni jen něco, co smí vzniknout
+            // i bez ní, 2 = potřebná. **Odvozená hodnota** — počítá ji jen
+            // `Maps\NeededEntries` z rozsahu převodu, způsobů oblastí
+            // a odkazů v hodnotách položek; nikdy se podle ní nemaže ani
+            // nemění rozhodnutí.
+            "id": "need",
+            "name": "Need",
+            "name:cs": "Potřeba",
+            "name:en": "Need",
+            "type": "tinyint",
+            "default": 2,
+            "nullable": false,
+            "system": true
+        },
+        {
             // map | create | skip; NULL u nezmapované položky.
             "id": "action",
             "name": "Action",

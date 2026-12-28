@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Shipard\Module\Imports\Core\Areas;
 
 use Shipard\Module\Imports\Core\Areas\Records\RecordsRead;
+use Shipard\Module\Imports\Core\Overview\MapCounts;
 use Shipard\Module\Imports\Core\Areas\Standard\StandardPlan;
 
 /**
@@ -40,6 +41,8 @@ final readonly class AreaStatus
      *        cíl, který v cílové tabulce není (#195 D151) — jen u oblasti
      *        bez plánu převodu (způsob „ručně“); s plánem je počet v něm
      *        ({@see targetMissing()})
+     * @param MapCounts|null $counts počty položek mapy oblasti — z nich
+     *        položky bez rozhodnutí, na které převod nečeká (#225 D4)
      */
     public function __construct(
         public PlanArea $area,
@@ -57,7 +60,24 @@ final readonly class AreaStatus
         public int $lineageRows = 0,
         public ?RecordsRead $records = null,
         public int $targetMissingEntries = 0,
+        public ?MapCounts $counts = null,
     ) {
+    }
+
+    /**
+     * Položky mapy ve snímku bez rozhodnutí, na které převod **nečeká**, ale
+     * nabízejí se (#225 D4): odkazuje na ně jen něco, co smí vzniknout i bez
+     * nich. Stav oblasti nemění — řekne je rada a řádek oblasti.
+     */
+    public function optionalToDecide(): int
+    {
+        return $this->counts?->optional ?? 0;
+    }
+
+    /** Položky mapy ve snímku bez rozhodnutí, které vybraný rozsah převodu nepotřebuje (#225 D4). */
+    public function unneeded(): int
+    {
+        return $this->counts?->unneeded ?? 0;
     }
 
     /**

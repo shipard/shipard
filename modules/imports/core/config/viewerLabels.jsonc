@@ -123,6 +123,11 @@
     "action.openEntries": { "name": "Open entries", "name:cs": "Otevřít položky", "name:en": "Open entries" },
 
     // --- seznam a detail položek map (MapEntriesViewer) ---
+    "need.2": { "name": "Needed", "name:cs": "Potřebná", "name:en": "Needed" },
+    "need.1": { "name": "Offered — the conversion does not wait for it", "name:cs": "Nabízená — převod na ni nečeká", "name:en": "Offered — the conversion does not wait for it" },
+    "need.0": { "name": "Not needed by the scope of the conversion", "name:cs": "Rozsah převodu ji nepotřebuje", "name:en": "Not needed by the scope of the conversion" },
+    "entry.needOptional": { "name": "the conversion does not wait for it", "name:cs": "převod na ni nečeká", "name:en": "the conversion does not wait for it" },
+    "entry.needNone": { "name": "not needed", "name:cs": "nepotřebná", "name:en": "not needed" },
     "entry.absent": { "name": "not in the snapshot", "name:cs": "není ve snímku", "name:en": "not in the snapshot" },
     "entry.inputMissing": { "name": "input missing", "name:cs": "chybí vstup", "name:en": "input missing" },
     "badge.inputMissing": { "name": "Input missing", "name:cs": "Chybí vstup", "name:en": "Input missing" },
@@ -147,6 +152,9 @@
     "reason.create": { "name": "Missing in the target — to be created from the source", "name:cs": "V cíli neexistuje — založit podle zdroje", "name:en": "Missing in the target — to be created from the source" },
 
     // --- oblasti převodu (AreasViewer, #185 D67) ---
+    "area.optionalEntries": { "name": "left to choose: {count} — the conversion does not wait for them", "name:cs": "k výběru zbývá: {count} — převod na ně nečeká", "name:en": "left to choose: {count} — the conversion does not wait for them" },
+    "area.unneededEntries": { "name": "not needed by the scope: {count}", "name:cs": "rozsah nepotřebuje: {count}", "name:en": "not needed by the scope: {count}" },
+    "area.optionalNotice": { "name": "Entries of the map are left to choose ({count}) — only records that can be created without them refer to them, so the conversion does not wait for them. Decide them now if you want them: after Done the entries are read-only.", "name:cs": "Položky mapy zbývají k výběru ({count}) — odkazují na ně jen záznamy, které smějí vzniknout i bez nich, takže převod na ně nečeká. Chceš-li je, rozhodni je teď: po Hotovo jdou položky jen číst.", "name:en": "Entries of the map are left to choose ({count}) — only records that can be created without them refer to them, so the conversion does not wait for them. Decide them now if you want them: after Done the entries are read-only." },
     "area.newValues": { "name": "new values: {count}", "name:cs": "nové hodnoty: {count}", "name:en": "new values: {count}" },
     "area.rowCounts": { "name": "To decide: {toDecide} • to write: {operations} • findings: {findings}", "name:cs": "K rozhodnutí: {toDecide} • k zápisu: {operations} • nálezy: {findings}", "name:en": "To decide: {toDecide} • to write: {operations} • findings: {findings}" },
     "area.stepState": { "name": "State of the step", "name:cs": "Stav kroku", "name:en": "State of the step" },

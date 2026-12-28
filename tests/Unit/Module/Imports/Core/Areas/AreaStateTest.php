@@ -264,6 +264,36 @@ class AreaStateTest extends TestCase
         $this->assertSame([0, 0], [(new MapCounts())->toDecide(false), (new MapCounts())->toDecide(true)]);
     }
 
+    /** Položky, na které převod nečeká (#225 D4): nepočítají se k rozhodnutí, jen zvlášť. */
+    public function testEntriesTheConversionDoesNotWaitForAreCountedApart(): void
+    {
+        $row = static fn (string $state, ?string $action, ?string $by, int $need, int $count, int $present = 1): array
+            => ['state' => $state, 'action' => $action, 'proposed_by' => $by, 'present' => $present, 'need' => $need, 'cnt' => $count];
+        $counts = MapCounts::fromRows([
+            $row('unmapped', null, null, 2, 1),
+            $row('unmapped', null, null, 1, 2),
+            $row('unmapped', null, null, 0, 4),
+            $row('proposed', 'map', 'sameCode', 2, 8),
+            $row('proposed', 'map', 'sameCode', 1, 16),
+            $row('proposed', 'map', 'sameCode', 0, 32),
+            $row('proposed', 'skip', 'unused', 0, 64),
+            // Rozhodnutá položka se nepočítá nikam, ať ji převod potřebuje, nebo ne.
+            $row('approved', 'map', 'user', 0, 128),
+            $row('approved', 'create', 'create', 1, 256),
+            // Mimo snímek se nepočítá nic.
+            $row('proposed', 'map', 'sameCode', 1, 512, 0),
+        ]);
+
+        $this->assertSame([1 + 8, 1, ['sameCode' => 8]], [$counts->pending, $counts->pendingUnmapped, $counts->pendingProposed]);
+        $this->assertSame([2 + 16, 4 + 32 + 64], [$counts->optional, $counts->unneeded]);
+        // Hromadné schválení bere potřebné i nabízené, nepotřebné ne.
+        $this->assertSame(['sameCode' => 8 + 16], $counts->offeredProposed);
+        // Schválené „založit“, na které převod nečeká, nečeká ani v oblasti plněné ručně.
+        $this->assertSame([0, 1 + 8], [$counts->pendingCreate, $counts->toDecide(false)]);
+        // Řádek bez sloupce `need` (starší čtení) je potřebný.
+        $this->assertSame(3, MapCounts::fromRows([['state' => 'unmapped', 'action' => null, 'proposed_by' => null, 'present' => 1, 'cnt' => 3]])->pending);
+    }
+
     public function testPendingEntriesRuleAsAPredicateAndAsACondition(): void
     {
         $entry = static fn (int $present, string $state, ?string $action): array => ['present' => $present, 'state' => $state, 'action' => $action];
@@ -283,13 +313,22 @@ class AreaStateTest extends TestCase
             [$entry(0, 'approved', 'create') + [PendingEntries::INPUT_MISSING => ['currency']], false, false],
         ] as [$row, $allowed, $refused]) {
             $this->assertSame([$allowed, $refused], [PendingEntries::isPending($row, true), PendingEntries::isPending($row, false)], json_encode($row));
+            // Potřebná položka (`need = 2`) se chová stejně; položka, na kterou
+            // převod nečeká, nečeká nikdy — bez rozhodnutí je jen „otevřená“ (#225 D4).
+            $needed = $row + ['need' => 2];
+            $this->assertSame([$allowed, $refused], [PendingEntries::isPending($needed, true), PendingEntries::isPending($needed, false)], json_encode($needed));
+            foreach ([0, 1] as $need) {
+                $spare = $row + ['need' => $need];
+                $this->assertSame([false, false], [PendingEntries::isPending($spare, true), PendingEntries::isPending($spare, false)], json_encode($spare));
+                $this->assertSame([$allowed, $refused], [PendingEntries::isOpen($spare, true), PendingEntries::isOpen($spare, false)], json_encode($spare));
+            }
         }
 
         [$sql, $params] = PendingEntries::condition('e', []);
-        $this->assertSame(['(e.`present` = 1 AND e.`state` <> %s)', ['approved']], [$sql, $params]);
+        $this->assertSame(['(e.`present` = 1 AND e.`need` = 2 AND e.`state` <> %s)', ['approved']], [$sql, $params]);
         [$sql, $params] = PendingEntries::condition('e', [7, 9]);
         $this->assertSame(
-            ['(e.`present` = 1 AND (e.`state` <> %s OR (e.`action` = %s AND e.`map` IN %in)))', ['approved', 'create', [7, 9]]],
+            ['(e.`present` = 1 AND e.`need` = 2 AND (e.`state` <> %s OR (e.`action` = %s AND e.`map` IN %in)))', ['approved', 'create', [7, 9]]],
             [$sql, $params],
         );
 
@@ -298,7 +337,7 @@ class AreaStateTest extends TestCase
         [$sql, $params] = PendingEntries::condition('e', [], [4 => ['currency']]);
         $this->assertSame(
             [
-                '(e.`present` = 1 AND (e.`state` <> %s OR (e.`action` = %s AND (e.`map` = %i AND (' . $missing() . ')))))',
+                '(e.`present` = 1 AND e.`need` = 2 AND (e.`state` <> %s OR (e.`action` = %s AND (e.`map` = %i AND (' . $missing() . ')))))',
                 ['approved', 'create', 4, '$.currency'],
             ],
             [$sql, $params],
@@ -306,7 +345,7 @@ class AreaStateTest extends TestCase
         [$sql, $params] = PendingEntries::condition('e', [7], [4 => ['currency', 'kind'], 5 => [], 6 => ['unit']]);
         $this->assertSame(
             [
-                '(e.`present` = 1 AND (e.`state` <> %s OR (e.`action` = %s AND (e.`map` IN %in'
+                '(e.`present` = 1 AND e.`need` = 2 AND (e.`state` <> %s OR (e.`action` = %s AND (e.`map` IN %in'
                 . ' OR (e.`map` = %i AND (' . $missing() . ' OR ' . $missing() . '))'
                 . ' OR (e.`map` = %i AND (' . $missing() . '))))))',
                 ['approved', 'create', [7], 4, '$.currency', '$.kind', 6, '$.unit'],

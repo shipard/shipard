@@ -9,6 +9,7 @@ use Shipard\Core\I18n\CatalogText;
 use Shipard\Core\I18n\DisplayDate;
 use Shipard\Module\Imports\Core\Areas\AreaDiffGroup;
 use Shipard\Module\Imports\Core\Areas\AreaDiffItem;
+use Shipard\Module\Imports\Core\Areas\AreaMode;
 use Shipard\Module\Imports\Core\Areas\AreaState;
 use Shipard\Module\Imports\Core\Areas\AreaStatus;
 use Shipard\Module\Imports\Core\Areas\Records\RecordsRead;
@@ -126,6 +127,31 @@ final class AreaTelling
             // I nálezy posledního Převést, které plán nezná (selhané založení) — D80.
             'findings'   => $this->count($status->findings() + count($status->convertFindings())),
         ]);
+    }
+
+    /**
+     * Položky mapy bez rozhodnutí, na které převod **nečeká** (#225 D4) —
+     * část řádku oblasti: nabízené (odkazuje na ně jen to, co smí vzniknout
+     * i bez nich) a ty, které vybraný rozsah převodu nepotřebuje. `null`,
+     * když žádné nejsou nebo se oblast nepřevádí.
+     */
+    public function notWaitedFor(AreaStatus $status): ?string
+    {
+        if ($status->mode === AreaMode::Skip) {
+            return null;
+        }
+        $parts = [];
+        if ($status->optionalToDecide() > 0) {
+            $parts[] = $this->text(
+                'area.optionalEntries',
+                'left to choose: {count} — the conversion does not wait for them',
+                ['count' => $this->count($status->optionalToDecide())],
+            );
+        }
+        if ($status->unneeded() > 0) {
+            $parts[] = $this->text('area.unneededEntries', 'not needed by the scope: {count}', ['count' => $this->count($status->unneeded())]);
+        }
+        return $parts === [] ? null : implode(' • ', $parts);
     }
 
     /** Štítek nových hodnot v hotové oblasti; `null`, když žádné nepřišly. */

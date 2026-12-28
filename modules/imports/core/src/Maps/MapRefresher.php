@@ -224,6 +224,10 @@ final class MapRefresher
                 );
             }
 
+            // Které položky převod potřebuje (#225 D4): nové položky, nové
+            // odkazy i nové návrhy mění potřebu položek odkazovaných map.
+            (new NeededEntries($this->db, $this->plan))->recompute((int) $source['id']);
+
             if ($modeProposals !== null) {
                 // Jen oblasti plánu zdroje dat — řádek oblasti vypnutého
                 // modulu si návrh nechává, jak byl.

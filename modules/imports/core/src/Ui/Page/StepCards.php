@@ -161,6 +161,7 @@ final class StepCards
             ]);
         }
         $parts[] = (string) $this->telling->areaCounts($area);
+        $parts[] = (string) $this->telling->notWaitedFor($area);
         $converted = $this->telling->dateTime($area->convertedAt());
         if ($converted !== null && $converted !== '') {
             $parts[] = $this->texts->t('item.converted', 'converted {when}', ['when' => $converted]);
@@ -278,7 +279,14 @@ final class StepCards
                 'count' => $area->targetMissingToDecide(),
             ]),
             AreaAdvice::Convert => $t->t('advice.convert', '{area}: the records do not match the decisions — Convert', $name),
-            AreaAdvice::Lock => $t->t('advice.lock', '{area}: ready — mark as Done', $name),
+            // Hotovo zamkne i položky, na které převod nečeká (#225 D4) — rada je řekne předem.
+            AreaAdvice::Lock => $area->optionalToDecide() === 0
+                ? $t->t('advice.lock', '{area}: ready — mark as Done', $name)
+                : $t->t(
+                    'advice.lockOptional',
+                    '{area}: ready — mark as Done (left to choose: {count, number}, the conversion does not wait for them)',
+                    $name + ['count' => $area->optionalToDecide()],
+                ),
             AreaAdvice::CheckRecords => $t->t('advice.checkRecords', '{area}: not checked yet — Check', $name),
             AreaAdvice::ConvertRecords => $t->t('advice.convertRecords', '{area}: to convert {count, number} — Convert', $name + [
                 'count' => (int) $area->records?->toConvert(),

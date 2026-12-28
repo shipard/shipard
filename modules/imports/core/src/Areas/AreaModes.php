@@ -20,6 +20,7 @@ use Shipard\Module\Imports\Core\Connector\SettingsSource;
 use Shipard\Module\Imports\Core\Maps\MapPolicy;
 use Shipard\Module\Imports\Core\Maps\MapRefresher;
 use Shipard\Module\Imports\Core\Maps\MapStore;
+use Shipard\Module\Imports\Core\Maps\NeededEntries;
 use Shipard\Module\Imports\Core\Maps\TargetTables;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Raw\RawSnapshotUnavailable;
@@ -223,6 +224,11 @@ final class AreaModes
                 if ($this->refresh((string) $source['code'], $definition->id)) {
                     $refreshed[] = $source['code'] . ':' . $definition->id;
                 }
+            }
+            // Způsob oblasti mění, co se převádí — a tím které položky map
+            // převod potřebuje (#225 D4). Obnova mapy je už přepočítala.
+            if ($refreshed === []) {
+                (new NeededEntries($this->db, $this->plan))->recomputeAll();
             }
             return new AreaModeChange($areaId, AreaStore::modeOf($row), $mode, $refreshed);
         });

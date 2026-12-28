@@ -26,12 +26,21 @@ use Shipard\Module\Imports\Core\Texts;
  * když položka má všechny povinné ({@see CreateInputs}) — definici mapy
  * dává konektor zdroje. Bez konektoru vstupy ověřit nejdou a „založit“ se
  * neschválí. „Nepřevádět“ a zrušení rozhodnutí vstupy mažou.
+ *
+ * **Potřeba položek** (#225 D4): rozhodnutí položky mapy, jejíž oblast
+ * odkazuje na jiné oblasti, mění, které položky odkazovaných map převod
+ * potřebuje — po každém rozhodnutí je přepočítá {@see NeededEntries}.
+ * Hromadné rozhodování obal do {@see deferNeed()}, přepočet pak běží
+ * jednou na konci.
  */
 final class EntryDecisions
 {
     private readonly MapStore $store;
     private readonly ConversionPlan $plan;
     private readonly ImportConnectors $connectors;
+    private readonly NeededEntries $needs;
+    /** Odložený přepočet potřeby: `null` = hned, jinak zdroje převodu, které na něj čekají. */
+    private ?array $deferred = null;
 
     public function __construct(
         private readonly DataSourceConnection $db,
@@ -44,6 +53,53 @@ final class EntryDecisions
         // Pravidlu „jen ke čtení“ stačí oblasti plánu podle id.
         $this->plan = $plan ?? ConversionPlan::fromConfig($config);
         $this->connectors = $connectors ?? ImportConnectors::fromConfig($config);
+        $this->needs = new NeededEntries($db, $this->plan);
+    }
+
+    /**
+     * Provede víc rozhodnutí a potřebu položek přepočítá jednou na konci —
+     * i když práce skončí výjimkou (co se stihlo rozhodnout, platí).
+     *
+     * @template T
+     * @param callable(): T $work
+     * @return T
+     */
+    public function deferNeed(callable $work): mixed
+    {
+        if ($this->deferred !== null) {
+            return $work();
+        }
+        $this->deferred = [];
+        try {
+            return $work();
+        } finally {
+            $sources = array_keys($this->deferred);
+            $this->deferred = null;
+            foreach ($sources as $sourceId) {
+                $this->needs->recompute((int) $sourceId);
+            }
+        }
+    }
+
+    /**
+     * Po rozhodnutí položky: má-li oblast její mapy odkazy do jiných
+     * oblastí (nebo do sebe — strom), přepočítá potřebu položek zdroje.
+     *
+     * @param array<string, mixed> $entry
+     */
+    private function decided(array $entry): void
+    {
+        $map = $this->store->map((int) ($entry['map'] ?? 0));
+        $area = $map === null ? null : $this->plan->area((string) ($map['area'] ?? ''));
+        if ($area === null || ($area->references === [] && $area->treeColumn === null)) {
+            return;
+        }
+        $sourceId = (int) $map['source'];
+        if ($this->deferred !== null) {
+            $this->deferred[$sourceId] = true;
+            return;
+        }
+        $this->needs->recompute($sourceId);
     }
 
     /**
@@ -80,6 +136,7 @@ final class EntryDecisions
             }
             $this->refuseInputs($entry, $map);
             $this->store->updateEntry((int) $entry['id'], $approved + ['target_ref' => null]);
+            $this->decided($entry);
             return ['action' => $action->value, 'target' => null];
         }
 
@@ -96,6 +153,7 @@ final class EntryDecisions
             }
         }
         $this->store->updateEntry((int) $entry['id'], $approved);
+        $this->decided($entry);
         return ['action' => $action->value, 'target' => $ref];
     }
 
@@ -241,6 +299,7 @@ final class EntryDecisions
             'approved_by' => $userId,
             'approved_at' => new \DateTimeImmutable(),
         ]);
+        $this->decided($entry);
     }
 
     /**
@@ -281,6 +340,7 @@ final class EntryDecisions
         );
         // Vstupy založení patřily ke zrušenému rozhodnutí (D127).
         $this->store->updateEntry((int) $entry['id'], $proposal->columns() + [CreateInputs::COLUMN => null]);
+        $this->decided($entry);
         return $proposal;
     }
 

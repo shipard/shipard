@@ -103,7 +103,11 @@ class AreasViewer extends ImportsViewerBase
                 $t2[] = ['text' => $newValues, 'class' => 'warning'];
             }
             // Mapa, výchozí data Shipardu i položky, které v oblasti plněné jinak čekají na rozhodnutí.
-            $t3 = (string) $this->telling()->areaCounts($status);
+            $t3 = implode(' • ', array_filter([
+                (string) $this->telling()->areaCounts($status),
+                // Položky bez rozhodnutí, na které převod nečeká (#225 D4).
+                (string) $this->telling()->notWaitedFor($status),
+            ]));
         } elseif (AreaStore::isLocked($rowData)) {
             $stateStyle = $this->enumStyle(self::AREA_STATES_CFG_ITEM, 'done');
             $t2[] = ['text' => $this->enumLabel(self::AREA_STATES_CFG_ITEM, 'done'), 'class' => $this->rowStateClass($stateStyle)];
@@ -397,6 +401,14 @@ class AreasViewer extends ImportsViewerBase
                     $count,
                 ),
             }];
+        }
+        // Položky, na které převod nečeká (#225 D4): po Hotovo jdou jen číst.
+        if (!$status->locked && $status->mode !== AreaMode::Skip && $status->optionalToDecide() > 0) {
+            $notices[] = ['type' => 'notice', 'tone' => 'info', 'text' => $this->text(
+                'area.optionalNotice',
+                'Entries of the map are left to choose ({count}) — only records that can be created without them refer to them, so the conversion does not wait for them. Decide them now if you want them: after Done the entries are read-only.',
+                ['count' => $this->count($status->optionalToDecide())],
+            )];
         }
         if ($status->hasNewValues()) {
             $notices[] = ['type' => 'notice', 'tone' => 'warning', 'text' => $this->text(

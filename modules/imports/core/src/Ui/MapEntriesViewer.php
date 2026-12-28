@@ -18,6 +18,7 @@ use Shipard\Module\Imports\Core\Maps\EntryProposer;
 use Shipard\Module\Imports\Core\Maps\EntryState;
 use Shipard\Module\Imports\Core\Maps\MapPolicy;
 use Shipard\Module\Imports\Core\Maps\MapStore;
+use Shipard\Module\Imports\Core\Maps\NeededEntries;
 use Shipard\Module\Imports\Core\Maps\PendingEntries;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 
@@ -67,6 +68,9 @@ class MapEntriesViewer extends ImportsViewerBase
             } elseif ($id === 'used_in_period' || $id === 'present') {
                 $conditions[] = 'e.`' . $id . '` = %i';
                 $params[] = $value === '1' ? 1 : 0;
+            } elseif ($id === 'need') {
+                $conditions[] = 'e.`' . NeededEntries::COLUMN . '` = %i';
+                $params[] = (int) $value;
             } elseif ($id === 'pending') {
                 [$pendingSql, $pendingParams] = $this->pendingCondition();
                 $conditions[] = $value === '1' ? $pendingSql : 'NOT ' . $pendingSql;
@@ -157,6 +161,10 @@ class MapEntriesViewer extends ImportsViewerBase
         if ((int) ($rowData['present'] ?? 1) === 0) {
             $t2[] = ['text' => $this->text('entry.absent', 'not in the snapshot'), 'class' => 'muted'];
         }
+        $need = $this->needSpan($rowData);
+        if ($need !== null) {
+            $t2[] = $need;
+        }
         if (is_string($rowData['inputs_text'] ?? null)) {
             $t2[] = ['text' => $rowData['inputs_text'], 'class' => 'muted'];
         }
@@ -209,6 +217,10 @@ class MapEntriesViewer extends ImportsViewerBase
         if ((int) ($rowData['present'] ?? 1) === 0) {
             $label[] = ['text' => $this->text('entry.absent', 'not in the snapshot'), 'class' => 'muted'];
         }
+        $need = $this->needSpan($rowData);
+        if ($need !== null) {
+            $label[] = $need;
+        }
         if ($this->missingInputs($rowData) !== []) {
             $label[] = ['text' => $this->text('entry.inputMissing', 'input missing'), 'class' => 'warning'];
         }
@@ -254,11 +266,37 @@ class MapEntriesViewer extends ImportsViewerBase
         return [
             ['id' => 'map', 'label' => $this->columnLabel('map', 'Map'), 'type' => 'select', 'keyword' => 'map', 'placement' => ViewerFilter::PLACEMENT_BAR, 'options' => $maps],
             ['id' => 'pending', 'label' => $this->text('filter.pending', 'To decide'), 'type' => 'select', 'keyword' => 'pending', 'options' => $this->yesNoOptions()],
+            ['id' => 'need', 'label' => $this->columnLabel(NeededEntries::COLUMN, 'Need'), 'type' => 'select', 'keyword' => 'need', 'options' => [
+                ['value' => (string) NeededEntries::NEEDED, 'label' => $this->text('need.2', 'Needed')],
+                ['value' => (string) NeededEntries::OPTIONAL, 'label' => $this->text('need.1', 'Offered — the conversion does not wait for it')],
+                ['value' => (string) NeededEntries::NONE, 'label' => $this->text('need.0', 'Not needed by the scope of the conversion')],
+            ]],
             ['id' => 'targetMissing', 'label' => $this->text('filter.targetMissing', 'Target missing'), 'type' => 'select', 'keyword' => 'missing-target', 'options' => $this->yesNoOptions()],
             ['id' => 'state', 'label' => $this->columnLabel('state', 'State'), 'type' => 'select', 'keyword' => 'state', 'placement' => ViewerFilter::PLACEMENT_BAR, 'options' => $this->enumOptions(self::STATES)],
             ['id' => 'action', 'label' => $this->columnLabel('action', 'Action'), 'type' => 'select', 'keyword' => 'action', 'placement' => ViewerFilter::PLACEMENT_BAR, 'options' => $this->enumOptions(self::ACTIONS)],
             ['id' => 'used_in_period', 'label' => $this->columnLabel('used_in_period', 'Used in the period'), 'type' => 'select', 'keyword' => 'used', 'options' => $this->yesNoOptions()],
             ['id' => 'present', 'label' => $this->columnLabel('present', 'In the snapshot'), 'type' => 'select', 'keyword' => 'present', 'options' => $this->yesNoOptions()],
+        ];
+    }
+
+    /**
+     * Štítek položky ve snímku bez rozhodnutí, na kterou převod nečeká
+     * (#225 D4) — potřebná a rozhodnutá položka štítek nemá.
+     *
+     * @param array<string, mixed> $row
+     * @return array{text: string, class: string}|null
+     */
+    private function needSpan(array $row): ?array
+    {
+        $need = NeededEntries::of($row);
+        if ($need === NeededEntries::NEEDED || !PendingEntries::isOpen($row, true)) {
+            return null;
+        }
+        return [
+            'text'  => $need === NeededEntries::OPTIONAL
+                ? $this->text('entry.needOptional', 'the conversion does not wait for it')
+                : $this->text('entry.needNone', 'not needed'),
+            'class' => 'muted',
         ];
     }
 
@@ -303,6 +341,13 @@ class MapEntriesViewer extends ImportsViewerBase
             );
         } elseif (self::approvedCreate($record)) {
             $this->addItem($decision, $this->columnLabel('target_ref', 'Target'), $record['target_label'] ?? $record['target_pending'] ?? null);
+        }
+        // Potřeba říká něco jen u položky, na kterou převod nečeká (#225 D4).
+        $need = NeededEntries::of($record);
+        if ($need !== NeededEntries::NEEDED) {
+            $this->addItem($decision, $this->columnLabel(NeededEntries::COLUMN, 'Need'), $need === NeededEntries::OPTIONAL
+                ? $this->text('need.1', 'Offered — the conversion does not wait for it')
+                : $this->text('need.0', 'Not needed by the scope of the conversion'));
         }
         $this->addItem($decision, $this->columnLabel('proposed_by', 'Proposed by'), $this->enumLabel(self::PROPOSERS, $record['proposed_by'] ?? null));
         $this->addItem($decision, $this->columnLabel('reason', 'Reason'), $this->reason($record, $stats));
