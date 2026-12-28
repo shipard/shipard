@@ -58,16 +58,22 @@ final class RecordActionDescriptor
      * Část popisu akce v `detail.actions[]` — `id`, `kind` a `target`
      * doplňuje sběr (`RecordActions`).
      *
+     * @param bool $live popis živé akce ({@see LiveRecordAction}); živá akce
+     *        bez dialogu je mimo kontrakt
+     *
      * @return array<string, mixed>
      */
-    public function toArray(): array
+    public function toArray(bool $live = false): array
     {
+        if ($live && $this->dialog === null) {
+            throw new \UnexpectedValueException('A live record action needs a dialog');
+        }
         $action = ['label' => $this->label, 'variant' => $this->variant];
         if ($this->icon !== null) {
             $action['icon'] = $this->icon;
         }
         $action['confirm'] = $this->confirm;
-        $action['dialog'] = $this->dialog?->toArray();
+        $action['dialog'] = $this->dialog?->toArray($live);
         return $action;
     }
 }

@@ -116,6 +116,7 @@ class ReadOnlyPolicyTest extends TestCase
 			['docs', 'corrective', $d403],
 			// akce záznamu z modulů (#172 D15) — mutace, záměrně mimo tabulku
 			['recordAction', 'run', $d403],
+			['recordAction', 'describe', $d403],
 			// doplňky (#178 D9) — přehled a kontrola čtou, změna modulů ne
 			['addons', 'list', $allow], ['addons', 'disableCheck', $allow],
 			['addons', 'enable', $d403], ['addons', 'disable', $d403], ['addons', 'finish', $d403],

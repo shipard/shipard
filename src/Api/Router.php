@@ -1661,11 +1661,19 @@ class Router
 	/**
 	 * `/_ui/record-action/{table}/{recordId}/{globalActionId}` — globální id
 	 * akce je `<id modulu>.<id akce>` (`economy.salesRegistration.uploadCertificate`)
-	 * a jde do `Route::$key`. Jen POST: akce je mutace.
+	 * a jde do `Route::$key`. Jen POST: akce je mutace. S příponou
+	 * `/describe` je to popis dialogu živé akce pro rozepsané hodnoty
+	 * (akce `describe`) — také POST, hodnoty jdou v těle.
 	 */
 	private function resolveRecordActionRoute(string $subpath, string $method): Route|Response
 	{
 		$parts = explode('/', substr($subpath, strlen('/_ui/record-action/')));
+		// `…/describe` za id akce = popis dialogu živé akce (#225 D1).
+		$action = 'run';
+		if (count($parts) === 4 && $parts[3] === 'describe') {
+			$action = 'describe';
+			array_pop($parts);
+		}
 		if (count($parts) !== 3) {
 			return Response::error('NOT_FOUND', 'Not found', 404);
 		}
@@ -1681,7 +1689,7 @@ class Router
 			return Response::error('METHOD_NOT_ALLOWED', 'Method not allowed', 405);
 		}
 
-		return new Route('recordAction', 'run', $table, (int) $rawId, key: $actionId);
+		return new Route('recordAction', $action, $table, (int) $rawId, key: $actionId);
 	}
 
 	/**

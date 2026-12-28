@@ -82,6 +82,24 @@ class RouterTest extends TestCase
 		$this->assertSame('economy.salesRegistration.uploadCertificate', $result->key);
 	}
 
+	// Popis dialogu živé akce (#225 D1)
+	public function testRecordActionDescribePost(): void
+	{
+		$result = $this->router->resolve('/api/v1/_ui/record-action/docs_core_heads/42/docs.core.run/describe', 'POST');
+
+		$this->assertInstanceOf(Route::class, $result);
+		$this->assertRoute($result, 'recordAction', 'describe', 'docs_core_heads', 42);
+		$this->assertSame('docs.core.run', $result->key);
+
+		$get = $this->router->resolve('/api/v1/_ui/record-action/docs_core_heads/42/docs.core.run/describe', 'GET');
+		$this->assertInstanceOf(Response::class, $get);
+		$this->assertSame('METHOD_NOT_ALLOWED', $get->getPayload()['error']['code']);
+
+		$other = $this->router->resolve('/api/v1/_ui/record-action/docs_core_heads/42/docs.core.run/other', 'POST');
+		$this->assertInstanceOf(Response::class, $other);
+		$this->assertSame('NOT_FOUND', $other->getPayload()['error']['code']);
+	}
+
 	public function testRecordActionOtherMethodsNotAllowed(): void
 	{
 		foreach (['GET', 'PUT', 'DELETE'] as $method) {

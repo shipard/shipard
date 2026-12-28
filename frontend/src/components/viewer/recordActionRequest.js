@@ -104,6 +104,8 @@ export function clientErrors(fields, values, files) {
       }
       continue;
     }
+    // Zakázané pole má hodnotu od serveru — povinnost se u něj nehlídá.
+    if (field.disabled === true) continue;
     if (field.required && field.type !== 'checkbox' && isEmpty(field, values?.[field.id])) {
       errors[field.id] = 'required';
     }

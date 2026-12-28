@@ -13,6 +13,14 @@ namespace Shipard\Core\RecordAction;
  *
  * Výchozí hodnota `"now"` u `date` / `datetime` znamená „teď“ — doplní ji
  * frontend při otevření dialogu. `notice` je jen text bez hodnoty.
+ *
+ * **Umístění a stav pole** (#225 D1) přidávají metody nad hotovým polem,
+ * každá vrací nové pole: {@see inGroup()} (nadpis skupiny), {@see indented()}
+ * (pole podřízené předchozímu), {@see withMeta()} (krátký text vpravo —
+ * počet), {@see disabledWith()} (zakázané pole s hodnotou od serveru
+ * a důvodem) a u `select` {@see segmented()} (volby jako přepínač).
+ * Hodnotu zakázaného pole bere server při provedení ze svého popisu, ne
+ * z požadavku ({@see RecordActionInputValidator}).
  */
 final class RecordActionField
 {
@@ -31,6 +39,12 @@ final class RecordActionField
         self::TEXT, self::TEXTAREA, self::PASSWORD, self::NUMBER, self::DATE,
         self::DATETIME, self::CHECKBOX, self::SELECT, self::FILE, self::NOTICE,
     ];
+
+    /** `display` pole `select`: volby jako přepínač místo rozbalovací nabídky. */
+    public const string DISPLAY_SEGMENTED = 'segmented';
+
+    /** Kolik voleb se do přepínače vejde. */
+    public const int MAX_SEGMENTS = 4;
 
     /** Výchozí hodnota `date` / `datetime`: okamžik otevření dialogu. */
     public const string NOW = 'now';
@@ -58,6 +72,13 @@ final class RecordActionField
         public readonly int|float|null $step = null,
         public readonly ?string $accept = null,
         public readonly ?int $maxBytes = null,
+        public readonly ?string $group = null,
+        public readonly bool $indent = false,
+        public readonly ?string $meta = null,
+        public readonly bool $disabled = false,
+        public readonly string|int|float|bool|null $value = null,
+        public readonly ?string $disabledReason = null,
+        public readonly ?string $display = null,
     ) {
         if (preg_match('/^[a-z][a-zA-Z0-9_]*$/', $id) !== 1) {
             throw new \InvalidArgumentException("Record action field id '{$id}' must match [a-z][a-zA-Z0-9_]*");
@@ -219,6 +240,70 @@ final class RecordActionField
         return new self($id, self::NOTICE, $text);
     }
 
+    /** Pole pod nadpisem skupiny; pole téže skupiny jdou v dialogu za sebou. */
+    public function inGroup(string $group): self
+    {
+        if (trim($group) === '') {
+            throw new \InvalidArgumentException("Record action field '{$this->id}': group must not be empty");
+        }
+        return clone($this, ['group' => $group]);
+    }
+
+    /** Pole podřízené předchozímu (odsazené). */
+    public function indented(): self
+    {
+        return clone($this, ['indent' => true]);
+    }
+
+    /** Krátký text vpravo od pole — typicky počet. */
+    public function withMeta(string $meta): self
+    {
+        if (trim($meta) === '') {
+            throw new \InvalidArgumentException("Record action field '{$this->id}': meta must not be empty");
+        }
+        return clone($this, ['meta' => $meta]);
+    }
+
+    /**
+     * Zakázané pole: ukazuje hodnotu serveru a důvod pod sebou. Při
+     * provedení platí tato hodnota, ať klient pošle cokoli. Heslo, soubor
+     * a `notice` zakázat nejde.
+     */
+    public function disabledWith(string|int|float|bool|null $value, ?string $reason = null): self
+    {
+        if (in_array($this->type, [self::PASSWORD, self::FILE, self::NOTICE], true)) {
+            throw new \InvalidArgumentException("Record action field '{$this->id}': type '{$this->type}' cannot be disabled");
+        }
+        if ($reason !== null && trim($reason) === '') {
+            throw new \InvalidArgumentException("Record action field '{$this->id}': disabledReason must not be empty");
+        }
+        if ($this->type === self::CHECKBOX && !is_bool($value)) {
+            throw new \InvalidArgumentException("Record action field '{$this->id}': value of a disabled checkbox must be a boolean");
+        }
+        if ($this->type === self::SELECT && $value !== null) {
+            $option = is_string($value) || is_int($value) ? $this->optionValue($value) : null;
+            if ($option === null) {
+                throw new \InvalidArgumentException("Record action field '{$this->id}': value of a disabled select is not one of the options");
+            }
+            $value = $option;
+        }
+        return clone($this, ['disabled' => true, 'value' => $value, 'disabledReason' => $reason]);
+    }
+
+    /** Volby pole `select` jako přepínač — nejvýš {@see MAX_SEGMENTS}. */
+    public function segmented(): self
+    {
+        if ($this->type !== self::SELECT) {
+            throw new \InvalidArgumentException("Record action field '{$this->id}': only a select can be segmented");
+        }
+        if (count($this->options ?? []) > self::MAX_SEGMENTS) {
+            throw new \InvalidArgumentException(
+                "Record action field '{$this->id}': a segmented select has at most " . self::MAX_SEGMENTS . ' options',
+            );
+        }
+        return clone($this, ['display' => self::DISPLAY_SEGMENTED]);
+    }
+
     /** Nese pole hodnotu? `notice` ne. */
     public function hasValue(): bool
     {
@@ -264,14 +349,22 @@ final class RecordActionField
 
     /**
      * Tvar pro frontend: `{id, type, label, required?, default?, hint?}`
-     * a klíče podle typu; `notice` je `{id, type, text}`.
+     * a klíče podle typu; `notice` je `{id, type, text}`. Umístění
+     * (`group`, `indent`) nese i `notice`.
      *
      * @return array<string, mixed>
      */
     public function toArray(): array
     {
+        $placement = [];
+        if ($this->group !== null) {
+            $placement['group'] = $this->group;
+        }
+        if ($this->indent) {
+            $placement['indent'] = true;
+        }
         if ($this->type === self::NOTICE) {
-            return ['id' => $this->id, 'type' => $this->type, 'text' => $this->label];
+            return ['id' => $this->id, 'type' => $this->type, 'text' => $this->label] + $placement;
         }
 
         $field = ['id' => $this->id, 'type' => $this->type, 'label' => $this->label, 'required' => $this->required];
@@ -287,6 +380,21 @@ final class RecordActionField
         ] as $key => $value) {
             if ($value !== null) {
                 $field[$key] = $value;
+            }
+        }
+        $field += $placement;
+        if ($this->meta !== null) {
+            $field['meta'] = $this->meta;
+        }
+        if ($this->display !== null) {
+            $field['display'] = $this->display;
+        }
+        if ($this->disabled) {
+            // `value` vždy, i `null` — zakázané pole ukazuje hodnotu serveru.
+            $field['disabled'] = true;
+            $field['value'] = $this->value;
+            if ($this->disabledReason !== null) {
+                $field['disabledReason'] = $this->disabledReason;
             }
         }
         return $field;

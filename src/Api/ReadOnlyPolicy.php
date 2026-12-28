@@ -205,7 +205,9 @@ final class ReadOnlyPolicy
 
 		// Akce záznamu z modulů (`recordAction` / `run`, #172 D15) tu záměrně
 		// **není**: akce je mutace a fail-closed ji ve stavu read_only
-		// odmítne 403 — nepřidávat ani pro akce, které „jen čtou“.
+		// odmítne 403 — nepřidávat ani pro akce, které „jen čtou“. Totéž
+		// popis dialogu živé akce (`describe`, #225 D1): dialog akce, která
+		// neprojde, nemá co počítat.
 
 		// senderRules, registry, bank, accounting, accbal → vše 403 (default)
 	];

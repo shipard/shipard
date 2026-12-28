@@ -73,6 +73,45 @@ class RecordActionDescriptorTest extends TestCase
         );
     }
 
+    public function testWideDialogWithSideContent(): void
+    {
+        $side = [['type' => 'text', 'text' => 'What happens']];
+        $dialog = new RecordActionDialog('T', size: RecordActionDialog::SIZE_WIDE, side: $side);
+
+        $this->assertSame(
+            ['title' => 'T', 'intro' => null, 'submitLabel' => null, 'fields' => [], 'size' => 'wide', 'side' => $side],
+            $dialog->toArray(),
+        );
+    }
+
+    public function testLiveFlagIsOnTheDialog(): void
+    {
+        $descriptor = new RecordActionDescriptor('A', dialog: new RecordActionDialog('T'));
+
+        $this->assertArrayNotHasKey('live', $descriptor->toArray()['dialog']);
+        $this->assertTrue($descriptor->toArray(true)['dialog']['live']);
+    }
+
+    public function testLiveActionNeedsADialog(): void
+    {
+        $this->expectException(\UnexpectedValueException::class);
+        (new RecordActionDescriptor('A'))->toArray(true);
+    }
+
+    public function testFieldsOfAGroupFollowOneAnother(): void
+    {
+        $field = static fn (string $id, ?string $group): RecordActionField => $group === null
+            ? RecordActionField::text($id, 'L')
+            : RecordActionField::text($id, 'L')->inGroup($group);
+
+        $dialog = new RecordActionDialog('T', [$field('a', 'One'), $field('b', 'One'), $field('c', null), $field('d', 'Two')]);
+        $this->assertCount(4, $dialog->fields);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage("fields of the group 'One' must follow one another");
+        new RecordActionDialog('T', [$field('a', 'One'), $field('b', 'Two'), $field('c', 'One')]);
+    }
+
     /** @param callable(): mixed $build */
     #[DataProvider('invalid')]
     public function testShapeOutsideContractThrows(callable $build, string $message): void
@@ -110,6 +149,15 @@ class RecordActionDescriptorTest extends TestCase
             'id pole dvakrát' => [
                 static fn () => new RecordActionDialog('T', [$field(), $field()]),
                 "field id 'name' is used twice",
+            ],
+            'neznámá velikost dialogu' => [static fn () => new RecordActionDialog('T', size: 'huge'), "size 'huge'"],
+            'obsah vedle polí mimo sdílené typy' => [
+                static fn () => new RecordActionDialog('T', side: [['type' => 'html', 'html' => '<b>x</b>']]),
+                "dialog side[0] uses type 'html'",
+            ],
+            'obsah vedle polí s akcemi' => [
+                static fn () => new RecordActionDialog('T', side: [['type' => 'actions', 'actions' => []]]),
+                'does not start another action',
             ],
             'výsledek bez zprávy' => [static fn () => new RecordActionResult(''), 'needs a message'],
             'výsledek s neznámou úrovní' => [static fn () => new RecordActionResult('Done', 'error'), "level 'error'"],

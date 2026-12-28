@@ -14,6 +14,18 @@
    * s obsahem výsledku i `content` — okno výsledku otevírá rodič, #220 D7),
    * `onFailed(result)` u chyby mimo validaci (rodič ji ohlásí a rozhodne,
    * jestli dialog zavře).
+   *
+   * **Živý dialog** (`dialog.live`, #225 D1): při změně pole pošle rozepsané
+   * hodnoty serveru a překreslí se podle nového popisu — která pole jsou
+   * vidět, která jsou zakázaná a s jakou hodnotou, co říká obsah vedle
+   * polí. Závislosti počítá jen server. Odpovědi se číslují a platí jen
+   * poslední; odeslat jde, až když poslední změna má odpověď, a po chybě
+   * až po dalším úspěšném pokusu. Vlastní volbu u zakázaného pole si dialog
+   * pamatuje a vrátí ji, až pole server zase povolí. Logika je v čistých
+   * funkcích `liveDialog.js`.
+   *
+   * Dialog `size: "wide"` má pole vlevo a obsah `side` vpravo (na úzké
+   * obrazovce pod sebou); běžný dialog kreslí `side` pod poli.
    */
   import Modal from '../ui/Modal.svelte';
   import Button from '../ui/Button.svelte';
@@ -24,12 +36,20 @@
   import Checkbox from '../ui/Checkbox.svelte';
   import Select from '../ui/Select.svelte';
   import Notice from '../ui/Notice.svelte';
+  import SegmentedControl from '../ui/SegmentedControl.svelte';
+  import SectionHeading from '../ui/SectionHeading.svelte';
+  import ContentBlock from '../content/ContentBlock.svelte';
   import { t } from '../../i18n/index.js';
-  import { runRecordAction } from '../../api/recordActions.js';
+  import { translateError } from '../../i18n/errors.js';
+  import { describeRecordAction, runRecordAction } from '../../api/recordActions.js';
   import { appInfoStore } from '../../stores/appInfo.svelte.js';
   import {
     clientErrors, dialogFields, errorText, initialValues, isInvalid, requestBody, responseErrors,
   } from './recordActionRequest.js';
+  import {
+    canSubmit, createLiveSequence, describeDelay, describeValues, groupedFields, mergeValues, seenTypes,
+    shownValue, shownValues,
+  } from './liveDialog.js';
 
   let {
     open = false,
@@ -46,8 +66,22 @@
   let formErrors = $state([]);
   let submitting = $state(false);
 
-  let dialog = $derived(action?.dialog ?? null);
-  let fields = $derived(dialogFields(action));
+  // Živý dialog: poslední popis od serveru (dokud žádný nepřišel, platí
+  // popis z detailu), běžící požadavek a jeho chyba.
+  let liveDialog = $state(null);
+  let livePending = $state(false);
+  let liveError = $state(null);
+  let seen = {};
+  let describeTimer = null;
+  const sequence = createLiveSequence();
+
+  let dialog = $derived(liveDialog ?? action?.dialog ?? null);
+  let fields = $derived(Array.isArray(dialog?.fields) ? dialog.fields : []);
+  let rows = $derived(groupedFields(fields));
+  let live = $derived(action?.dialog?.live === true);
+  let wide = $derived(dialog?.size === 'wide');
+  let side = $derived(Array.isArray(dialog?.side) ? dialog.side : []);
+  let submittable = $derived(canSubmit({ live, pending: livePending, failed: liveError !== null, submitting }));
 
   const translateCode = (code) => t(`recordAction.fieldError.${code}`);
 
@@ -56,6 +90,46 @@
     files = {};
     errors = {};
     formErrors = [];
+    liveDialog = null;
+    livePending = false;
+    liveError = null;
+    seen = {};
+    clearTimeout(describeTimer);
+    sequence.cancel();
+  }
+
+  /** Hodnota, kterou pole ukazuje — zakázané hodnotu serveru. */
+  function shown(field, fallback) {
+    return shownValue(field, values) ?? fallback;
+  }
+
+  /** Změna pole uživatelem; u živého dialogu si řekne o nový popis. */
+  function change(field, value) {
+    values[field.id] = value;
+    if (!live) return;
+    livePending = true;
+    clearTimeout(describeTimer);
+    describeTimer = setTimeout(requestDescription, describeDelay(field));
+  }
+
+  async function requestDescription() {
+    if (!action) return;
+    const current = action;
+    const number = sequence.begin();
+    livePending = true;
+    const result = await describeRecordAction(current.target, current.id, describeValues(values, seen));
+    // Platí jen odpověď na poslední požadavek (a jen pro otevřený dialog).
+    if (!sequence.isCurrent(number)) return;
+    livePending = false;
+    const described = result?.success ? result.data?.dialog : null;
+    if (described && Array.isArray(described.fields)) {
+      liveError = null;
+      liveDialog = described;
+      seen = seenTypes(seen, described.fields);
+      values = mergeValues(values, described.fields, new Date(), appInfoStore.timeZone);
+      return;
+    }
+    liveError = translateError(result?.error) || t('recordAction.liveFailed');
   }
 
   // Čisté hodnoty při každém otevření (výchozí hodnoty, "now" = teď)
@@ -66,6 +140,7 @@
     if (open && action) {
       reset();
       values = initialValues(dialogFields(action), new Date(), appInfoStore.timeZone);
+      seen = seenTypes({}, dialogFields(action));
     } else {
       reset();
     }
@@ -86,10 +161,11 @@
   }
 
   async function submit() {
-    if (submitting || !action) return;
+    if (!submittable || !action) return;
 
     formErrors = [];
-    const found = clientErrors(fields, values, files);
+    const sent = shownValues(fields, values);
+    const found = clientErrors(fields, sent, files);
     if (Object.keys(found).length > 0) {
       errors = Object.fromEntries(
         Object.entries(found).map(([id, code]) => [id, errorText(code, translateCode) ?? code]),
@@ -101,7 +177,7 @@
     submitting = true;
     let result;
     try {
-      result = await runRecordAction(action.target, action.id, requestBody(fields, values, files));
+      result = await runRecordAction(action.target, action.id, requestBody(fields, sent, files));
     } finally {
       submitting = false;
     }
@@ -131,10 +207,11 @@
   title={dialog?.title ?? action?.label ?? ''}
   open={open && action !== null}
   onClose={handleClose}
-  width="32.5rem"
+  width={wide ? '67.5rem' : '32.5rem'}
   testid="record-action-dialog"
 >
-  <div class="shpd-record-action">
+  <div class="shpd-record-action" class:shpd-record-action--wide={wide} data-live-pending={live && livePending ? 'true' : undefined}>
+   <div class="shpd-record-action__fields">
     {#if dialog?.intro}
       <p class="shpd-record-action__intro">{dialog.intro}</p>
     {/if}
@@ -143,60 +220,94 @@
       <Notice tone="danger" items={formErrors} data-testid="record-action-form-errors" />
     {/if}
 
-    {#each fields as field (field.id)}
+    {#if liveError !== null}
+      <Notice tone="danger" data-testid="record-action-live-error">
+        {liveError}
+        <button type="button" class="shpd-record-action__retry" onclick={requestDescription}>{t('recordAction.liveRetry')}</button>
+      </Notice>
+    {/if}
+
+    {#each rows as { field, heading } (field.id)}
       {@const inputId = `shpd-record-action-${field.id}`}
       {@const error = errors[field.id] ?? null}
-      <div class="shpd-record-action__field" data-testid={`record-action-field-${field.id}`}>
+      {@const off = submitting || field.disabled === true}
+      {#if heading !== null}
+        <div class="shpd-record-action__group">
+          <SectionHeading level={3}>{heading}</SectionHeading>
+        </div>
+      {/if}
+      <div
+        class="shpd-record-action__field"
+        class:shpd-record-action__field--indent={field.indent === true}
+        data-testid={`record-action-field-${field.id}`}
+      >
         {#if field.type === 'notice'}
           <Notice tone="info">{field.text}</Notice>
         {:else if field.type === 'checkbox'}
-          <Checkbox label={field.label} bind:checked={() => values[field.id] === true, (v) => { values[field.id] = v; }} disabled={submitting} />
+          <div class="shpd-record-action__check">
+            <Checkbox label={field.label} bind:checked={() => shown(field, false) === true, (v) => change(field, v)} disabled={off} />
+            {#if field.meta}<span class="shpd-record-action__meta">{field.meta}</span>{/if}
+          </div>
         {:else}
-          <label class="shpd-record-action__label" for={inputId}>
-            {field.label}{#if field.required}<span class="shpd-record-action__required" aria-hidden="true"> *</span>{/if}
-          </label>
+          <div class="shpd-record-action__label-row">
+            <label class="shpd-record-action__label" for={inputId}>
+              {field.label}{#if field.required}<span class="shpd-record-action__required" aria-hidden="true"> *</span>{/if}
+            </label>
+            {#if field.meta}<span class="shpd-record-action__meta">{field.meta}</span>{/if}
+          </div>
           {#if field.type === 'textarea'}
-            <TextArea id={inputId} bind:value={() => values[field.id] ?? '', (v) => { values[field.id] = v; }} required={field.required ?? false} disabled={submitting} {error} />
+            <TextArea id={inputId} bind:value={() => shown(field, ''), (v) => change(field, v)} required={field.required ?? false} disabled={off} {error} />
           {:else if field.type === 'password'}
             <Input
               id={inputId}
               type="password"
               autocomplete="new-password"
-              bind:value={() => values[field.id] ?? '', (v) => { values[field.id] = v; }}
+              bind:value={() => shown(field, ''), (v) => change(field, v)}
               required={field.required ?? false}
-              disabled={submitting}
+              disabled={off}
               {error}
               onkeydown={submitOnEnter}
             />
           {:else if field.type === 'number'}
             <NumberInput
               id={inputId}
-              bind:value={() => values[field.id] ?? null, (v) => { values[field.id] = v; }}
+              bind:value={() => shown(field, null), (v) => change(field, v)}
               required={field.required ?? false}
-              disabled={submitting}
+              disabled={off}
               min={field.min}
               max={field.max}
               step={field.step}
               {error}
             />
           {:else if field.type === 'date'}
-            <DateInput id={inputId} bind:value={() => values[field.id] ?? '', (v) => { values[field.id] = v; }} required={field.required ?? false} disabled={submitting} {error} />
+            <DateInput id={inputId} bind:value={() => shown(field, ''), (v) => change(field, v)} required={field.required ?? false} disabled={off} {error} />
           {:else if field.type === 'datetime'}
             <Input
               id={inputId}
               type="datetime-local"
-              bind:value={() => values[field.id] ?? '', (v) => { values[field.id] = v; }}
+              bind:value={() => shown(field, ''), (v) => change(field, v)}
               required={field.required ?? false}
-              disabled={submitting}
+              disabled={off}
               {error}
             />
+          {:else if field.type === 'select' && field.display === 'segmented'}
+            <SegmentedControl
+              options={field.options ?? []}
+              value={shown(field, null)}
+              label={field.label}
+              disabled={off}
+              onchange={(v) => change(field, v)}
+            />
+            {#if error}
+              <span class="shpd-record-action__error">{error}</span>
+            {/if}
           {:else if field.type === 'select'}
             <Select
               id={inputId}
-              bind:value={() => values[field.id] ?? null, (v) => { values[field.id] = v; }}
+              bind:value={() => shown(field, null), (v) => change(field, v)}
               options={field.options ?? []}
               required={field.required ?? false}
-              disabled={submitting}
+              disabled={off}
               {error}
             />
           {:else if field.type === 'file'}
@@ -215,19 +326,33 @@
           {:else}
             <Input
               id={inputId}
-              bind:value={() => values[field.id] ?? '', (v) => { values[field.id] = v; }}
+              bind:value={() => shown(field, ''), (v) => change(field, v)}
               required={field.required ?? false}
-              disabled={submitting}
+              disabled={off}
               {error}
               onkeydown={submitOnEnter}
             />
           {/if}
+        {/if}
+        {#if field.disabled === true && field.disabledReason}
+          <span class="shpd-record-action__hint" data-testid={`record-action-reason-${field.id}`}>{field.disabledReason}</span>
         {/if}
         {#if field.hint}
           <span class="shpd-record-action__hint">{field.hint}</span>
         {/if}
       </div>
     {/each}
+   </div>
+
+    {#if side.length > 0}
+      <div class="shpd-record-action__side" data-testid="record-action-side" aria-live="polite">
+        {#each side as block}
+          <div class="shpd-record-action__side-block" class:shpd-record-action__side-block--heading={block?.type === 'heading'}>
+            <ContentBlock {block} />
+          </div>
+        {/each}
+      </div>
+    {/if}
   </div>
 
   {#snippet footer()}
@@ -235,7 +360,7 @@
     <Button
       label={submitting ? t('recordAction.running') : (dialog?.submitLabel ?? t('recordAction.submit'))}
       variant={action?.variant === 'danger' ? 'danger' : 'primary'}
-      disabled={submitting}
+      disabled={!submittable}
       onclick={submit}
       testid="record-action-submit"
     />
@@ -243,10 +368,90 @@
 </Modal>
 
 <style>
-  .shpd-record-action {
+  .shpd-record-action,
+  .shpd-record-action__fields {
     display: flex;
     flex-direction: column;
     gap: var(--shpd-space-md);
+  }
+
+  /* Široký dialog (#225 D1): pole vlevo, obsah `side` vpravo; pod šířkou
+     shellu pod sebou. */
+  .shpd-record-action--wide {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--shpd-space-xl);
+    align-items: start;
+  }
+
+  @media (max-width: 48rem) {
+    .shpd-record-action--wide {
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--shpd-space-lg);
+    }
+  }
+
+  .shpd-record-action__side {
+    display: flex;
+    flex-direction: column;
+    gap: var(--shpd-space-md);
+  }
+
+  .shpd-record-action--wide > .shpd-record-action__side {
+    padding: var(--shpd-space-md);
+    border-radius: var(--shpd-radius-md);
+    background: var(--shpd-color-bg-secondary);
+  }
+
+  /* Blok `heading` je nadpis bloku pod sebou — mezera mezi nimi je menší. */
+  .shpd-record-action__side-block--heading {
+    margin-bottom: calc(-1 * var(--shpd-space-sm));
+  }
+
+  /* Nadpis skupiny polí; první skupina bez mezery navíc. */
+  .shpd-record-action__group {
+    margin-top: var(--shpd-space-sm);
+  }
+
+  .shpd-record-action__fields > .shpd-record-action__group:first-child {
+    margin-top: 0;
+  }
+
+  .shpd-record-action__field--indent {
+    margin-left: var(--shpd-space-xl);
+  }
+
+  /* Zaškrtávací pole a popisek s krátkým textem vpravo (počet). */
+  .shpd-record-action__check,
+  .shpd-record-action__label-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--shpd-space-md);
+  }
+
+  /* Checkbox má vlastní spodní okraj pro formuláře — v řádku dialogu ho
+     dává mezera mezi poli. */
+  .shpd-record-action__check :global(.shpd-checkbox) {
+    margin-bottom: 0;
+  }
+
+  .shpd-record-action__meta {
+    flex-shrink: 0;
+    font-size: var(--shpd-font-size-sm);
+    font-variant-numeric: tabular-nums;
+    color: var(--shpd-color-text-secondary);
+  }
+
+  .shpd-record-action__retry {
+    margin-left: var(--shpd-space-sm);
+    padding: 0;
+    border: none;
+    background: transparent;
+    font: inherit;
+    color: inherit;
+    text-decoration: underline;
+    cursor: pointer;
   }
 
   .shpd-record-action__intro {

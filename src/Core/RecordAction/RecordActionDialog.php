@@ -11,15 +11,27 @@ namespace Shipard\Core\RecordAction;
  */
 final class RecordActionDialog
 {
+    /** Široký dialog: pole vlevo, {@see $side} vpravo; na úzké obrazovce pod sebou. */
+    public const string SIZE_WIDE = 'wide';
+
+    public const array SIZES = [self::SIZE_WIDE];
+
     /** @var list<RecordActionField> */
     public readonly array $fields;
 
-    /** @param list<RecordActionField> $fields */
+    /**
+     * @param list<RecordActionField> $fields
+     * @param string|null $size `null` = běžný dialog, {@see SIZE_WIDE} = široký
+     * @param list<array<string, mixed>> $side bloky sdíleného obsahu vedle polí
+     *        ({@see RecordActionContent}); u běžného dialogu pod poli
+     */
     public function __construct(
         public readonly string $title,
         array $fields = [],
         public readonly ?string $intro = null,
         public readonly ?string $submitLabel = null,
+        public readonly ?string $size = null,
+        public readonly array $side = [],
     ) {
         if (trim($title) === '') {
             throw new \InvalidArgumentException('Record action dialog needs a title');
@@ -30,10 +42,18 @@ final class RecordActionDialog
         if ($submitLabel !== null && trim($submitLabel) === '') {
             throw new \InvalidArgumentException('Record action dialog: submitLabel must not be empty');
         }
+        if ($size !== null && !in_array($size, self::SIZES, true)) {
+            throw new \InvalidArgumentException(
+                "Record action dialog: size '{$size}' is not one of: " . implode(', ', self::SIZES),
+            );
+        }
+        RecordActionContent::assert($side, 'Record action dialog side');
         if (!array_is_list($fields)) {
             throw new \InvalidArgumentException('Record action dialog: fields must be a list');
         }
         $seen = [];
+        $closedGroups = [];
+        $group = null;
         foreach ($fields as $idx => $field) {
             if (!$field instanceof RecordActionField) {
                 throw new \InvalidArgumentException("Record action dialog: fields[{$idx}] must be a RecordActionField");
@@ -42,20 +62,46 @@ final class RecordActionDialog
                 throw new \InvalidArgumentException("Record action dialog: field id '{$field->id}' is used twice");
             }
             $seen[$field->id] = true;
+
+            // Pole téže skupiny jdou za sebou — skupina je nadpis, ne značka.
+            if ($field->group !== $group) {
+                if ($group !== null) {
+                    $closedGroups[$group] = true;
+                }
+                $group = $field->group;
+                if ($group !== null && isset($closedGroups[$group])) {
+                    throw new \InvalidArgumentException(
+                        "Record action dialog: fields of the group '{$group}' must follow one another",
+                    );
+                }
+            }
         }
         $this->fields = $fields;
     }
 
     /**
-     * @return array{title: string, intro: ?string, submitLabel: ?string, fields: list<array<string, mixed>>}
+     * @param bool $live dialog živé akce ({@see LiveRecordAction}) — frontend
+     *        si při změně pole říká o nový popis
+     *
+     * @return array<string, mixed>
      */
-    public function toArray(): array
+    public function toArray(bool $live = false): array
     {
-        return [
+        $dialog = [
             'title' => $this->title,
             'intro' => $this->intro,
             'submitLabel' => $this->submitLabel,
             'fields' => array_map(static fn (RecordActionField $field): array => $field->toArray(), $this->fields),
         ];
+        if ($this->size !== null) {
+            $dialog['size'] = $this->size;
+        }
+        if ($this->side !== []) {
+            $dialog['side'] = $this->side;
+        }
+        if ($live) {
+            $dialog['live'] = true;
+        }
+        return $dialog;
     }
 }

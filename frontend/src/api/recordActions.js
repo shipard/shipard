@@ -12,6 +12,11 @@
  * RECORD_ACTION_INVALID (422, details[] {field, code, message} — chyby
  * polí dialogu), RECORD_ACTION_FAILED (500); zdroj dat jen pro čtení 403
  * DS_READ_ONLY.
+ *
+ * Živý dialog (#225 D1):
+ *   POST /_ui/record-action/{table}/{recordId}/{globalActionId}/describe
+ *     JSON {"values": {...}} — rozepsané hodnoty → {dialog}.
+ *     Nic nezapisuje; akce bez živého dialogu 404.
  */
 
 import { post, postForm } from './client.js';
@@ -26,4 +31,16 @@ export function runRecordAction(target, actionId, body) {
     + `/${encodeURIComponent(target.recordId)}/${encodeURIComponent(actionId)}`;
   const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
   return isForm ? postForm(path, body) : post(path, body);
+}
+
+/**
+ * Popis dialogu živé akce pro rozepsané hodnoty.
+ * @param {{table: string, recordId: number}} target
+ * @param {string} actionId
+ * @param {Record<string, any>} values z `describeValues()` (liveDialog.js)
+ */
+export function describeRecordAction(target, actionId, values) {
+  const path = `/_ui/record-action/${encodeURIComponent(target.table)}`
+    + `/${encodeURIComponent(target.recordId)}/${encodeURIComponent(actionId)}/describe`;
+  return post(path, { values });
 }

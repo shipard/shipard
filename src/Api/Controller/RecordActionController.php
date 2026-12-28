@@ -19,6 +19,7 @@ use Shipard\Core\Document\DocumentRegistry;
 use Shipard\Core\Logging\ErrorLogger;
 use Shipard\Core\Module\ModuleUiExtension;
 use Shipard\Core\Module\ModuleUiExtensions;
+use Shipard\Core\RecordAction\LiveRecordAction;
 use Shipard\Core\RecordAction\RecordAction;
 use Shipard\Core\RecordAction\RecordActionContext;
 use Shipard\Core\RecordAction\RecordActionDescriptor;
@@ -62,6 +63,10 @@ final class RecordActionController
 {
     private const string LOG_MESSAGE = 'Record action';
 
+    /** Kolik rozepsaných hodnot a jak dlouhý text jde do `describeFor()`. */
+    private const int LIVE_VALUES_MAX = 200;
+    private const int LIVE_VALUE_MAX_BYTES = 4000;
+
     /** @param array<string, TableDefinition> $tables */
     public function __construct(
         private readonly ModuleUiExtensions $extensions,
@@ -90,20 +95,145 @@ final class RecordActionController
         ?array $post = null,
         ?array $files = null,
     ): Response {
+        $prepared = $this->prepare($table, $recordId, $actionId, $auth, $request);
+        if ($prepared instanceof Response) {
+            return $prepared;
+        }
+        [$extension, $record, $context] = $prepared;
+        $log = fn (string $result): null => $this->log($auth, $extension, $recordId, $result);
+
+        $raw = self::rawInput($request, $post, $files);
+        if ($raw instanceof Response) {
+            $log('bad_request');
+            return $raw;
+        }
+
+        // Živá akce (#225 D1): popis se skládá pro poslané hodnoty, takže
+        // se vstup validuje proti dialogu, který uživatel právě viděl.
+        $live = self::liveValues($raw['values']);
+        $descriptor = $this->extensions->call(
+            $extension,
+            static fn (RecordAction $action): RecordActionDescriptor => $action instanceof LiveRecordAction
+                ? $action->describeFor($table, $record, $live, $context)
+                : $action->describe($table, $record, $context),
+        );
+        if ($descriptor === null) {
+            $log('failed');
+            return self::failed();
+        }
+
+        $check = RecordActionInputValidator::validate($descriptor->fields(), $raw['values'], $raw['files']);
+        if ($check->unknownField !== null) {
+            $log('unknown_field');
+            return Response::error(
+                'RECORD_ACTION_UNKNOWN_FIELD',
+                "Field '{$check->unknownField}' is not a field of the record action dialog",
+                400,
+            );
+        }
+        if ($check->input === null) {
+            $log('invalid');
+            return self::invalid($check->errors);
+        }
+
+        // Chybu vstupu z akce vracíme jako hodnotu, aby ji `call()` nevzal
+        // za selhání poskytovatele; cokoli jiného zaloguje a vrátí `null`.
+        $input = $check->input;
+        $outcome = $this->extensions->call(
+            $extension,
+            static function (RecordAction $action) use ($table, $record, $input, $context): RecordActionResult|RecordActionValidationException {
+                try {
+                    return $action->execute($table, $record, $input, $context);
+                } catch (RecordActionValidationException $e) {
+                    return $e;
+                }
+            },
+        );
+        if ($outcome === null) {
+            $log('failed');
+            return self::failed();
+        }
+        if ($outcome instanceof RecordActionValidationException) {
+            $log('invalid');
+            $errors = [];
+            foreach ($outcome->fieldErrors() as $field => $message) {
+                $errors[] = ['field' => $field, 'code' => 'invalid', 'message' => $message];
+            }
+            return self::invalid($errors);
+        }
+
+        $log($outcome->level);
+        return Response::success($outcome->toArray());
+    }
+
+    /**
+     * `POST /_ui/record-action/{table}/{id}/{akce}/describe` — popis dialogu
+     * živé akce pro rozepsané hodnoty (#225 D1). Stejné kontroly jako
+     * provedení (tabulka, `adminOnly`, záznam, `available()`), nic
+     * nezapisuje a hodnoty nevaliduje ani neloguje; akce bez
+     * {@see LiveRecordAction} tu není (404). Odpověď `{dialog}`.
+     */
+    public function describe(
+        string $table,
+        int $recordId,
+        string $actionId,
+        AuthContext $auth,
+        Request $request,
+    ): Response {
+        $prepared = $this->prepare($table, $recordId, $actionId, $auth, $request, logOutcome: false);
+        if ($prepared instanceof Response) {
+            return $prepared;
+        }
+        [$extension, $record, $context] = $prepared;
+
+        $values = $request->getBody()['values'] ?? [];
+        if (!is_array($values)) {
+            return Response::error('BAD_REQUEST', "'values' must be an object", 400);
+        }
+        $live = self::liveValues($values);
+
+        // `false` = akce není živá; `null` je selhání poskytovatele.
+        $dialog = $this->extensions->call(
+            $extension,
+            static fn (RecordAction $action): array|false => $action instanceof LiveRecordAction
+                ? $action->describeFor($table, $record, $live, $context)->toArray(true)['dialog']
+                : false,
+        );
+        if ($dialog === null) {
+            $this->log($auth, $extension, $recordId, 'describe_failed');
+            return self::failed();
+        }
+        if ($dialog === false) {
+            return self::notFound($table, $actionId);
+        }
+
+        return Response::success(['dialog' => $dialog]);
+    }
+
+    /**
+     * Společný začátek provedení i popisu: akce tabulky, práva, záznam,
+     * kontext a `available()`.
+     *
+     * @return array{0: ModuleUiExtension, 1: array<string, mixed>, 2: RecordActionContext}|Response
+     */
+    private function prepare(
+        string $table,
+        int $recordId,
+        string $actionId,
+        AuthContext $auth,
+        Request $request,
+        bool $logOutcome = true,
+    ): array|Response {
         if (!$auth->isAuthenticated) {
             return Response::error('UNAUTHORIZED', 'Authentication required', 401);
         }
 
         $extension = isset($this->tables[$table]) ? $this->extensions->recordAction($table, $actionId) : null;
         if ($extension === null) {
-            return Response::error(
-                'RECORD_ACTION_NOT_FOUND',
-                "Record action '{$actionId}' not found for table '{$table}'",
-                404,
-            );
+            return self::notFound($table, $actionId);
         }
 
-        $log = fn (string $result): null => $this->log($auth, $extension, $recordId, $result);
+        $log = fn (string $result): null => $logOutcome ? $this->log($auth, $extension, $recordId, $result) : null;
 
         $guardErr = TableAccessGuard::guardTable($table, $auth, $this->tables[$table]);
         if ($guardErr !== null) {
@@ -157,63 +287,45 @@ final class RecordActionController
             );
         }
 
-        $descriptor = $this->extensions->call(
-            $extension,
-            static fn (RecordAction $action): RecordActionDescriptor => $action->describe($table, $record, $context),
-        );
-        if ($descriptor === null) {
-            $log('failed');
-            return self::failed();
-        }
+        return [$extension, $record, $context];
+    }
 
-        $raw = self::rawInput($request, $post, $files);
-        if ($raw instanceof Response) {
-            $log('bad_request');
-            return $raw;
-        }
-
-        $check = RecordActionInputValidator::validate($descriptor->fields(), $raw['values'], $raw['files']);
-        if ($check->unknownField !== null) {
-            $log('unknown_field');
-            return Response::error(
-                'RECORD_ACTION_UNKNOWN_FIELD',
-                "Field '{$check->unknownField}' is not a field of the record action dialog",
-                400,
-            );
-        }
-        if ($check->input === null) {
-            $log('invalid');
-            return self::invalid($check->errors);
-        }
-
-        // Chybu vstupu z akce vracíme jako hodnotu, aby ji `call()` nevzal
-        // za selhání poskytovatele; cokoli jiného zaloguje a vrátí `null`.
-        $input = $check->input;
-        $outcome = $this->extensions->call(
-            $extension,
-            static function (RecordAction $action) use ($table, $record, $input, $context): RecordActionResult|RecordActionValidationException {
-                try {
-                    return $action->execute($table, $record, $input, $context);
-                } catch (RecordActionValidationException $e) {
-                    return $e;
-                }
-            },
-        );
-        if ($outcome === null) {
-            $log('failed');
-            return self::failed();
-        }
-        if ($outcome instanceof RecordActionValidationException) {
-            $log('invalid');
-            $errors = [];
-            foreach ($outcome->fieldErrors() as $field => $message) {
-                $errors[] = ['field' => $field, 'code' => 'invalid', 'message' => $message];
+    /**
+     * Rozepsané hodnoty pro {@see LiveRecordAction::describeFor()}: jen
+     * klíče ve tvaru id pole a jen skaláry a `null` — cokoli jiného se
+     * zahodí. Hodnoty se tu nevalidují; čte je akce.
+     *
+     * @param array<array-key, mixed> $values
+     * @return array<string, string|int|float|bool|null>
+     */
+    private static function liveValues(array $values): array
+    {
+        $out = [];
+        foreach ($values as $key => $value) {
+            if (count($out) >= self::LIVE_VALUES_MAX) {
+                break;
             }
-            return self::invalid($errors);
+            if (!is_string($key) || preg_match('/^[a-z][a-zA-Z0-9_]*$/', $key) !== 1) {
+                continue;
+            }
+            if ($value !== null && !is_scalar($value)) {
+                continue;
+            }
+            if (is_string($value) && strlen($value) > self::LIVE_VALUE_MAX_BYTES) {
+                continue;
+            }
+            $out[$key] = $value;
         }
+        return $out;
+    }
 
-        $log($outcome->level);
-        return Response::success($outcome->toArray());
+    private static function notFound(string $table, string $actionId): Response
+    {
+        return Response::error(
+            'RECORD_ACTION_NOT_FOUND',
+            "Record action '{$actionId}' not found for table '{$table}'",
+            404,
+        );
     }
 
     private function log(AuthContext $auth, ModuleUiExtension $extension, int $recordId, string $result): null

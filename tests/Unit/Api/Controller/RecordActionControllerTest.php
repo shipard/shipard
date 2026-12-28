@@ -9,6 +9,8 @@ use Shipard\Api\AuthContext;
 use Shipard\Api\Controller\RecordActionController;
 use Shipard\Api\Request;
 use Shipard\Api\Response;
+use Shipard\Core\RecordAction\RecordActionContext;
+use Shipard\Core\RecordAction\RecordActions;
 use Shipard\Core\Config\ServerConfig;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Database\TableDefinition;
@@ -16,6 +18,7 @@ use Shipard\Core\Module\ModuleDefinition;
 use Shipard\Core\Module\ModuleUiExtensions;
 use Shipard\Module\Test\UiExtensions\FixtureContentAction;
 use Shipard\Module\Test\UiExtensions\FixtureDialogAction;
+use Shipard\Module\Test\UiExtensions\FixtureLiveAction;
 use Shipard\Module\Test\UiExtensions\FixturePingAction;
 use Shipard\Tests\Unit\Core\Module\UiExtensionFixtures;
 
@@ -48,6 +51,8 @@ final class RecordActionControllerTest extends TestCase
         FixturePingAction::$executions = [];
         FixtureDialogAction::$lastInput = null;
         FixtureContentAction::$executedBaseUrl = null;
+        FixtureLiveAction::$lastInput = null;
+        FixtureLiveAction::$described = [];
     }
 
     protected function tearDown(): void
@@ -707,6 +712,147 @@ final class RecordActionControllerTest extends TestCase
         $log = implode("\n", $this->uiLogLines());
         $this->assertStringContainsString('code.copy must be a boolean', $log, 'příčina je v logu');
         $this->assertStringNotContainsString(FixtureContentAction::SECRET, $log, 'obsah bloku v logu není');
+    }
+
+    // ── živý dialog (#225 D1) ───────────────────────────────────────────────
+
+    private const LIVE = 'test.uiExtensions.run';
+
+    public function testDetailMarksTheDialogOfALiveActionAsLive(): void
+    {
+        $context = new RecordActionContext(
+            self::UI_TABLE,
+            $this->createMock(DataSourceConnection::class),
+            null,
+            $this->uiDataSource(),
+            'cs',
+            $this->uiTables()[self::UI_TABLE],
+            5,
+        );
+
+        $live = RecordActions::forDetail($this->single('FixtureLiveAction'), $context, self::RECORD, 7);
+        $this->assertTrue($live[0]['dialog']['live']);
+
+        $ordinary = RecordActions::forDetail($this->single('FixtureDialogAction'), $context, self::RECORD, 7);
+        $this->assertArrayNotHasKey('live', $ordinary[0]['dialog']);
+    }
+
+    public function testDescribeGivesTheDialogForTheTypedValues(): void
+    {
+        $controller = $this->controller(extensions: $this->single('FixtureLiveAction'));
+
+        $closed = $controller->describe(self::UI_TABLE, 7, self::LIVE, self::user(), self::json(['documents' => false]));
+        $this->assertSame(200, $closed->getStatus());
+        $dialog = $closed->getPayload()['data']['dialog'];
+        $this->assertTrue($dialog['live']);
+        $this->assertSame('wide', $dialog['size']);
+        $this->assertSame(['persons', 'documents'], array_column($dialog['fields'], 'id'));
+        $this->assertArrayNotHasKey('disabled', $dialog['fields'][0]);
+        $this->assertSame([['type' => 'text', 'text' => 'Nothing is converted.']], $dialog['side']);
+
+        $open = $controller->describe(self::UI_TABLE, 7, self::LIVE, self::user(), self::json(['documents' => true]));
+        $dialog = $open->getPayload()['data']['dialog'];
+        $this->assertSame(['persons', 'documents', 'year'], array_column($dialog['fields'], 'id'));
+        $this->assertSame(
+            ['group' => 'What to convert', 'meta' => '12', 'disabled' => true, 'value' => true, 'disabledReason' => 'Needed by documents'],
+            array_intersect_key($dialog['fields'][0], array_flip(['disabled', 'value', 'disabledReason', 'group', 'meta'])),
+        );
+        $this->assertSame('segmented', $dialog['fields'][2]['display']);
+        $this->assertSame([['type' => 'text', 'text' => 'Documents are converted.']], $dialog['side']);
+    }
+
+    public function testDescribeDoesNotExecuteNorLogValues(): void
+    {
+        $this->controller(extensions: $this->single('FixtureLiveAction'))
+            ->describe(self::UI_TABLE, 7, self::LIVE, self::user(), self::json(['documents' => true, 'persons' => true]));
+
+        $this->assertNull(FixtureLiveAction::$lastInput);
+        $this->assertSame([], $this->actionLog());
+    }
+
+    public function testDescribePassesOnlyScalarValuesWithFieldShapedKeys(): void
+    {
+        $this->controller(extensions: $this->single('FixtureLiveAction'))->describe(
+            self::UI_TABLE,
+            7,
+            self::LIVE,
+            self::user(),
+            self::json(['documents' => true, 'persons' => ['x'], 'Bad-key' => 1, 'year' => null, 'note' => 'n']),
+        );
+
+        $this->assertSame([['documents' => true, 'year' => null, 'note' => 'n']], FixtureLiveAction::$described);
+    }
+
+    public function testDescribeOfAnOrdinaryActionIs404(): void
+    {
+        $response = $this->controller()->describe(self::UI_TABLE, 7, self::UPLOAD, self::user(), self::json([]));
+
+        $this->assertSame(404, $response->getStatus());
+        $this->assertSame('RECORD_ACTION_NOT_FOUND', self::error($response)['code']);
+    }
+
+    public function testDescribeHasTheChecksOfTheRun(): void
+    {
+        $live = $this->single('FixtureLiveAction', admin: true);
+
+        $anonymous = $this->controller(extensions: $live)
+            ->describe(self::UI_TABLE, 7, self::LIVE, AuthContext::anonymous(), self::json([]));
+        $this->assertSame(401, $anonymous->getStatus());
+
+        $user = $this->controller(extensions: $live)->describe(self::UI_TABLE, 7, self::LIVE, self::user(), self::json([]));
+        $this->assertSame(403, $user->getStatus());
+
+        $missing = $this->controller(record: null, extensions: $live)
+            ->describe(self::UI_TABLE, 7, self::LIVE, self::admin(), self::json([]));
+        $this->assertSame(404, $missing->getStatus());
+        $this->assertSame('RECORD_NOT_FOUND', self::error($missing)['code']);
+
+        $unavailable = $this->controller(extensions: $this->single('UnavailableAction'))
+            ->describe(self::UI_TABLE, 7, self::LIVE, self::user(), self::json([]));
+        $this->assertSame(409, $unavailable->getStatus());
+
+        $this->assertSame([], FixtureLiveAction::$described);
+    }
+
+    public function testDescribeValuesMustBeAnObject(): void
+    {
+        $request = Request::fromArray('POST', '/x', [], '{"values": "nope"}', ['CONTENT_TYPE' => 'application/json']);
+        $response = $this->controller(extensions: $this->single('FixtureLiveAction'))
+            ->describe(self::UI_TABLE, 7, self::LIVE, self::user(), $request);
+
+        $this->assertSame(400, $response->getStatus());
+    }
+
+    public function testRunOfALiveActionValidatesAgainstTheDialogOfTheSentValues(): void
+    {
+        $controller = $this->controller(extensions: $this->single('FixtureLiveAction'));
+
+        // `year` je pole jen se zapnutými doklady — tam je i povinné.
+        $missingYear = $controller->run(self::UI_TABLE, 7, self::LIVE, self::user(), self::json(['documents' => true]));
+        $this->assertSame(422, $missingYear->getStatus());
+        $this->assertSame('year', self::error($missingYear)['details'][0]['field']);
+
+        $unknown = $controller->run(self::UI_TABLE, 7, self::LIVE, self::user(), self::json(['documents' => false, 'year' => '2026']));
+        $this->assertSame(400, $unknown->getStatus());
+        $this->assertSame('RECORD_ACTION_UNKNOWN_FIELD', self::error($unknown)['code']);
+        $this->assertNull(FixtureLiveAction::$lastInput);
+    }
+
+    public function testDisabledFieldTakesTheValueOfTheServer(): void
+    {
+        $response = $this->controller(extensions: $this->single('FixtureLiveAction'))->run(
+            self::UI_TABLE,
+            7,
+            self::LIVE,
+            self::user(),
+            self::json(['documents' => true, 'persons' => false, 'year' => '2026']),
+        );
+
+        $this->assertSame(200, $response->getStatus());
+        $this->assertSame(
+            ['persons' => true, 'documents' => true, 'year' => '2026'],
+            FixtureLiveAction::$lastInput?->values(),
+        );
     }
 
     /** Kopie definice tabulky s `adminOnly: true`. */

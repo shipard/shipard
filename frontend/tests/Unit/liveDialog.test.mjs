@@ -1,0 +1,107 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  LIVE_TYPING_DELAY, canSubmit, createLiveSequence, describeDelay, describeValues, groupedFields, mergeValues,
+  seenTypes, shownValue, shownValues,
+} from '../../src/components/viewer/liveDialog.js';
+import { clientErrors, requestBody } from '../../src/components/viewer/recordActionRequest.js';
+
+// Živý dialog (#225 D1) — tvar jako fixtura backendu: zapnuté Doklady vynutí
+// Osoby (zakázané pole s hodnotou serveru) a přidají rok.
+const PERSONS = { id: 'persons', type: 'checkbox', label: 'Osoby', default: false, group: 'Co převést', meta: '12' };
+const DOCUMENTS = { id: 'documents', type: 'checkbox', label: 'Doklady', default: false, group: 'Co převést' };
+const YEAR = {
+  id: 'year', type: 'select', label: 'Od roku', required: true, group: 'Období',
+  options: [{ value: '2025', label: '2025' }, { value: '2026', label: '2026' }],
+};
+const CLOSED = [PERSONS, DOCUMENTS];
+const OPEN = [{ ...PERSONS, disabled: true, value: true, disabledReason: 'Potřebují to Doklady' }, { ...DOCUMENTS, default: true }, YEAR];
+
+test('describeDelay: přepínače hned, psaná pole po pauze', () => {
+  assert.equal(describeDelay(PERSONS), 0);
+  assert.equal(describeDelay(YEAR), 0);
+  assert.equal(describeDelay({ type: 'text' }), LIVE_TYPING_DELAY);
+  assert.equal(describeDelay({ type: 'number' }), LIVE_TYPING_DELAY);
+});
+
+test('mergeValues: zapamatované zůstává, nové pole dostane výchozí', () => {
+  const values = mergeValues({ persons: false, documents: true }, OPEN);
+  assert.deepEqual(values, { persons: false, documents: true, year: null });
+});
+
+test('mergeValues: hodnota pole, které teď není vidět, se neztratí', () => {
+  const values = mergeValues({ persons: false, documents: false, year: '2026' }, CLOSED);
+  assert.equal(values.year, '2026');
+});
+
+test('mergeValues: select mimo novou nabídku se vrací na výchozí', () => {
+  const narrowed = { ...YEAR, default: '2025', options: [{ value: '2025', label: '2025' }] };
+  assert.equal(mergeValues({ year: '2026' }, [narrowed]).year, '2025');
+  assert.equal(mergeValues({ year: 2025 }, [narrowed]).year, 2025);
+});
+
+test('vlastní volba se po povolení pole vrátí', () => {
+  // Uživatel má Osoby vypnuté, zapne Doklady: pole ukazuje hodnotu serveru…
+  let values = mergeValues({ persons: false, documents: true }, OPEN);
+  assert.equal(shownValue(OPEN[0], values), true);
+  // …a po vypnutí Dokladů zase jeho vlastní volbu.
+  values = mergeValues({ ...values, documents: false }, CLOSED);
+  assert.equal(shownValue(CLOSED[0], values), false);
+});
+
+test('shownValues: zakázané pole hodnotou serveru, jen pole dialogu', () => {
+  const values = { persons: false, documents: true, year: '2026', hidden: 'x' };
+  assert.deepEqual(shownValues(OPEN, values), { persons: true, documents: true, year: '2026' });
+  assert.deepEqual(shownValues([{ id: 'n', type: 'notice', text: 'T' }, { id: 'f', type: 'file' }], values), {});
+});
+
+test('describeValues: vlastní volby bez hesel a souborů', () => {
+  const seen = seenTypes({}, [...OPEN, { id: 'secret', type: 'password' }, { id: 'note', type: 'text' }]);
+  const sent = describeValues({ persons: false, documents: true, year: '2026', secret: 'hunter2', note: '  ' }, seen);
+  assert.deepEqual(sent, { persons: false, documents: true, year: '2026', note: null });
+});
+
+test('seenTypes: pamatuje typ i pole, které už vidět není', () => {
+  const seen = seenTypes(seenTypes({}, OPEN), CLOSED);
+  assert.equal(seen.year, 'select');
+});
+
+test('tělo provedení nese u zakázaného pole hodnotu, kterou uživatel vidí', () => {
+  const sent = shownValues(OPEN, { persons: false, documents: true, year: '2026' });
+  assert.deepEqual(requestBody(OPEN, sent, {}), { values: { persons: true, documents: true, year: '2026' } });
+});
+
+test('clientErrors: povinnost zakázaného pole se nehlídá', () => {
+  const required = { id: 'from', type: 'date', label: 'Od', required: true, disabled: true, value: null };
+  assert.deepEqual(clientErrors([required, YEAR], { from: '', year: null }, {}), { year: 'required' });
+});
+
+test('createLiveSequence: platí jen odpověď na poslední požadavek', () => {
+  const sequence = createLiveSequence();
+  const first = sequence.begin();
+  const second = sequence.begin();
+  assert.equal(sequence.isCurrent(first), false);
+  assert.equal(sequence.isCurrent(second), true);
+});
+
+test('createLiveSequence: cancel zneplatní rozeslané požadavky', () => {
+  const sequence = createLiveSequence();
+  const sent = sequence.begin();
+  sequence.cancel();
+  assert.equal(sequence.isCurrent(sent), false);
+  assert.equal(sequence.isCurrent(sequence.begin()), true);
+});
+
+test('canSubmit: živý dialog až s odpovědí na poslední změnu a bez chyby', () => {
+  assert.equal(canSubmit({ live: false, pending: false, failed: false, submitting: false }), true);
+  assert.equal(canSubmit({ live: false, pending: true, failed: true, submitting: false }), true);
+  assert.equal(canSubmit({ live: true, pending: true, failed: false, submitting: false }), false);
+  assert.equal(canSubmit({ live: true, pending: false, failed: true, submitting: false }), false);
+  assert.equal(canSubmit({ live: true, pending: false, failed: false, submitting: false }), true);
+  assert.equal(canSubmit({ live: true, pending: false, failed: false, submitting: true }), false);
+});
+
+test('groupedFields: nadpis jen u prvního pole skupiny', () => {
+  const rows = groupedFields([...OPEN, { id: 'note', type: 'text', label: 'Poznámka' }]);
+  assert.deepEqual(rows.map((row) => row.heading), ['Co převést', null, 'Období', null]);
+});

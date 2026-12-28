@@ -680,8 +680,9 @@ function dispatchRecordAction(
 		$pathAddressed,
 	);
 	return match ($route->action) {
-		'run'   => $ctrl->run((string) $route->table, (int) $route->id, (string) $route->key, $auth, $request),
-		default => Response::error('INTERNAL_ERROR', "Unknown recordAction action: {$route->action}", 500),
+		'run'      => $ctrl->run((string) $route->table, (int) $route->id, (string) $route->key, $auth, $request),
+		'describe' => $ctrl->describe((string) $route->table, (int) $route->id, (string) $route->key, $auth, $request),
+		default    => Response::error('INTERNAL_ERROR', "Unknown recordAction action: {$route->action}", 500),
 	};
 }
 

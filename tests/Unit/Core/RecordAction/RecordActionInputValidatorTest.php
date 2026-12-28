@@ -250,6 +250,22 @@ class RecordActionInputValidatorTest extends TestCase
         ];
     }
 
+    public function testDisabledFieldTakesTheValueOfTheDescription(): void
+    {
+        $fields = [
+            RecordActionField::checkbox('persons', 'Persons')->disabledWith(true),
+            RecordActionField::date('from', 'From', required: true)->disabledWith('2026-01-01'),
+            RecordActionField::text('note', 'Note', required: true)->disabledWith(null),
+        ];
+
+        $check = RecordActionInputValidator::validate($fields, ['persons' => false, 'from' => 'nonsense']);
+
+        $this->assertSame([], $check->errors);
+        $this->assertTrue($check->input?->bool('persons'));
+        $this->assertSame('2026-01-01', $check->input?->dateTime('from')?->format('Y-m-d'));
+        $this->assertNull($check->input?->value('note'));
+    }
+
     public function testActionWithoutDialogAcceptsOnlyEmptyInput(): void
     {
         $empty = RecordActionInputValidator::validate([], []);

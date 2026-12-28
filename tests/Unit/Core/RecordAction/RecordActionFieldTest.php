@@ -103,6 +103,58 @@ class RecordActionFieldTest extends TestCase
         );
     }
 
+    public function testPlacementAndStateKeys(): void
+    {
+        $options = [['value' => 'a', 'label' => 'A'], ['value' => 2, 'label' => 'B']];
+        $field = RecordActionField::select('mode', 'Mode', $options)
+            ->inGroup('Sources')
+            ->indented()
+            ->withMeta('12')
+            ->segmented()
+            ->disabledWith('2', 'Needed by documents');
+
+        $this->assertSame([
+            'id' => 'mode',
+            'type' => 'select',
+            'label' => 'Mode',
+            'required' => false,
+            'options' => $options,
+            'group' => 'Sources',
+            'indent' => true,
+            'meta' => '12',
+            'display' => 'segmented',
+            'disabled' => true,
+            'value' => 2,
+            'disabledReason' => 'Needed by documents',
+        ], $field->toArray());
+    }
+
+    public function testFluentMethodsReturnANewField(): void
+    {
+        $plain = RecordActionField::checkbox('persons', 'Persons');
+        $disabled = $plain->disabledWith(true);
+
+        $this->assertFalse($plain->disabled);
+        $this->assertArrayNotHasKey('disabled', $plain->toArray());
+        $this->assertSame(['disabled' => true, 'value' => true], array_slice($disabled->toArray(), -2, 2, true));
+    }
+
+    public function testDisabledFieldCarriesEvenAnEmptyValue(): void
+    {
+        $field = RecordActionField::text('note', 'Note')->disabledWith(null);
+
+        $this->assertArrayHasKey('value', $field->toArray());
+        $this->assertNull($field->toArray()['value']);
+    }
+
+    public function testNoticeCarriesItsPlacement(): void
+    {
+        $this->assertSame(
+            ['id' => 'n', 'type' => 'notice', 'text' => 'Text', 'group' => 'Period', 'indent' => true],
+            RecordActionField::notice('n', 'Text')->inGroup('Period')->indented()->toArray(),
+        );
+    }
+
     /** @param callable(): RecordActionField $build */
     #[DataProvider('invalid')]
     public function testDeclarationOutsideContractThrows(callable $build, string $message): void
@@ -118,6 +170,32 @@ class RecordActionFieldTest extends TestCase
         $option = ['value' => 'x', 'label' => 'X'];
 
         return [
+            'prázdná skupina' => [static fn () => RecordActionField::text('a', 'A')->inGroup(' '), 'group must not be empty'],
+            'prázdný text vpravo' => [static fn () => RecordActionField::text('a', 'A')->withMeta(''), 'meta must not be empty'],
+            'prázdný důvod zákazu' => [
+                static fn () => RecordActionField::text('a', 'A')->disabledWith('x', ' '),
+                'disabledReason must not be empty',
+            ],
+            'zakázané heslo' => [
+                static fn () => RecordActionField::password('a', 'A')->disabledWith('x'),
+                "type 'password' cannot be disabled",
+            ],
+            'zakázaný checkbox bez hodnoty' => [
+                static fn () => RecordActionField::checkbox('a', 'A')->disabledWith(null),
+                'must be a boolean',
+            ],
+            'zakázaný select mimo nabídku' => [
+                static fn () => RecordActionField::select('a', 'A', [$option])->disabledWith('y'),
+                'is not one of the options',
+            ],
+            'přepínač z textu' => [static fn () => RecordActionField::text('a', 'A')->segmented(), 'only a select can be segmented'],
+            'přepínač s pěti volbami' => [
+                static fn () => RecordActionField::select('a', 'A', array_map(
+                    static fn (int $i): array => ['value' => $i, 'label' => "L{$i}"],
+                    range(1, 5),
+                ))->segmented(),
+                'at most 4 options',
+            ],
             'id s tečkou' => [static fn () => RecordActionField::text('a.b', 'A'), "id 'a.b' must match"],
             'id velkým písmenem' => [static fn () => RecordActionField::text('Name', 'A'), "id 'Name' must match"],
             'prázdné id' => [static fn () => RecordActionField::text('', 'A'), 'must match'],

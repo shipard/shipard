@@ -492,6 +492,8 @@ export default {
   // Akce záznamu z modulu — obecný dialog (#172 D12–D14)
   'recordAction.submit': 'Provést',
   'recordAction.running': 'Probíhá…',
+  'recordAction.liveFailed': 'Dialog se nepodařilo přepočítat.',
+  'recordAction.liveRetry': 'Zkusit znovu',
   'recordAction.fieldError.required': 'Pole je povinné',
   'recordAction.fieldError.invalid_value': 'Hodnota není platná',
   'recordAction.fieldError.invalid_number': 'Hodnota není číslo',

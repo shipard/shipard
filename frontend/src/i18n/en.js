@@ -483,6 +483,8 @@ export default {
   // Record action of a module — generic dialog (#172 D12–D14)
   'recordAction.submit': 'Run',
   'recordAction.running': 'Running…',
+  'recordAction.liveFailed': 'The dialog could not be recalculated.',
+  'recordAction.liveRetry': 'Try again',
   'recordAction.fieldError.required': 'This field is required',
   'recordAction.fieldError.invalid_value': 'The value is not valid',
   'recordAction.fieldError.invalid_number': 'The value is not a number',

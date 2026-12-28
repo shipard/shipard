@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Shipard\Core\RecordAction;
 
-use Shipard\Core\Viewer\Detail\DetailContent;
 
 /**
  * Výsledek provedené akce záznamu (#172 D14): zpráva pro uživatele
@@ -42,7 +41,7 @@ final class RecordActionResult
                 "Record action result level '{$level}' is not one of: " . implode(', ', self::LEVELS),
             );
         }
-        self::assertContent($content);
+        RecordActionContent::assert($content, 'Record action result content');
     }
 
     public static function success(string $message): self
@@ -79,37 +78,5 @@ final class RecordActionResult
         }
 
         return $data;
-    }
-
-    /**
-     * Bloky obsahu podle kontraktu sdíleného obsahu — stejná pravidla jako
-     * u stránky modulu (`PageContract`), navíc bez bloku `actions`.
-     *
-     * @param array<mixed> $content
-     */
-    private static function assertContent(array $content): void
-    {
-        if (!array_is_list($content)) {
-            throw new \InvalidArgumentException('Record action result content must be a list of blocks');
-        }
-        foreach ($content as $idx => $block) {
-            $where = "Record action result content[{$idx}]";
-            if (!is_array($block)) {
-                throw new \InvalidArgumentException("{$where} must be an array");
-            }
-            $unshared = DetailContent::unsharedTypes($block);
-            if ($unshared !== []) {
-                throw new \InvalidArgumentException(
-                    "{$where} uses type '{$unshared[0]}' (allowed: " . implode(', ', DetailContent::SHARED_TYPES) . ')',
-                );
-            }
-            if (in_array('actions', DetailContent::types($block), true)) {
-                throw new \InvalidArgumentException("{$where} uses type 'actions' — a result does not start another action");
-            }
-            $problems = DetailContent::blockProblems($block);
-            if ($problems !== []) {
-                throw new \InvalidArgumentException("{$where}: {$problems[0]}");
-            }
-        }
     }
 }

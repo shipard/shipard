@@ -51,7 +51,7 @@ final class RecordActions
             $described = $extensions->call(
                 $extension,
                 static fn (RecordAction $action): array => $action->available($context->table, $record, $context)
-                    ? $action->describe($context->table, $record, $context)->toArray()
+                    ? $action->describe($context->table, $record, $context)->toArray($action instanceof LiveRecordAction)
                     : [],
             );
             if ($described === null || $described === []) {

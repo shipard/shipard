@@ -94,6 +94,13 @@ final class RecordActionInputValidator
                 continue;
             }
 
+            // Zakázané pole (#225 D1): platí hodnota serveru z popisu, ať
+            // klient poslal cokoli; povinnost se u něj nekontroluje.
+            if ($field->disabled) {
+                $outValues[$field->id] = self::value($field, $field->value)[0];
+                continue;
+            }
+
             [$value, $code] = self::value($field, $values[$field->id] ?? null);
             if ($code === null && $value === null && $field->required) {
                 $code = self::REQUIRED;
