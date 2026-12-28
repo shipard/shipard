@@ -107,7 +107,8 @@ class NeededEntriesTest extends ImportMapsTestCase
         $this->assertSame(['I1' => 2, 'I2' => 2, 'I3' => 2, 'I4' => 2, 'I5' => 2, 'I6' => 2], $this->need(self::ITEMS_MAP));
         $this->assertSame(['A' => 2, 'S' => 2, 'X' => 2], $this->need(self::KINDS_MAP));
         // I5 a I6 jsou v období nepoužité („nepřevádět“) — jejich odkazy nic nedrží.
-        $this->assertSame(['221' => 0, '321' => 0, '395' => 0, '501' => 2, '518' => 2, '799' => 0], $this->need(self::ACC));
+        // Účet položky smí bez Dokladů zůstat prázdný (D7): nabízí se, nečeká se na něj.
+        $this->assertSame(['221' => 0, '321' => 0, '395' => 0, '501' => 1, '518' => 1, '799' => 0], $this->need(self::ACC));
         // Doplněk Dokladů je v evidenci potřebný celý, i když vybraný není — mapa se nepřevádí.
         $this->assertSame([2], array_values(array_unique($this->need(self::CC))));
         // Bankovní účty potřebují jen doklady — bez nich nic.
@@ -120,7 +121,7 @@ class NeededEntriesTest extends ImportMapsTestCase
         $this->skip(self::ITEMS_MAP, 'I3');
         $this->assertSame(['A' => 2, 'S' => 2, 'X' => 0], $this->need(self::KINDS_MAP));
         $this->skip(self::ITEMS_MAP, 'I4');
-        $this->assertSame(['501' => 2, '518' => 0], array_intersect_key($this->need(self::ACC), ['501' => 1, '518' => 1]));
+        $this->assertSame(['501' => 1, '518' => 0], array_intersect_key($this->need(self::ACC), ['501' => 1, '518' => 1]));
 
         // Druh A odkazuje závislým řádkem na účet 321 — řetěz Položky → Druhy → Účty.
         $kindA = $this->entries(self::KINDS_MAP)['A'];
@@ -128,7 +129,7 @@ class NeededEntriesTest extends ImportMapsTestCase
             self::ACCOUNTING_RULES => [['key' => 'r1', 'values' => ['account' => ['map' => self::ACC, 'key' => $this->account('321')]]]],
         ]]);
         $this->assertSame(1, $this->needs()->recompute($this->sourceId));
-        $this->assertSame(['321' => 2, '501' => 2, '518' => 0], array_intersect_key($this->need(self::ACC), ['321' => 1, '501' => 1, '518' => 1]));
+        $this->assertSame(['321' => 1, '501' => 1, '518' => 0], array_intersect_key($this->need(self::ACC), ['321' => 1, '501' => 1, '518' => 1]));
 
         // Poslední položka typu A pryč: druh A nikdo nepotřebuje a s ním ani jeho účty.
         $this->skip(self::ITEMS_MAP, 'I2');
@@ -139,7 +140,26 @@ class NeededEntriesTest extends ImportMapsTestCase
         $definition = $this->connectors()->map(TestSystemConnector::KIND, self::ITEMS_MAP);
         $this->decisionsOf()->reset($this->entries(self::ITEMS_MAP)['I2'], $this->map(self::ITEMS_MAP), $definition);
         $this->assertSame(['A' => 2, 'S' => 2, 'X' => 0], $this->need(self::KINDS_MAP));
-        $this->assertSame(['321' => 2, '501' => 2], array_intersect_key($this->need(self::ACC), ['321' => 1, '501' => 1]));
+        $this->assertSame(['321' => 1, '501' => 1], array_intersect_key($this->need(self::ACC), ['321' => 1, '501' => 1]));
+    }
+
+    /**
+     * Odkaz, který smí zůstat prázdný (#225 D7): bez Dokladů se účty položek
+     * a pravidel druhů jen nabízejí; jakmile Doklady nejsou „nepřevádí se“,
+     * čeká se na ně.
+     */
+    public function testAccountsOfItemsAreOnlyOfferedWithoutDocuments(): void
+    {
+        $this->prepare();
+        $accounts = fn (): array => array_intersect_key($this->need(self::ACC), ['501' => 1, '518' => 1]);
+        $this->assertSame(['501' => NeededEntries::OPTIONAL, '518' => NeededEntries::OPTIONAL], $accounts());
+        // Nabízená položka na rozhodnutí nečeká a oblast Účty tak nic nedrží.
+        $counts = $this->store->entryCounts($this->sourceId)[(int) $this->map(self::ACC)['id']];
+        $this->assertSame([0, 2], [$counts->pending, $counts->optional]);
+
+        (new AreaStore($this->db))->setMode(self::AREA_DOCUMENTS, AreaMode::Undecided, self::USER);
+        $this->assertGreaterThan(0, $this->needs()->recompute($this->sourceId));
+        $this->assertSame(['501' => NeededEntries::NEEDED, '518' => NeededEntries::NEEDED], $accounts());
     }
 
     public function testMappedEntryGivesNoReferences(): void
@@ -150,7 +170,7 @@ class NeededEntriesTest extends ImportMapsTestCase
         $this->store->updateEntry((int) $entry['id'], ['state' => 'approved', 'action' => 'map', 'target_ref' => '@whatever']);
         $this->needs()->recompute($this->sourceId);
 
-        $this->assertSame(['501' => 2, '518' => 0], array_intersect_key($this->need(self::ACC), ['501' => 1, '518' => 1]));
+        $this->assertSame(['501' => 1, '518' => 0], array_intersect_key($this->need(self::ACC), ['501' => 1, '518' => 1]));
         // Položka mimo snímek odkazy nedává také.
         $this->db->updateWhere(MapStore::ENTRIES, ['present' => 0], '[id] = %i', (int) $this->entries(self::ITEMS_MAP)['I2']['id']);
         $this->needs()->recompute($this->sourceId);
@@ -170,7 +190,7 @@ class NeededEntriesTest extends ImportMapsTestCase
         // Změna způsobu přes pravidla přepočítá potřebu sama.
         $this->areaModes()->change(self::AREA_ITEMS, AreaMode::Source, self::USER);
         $this->assertSame(['A' => 2, 'S' => 2, 'X' => 2], $this->need(self::KINDS_MAP));
-        $this->assertSame(['501' => 2, '518' => 2], array_intersect_key($this->need(self::ACC), ['501' => 1, '518' => 1]));
+        $this->assertSame(['501' => 1, '518' => 1], array_intersect_key($this->need(self::ACC), ['501' => 1, '518' => 1]));
     }
 
     public function testConvertedRecordsNeedTheirWholeUnderlay(): void
@@ -210,7 +230,7 @@ class NeededEntriesTest extends ImportMapsTestCase
     public function testPendingRuleAndBulkApprovalsReadTheNeed(): void
     {
         $this->prepare();
-        // Jedna položka nabízená (`need = 1`) — tu hodnotu zatím žádné pravidlo plánu nedává.
+        // Nabízené (`need = 1`) jsou bez Dokladů účty položek 501 a 518 (D7); třetí je nabízená ručně.
         $offered = (int) $this->entries(self::ACC)['321']['id'];
         $this->db->updateWhere(MapStore::ENTRIES, [NeededEntries::COLUMN => NeededEntries::OPTIONAL], '[id] = %i', $offered);
 
@@ -237,7 +257,7 @@ class NeededEntriesTest extends ImportMapsTestCase
 
         // Počty mapy účtů: čekají jen potřebné, nabízená a nepotřebné zvlášť.
         $counts = $this->store->entryCounts($this->sourceId)[(int) $this->map(self::ACC)['id']];
-        $this->assertSame([2, 1, 3], [$counts->pending, $counts->optional, $counts->unneeded]);
+        $this->assertSame([0, 3, 3], [$counts->pending, $counts->optional, $counts->unneeded]);
 
         // Hromadné schválení: nepotřebnou položku nebere, nabízenou ano.
         $proposed = [];

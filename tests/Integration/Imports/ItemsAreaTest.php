@@ -10,6 +10,8 @@ use Shipard\Core\Document\DocumentRegistry;
 use Shipard\Core\Document\DocumentResult;
 use Shipard\Core\Document\TableGateway;
 use Shipard\Core\Module\ModulePathResolver;
+use Shipard\Core\RecordAction\RecordActionContext;
+use Shipard\Module\Imports\Core\Actions\RebuildAction;
 use Shipard\Module\Core\Exchange\Export\ItemExporter;
 use Shipard\Module\Core\Exchange\Resolve\KindResolver;
 use Shipard\Module\Core\Exchange\Resolve\ResolveStatus;
@@ -19,6 +21,7 @@ use Shipard\Module\Economy\Items\ItemKindsRule;
 use Shipard\Module\Imports\Core\Areas\AreaConvertFinding;
 use Shipard\Module\Imports\Core\Areas\AreaConvertResult;
 use Shipard\Module\Imports\Core\Areas\AreaConverter;
+use Shipard\Module\Imports\Core\Areas\AreaDiff;
 use Shipard\Module\Imports\Core\Areas\AreaDiffGroup;
 use Shipard\Module\Imports\Core\Areas\AreaDiffItem;
 use Shipard\Module\Imports\Core\Areas\AreaLocks;
@@ -1053,6 +1056,155 @@ class ItemsAreaTest extends ImportMapsTestCase
         $this->assertTrue($result->isClean(), implode(' | ', self::findings($result)));
         $this->assertSame($this->accountId('518'), (int) $this->items()['I4']['accounting_account']);
         $this->assertSame(AreaState::Ready, $this->state());
+    }
+
+    // ── Položka bez účtu, když se nepřevádějí doklady (#225 D7) ─────────────
+
+    /** Doklady se nepřevádějí — účet položky smí zůstat prázdný. */
+    private function withoutDocuments(): void
+    {
+        (new AreaStore($this->db))->setMode(self::AREA_DOCUMENTS, AreaMode::Skip, self::USER);
+    }
+
+    /** Položka mapy účtů zpět bez rozhodnutí (zapsané napřímo — oblast Účty je zamčená). */
+    private function undecideAccount(string $synthetic): void
+    {
+        $this->store->updateEntry((int) $this->entries(self::ACC)[$synthetic]['id'], ['state' => 'proposed', 'action' => 'create', 'target_ref' => null]);
+    }
+
+    /** @return array<string, ?int> účet položek testu v cíli */
+    private function itemAccounts(): array
+    {
+        return array_map(static fn (array $row): ?int => $row['accounting_account'] === null ? null : (int) $row['accounting_account'], $this->items());
+    }
+
+    /** @return array<string, string> upozornění dialogu Přestavět z rozhodnutí: id → text */
+    private function rebuildNotices(): array
+    {
+        $action = new class extends RebuildAction {
+            protected function resetCounts(RecordActionContext $context): ?array
+            {
+                return null;
+            }
+        };
+        $context = new RecordActionContext(RawRegistry::SOURCES, $this->db, $this->config, $this->dsConfig, 'cs', userId: self::USER, isAdmin: true, tables: $this->tables);
+        $notices = [];
+        foreach ($action->describe(RawRegistry::SOURCES, $this->source(), $context)->toArray()['dialog']['fields'] as $field) {
+            if ($field['type'] === 'notice') {
+                $notices[(string) $field['id']] = (string) $field['text'];
+            }
+        }
+        return $notices;
+    }
+
+    private function areaDiff(): ?AreaDiff
+    {
+        return $this->converter()->status($this->source())->area(self::AREA)?->diff;
+    }
+
+    public function testWithoutDocumentsAnItemIsCreatedWithoutItsUndecidedAccount(): void
+    {
+        $this->prepareItems();
+        $this->undecideAccount('518');
+
+        // S Doklady v rozsahu je nerozhodnutý účet nález jako dřív.
+        $this->assertSame(['I4' => ['accounting_account' => UnresolvedReference::UNDECIDED]], $this->unresolved());
+
+        $this->withoutDocuments();
+        $this->assertSame([], $this->unresolved());
+        $result = $this->convert();
+        $this->assertTrue($result->written && $result->isClean(), implode(' | ', self::findings($result)));
+        $this->assertSame(['create' => 4], self::counts($result));
+        $this->assertSame(['I1' => null, 'I2' => $this->accountId('501'), 'I3' => null, 'I4' => null], $this->itemAccounts());
+
+        // Oblast je vyrovnaná a jde označit Hotovo — na účet se nečeká.
+        $this->assertSame(AreaState::Ready, $this->state());
+        $again = $this->convert();
+        $this->assertSame([0, true], [$again->operations(), $again->isClean()]);
+        $locks = new AreaLocks($this->db, $this->plan());
+        foreach ([self::UNITS_AREA, self::KINDS, self::AREA] as $area) {
+            $locks->lock($this->converter()->status($this->source()), $area, self::USER);
+        }
+        $this->assertSame(StepState::Done, $this->stepState());
+
+        // Pozdější rozhodnutí v mapě účtů prázdný účet doplní — i v hotové oblasti.
+        $this->decideAccount('518', 'map', $this->account('518'));
+        $this->assertSame(AreaState::LockedToConvert, $this->state());
+        $result = $this->convert();
+        $this->assertTrue($result->written && $result->isClean(), implode(' | ', self::findings($result)));
+        $this->assertSame(['update' => 1, 'unchanged' => 3], self::counts($result));
+        $this->assertSame($this->accountId('518'), $this->itemAccounts()['I4']);
+
+        // Účet „nepřevádět“ je totéž co bez rozhodnutí: řádek se nemění, účet zůstává.
+        $this->decideAccount('518', 'skip');
+        $result = $this->convert();
+        $this->assertSame([0, true], [$result->operations(), $result->isClean()]);
+        $this->assertSame($this->accountId('518'), $this->itemAccounts()['I4']);
+    }
+
+    public function testAccountFilledInByHandSurvivesTheConversion(): void
+    {
+        $this->prepareItems();
+        $this->withoutDocuments();
+        $this->undecideAccount('518');
+        $this->assertTrue($this->convert()->isClean());
+        $this->assertSame(0, $this->areaDiff()?->keptValues());
+
+        // Člověk doplní účet položce bez účtu (I4) a změní ho položce s účtem (I2).
+        $manual = $this->prefix . 'M';
+        $this->targetAccount($manual);
+        $manualId = (int) $this->db->fetchSingle('SELECT [id] FROM %n WHERE [number] = %s', self::ACCOUNTS, $manual);
+        $this->db->updateWhere(self::ITEMS, ['accounting_account' => $manualId], '[id] IN %in', [(int) $this->items()['I4']['id'], (int) $this->items()['I2']['id']]);
+
+        // Převést účty nemění; plán je vyrovnaný a ví, kolik hodnot je doplněných ručně.
+        $result = $this->convert();
+        $this->assertSame([0, true, ['unchanged' => 4]], [$result->operations(), $result->isClean(), self::counts($result)]);
+        $this->assertSame(['I2' => $manualId, 'I4' => $manualId], array_intersect_key($this->itemAccounts(), ['I2' => 1, 'I4' => 1]));
+        $this->assertSame(2, $this->areaDiff()?->keptValues());
+        $this->assertSame(AreaState::Ready, $this->state());
+        // Přestavba z rozhodnutí je nezachová — dialog akce to říká i s počtem.
+        $this->assertSame(
+            'Hodnoty doplněné ručně, které rozhodnutí v mapách neznají: 2 (účet položky). Přestavba je nezachová — chceš-li je, rozhodni účty nejdřív v mapě.',
+            $this->rebuildNotices()['keptValues'] ?? null,
+        );
+
+        // Ani pozdější rozhodnutí v mapě účtů ručně doplněný účet nepřepíše.
+        $this->decideAccount('518', 'map', $this->account('518'));
+        $result = $this->convert();
+        $this->assertSame([0, true], [$result->operations(), $result->isClean()]);
+        $this->assertSame($manualId, $this->itemAccounts()['I4']);
+        $this->assertSame(2, $this->areaDiff()?->keptValues());
+
+        // Ostatní hodnoty řádku se srovnávají dál — účet se jich netýká.
+        $this->db->updateWhere(self::ITEMS, ['name' => 'Jiný název'], '[id] = %i', (int) $this->items()['I4']['id']);
+        $result = $this->convert();
+        $this->assertSame(['update' => 1, 'unchanged' => 3], self::counts($result));
+        $this->assertSame(['Ostatní služby', $manualId], [$this->items()['I4']['name'], $this->itemAccounts()['I4']]);
+
+        // S Doklady v rozsahu platí rozhodnutí map: účet se srovná.
+        (new AreaStore($this->db))->setMode(self::AREA_DOCUMENTS, AreaMode::Undecided, self::USER);
+        $this->assertSame(0, $this->areaDiff()?->keptValues());
+        $this->assertArrayNotHasKey('keptValues', $this->rebuildNotices());
+        $result = $this->convert();
+        $this->assertSame(['update' => 2, 'unchanged' => 2], self::counts($result));
+        $this->assertSame(
+            ['I2' => $this->accountId('501'), 'I4' => $this->accountId('518')],
+            array_intersect_key($this->itemAccounts(), ['I2' => 1, 'I4' => 1]),
+        );
+    }
+
+    /** Výjimka je jen pro nerozhodnutý a nepřeváděný účet — jiný výsledek zůstává nálezem. */
+    public function testOtherOutcomesOfTheAccountStayAFindingWithoutDocuments(): void
+    {
+        $this->prepareItems();
+        $this->withoutDocuments();
+        // Účet, který v aktivním snímku už není.
+        $this->db->updateWhere(MapStore::ENTRIES, ['present' => 0], '[id] = %i', (int) $this->entries(self::ACC)['518']['id']);
+
+        $result = $this->convert();
+        $this->assertSame(['unresolved I4'], $this->findingsOf($result));
+        $this->assertSame(['I4' => ['accounting_account' => UnresolvedReference::NOT_IN_SNAPSHOT]], $this->unresolved());
+        $this->assertSame(AreaState::ToConvert, $this->state());
     }
 
     /** Dvě položky zdroje se stejným kódem: druhé „založit“ je konflikt, dokud se nezmapuje na první. */

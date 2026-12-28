@@ -54,6 +54,8 @@ class RebuildAction extends ConversionResetActionBase
                 ['decisions' => $discard->approved, 'locked' => $discard->lockedAreas],
             );
         $counts = $this->resetCounts($context);
+        // Ručně doplněné účty položek přestavba nezachová (#225 D7).
+        $kept = $this->keptValues($record, $context);
         $delete = match (true) {
             $counts === null => self::text(
                 $context,
@@ -82,6 +84,12 @@ class RebuildAction extends ConversionResetActionBase
                 [
                     RecordActionField::notice('keeps', $keeps),
                     RecordActionField::notice('delete', $delete),
+                    ...($kept === 0 ? [] : [RecordActionField::notice('keptValues', self::text(
+                        $context,
+                        'rebuild.notice.keptValues',
+                        'Values filled in by hand that the decisions in the maps do not know: {count} (the account of an item). The rebuild does not keep them — decide the accounts in the map first if you want them.',
+                        ['count' => $kept],
+                    ))]),
                     RecordActionField::notice('startOver', self::text(
                         $context,
                         'rebuild.notice.startOver',

@@ -312,6 +312,74 @@ class AreaDiffTest extends TestCase
         $this->assertTrue($plain->isSettled());
     }
 
+    // ── Odkaz, který smí zůstat prázdný (#225 D7) ──────────────────────────
+
+    public function testReferenceThatMayStayEmptyNeverOverwritesAFilledColumn(): void
+    {
+        $withAccount = fn (array $entry, ?int $account, array $marks): array => ['create_values' => $entry['create_values'] + ($account === null ? [] : ['account' => $account])] + $marks + $entry;
+        $row = fn (int $id, string $code, ?int $account): array => $this->row($id, $code, $code) + ['account' => $account];
+
+        // Bez rozhodnutí: sloupec v hodnotách není — nový řádek ho má prázdný,
+        // existující se neporovnává; vyplněný účet je hodnota doplněná ručně.
+        $undecided = [AreaDiff::SOFT_EMPTY => ['account' => true]];
+        $diff = $this->diff([
+            $withAccount($this->entry('A'), null, $undecided),
+            $withAccount($this->entry('B'), null, $undecided),
+            $withAccount($this->entry('C'), null, $undecided),
+        ], [$row(2, 'B', null), $row(3, 'C', 77)]);
+        $this->assertSame(['create' => ['A'], 'unchanged' => ['B', 'C']], self::keys($diff));
+        $this->assertArrayNotHasKey('account', $diff->items(AreaDiffGroup::Create)[0]->values);
+        $this->assertSame(1, $diff->keptValues());
+
+        // Vyřešený odkaz: zapíše se při založení a do prázdného sloupce;
+        // vyplněný sloupec se nemění — ani když rozhodnutí říká jiný účet.
+        $resolved = [AreaDiff::FILL_ONLY => ['account' => true]];
+        $diff = $this->diff([
+            $withAccount($this->entry('A'), 5, $resolved),
+            $withAccount($this->entry('B'), 5, $resolved),
+            $withAccount($this->entry('C'), 5, $resolved),
+            $withAccount($this->entry('D'), 5, $resolved),
+        ], [$row(2, 'B', null), $row(3, 'C', 77), $row(4, 'D', 5)]);
+        $this->assertSame(['create' => ['A'], 'update' => ['B'], 'unchanged' => ['C', 'D']], self::keys($diff));
+        $this->assertSame(5, $diff->items(AreaDiffGroup::Create)[0]->values['account']);
+        $this->assertSame(['account' => 5], $diff->items(AreaDiffGroup::Update)[0]->values);
+        $this->assertSame(1, $diff->keptValues(), 'jen účet, který se od rozhodnutí liší');
+
+        // Bez značky se účet srovnává jako každá jiná hodnota.
+        $plain = $this->diff([$withAccount($this->entry('C'), 5, [])], [$row(3, 'C', 77)]);
+        $this->assertSame(['update' => ['C']], self::keys($plain));
+        $this->assertSame([0, 0], [$plain->keptValues(), $plain->skippedChildren()]);
+    }
+
+    public function testChildRowSkippedForAnEmptyReferenceIsNeitherCreatedNorGone(): void
+    {
+        // Řádek A-02 konektor dodal, ale jeho odkaz smí zůstat prázdný a rozhodnutý není:
+        // čtečka ho z hodnot vypustila a položka si ho pamatuje.
+        $entry = $this->entry('A') + [
+            'create_children' => [self::MONTHS => [self::month('A-01', '2023-01-01', '2023-01-31')]],
+            AreaDiff::SKIPPED_CHILDREN => [self::MONTHS => ['A-02' => true]],
+        ];
+        $rows = [$this->row(2, 'A', 'A')];
+
+        // V cíli ještě není — nezakládá se a není to nález.
+        $fresh = $this->diffWithMonths([$entry], $rows, [self::monthRow(10, 2, 'A-01', '2023-01-01', '2023-01-31')]);
+        $this->assertTrue($fresh->isSettled());
+        $this->assertSame(1, $fresh->skippedChildren());
+
+        // V cíli už je (odkaz býval rozhodnutý) — zůstává a „nezmizel“.
+        $kept = $this->diffWithMonths([$entry], $rows, [
+            self::monthRow(10, 2, 'A-01', '2023-01-01', '2023-01-31'),
+            self::monthRow(11, 2, 'A-02', '2023-02-01', '2023-02-28'),
+        ]);
+        $this->assertTrue($kept->isSettled());
+        $this->assertSame([], self::childKeys($kept));
+
+        // Nový nadřazený záznam: zakládá se jen řádek s odkazem.
+        $new = $this->diffWithMonths([$entry], [], []);
+        $this->assertSame(['childCreate' => ['A/A-01']], self::childKeys($new));
+        $this->assertSame(1, $new->skippedChildren());
+    }
+
     public function testBlockedCreateIsAFindingWithTheTextOfTheConnector(): void
     {
         $blocked = ['create_values' => null, 'create_blocked' => 'Months are incomplete.'];

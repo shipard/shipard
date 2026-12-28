@@ -8,8 +8,11 @@ use Shipard\Core\DataSource\DataSourceReset;
 use Shipard\Core\Logging\ErrorLogger;
 use Shipard\Core\RecordAction\RecordActionContext;
 use Shipard\Core\RecordAction\RecordActionValidationException;
+use Shipard\Module\Imports\Core\Areas\AreaDiffReader;
+use Shipard\Module\Imports\Core\Areas\AreaStore;
 use Shipard\Module\Imports\Core\Areas\ConversionDiscard;
 use Shipard\Module\Imports\Core\Areas\DiscardPlan;
+use Shipard\Module\Imports\Core\Areas\PlanShare;
 use Shipard\Module\Imports\Core\Jobs\Job;
 use Shipard\Module\Imports\Core\Jobs\JobConflict;
 use Shipard\Module\Imports\Core\Jobs\JobSpawner;
@@ -75,6 +78,46 @@ abstract class ConversionResetActionBase extends ImportActionBase
         } catch (\Throwable $e) {
             ErrorLogger::logException($e, 'Discard plan for the dialog of the action ' . $this->actionName());
             return null;
+        }
+    }
+
+    /**
+     * Kolik hodnot cíl drží jinak, než říkají rozhodnutí map, a převod je
+     * nechává být — ručně doplněné účty položek tam, kde odkaz smí zůstat
+     * prázdný (#225 D7). Přestavba z rozhodnutí je nezachová, dialog to má
+     * říct. Stránka Převod dat stav plánu sdílí; jinak se čte jen plán
+     * oblastí, kde pravidlo právě platí. `0` i tehdy, když počet nejde zjistit.
+     *
+     * @param array<string, mixed> $record
+     */
+    protected function keptValues(array $record, RecordActionContext $context): int
+    {
+        try {
+            $shared = PlanShare::statusOf($context->db, $record);
+            if ($shared !== null) {
+                $kept = 0;
+                foreach ($shared->areas() as $area) {
+                    $kept += $area->diff?->keptValues() ?? 0;
+                }
+                return $kept;
+            }
+            $plan = $this->plan($context);
+            $modes = new AreaStore($context->db);
+            $reader = null;
+            $kept = 0;
+            foreach ($this->store($context)->mapsOf((int) ($record['id'] ?? 0)) as $map) {
+                $area = $plan->area((string) ($map['area'] ?? ''));
+                if ($area === null || $area->emptyReferences === null || $area->softReferences($modes->mode(...)) === []
+                    || !$area->allowsCreate($modes->mode($area->id))) {
+                    continue;
+                }
+                $reader ??= new AreaDiffReader($context->db, $this->targets($context)->tables(), $context->config);
+                $kept += $reader->read($map, (string) ($record['source_kind'] ?? ''), $area, null, $plan)->keptValues();
+            }
+            return $kept;
+        } catch (\Throwable $e) {
+            ErrorLogger::logException($e, 'Kept values for the dialog of the action ' . $this->actionName());
+            return 0;
         }
     }
 

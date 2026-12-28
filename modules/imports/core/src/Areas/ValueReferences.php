@@ -127,6 +127,13 @@ final class ValueReferences
      * @param ConversionPlan|null $plan plán převodu — volitelnost
      *        odkazovaných oblastí ({@see emptiesValue()}); `null` = každý
      *        nevyřešený odkaz je nález
+     * @param list<string> $soft oblasti, do kterých smí odkaz teď zůstat
+     *        prázdný ({@see PlanArea::softReferences()}, #225 D7): odkaz
+     *        bez rozhodnutí se z hodnot **vynechá** a položka si ho pamatuje
+     *        v {@see AreaDiff::SOFT_EMPTY}, vyřešený jde do
+     *        {@see AreaDiff::FILL_ONLY} (zapíše se jen do prázdného
+     *        sloupce), závislý řádek bez odkazu se vypustí
+     *        ({@see AreaDiff::SKIPPED_CHILDREN})
      * @return array{0: list<array<string, mixed>>, 1: array<string, array{values: list<UnresolvedReference>, children: array<string, array<string, list<UnresolvedReference>>>}>}
      *         položky a nevyřešené odkazy podle klíče položky (závislé
      *         řádky podle tabulky a klíče řádku)
@@ -141,6 +148,7 @@ final class ValueReferences
         ?string $treeColumn = null,
         ?string $ownMap = null,
         ?ConversionPlan $plan = null,
+        array $soft = [],
     ): array {
         // 1. Sebrat odkazy: [položka, závislá tabulka, řádek, sloupec, odkaz].
         $found = [];
@@ -182,11 +190,28 @@ final class ValueReferences
             $columns[$child->table] = $this->referenceColumns($child->table);
         }
         $unresolved = [];
+        $skipped = [];
         foreach ($found as [$index, $childTable, $position, $column, $reference]) {
             $outcome = $reference->isMap()
                 ? $this->throughMap($column, $reference, $maps[(string) $reference->map])
                 : $this->byKey($column, $reference, $columns[$childTable ?? $table][$column] ?? null);
             $sourceKey = (string) $entries[$index]['source_key'];
+            $softArea = $soft !== [] && $reference->isMap()
+                && in_array((string) ($maps[(string) $reference->map]['area'] ?? ''), $soft, true);
+            if ($softArea && $outcome instanceof UnresolvedReference && self::maySkip($outcome)) {
+                // Odkaz, který smí zůstat prázdný (#225 D7): sloupec se vynechá,
+                // závislý řádek se nezapisuje — a není to nález.
+                if ($childTable === null) {
+                    unset($entries[$index]['create_values'][$column]);
+                    $entries[$index][AreaDiff::SOFT_EMPTY][$column] = true;
+                } else {
+                    $skipped[$index][$childTable][$position] = true;
+                }
+                continue;
+            }
+            if ($softArea && $childTable === null && !$outcome instanceof UnresolvedReference) {
+                $entries[$index][AreaDiff::FILL_ONLY][$column] = true;
+            }
             $ownTree = $childTable === null
                 && $treeColumn !== null && $column === $treeColumn
                 && $reference->isMap() && (string) $reference->map === $ownMap;
@@ -221,10 +246,33 @@ final class ValueReferences
                 $entries[$index]['create_children'][$childTable][$position]['values'][$column] = $outcome;
             }
         }
-        foreach ($unresolved as $sourceKey => $of) {
-            $unresolved[$sourceKey] = ['values' => $of['values'] ?? [], 'children' => $of['children'] ?? []];
+        foreach ($skipped as $index => $tables) {
+            $sourceKey = (string) $entries[$index]['source_key'];
+            foreach ($tables as $childTable => $positions) {
+                foreach (array_keys($positions) as $position) {
+                    $childKey = (string) ($entries[$index]['create_children'][$childTable][$position]['key'] ?? '');
+                    $entries[$index][AreaDiff::SKIPPED_CHILDREN][$childTable][$childKey] = true;
+                    // Nález jiného odkazu téhož řádku s ním zaniká — řádek se nezapisuje.
+                    unset($unresolved[$sourceKey]['children'][$childTable][$childKey], $entries[$index]['create_children'][$childTable][$position]);
+                }
+                $entries[$index]['create_children'][$childTable] = array_values($entries[$index]['create_children'][$childTable]);
+            }
         }
-        return [$entries, $unresolved];
+        foreach ($unresolved as $sourceKey => $of) {
+            $unresolved[$sourceKey] = ['values' => $of['values'] ?? [], 'children' => array_filter($of['children'] ?? [])];
+        }
+        return [$entries, array_filter($unresolved, static fn (array $of): bool => $of['values'] !== [] || $of['children'] !== [])];
+    }
+
+    /**
+     * Smí odkaz s tímto výsledkem zůstat prázdný (#225 D7)? Jen položka bez
+     * rozhodnutí a položka (nebo oblast), která se nepřevádí; ostatní
+     * výsledky (`missing`, `notCreated`, `targetMissing`, …) jsou nález
+     * i tam, kde pravidlo platí.
+     */
+    public static function maySkip(UnresolvedReference $reference): bool
+    {
+        return in_array($reference->reason, [UnresolvedReference::UNDECIDED, UnresolvedReference::NOT_CONVERTED], true);
     }
 
     /**

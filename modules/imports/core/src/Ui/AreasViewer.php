@@ -406,7 +406,7 @@ class AreasViewer extends ImportsViewerBase
         if (!$status->locked && $status->mode !== AreaMode::Skip && $status->optionalToDecide() > 0) {
             $notices[] = ['type' => 'notice', 'tone' => 'info', 'text' => $this->text(
                 'area.optionalNotice',
-                'Entries of the map are left to choose ({count}) — only records that can be created without them refer to them, so the conversion does not wait for them. Decide them now if you want them: after Done the entries are read-only.',
+                'Entries of the map are left to choose ({count}) — only records that can be created without them refer to them, so the conversion does not wait for them. A record referring to an entry that is not chosen is created without it: an item without an account, and an invoice from a contract with such an item is posted with an error. Decide them now if you want them: after Done the entries are read-only.',
                 ['count' => $this->count($status->optionalToDecide())],
             )];
         }

@@ -116,6 +116,9 @@ final readonly class PlanArea
      *        předpony klíče (#225 D5) — jen oblast s tabulkou a mapou;
      *        platí ve způsobu, kde se „založit“ nenavrhuje
      *        ({@see \Shipard\Module\Imports\Core\Maps\PrefixProposals})
+     * @param EmptyReferences|null $emptyReferences odkaz, který smí zůstat
+     *        prázdný, dokud se nepřevádí jiná oblast (#225 D7); kdy platí,
+     *        říká {@see softReferences()}
      */
     public function __construct(
         public string $id,
@@ -142,7 +145,39 @@ final readonly class PlanArea
         public array $hiddenChildren = [],
         public AreaScope $scope = new AreaScope(),
         public ?PrefixRule $proposeByPrefix = null,
+        public ?EmptyReferences $emptyReferences = null,
     ) {
+    }
+
+    /**
+     * Oblasti, do kterých smí odkaz hodnot této oblasti **teď** zůstat
+     * prázdný (#225 D7): pravidlo `emptyReferences` platí, jen když se
+     * oblast `unless` nepřevádí (způsob „nepřevádí se“, nebo ji plán zdroje
+     * dat nemá). Jediné čtení pravidla — plán převodu oblasti
+     * ({@see AreaDiffReader}) i potřeba položek map
+     * ({@see \Shipard\Module\Imports\Core\Maps\NeededEntries}).
+     *
+     * @param \Closure(string): AreaMode $modeOf způsob oblasti podle id
+     * @return list<string>
+     */
+    public function softReferences(\Closure $modeOf): array
+    {
+        $rule = $this->emptyReferences;
+        if ($rule === null || ($rule->unless !== null && $modeOf($rule->unless) !== AreaMode::Skip)) {
+            return [];
+        }
+        return array_values(array_intersect($rule->to, $this->references));
+    }
+
+    /**
+     * Táž oblast, jejíž pravidlo `emptyReferences` platí vždy — plán zdroje
+     * dat oblast `unless` nemá ({@see ConversionPlan::visibleFor()}).
+     */
+    public function withoutEmptyReferencesCondition(): self
+    {
+        return $this->emptyReferences === null
+            ? $this
+            : $this->with(['emptyReferences' => new EmptyReferences($this->emptyReferences->to, null)]);
     }
 
     /**
@@ -159,6 +194,10 @@ final readonly class PlanArea
             'references' => $references,
             'skipWhenNotConverted' => array_values(array_intersect($this->skipWhenNotConverted, $references)),
             'requiredReferences' => array_values(array_intersect($this->requiredReferences, $references)),
+            'emptyReferences' => $this->emptyReferences === null ? null : new EmptyReferences(
+                array_values(array_intersect($this->emptyReferences->to, $references)),
+                $this->emptyReferences->unless,
+            ),
         ]);
     }
 

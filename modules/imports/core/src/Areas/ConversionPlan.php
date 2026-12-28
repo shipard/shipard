@@ -127,6 +127,7 @@ final readonly class ConversionPlan
                 requiredReferences: self::references($area['requiredReferences'] ?? [], $areaId, 'requiredReferences'),
                 scope: AreaScope::fromArray($area['scope'] ?? null, $areaId),
                 proposeByPrefix: isset($area['proposeByPrefix']) ? PrefixRule::fromArray($area['proposeByPrefix'], $areaId) : null,
+                emptyReferences: isset($area['emptyReferences']) ? EmptyReferences::fromArray($area['emptyReferences'], $areaId) : null,
             );
         }
         return new PlanStep(
@@ -300,6 +301,8 @@ final readonly class ConversionPlan
      * z `requires` ostatních kroků se vypustí; stejně tak oblast, která
      * zmizela, z `references` ostatních oblastí (D104) a z jejich
      * `scope.with` (#225 D2); doplněk, jehož volba zmizela, je podklad.
+     * Pravidlo `emptyReferences`, jehož oblast `unless` zmizela, platí vždy
+     * (#225 D7).
      * Závislá tabulka,
      * které chybí modul, z oblasti zmizí i se sloupci náhledu nad ní a oblast
      * zůstává (D157, {@see PlanArea::withoutChildren()}).
@@ -341,6 +344,9 @@ final readonly class ConversionPlan
             $areas = array_map(static function (PlanArea $area) use ($keptAreas): PlanArea {
                 $references = array_values(array_filter($area->references, static fn (string $id): bool => isset($keptAreas[$id])));
                 $area = $references === $area->references ? $area : $area->withReferences($references);
+                // Oblast `unless`, kterou zdroj dat nemá, se nepřevádí nikdy (#225 D7).
+                $unless = $area->emptyReferences?->unless;
+                $area = $unless === null || isset($keptAreas[$unless]) ? $area : $area->withoutEmptyReferencesCondition();
                 $with = array_values(array_filter($area->scope->with, static fn (string $id): bool => isset($keptAreas[$id])));
                 $extraOf = $area->scope->extraOf !== null && isset($keptAreas[$area->scope->extraOf]) ? $area->scope->extraOf : null;
                 return $with === $area->scope->with && $extraOf === $area->scope->extraOf

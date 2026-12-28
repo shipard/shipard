@@ -266,6 +266,7 @@ final class AreaConverter
                 locked: $area->locked,
                 standardRows: $standard?->missingRows() ?? 0,
                 parametersSet: count($standard?->parametersToSet() ?? []),
+                skippedChildren: $diff?->skippedChildren() ?? 0,
             );
         }
 
@@ -303,6 +304,7 @@ final class AreaConverter
                     locked: $area->locked,
                     standardRows: $rows,
                     parametersSet: $set,
+                    skippedChildren: $diff?->skippedChildren() ?? 0,
                 );
             });
         } catch (\RuntimeException $e) {

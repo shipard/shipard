@@ -132,8 +132,9 @@ final class AreaTelling
     /**
      * Položky mapy bez rozhodnutí, na které převod **nečeká** (#225 D4) —
      * část řádku oblasti: nabízené (odkazuje na ně jen to, co smí vzniknout
-     * i bez nich) a ty, které vybraný rozsah převodu nepotřebuje. `null`,
-     * když žádné nejsou nebo se oblast nepřevádí.
+     * i bez nich) a ty, které vybraný rozsah převodu nepotřebuje — a závislé
+     * záznamy, které bez rozhodnutí v jiné mapě nevznikají (D7). `null`,
+     * když nic takového není nebo se oblast nepřevádí.
      */
     public function notWaitedFor(AreaStatus $status): ?string
     {
@@ -150,6 +151,11 @@ final class AreaTelling
         }
         if ($status->unneeded() > 0) {
             $parts[] = $this->text('area.unneededEntries', 'not needed by the scope: {count}', ['count' => $this->count($status->unneeded())]);
+        }
+        // Závislé záznamy, jejichž odkaz smí zůstat prázdný a rozhodnutý není (#225 D7).
+        $skipped = $status->diff?->skippedChildren() ?? 0;
+        if ($skipped > 0) {
+            $parts[] = $this->text('area.skippedChildren', 'dependent records waiting for a decision in another map: {count}', ['count' => $this->count($skipped)]);
         }
         return $parts === [] ? null : implode(' • ', $parts);
     }

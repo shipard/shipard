@@ -181,6 +181,7 @@ final class ConversionPlanRules
                 } elseif ($area->requiredReferences !== []) {
                     $violations[] = "Conversion plan: area '{$area->id}' has requiredReferences, but it is not a records area";
                 }
+                array_push($violations, ...self::emptyReferenceViolations($area, $plan));
                 if ($area->proposeByPrefix !== null && ($area->kind !== PlanArea::KIND_TABLE || !$area->fromSource)) {
                     $violations[] = "Conversion plan: area '{$area->id}' has proposeByPrefix, but only a table area with a map proposes targets";
                 }
@@ -373,12 +374,70 @@ final class ConversionPlanRules
                 array_push($violations, ...self::childViolations($area, $child, $tables, $documentTables));
             }
             if ($table !== null) {
+                array_push($violations, ...self::emptyReferenceColumnViolations($area, $table, $plan));
                 array_push($violations, ...self::prefixViolations($area, $table));
                 array_push($violations, ...self::treeViolations($area, $table));
                 array_push($violations, ...self::previewTableViolations($area, $table, $tables));
             }
         }
         return self::namingModules($violations, $plan);
+    }
+
+    /**
+     * Odkaz, který smí zůstat prázdný (#225 D7): jen oblast s tabulkou
+     * a mapou, `to` je podmnožina `references`, `unless` je jiná oblast
+     * plánu a není mezi `to`.
+     *
+     * @return list<string>
+     */
+    private static function emptyReferenceViolations(PlanArea $area, ConversionPlan $plan): array
+    {
+        $rule = $area->emptyReferences;
+        if ($rule === null) {
+            return [];
+        }
+        $where = "Conversion plan: emptyReferences of the area '{$area->id}'";
+        $violations = [];
+        if ($area->kind !== PlanArea::KIND_TABLE || !$area->fromSource) {
+            $violations[] = "{$where}: only a table area with a map has references that may stay empty";
+        }
+        foreach ($rule->to as $id) {
+            if (!in_array($id, $area->references, true)) {
+                $violations[] = "{$where}: '{$id}' is not among its references";
+            }
+        }
+        if ($rule->unless !== null) {
+            if ($rule->unless === $area->id || in_array($rule->unless, $rule->to, true)) {
+                $violations[] = "{$where}: 'unless' must be another area than the area itself and the areas in 'to'";
+            } elseif ($plan->area($rule->unless) === null) {
+                $violations[] = "{$where}: 'unless' names the unknown area '{$rule->unless}'";
+            }
+        }
+        return $violations;
+    }
+
+    /**
+     * Sloupec, jehož odkaz smí zůstat prázdný (#225 D7), musí být nullable —
+     * záznam vzniká bez něj. Hlídají se sloupce tabulky oblasti s referencí
+     * na tabulku oblasti z `to`; závislý řádek bez odkazu se přeskakuje.
+     *
+     * @return list<string>
+     */
+    private static function emptyReferenceColumnViolations(PlanArea $area, TableDefinition $table, ConversionPlan $plan): array
+    {
+        $violations = [];
+        foreach ($area->emptyReferences?->to ?? [] as $id) {
+            $target = $plan->area($id)?->table;
+            if ($target === null) {
+                continue;
+            }
+            foreach ($table->columns as $column) {
+                if ($column->reference === $target && !$column->nullable) {
+                    $violations[] = "Conversion plan: emptyReferences of the area '{$area->id}': column '{$column->id}' of '{$area->table}' references '{$target}' and is not nullable";
+                }
+            }
+        }
+        return $violations;
     }
 
     /**

@@ -870,6 +870,92 @@ class ConversionPlanTest extends TestCase
         );
     }
 
+    /** Odkaz, který smí zůstat prázdný (#225 D7): tvar pravidla, kdy platí a co hlídá plán. */
+    public function testEmptyReferencesAreReadAndApplyOnlyWithoutTheOtherArea(): void
+    {
+        $rule = ['to' => ['accounts'], 'unless' => 'documents'];
+        $planOf = static fn (mixed $rule, array $extra = []): ConversionPlan => ConversionPlan::fromArray(['steps' => [
+            self::step('chart', [], [self::area('accounts', 'economy_accounting_accounts', ['requiresModules' => ['economy.accounting']])], 10),
+            self::step('items', ['chart'], [self::area('items', 'economy_items', ['references' => ['accounts'], 'emptyReferences' => $rule] + $extra)], 20),
+            self::step('documents', ['items'], [self::area('documents', 'docs_core_heads', ['requiresModules' => ['docs.core']])], 30),
+        ]]);
+        $plan = $planOf($rule);
+        $items = $plan->area('items');
+        $this->assertSame([['accounts'], 'documents'], [$items?->emptyReferences?->to, $items?->emptyReferences?->unless]);
+        $this->assertSame([], ConversionPlanRules::structure($plan));
+
+        // Platí, jen když se oblast `unless` nepřevádí.
+        $modes = static fn (AreaMode $documents): \Closure => static fn (string $id): AreaMode => $id === 'documents' ? $documents : AreaMode::Source;
+        $this->assertSame(['accounts'], $items?->softReferences($modes(AreaMode::Skip)));
+        foreach ([AreaMode::Undecided, AreaMode::Source] as $converted) {
+            $this->assertSame([], $items?->softReferences($modes($converted)));
+        }
+        $this->assertSame([], $plan->area('accounts')?->softReferences($modes(AreaMode::Skip)));
+
+        // Zdroj dat bez Dokladů je nepřevádí nikdy; bez Účtů není na co odkazovat.
+        $withoutDocuments = $plan->visibleFor(['economy.accounting'])->area('items');
+        $this->assertNull($withoutDocuments?->emptyReferences?->unless);
+        $this->assertSame(['accounts'], $withoutDocuments?->softReferences($modes(AreaMode::Source)));
+        $withoutAccounts = $plan->visibleFor(['docs.core'])->area('items');
+        $this->assertSame([], $withoutAccounts?->softReferences($modes(AreaMode::Skip)));
+
+        foreach ([
+            "must be an object with 'to' and 'unless'" => ['accounts'],
+            'has unknown keys: when' => $rule + ['when' => 'x'],
+            "needs 'to' — a list of distinct area ids" => ['to' => [], 'unless' => 'documents'],
+            "needs 'to' — a list of distinct area ids " => ['to' => ['accounts', 'accounts'], 'unless' => 'documents'],
+            "needs 'unless' — the id of an area" => ['to' => ['accounts']],
+        ] as $message => $invalid) {
+            try {
+                $planOf($invalid);
+                $this->fail("emptyReferences must be refused: {$message}");
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString("area 'items': 'emptyReferences' " . trim($message), $e->getMessage());
+            }
+        }
+
+        $where = "Conversion plan: emptyReferences of the area 'items'";
+        $this->assertContains("{$where}: 'persons' is not among its references", ConversionPlanRules::structure($planOf(['to' => ['persons'], 'unless' => 'documents'])));
+        $this->assertContains("{$where}: 'unless' names the unknown area 'nope'", ConversionPlanRules::structure($planOf(['to' => ['accounts'], 'unless' => 'nope'])));
+        $this->assertContains(
+            "{$where}: 'unless' must be another area than the area itself and the areas in 'to'",
+            ConversionPlanRules::structure($planOf(['to' => ['accounts'], 'unless' => 'accounts'])),
+        );
+        $this->assertContains(
+            "{$where}: only a table area with a map has references that may stay empty",
+            ConversionPlanRules::structure($planOf($rule, ['fromSource' => false, 'standard' => 'units'])),
+        );
+    }
+
+    public function testEmptyReferenceNeedsANullableColumn(): void
+    {
+        $table = static fn (string $name, bool $nullable): TableDefinition => TableDefinition::fromArray([
+            'tableId' => 1,
+            'name' => $name,
+            'exchangeKey' => 'code',
+            'columns' => [
+                ['id' => 'id', 'name' => 'ID', 'type' => 'int', 'autoIncrement' => true, 'primaryKey' => true],
+                ['id' => 'code', 'name' => 'Code', 'type' => 'varchar', 'length' => 20],
+                ['id' => 'account', 'name' => 'Account', 'type' => 'int', 'nullable' => $nullable, 'reference' => 'test_accounts'],
+            ],
+        ]);
+        $plan = ConversionPlan::fromArray(['steps' => [
+            self::step('chart', [], [self::area('accounts', 'test_accounts')], 10),
+            self::step('items', ['chart'], [self::area('items', 'test_items', ['references' => ['accounts'], 'emptyReferences' => ['to' => ['accounts'], 'unless' => 'documents']])], 20),
+            self::step('documents', ['items'], [self::area('documents', 'test_docs')], 30),
+        ]]);
+        $violationsOf = static fn (bool $nullable): array => array_values(array_filter(
+            ConversionPlanRules::violations($plan, ['test_accounts' => $table('Accounts', true), 'test_items' => $table('Items', $nullable), 'test_docs' => $table('Docs', true)]),
+            static fn (string $violation): bool => str_contains($violation, 'emptyReferences'),
+        ));
+
+        $this->assertSame([], $violationsOf(true));
+        $this->assertSame(
+            ["Conversion plan: emptyReferences of the area 'items': column 'account' of 'test_items' references 'test_accounts' and is not nullable"],
+            $violationsOf(false),
+        );
+    }
+
     public function testTreeColumnIsANullableReferenceToTheTableOfTheArea(): void
     {
         $column = static fn (string $id, ?string $reference, bool $nullable = true): array => ['id' => $id, 'name' => $id, 'type' => 'int', 'nullable' => $nullable]

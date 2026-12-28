@@ -10,6 +10,7 @@ use Shipard\Module\Imports\Core\Areas\AreaLocks;
 use Shipard\Module\Imports\Core\Areas\AreaMode;
 use Shipard\Module\Imports\Core\Areas\AreaState;
 use Shipard\Module\Imports\Core\Areas\AreaStore;
+use Shipard\Module\Imports\Core\Areas\ConvertTelling;
 use Shipard\Core\Feed\FeedTexts;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Ui\AreaTelling;
@@ -250,6 +251,48 @@ class DocKindsAreaTest extends RecordsTestCase
         $this->convertClean(self::AREA_ITEM_KINDS);
         $kind = (int) $this->db->fetchSingle('SELECT [id] FROM [economy_items_kinds] WHERE [code] = %s', $this->prefix . 'X');
         $this->assertGreaterThan(0, $kind);
+        $this->assertSame(['X-518' => ['518', $this->accountId('518'), null, $kind, 40, self::KIND]], $this->rules());
+    }
+
+    /**
+     * Bez Dokladů pravidlo druhu položky, jehož účet se nepřevádí, nevzniká
+     * — a není to nález (#225 D7). Souhrn řekne, kolik jich čeká. (Řádek,
+     * který už v cíli je, kryje unit test plánu.)
+     */
+    public function testRuleOfAnItemKindWaitsForItsAccountWithoutDocuments(): void
+    {
+        $this->prepare(['518' => ['skip']]);
+        $this->openAreas(self::AREA_ITEM_KINDS);
+        $this->mode(self::AREA_ITEM_KINDS, AreaMode::Standard);
+        $this->convertClean(self::AREA_ITEM_KINDS);
+        $this->refresh();
+        $this->approve(self::AREA_ITEM_KINDS);
+        $this->decideEntry(self::AREA_ITEM_KINDS, $this->entries(self::AREA_ITEM_KINDS)['X'], 'create');
+
+        // S Doklady v rozsahu je účet pravidla, který se nepřevádí, nález.
+        $result = $this->converter()->convert($this->source(), self::AREA_ITEM_KINDS);
+        $this->assertSame([[AreaConvertFinding::UNRESOLVED, 'X']], $this->findingsOf($result));
+        $this->assertSame(0, $result->skippedChildren);
+
+        (new AreaStore($this->db))->setMode(self::AREA_DOCUMENTS, AreaMode::Skip, self::USER);
+        $result = $this->convertClean(self::AREA_ITEM_KINDS);
+        $this->assertSame(1, $result->skippedChildren);
+        $this->assertStringContainsString('čekají na rozhodnutí v jiné mapě: 1', ConvertTelling::result($this->config, $result));
+        $this->assertSame([], $this->rules());
+        $kind = (int) $this->db->fetchSingle('SELECT [id] FROM [economy_items_kinds] WHERE [code] = %s', $this->prefix . 'X');
+        $this->assertGreaterThan(0, $kind);
+        $this->assertSame(AreaState::Ready, $this->state(self::AREA_ITEM_KINDS));
+        $status = $this->converter()->status($this->source())->area(self::AREA_ITEM_KINDS);
+        $this->assertStringContainsString(
+            'závislé záznamy čekají na rozhodnutí v jiné mapě: 1',
+            (string) (new AreaTelling($this->config, 'cs'))->notWaitedFor($status),
+        );
+
+        // Rozhodnutý a převedený účet pravidlo doplní.
+        $this->decideEntry(self::ACC, $this->entries(self::ACC)['518'], 'create');
+        $this->convertClean(self::ACC);
+        $result = $this->convertClean(self::AREA_ITEM_KINDS);
+        $this->assertSame(0, $result->skippedChildren);
         $this->assertSame(['X-518' => ['518', $this->accountId('518'), null, $kind, 40, self::KIND]], $this->rules());
     }
 

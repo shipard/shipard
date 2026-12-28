@@ -34,6 +34,7 @@ final readonly class AreaConvertResult
         public bool $locked = false,
         public int $standardRows = 0,
         public int $parametersSet = 0,
+        public int $skippedChildren = 0,
     ) {
     }
 
@@ -92,6 +93,7 @@ final readonly class AreaConvertResult
             'counts' => $this->counts,
             'standardRows' => $this->standardRows,
             'parametersSet' => $this->parametersSet,
+            'skippedChildren' => $this->skippedChildren,
             'findings' => array_map(static fn (AreaConvertFinding $finding): array => $finding->toArray(), $this->findings),
         ];
     }

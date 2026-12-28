@@ -166,7 +166,7 @@ class AreaConvertRulesTest extends TestCase
         $this->assertSame(
             [
                 'area' => 'costCenters', 'dryRun' => false, 'written' => false, 'refused' => null, 'locked' => false,
-                'counts' => $counts, 'standardRows' => 0, 'parametersSet' => 0,
+                'counts' => $counts, 'standardRows' => 0, 'parametersSet' => 0, 'skippedChildren' => 0,
             ],
             array_diff_key($failed->toArray(), ['findings' => true]),
         );

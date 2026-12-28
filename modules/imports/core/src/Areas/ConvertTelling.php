@@ -344,11 +344,14 @@ final class ConvertTelling
      */
     public static function result(?ConfigRuntime $config, AreaConvertResult $result, bool $withFindings = true): string
     {
+        // Závislé záznamy bez odkazu, který smí zůstat prázdný, nevznikají (#225 D7).
+        $sentence = self::sentence($config, $result)
+            . ($result->refused === null && ($result->written || $result->dryRun) ? self::skippedChildren($config, $result->skippedChildren) : '');
         if (!$withFindings) {
-            return self::sentence($config, $result);
+            return $sentence;
         }
         $hint = self::lockedHint($config, $result);
-        return self::sentence($config, $result) . self::findings($config, $result) . ($hint === null ? '' : ' ' . $hint);
+        return $sentence . self::findings($config, $result) . ($hint === null ? '' : ' ' . $hint);
     }
 
     /**
@@ -519,6 +522,20 @@ final class ConvertTelling
             ]);
         }
         return implode(' ', [$text, ...$standard]);
+    }
+
+    /**
+     * Závislé záznamy, které se nezakládají, protože jejich odkaz smí
+     * zůstat prázdný (#225 D7) — věta za souhrn; `''` = žádné nejsou.
+     */
+    public static function skippedChildren(?ConfigRuntime $config, int $count): string
+    {
+        return $count === 0 ? '' : ' ' . Texts::t(
+            $config,
+            'convert.skippedChildren',
+            'Dependent records waiting for a decision in another map: {count} — they are not created.',
+            ['count' => $count],
+        );
     }
 
     /** Nálezy výsledku za větou — prvních pár, zbytek výpustkou. */

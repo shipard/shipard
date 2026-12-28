@@ -67,6 +67,18 @@
     //                     kandidát musí být delší než předpona. Navrhovatel
     //                     `samePrefix` (`Maps\PrefixProposals`). Jen oblast
     //                     s tabulkou a mapou, sloupce `where` musí tabulka mít
+    //   `emptyReferences` odkaz, který smí zůstat prázdný (#225 D7):
+    //                     `{to: [oblasti], unless: "<oblast>"}` — dokud se
+    //                     oblast `unless` nepřevádí (způsob „nepřevádí se“),
+    //                     není odkaz do oblasti z `to` s výsledkem
+    //                     „nerozhodnuto“ nebo „nepřevádí se“ nálezem:
+    //                     sloupec se z hodnot **vynechá** (ne vynuluje),
+    //                     vyřešený odkaz se zapíše při založení a do řádku,
+    //                     kde je sloupec prázdný (vyplněný se nemění),
+    //                     závislý řádek bez odkazu se přeskočí. `to` je
+    //                     podmnožina `references`, sloupec odkazu musí být
+    //                     nullable, `unless` je jiná oblast plánu
+    //                     (`PlanArea::softReferences()`)
     //   `scope`           role oblasti v rozsahu převodu (#225 D2):
     //                       `{choice: true}` — volba uživatele (Osoby,
     //                         Položky, Místa, Doklady)
@@ -451,6 +463,8 @@
                         { "table": "economy_accounting_rules", "foreignKey": "item_kind", "requiresModules": ["economy.accounting"] }
                     ],
                     "references": ["accounts"],
+                    // Bez Dokladů smí pravidlo účtování druhu čekat na účet (#225 D7).
+                    "emptyReferences": { "to": ["accounts"], "unless": "documents" },
                     "preview": {
                         "kind": "table",
                         "viewer": "economy.items.kinds",
@@ -499,6 +513,8 @@
                     "scope": { "choice": true },
                     "table": "economy_items",
                     "references": ["units", "itemKinds", "vatGroups", "accounts"],
+                    // Bez Dokladů smí položka vzniknout bez účtu (#225 D7).
+                    "emptyReferences": { "to": ["accounts"], "unless": "documents" },
                     "preview": { "kind": "items", "viewer": "economy.items" },
                     "requiresModules": ["economy.items"]
                 }

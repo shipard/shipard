@@ -156,6 +156,11 @@ final class AreaDiffReader
         // kromě odkazu do volitelné oblasti, která se nepřevádí — prázdná hodnota (D159).
         // U oblasti se stromem smí odkaz sloupce stromu do vlastní mapy čekat (D123).
         $treeColumn = $area?->treeColumn;
+        // Odkaz, který smí teď zůstat prázdný (#225 D7) — způsob oblasti
+        // `unless` se čte jen u oblasti, která pravidlo má.
+        $soft = $area === null || $area->emptyReferences === null
+            ? []
+            : $area->softReferences((new AreaStore($this->db))->mode(...));
         [$entries, $unresolved] = (new ValueReferences($this->db, $this->tables, $this->archivedStates(...), $this->trashStates(...)))
             ->resolve(
                 $entries,
@@ -166,6 +171,7 @@ final class AreaDiffReader
                 treeColumn: $treeColumn,
                 ownMap: $treeColumn === null ? null : (string) ($map['map_id'] ?? ''),
                 plan: $plan,
+                soft: $soft,
             );
         if ($treeColumn !== null) {
             // Pořadí zápisu potřebuje uložený nadřazený řádek i tam, kde ho konektor nedává.

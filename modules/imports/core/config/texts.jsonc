@@ -301,6 +301,11 @@
         "name:cs": "závislé záznamy: založit {create}, aktualizovat {update}",
         "name:en": "dependent records: create {create}, update {update}"
     },
+    "convert.skippedChildren": {
+        "name": "Dependent records waiting for a decision in another map: {count} — they are not created.",
+        "name:cs": "Závislé záznamy, které čekají na rozhodnutí v jiné mapě: {count} — nezakládají se.",
+        "name:en": "Dependent records waiting for a decision in another map: {count} — they are not created."
+    },
     "convert.doneChildren": {
         "name": "Dependent records: created {create}, updated {update}.",
         "name:cs": "Závislé záznamy: založeno {create}, aktualizováno {update}.",
@@ -1027,6 +1032,11 @@
         "name": "All data of the data source will be deleted. The users, the settings of the data source, AI and the snapshots stay.",
         "name:cs": "Smažou se všechna data zdroje dat. Zůstanou uživatelé, nastavení zdroje dat, AI a snímky.",
         "name:en": "All data of the data source will be deleted. The users, the settings of the data source, AI and the snapshots stay."
+    },
+    "rebuild.notice.keptValues": {
+        "name": "Values filled in by hand that the decisions in the maps do not know: {count} (the account of an item). The rebuild does not keep them — decide the accounts in the map first if you want them.",
+        "name:cs": "Hodnoty doplněné ručně, které rozhodnutí v mapách neznají: {count} (účet položky). Přestavba je nezachová — chceš-li je, rozhodni účty nejdřív v mapě.",
+        "name:en": "Values filled in by hand that the decisions in the maps do not know: {count} (the account of an item). The rebuild does not keep them — decide the accounts in the map first if you want them."
     },
     "rebuild.notice.startOver": {
         "name": "Do you want to discard the decisions too? Use Start from the beginning.",

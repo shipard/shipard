@@ -60,14 +60,38 @@ use Shipard\Module\Imports\Core\Maps\PendingEntries;
  * | v koši | `restore` — zpět do archivu |
  *
  * Bez příznaku beze změny: archivovaný řádek i řádek v koši se obnovuje.
+ *
+ * **Odkaz, který smí zůstat prázdný** (#225 D7, `emptyReferences` oblasti;
+ * značky položce dává {@see ValueReferences::resolve()}): sloupec odkazu
+ * bez rozhodnutí v hodnotách není ({@see SOFT_EMPTY}) — nový řádek ho má
+ * prázdný a u existujícího se neporovnává. Vyřešený odkaz
+ * ({@see FILL_ONLY}) se zapíše při založení a do řádku, kde je sloupec
+ * prázdný; hodnotu, která v řádku už je, plán nemění — mohl ji doplnit
+ * člověk. Kolik takových hodnot cíl drží navíc proti rozhodnutím, říká
+ * {@see keptValues()}. Závislý řádek bez odkazu ({@see SKIPPED_CHILDREN})
+ * se nezakládá a ten, který v cíli je, není „zmizelý“; počet říká
+ * {@see skippedChildren()}.
  */
 final readonly class AreaDiff
 {
+    /** Značka položky: sloupce, jejichž odkaz smí zůstat prázdný a rozhodnutý není (sloupec → true). */
+    public const SOFT_EMPTY = '_soft_empty';
+    /** Značka položky: sloupce s vyřešeným odkazem, který se zapisuje jen do prázdného sloupce (sloupec → true). */
+    public const FILL_ONLY = '_fill_only';
+    /** Značka položky: závislé řádky vypuštěné kvůli odkazu, který smí zůstat prázdný (tabulka → klíč → true). */
+    public const SKIPPED_CHILDREN = '_skipped_children';
+
     /** @var array<string, list<AreaDiffItem>> skupina → položky plánu */
     private array $items;
 
-    /** @param list<AreaDiffItem> $items */
-    public function __construct(array $items)
+    /**
+     * @param list<AreaDiffItem> $items
+     * @param int $skippedChildren závislé řádky schválených „založit“, které
+     *        se nezapisují, protože jejich odkaz smí zůstat prázdný
+     * @param int $keptValues hodnoty řádků cíle, které plán nechává být,
+     *        ač rozhodnutí map říkají jinou nebo žádnou (ručně doplněné)
+     */
+    public function __construct(array $items, private int $skippedChildren = 0, private int $keptValues = 0)
     {
         $grouped = [];
         foreach ($items as $item) {
@@ -143,6 +167,8 @@ final readonly class AreaDiff
         }
 
         $items = [];
+        $skippedChildren = 0;
+        $keptValues = 0;
         // Položky se schváleným „založit“: klíč položky → řádek oblasti a pod ním závislé řádky.
         $chunks = [];
         $wanted = [];
@@ -260,6 +286,7 @@ final readonly class AreaDiff
                     continue;
                 }
                 $creating[$key] = true;
+                $skippedChildren += self::skippedOf($entry);
                 $chunks[$sourceKey] = [
                     self::rowItem($entry, null, $values, $keyColumn, $treeColumn, $archived, $state, $trashed),
                     ...self::childItems($entry, $sourceKey, $label, $entryId, null, $key, $children, $childIndex, $openChildren),
@@ -283,6 +310,11 @@ final readonly class AreaDiff
                 continue;
             }
 
+            // Odkaz, který smí zůstat prázdný (#225 D7): hodnotu, kterou řádek
+            // už má, plán nemění ani neporovnává.
+            [$values, $kept] = self::withoutFilled($values, $entry, $row);
+            $keptValues += $kept;
+            $skippedChildren += self::skippedOf($entry);
             $chunks[$sourceKey] = [
                 self::rowItem($entry, $row, $values, $keyColumn, $treeColumn, $archived, $state, $trashed),
                 ...self::childItems($entry, $sourceKey, $label, $entryId, $targetId, $key, $children, $childIndex, $openChildren),
@@ -315,7 +347,62 @@ final readonly class AreaDiff
             );
         }
 
-        return new self($items);
+        return new self($items, $skippedChildren, $keptValues);
+    }
+
+    /**
+     * Hodnoty položky bez sloupců, které řádek cíle už má vyplněné a jejichž
+     * odkaz smí zůstat prázdný (#225 D7), a počet hodnot, které tak cíl drží
+     * jinak, než říkají rozhodnutí: vyplněný sloupec bez rozhodnutého odkazu
+     * a vyplněný sloupec s jinou hodnotou, než na jakou se odkaz vyřešil.
+     *
+     * @param array<string, mixed> $values
+     * @param array<string, mixed> $entry
+     * @param array<string, mixed> $row
+     * @return array{0: array<string, mixed>, 1: int}
+     */
+    private static function withoutFilled(array $values, array $entry, array $row): array
+    {
+        $kept = 0;
+        $filled = static fn (string $column): bool => array_key_exists($column, $row) && !in_array(self::normalize($row[$column]), [null, 0, '0'], true);
+        foreach (array_keys(is_array($entry[self::SOFT_EMPTY] ?? null) ? $entry[self::SOFT_EMPTY] : []) as $column) {
+            if ($filled((string) $column)) {
+                $kept++;
+            }
+        }
+        foreach (array_keys(is_array($entry[self::FILL_ONLY] ?? null) ? $entry[self::FILL_ONLY] : []) as $column) {
+            $column = (string) $column;
+            if (!array_key_exists($column, $values) || !$filled($column)) {
+                continue;
+            }
+            if (!self::same($values[$column], $row[$column])) {
+                $kept++;
+            }
+            unset($values[$column]);
+        }
+        return [$values, $kept];
+    }
+
+    /** @param array<string, mixed> $entry */
+    private static function skippedOf(array $entry): int
+    {
+        $count = 0;
+        foreach (is_array($entry[self::SKIPPED_CHILDREN] ?? null) ? $entry[self::SKIPPED_CHILDREN] : [] as $keys) {
+            $count += is_array($keys) ? count($keys) : 0;
+        }
+        return $count;
+    }
+
+    /** Závislé řádky, které se nezapisují, protože jejich odkaz smí zůstat prázdný (#225 D7). */
+    public function skippedChildren(): int
+    {
+        return $this->skippedChildren;
+    }
+
+    /** Hodnoty, které cíl drží jinak, než říkají rozhodnutí map, a plán je nechává být (#225 D7). */
+    public function keptValues(): int
+    {
+        return $this->keptValues;
     }
 
     /**
@@ -591,7 +678,8 @@ final readonly class AreaDiff
         $wanted = is_array($entry['create_children'] ?? null) ? $entry['create_children'] : [];
         foreach ($children as $child) {
             $existing = $parentId === null ? [] : ($childIndex[$child->table][$parentId] ?? []);
-            $seen = [];
+            // Řádek vypuštěný kvůli odkazu, který smí zůstat prázdný, nezmizel (#225 D7).
+            $seen = is_array($entry[self::SKIPPED_CHILDREN][$child->table] ?? null) ? $entry[self::SKIPPED_CHILDREN][$child->table] : [];
             foreach (is_array($wanted[$child->table] ?? null) ? $wanted[$child->table] : [] as $row) {
                 $childKey = (string) ($row['key'] ?? '');
                 $values = is_array($row['values'] ?? null) ? $row['values'] : [];

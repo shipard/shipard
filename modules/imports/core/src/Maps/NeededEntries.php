@@ -54,6 +54,8 @@ final class NeededEntries
     private readonly MapStore $maps;
     private readonly AreaStore $areas;
     private readonly RawRegistry $registry;
+    /** @var array<string, list<string>> oblast → oblasti, do kterých smí její odkaz teď zůstat prázdný (na jeden přepočet) */
+    private array $soft = [];
 
     public function __construct(
         private readonly DataSourceConnection $db,
@@ -124,6 +126,7 @@ final class NeededEntries
 
         $modes = AreaStore::modesOf($this->areas->rows());
         $mode = static fn (string $areaId): AreaMode => $modes[$areaId] ?? AreaMode::Undecided;
+        $this->soft = [];
 
         // Mapy po oblastech; oblast mapy podle `map_id` kvůli odkazům.
         $byArea = [];
@@ -245,7 +248,9 @@ final class NeededEntries
      */
     private function levelOf(PlanArea $from, string $to, \Closure $mode): int
     {
-        return self::NEEDED;
+        // Odkaz, který smí teď zůstat prázdný (#225 D7): položka se nabízí, převod na ni nečeká.
+        $this->soft[$from->id] ??= $from->softReferences($mode);
+        return in_array($to, $this->soft[$from->id], true) ? self::OPTIONAL : self::NEEDED;
     }
 
     /**
