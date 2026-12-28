@@ -29,6 +29,10 @@ let pendingViewGroup   = $state(null);
 // VS a SS. Viewer je převezme do activeFilters (viditelné, uživatel je
 // může uvolnit) a použije pro první fetch.
 let pendingFilters     = $state(null);
+// Jednorázový hint pro layout vieweru (#225 D9) — akce `open_viewer`
+// s `target.layout` otevře seznam jako tabulku, i když výchozí je seznam.
+// Uloženou volbu uživatele nemění.
+let pendingLayout      = $state(null);
 // Jednorázový hint pro ReportsPage — parametry z deep-link URL
 // (?report=…&fy=…). Konzumuje se po resolvu katalogu, manuální navigace
 // ho vyprazdňuje jako ostatní pendingy.
@@ -113,6 +117,7 @@ function navigate(item, { focusSearch = true } = {}) {
   pendingRecordId = null;
   pendingViewGroup = null;
   pendingFilters = null;
+  pendingLayout = null;
   pendingReportParams = null;
   pendingSearchFocus = wantsSearchFocus(normalized, focusSearch);
   if (mode === 'settings') {
@@ -146,9 +151,10 @@ function navigate(item, { focusSearch = true } = {}) {
  * vyzvedne a předvybere řádek; `viewGroup` a `filters` ({filterId: value})
  * stejně jednorázově nastaví chip a custom filtry cílového vieweru.
  */
-function navigateToViewer(viewerId, recordId = null, viewGroup = null, filters = null) {
+function navigateToViewer(viewerId, recordId = null, viewGroup = null, filters = null, layout = null) {
   pendingRecordId = recordId;
   pendingViewGroup = viewGroup;
+  pendingLayout = layout;
   // Proklik z jiného záznamu — focus do hledání ne (#215 D211).
   pendingSearchFocus = false;
   pendingFilters = filters != null && typeof filters === 'object' && Object.keys(filters).length > 0
@@ -226,6 +232,16 @@ function consumePendingFilters() {
   const filters = pendingFilters;
   pendingFilters = null;
   return filters;
+}
+
+/**
+ * Viewer.svelte při navigaci vyzvedne pendingLayout (layout, ve kterém se
+ * má otevřít, #225 D9) a vynuluje ho — stejný jednorázový kontrakt.
+ */
+function consumePendingLayout() {
+  const layout = pendingLayout;
+  pendingLayout = null;
+  return layout;
 }
 
 /**
@@ -547,6 +563,7 @@ export const navigationStore = {
   consumePendingRecordId,
   consumePendingViewGroup,
   consumePendingFilters,
+  consumePendingLayout,
   consumePendingSearchFocus,
   requestSearchFocus,
   setPendingReportDeepLink,

@@ -9,8 +9,27 @@ use Shipard\Core\Document\DocStateConfig;
 use Shipard\Core\Settings\SettingsStore;
 use Shipard\Core\Viewer\TableViewer;
 
+/**
+ * Seznam Položky. Vedle seznamu má tabulku (grid) se sloupci Kód, Název,
+ * Druh, Cena a — ve zdroji dat s účetnictvím — Účet.
+ *
+ * **Účetní položky bez účtu** (#225 D9): filtr `account` = `missing`
+ * a výběr účtu přímo v řádku tabulky. Sloupec účtu přidává položce
+ * rozšíření modulu účetnictví, který nese i akci výběru — viewer o ní ví
+ * jen její id a bez ní (nebo bez sloupce) je buňka prostý text. Které
+ * položky to jsou, říká {@see ItemsWithoutAccount}.
+ */
 class ItemsViewer extends TableViewer
 {
+    /** Filtr „Účetní bez účtu“ a jeho jediná hodnota. */
+    public const string FILTER_ACCOUNT = 'account';
+    public const string ACCOUNT_MISSING = 'missing';
+
+    /** Akce záznamu, kterou volá výběr účtu v řádku — deklaruje ji modul účetnictví. */
+    private const string ACCOUNT_ACTION = 'economy.accounting.setAccount';
+    private const string ACCOUNT_FIELD = 'account';
+    private const string ACCOUNTS = 'economy_accounting_accounts';
+
     protected ?string $docStatesCfgItem = 'core.system.docStatesArchive';
 
     private const LABELS_CFG_ITEM = 'economy.items.viewerDetailLabels';
@@ -26,14 +45,34 @@ class ItemsViewer extends TableViewer
 
     private ?SettingsStore $settings = null;
 
-    public function selectRows(?string $search, array $filters, int $pageNumber): array
+    private ?bool $withAccount = null;
+
+    /** Má položka ve zdroji dat sloupec účtu (rozšíření účetnictví)? */
+    private function withAccount(): bool
     {
-        $sql = 'SELECT i.`id`, i.`code`, i.`name`, i.`description`, i.`item_kind`, i.`item_type`,'
+        return $this->withAccount ??= ItemsWithoutAccount::applies($this->tables);
+    }
+
+    /** Výběr řádků seznamu i tabulky — s účtem jen tam, kde ho položka má. */
+    private function selectSql(): string
+    {
+        return 'SELECT i.`id`, i.`code`, i.`name`, i.`description`, i.`item_kind`, i.`item_type`,'
             . ' i.`unit`, i.`sales_price_no_vat`, i.`sales_price_with_vat`, i.`docState`, i.`docStateMain`,'
             . ' k.`name` AS kind_name, u.`shortcut` AS unit_shortcut'
+            . ($this->withAccount()
+                ? ', i.`' . ItemsWithoutAccount::COLUMN . '`, a.`number` AS account_number, a.`name` AS account_name'
+                : '')
             . ' FROM `' . $this->table . '` i'
             . ' LEFT JOIN `economy_items_kinds` k ON k.`id` = i.`item_kind`'
-            . ' LEFT JOIN `core_units` u ON u.`id` = i.`unit`';
+            . ' LEFT JOIN `core_units` u ON u.`id` = i.`unit`'
+            . ($this->withAccount()
+                ? ' LEFT JOIN `' . self::ACCOUNTS . '` a ON a.`id` = i.`' . ItemsWithoutAccount::COLUMN . '`'
+                : '');
+    }
+
+    public function selectRows(?string $search, array $filters, int $pageNumber): array
+    {
+        $sql = $this->selectSql();
 
         $conditions = [];
         $params = [];
@@ -42,6 +81,8 @@ class ItemsViewer extends TableViewer
         foreach ($filters as $filter) {
             if ($filter['id'] === 'viewGroup') {
                 $viewGroup = (string) $filter['value'];
+            } elseif ($filter['id'] === self::FILTER_ACCOUNT && (string) $filter['value'] === self::ACCOUNT_MISSING && $this->withAccount()) {
+                $conditions[] = ItemsWithoutAccount::condition('i.');
             }
         }
 
@@ -106,6 +147,93 @@ class ItemsViewer extends TableViewer
         $row['t3'] = $this->listPrice($rowData);
 
         return $row;
+    }
+
+    /**
+     * Filtr „Účetní bez účtu“ (#225 D9) — jen ve zdroji dat, kde položka
+     * účet nese.
+     */
+    public function getFilters(): array
+    {
+        if (!$this->withAccount()) {
+            return [];
+        }
+        return [[
+            'id'      => self::FILTER_ACCOUNT,
+            'label'   => $this->columnLabel(ItemsWithoutAccount::COLUMN, 'Accounting account'),
+            'type'    => 'select',
+            'keyword' => 'account',
+            'options' => [['value' => self::ACCOUNT_MISSING, 'label' => $this->text('accountMissing', 'Accounting without an account')]],
+        ]];
+    }
+
+    /** Tabulka: Kód, Název, Druh, Cena a — s účetnictvím — Účet. Výchozí zůstává seznam. */
+    public function getGridColumns(): ?array
+    {
+        $columns = [
+            ['id' => 'code', 'label' => $this->columnLabel('code', 'Code'), 'width' => 130],
+            ['id' => 'name', 'label' => $this->columnLabel('name', 'Name'), 'grow' => true],
+            ['id' => 'kind', 'label' => $this->columnLabel('item_kind', 'Item kind'), 'width' => 170],
+            ['id' => 'price', 'label' => $this->text('groupPrice', 'Price'), 'width' => 170, 'align' => 'right'],
+        ];
+        if ($this->withAccount()) {
+            $columns[] = ['id' => 'account', 'label' => $this->columnLabel(ItemsWithoutAccount::COLUMN, 'Accounting account'), 'grow' => true];
+        }
+        return $columns;
+    }
+
+    public function renderGridRow(array $rowData): array
+    {
+        $docState = (int) ($rowData['docState'] ?? 10);
+        $cells = [
+            'code'  => (string) ($rowData['code'] ?? ''),
+            'name'  => (string) ($rowData['name'] ?? ''),
+            'kind'  => (string) ($rowData['kind_name'] ?? ''),
+            'price' => $this->listPrice($rowData),
+        ];
+        if ($this->withAccount()) {
+            $cells['account'] = $this->accountCell($rowData);
+        }
+        return [
+            'id'         => (int) $rowData['id'],
+            'cells'      => $cells,
+            'stateStyle' => $this->resolveStateStyle($docState),
+        ];
+    }
+
+    /** Řádek po výběru účtu — bez ohledu na filtry, aby položka z „Účetní bez účtu“ nezmizela pod rukama. */
+    public function gridRecord(int $id): ?array
+    {
+        return $this->db->fetchRow($this->selectSql() . ' WHERE i.`id` = %i', $id);
+    }
+
+    /**
+     * Buňka Účet: u živé účetní položky výběr z analytických účtů, jinak
+     * text. Výběr dostane jen uživatel, který akci smí provést — jinak je
+     * i tady text ({@see TableViewer::choiceCell()}).
+     *
+     * @param array<string, mixed> $rowData
+     * @return array{choice: array<string, mixed>}|string|null
+     */
+    private function accountCell(array $rowData): array|string|null
+    {
+        $accountId = (int) ($rowData[ItemsWithoutAccount::COLUMN] ?? 0);
+        $number = trim((string) ($rowData['account_number'] ?? ''));
+        $name = trim((string) ($rowData['account_name'] ?? ''));
+        $label = $accountId <= 0 ? null : ($number !== '' && $name !== '' ? "{$number} — {$name}" : ($number . $name ?: '#' . $accountId));
+
+        $choice = ItemsWithoutAccount::accepts($rowData)
+            ? $this->choiceCell(
+                (int) $rowData['id'],
+                self::ACCOUNT_ACTION,
+                self::ACCOUNT_FIELD,
+                ['table' => self::ACCOUNTS, 'filter' => ['account_level' => 4]],
+                $accountId > 0 ? $accountId : null,
+                $label === null ? null : ['primary' => $label],
+                $this->text('accountChoose', 'Choose an account'),
+            )
+            : null;
+        return $choice ?? $label;
     }
 
     /**

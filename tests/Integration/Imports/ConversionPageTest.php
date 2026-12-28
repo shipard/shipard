@@ -363,10 +363,17 @@ class ConversionPageTest extends ImportMapsTestCase
         $this->assertStringNotContainsString('období', $page['subtitle']);
         $this->assertSame('Změnit výběr', PageActions::find($page['actions'], PageActions::SCOPE)['label'] ?? null);
 
-        // Kroky jen z vynechaných oblastí chybí a čísla jdou bez mezer; poslední karta je Mimo rozsah.
+        // Kroky jen z vynechaných oblastí chybí a čísla jdou bez mezer; za kroky je karta účtů
+        // položek (Položky se převádějí bez Dokladů, #225 D9) a poslední Mimo rozsah.
         $this->assertSame(
-            ['1 · Úvodní nastavení', '2 · Účetní rozvrh', '3 · Osoby', '4 · Položky', 'Mimo rozsah'],
+            ['1 · Úvodní nastavení', '2 · Účetní rozvrh', '3 · Osoby', '4 · Položky', 'Doplnit účty položek', 'Mimo rozsah'],
             array_column($page['cards'], 'title'),
+        );
+        // Karta účtů není krok plánu: čeká na převod Položek, je tlumená a číslo nemá.
+        $accounts = self::cards($page)['itemAccounts'];
+        $this->assertSame(
+            [true, false, [['label' => 'Čeká na: Položky', 'style' => 'neutral']]],
+            [$accounts['muted'], $accounts['lazy'], $accounts['badges']],
         );
         $out = self::cards($page)[ConversionPage::CARD_OUT_OF_SCOPE];
         $this->assertSame([true, false, false], [$out['muted'], $out['open'], $out['lazy']]);
@@ -393,7 +400,7 @@ class ConversionPageTest extends ImportMapsTestCase
         $this->setMode(self::CC, AreaMode::Manual);
         $page = $this->build();
         $this->assertSame(
-            ['1 · Úvodní nastavení', '2 · Účetní rozvrh', '3 · Číselníky', '4 · Osoby', '5 · Položky', 'Mimo rozsah'],
+            ['1 · Úvodní nastavení', '2 · Účetní rozvrh', '3 · Číselníky', '4 · Osoby', '5 · Položky', 'Doplnit účty položek', 'Mimo rozsah'],
             array_column($page['cards'], 'title'),
         );
         $this->assertSame([self::CC], array_keys($this->pageItems('codebooks')));

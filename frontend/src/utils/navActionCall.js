@@ -11,6 +11,8 @@ export const NAV_ACTION_KINDS = ['open_viewer', 'open_panel', 'open_report', 'op
  *
  * `open_viewer` čte cíl z `target` a — kvůli starším akcím detailu — i
  * z plochých polí akce (`viewerId`, `recordId`, `viewGroup`, `filters`).
+ * Nepovinné `target.layout` (#225 D9) otevře viewer v daném layoutu
+ * (`list` | `grid` | `tree`) — jednorázově, uložená volba se nemění.
  *
  * @param {{kind?: string, label?: string, target?: object}} action
  * @returns {{method: string, args: any[]}|null}
@@ -28,6 +30,7 @@ export function navCall(action) {
           action.recordId ?? target.recordId ?? null,
           action.viewGroup ?? target.viewGroup ?? null,
           action.filters ?? target.filters ?? null,
+          typeof target.layout === 'string' && target.layout !== '' ? target.layout : null,
         ],
       };
     }

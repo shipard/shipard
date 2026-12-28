@@ -88,6 +88,16 @@
 
         // Přeúčtovat doklady (#197 U24) — akce na pravidle ReaccountRuleAction
         // a skupina Poslední přeúčtování v detailu pravidla (AccountingRulesViewer).
+        // SetItemAccountAction — účet účetní položky (#225 D9).
+        "setAccountAction": { "name": "Set the account", "name:cs": "Nastavit účet", "name:en": "Set the account" },
+        "setAccountTitle": { "name": "Account of the item", "name:cs": "Účet položky", "name:en": "Account of the item" },
+        "setAccountField": { "name": "Account", "name:cs": "Účet", "name:en": "Account" },
+        "setAccountSubmit": { "name": "Save", "name:cs": "Uložit", "name:en": "Save" },
+        "setAccountMissing": { "name": "Choose an account.", "name:cs": "Vyber účet.", "name:en": "Choose an account." },
+        "setAccountGone": { "name": "The item no longer exists.", "name:cs": "Položka už neexistuje.", "name:en": "The item no longer exists." },
+        "setAccountRefused": { "name": "Only a live accounting item takes an account.", "name:cs": "Účet jde nastavit jen živé účetní položce.", "name:en": "Only a live accounting item takes an account." },
+        "setAccountFailed": { "name": "The item could not be saved.", "name:cs": "Položku se nepodařilo uložit.", "name:en": "The item could not be saved." },
+        "setAccountDone": { "name": "The account of the item has been set.", "name:cs": "Účet položky je nastavený.", "name:en": "The account of the item has been set." },
         "reaccountAction": { "name": "Reaccount documents", "name:cs": "Přeúčtovat doklady", "name:en": "Reaccount documents" },
         "reaccountConfirm": { "name": "Reaccount {count} confirmed documents with synthetic account {synthetic}{period}? Locked documents are skipped.", "name:cs": "Přeúčtovat doklady V pořádku se syntetikou {synthetic}{period} (dokladů: {count})? Zamčené doklady se přeskočí.", "name:en": "Reaccount {count} confirmed documents with synthetic account {synthetic}{period}? Locked documents are skipped." },
         "reaccountNothing": { "name": "Nothing to reaccount — no confirmed document with synthetic account {synthetic}{period}.", "name:cs": "Není co přeúčtovat — žádný doklad V pořádku se syntetikou {synthetic}{period}.", "name:en": "Nothing to reaccount — no confirmed document with synthetic account {synthetic}{period}." },

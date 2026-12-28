@@ -1392,6 +1392,10 @@
     // (defaulty zná jen meta); pending vítězí.
     const pendingFilters = untrack(() => navigationStore.consumePendingFilters());
 
+    // Pending layout (akce open_viewer s `target.layout`, #225 D9) — viewer
+    // se otevře v daném layoutu; uložená volba uživatele se nemění.
+    const pendingLayout = untrack(() => navigationStore.consumePendingLayout());
+
     // Hint focusu do hledání (#215) — nastaví ho jen navigace (sidebar,
     // paleta, menu Nastavení, záložka wild shellu), ne proklik ani návrat;
     // stejný jednorázový kontrakt a untrack() důvody jako pendingRecord.
@@ -1413,9 +1417,11 @@
       // Persistovaná volba (toggle, D10) má přednost před defaultLayout;
       // hodnota mimo meta.layouts se ignoruje.
       const persisted = getViewerLayout(viewerId);
-      const chosenLayout = persisted !== null && layouts.includes(persisted)
-        ? persisted
-        : (untrack(() => meta)?.defaultLayout ?? 'list');
+      const chosenLayout = pendingLayout !== null && layouts.includes(pendingLayout)
+        ? pendingLayout
+        : persisted !== null && layouts.includes(persisted)
+          ? persisted
+          : (untrack(() => meta)?.defaultLayout ?? 'list');
       const layout = effectiveLayoutOf(chosenLayout, layouts, isMobile);
       prevLayout = layout;
       activeLayout = chosenLayout;

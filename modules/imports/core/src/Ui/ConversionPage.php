@@ -34,6 +34,7 @@ use Shipard\Module\Imports\Core\Overview\NextStep;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Raw\SourceState;
 use Shipard\Module\Imports\Core\Status\ConversionStatusProvider;
+use Shipard\Module\Imports\Core\Ui\Page\ItemAccountsCard;
 use Shipard\Module\Imports\Core\Ui\Page\NextStepNotice;
 use Shipard\Module\Imports\Core\Ui\Page\PageActions;
 use Shipard\Module\Imports\Core\Ui\Page\PageScope;
@@ -163,6 +164,13 @@ class ConversionPage implements ContentPage
                 $advise,
             );
         }
+        // Doplnit účty položek (#225 D9) — není krok plánu: Další krok ani dokončení převodu ji nečtou.
+        $itemAccounts = new ItemAccountsCard($ctx, $texts, $telling);
+        $withoutAccount = $itemAccounts->remaining($plan);
+        $accountsCard = $itemAccounts->card($plan, $withoutAccount);
+        if ($accountsCard !== null) {
+            $stepCards[] = $accountsCard;
+        }
         $outOfScope = $scope->hidden($plan);
         if ($outOfScope !== []) {
             $stepCards[] = $cards->outOfScope(self::CARD_OUT_OF_SCOPE, $outOfScope, PageActions::find($ctx->recordActions(RawRegistry::SOURCES, $source, $sourceId), PageActions::SCOPE));
@@ -184,6 +192,7 @@ class ConversionPage implements ContentPage
                     $focus !== null && $plan->area($focus->areaId)?->area->isSettings() === true,
                     PageActions::find($menu, PageActions::FETCH) !== null || ($main['id'] ?? null) === PageActions::FETCH,
                     (string) $source['source_kind'],
+                    (int) $withoutAccount,
                 ),
                 ...$this->planNotices($plan, $next, $texts),
             ],
@@ -200,6 +209,9 @@ class ConversionPage implements ContentPage
         }
         $status = $this->status($ctx, $source);
         $plan = $this->planStatus($ctx, $source, $status);
+        if ($cardId === ItemAccountsCard::ID) {
+            return (new ItemAccountsCard($ctx, $ctx->texts(self::TEXTS_ITEM), new AreaTelling($ctx->config, $ctx->language)))->body($plan);
+        }
         $step = null;
         foreach ($plan->steps as $candidate) {
             if ($candidate->step->id === $cardId) {

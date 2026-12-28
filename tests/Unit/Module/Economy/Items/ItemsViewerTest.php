@@ -6,7 +6,12 @@ namespace Shipard\Tests\Unit\Module\Economy\Items;
 
 use PHPUnit\Framework\TestCase;
 use Shipard\Core\Database\DataSourceConnection;
+use Shipard\Core\Database\TableDefinition;
+use Shipard\Core\Module\ModuleDefinition;
+use Shipard\Core\Module\ModuleUiExtensions;
+use Shipard\Module\Economy\Accounting\Actions\SetItemAccountAction;
 use Shipard\Module\Economy\Items\ItemsViewer;
+use Shipard\Module\Economy\Items\ItemsWithoutAccount;
 use Shipard\Tests\Fixtures\Core\Config\ConfigRuntimeFactory;
 
 /**
@@ -102,5 +107,135 @@ class ItemsViewerTest extends TestCase
         $viewer->renderRow(self::row(2, '10'));
         $this->assertSame(1, $this->settingReads['economy.homeCurrency'], 'i nenastavená měna se zjišťuje jednou');
         $this->assertSame(1, $this->settingReads['economy.vatAgenda'], 'i nenastavená agenda DPH se zjišťuje jednou');
+    }
+
+    // ── Účetní položky bez účtu (#225 D9) ──────────────────────────────────
+
+    /** @var list<string> dotazy seznamu */
+    private array $queries = [];
+
+    /**
+     * Viewer nad tabulkou položek se sloupcem účtu (rozšíření účetnictví)
+     * a s akcí výběru účtu mezi akcemi aktivních modulů.
+     *
+     * @param bool $account má tabulka sloupec účtu
+     * @param bool $action je akce výběru mezi akcemi aktivních modulů
+     */
+    private function accountViewer(bool $account = true, bool $action = true): ItemsViewer
+    {
+        $this->queries = [];
+        $db = $this->createMock(DataSourceConnection::class);
+        $db->method('fetchSingle')->willReturn(null);
+        $db->method('fetchAll')->willReturnCallback(function (string $sql): array {
+            $this->queries[] = $sql;
+            return [];
+        });
+
+        $columns = [
+            ['id' => 'id', 'name' => 'ID', 'type' => 'int', 'primaryKey' => true],
+            ['id' => 'code', 'name' => 'Code', 'type' => 'varchar', 'length' => 40],
+            ['id' => 'name', 'name' => 'Name', 'type' => 'varchar', 'length' => 100],
+            ['id' => 'item_kind', 'name' => 'Item kind', 'type' => 'int', 'nullable' => true],
+        ];
+        if ($account) {
+            $columns[] = ['id' => ItemsWithoutAccount::COLUMN, 'name' => 'Accounting account', 'type' => 'int', 'nullable' => true];
+        }
+
+        $viewer = new ItemsViewer($db, 'economy_items');
+        $viewer->setConfig(ConfigRuntimeFactory::fromItems([]));
+        $viewer->setTables(['economy_items' => TableDefinition::fromArray(['name' => 'economy_items', 'tableId' => 999, 'columns' => $columns])]);
+        $viewer->setUiExtensions(ModuleUiExtensions::fromModules($action ? [ModuleDefinition::fromArray([
+            'id'            => 'economy.accounting',
+            'name'          => 'Accounting',
+            'recordActions' => [['id' => 'setAccount', 'table' => 'economy_items', 'class' => SetItemAccountAction::class]],
+        ])] : []));
+        $viewer->setRecordActionUser(5, false);
+        return $viewer;
+    }
+
+    /** @return array<string, mixed> */
+    private static function accountRow(int $type, int $docState, ?int $account = null): array
+    {
+        return ['id' => 7, 'code' => 'U7', 'name' => 'Služby', 'item_type' => $type, 'docState' => $docState, 'kind_name' => 'Účetní',
+            'sales_price_no_vat' => null, 'sales_price_with_vat' => null, 'unit_shortcut' => null,
+            ItemsWithoutAccount::COLUMN => $account,
+            'account_number' => $account !== null ? '518100' : null,
+            'account_name' => $account !== null ? 'Služby' : null];
+    }
+
+    public function testFilterShowsLiveAccountingItemsWithoutAnAccount(): void
+    {
+        $viewer = $this->accountViewer();
+
+        $filters = $viewer->getFilters();
+        $this->assertSame(['account'], array_column($filters, 'id'));
+        $this->assertSame('account', $filters[0]['keyword']);
+        $this->assertSame([['value' => 'missing', 'label' => 'Accounting without an account']], $filters[0]['options']);
+
+        $viewer->selectRows(null, [['id' => 'account', 'value' => 'missing']], 0);
+        $this->assertStringContainsString(ItemsWithoutAccount::condition('i.'), $this->queries[0]);
+        $this->assertSame(
+            '(i.`item_type` = 2 AND COALESCE(i.`accounting_account`, 0) = 0 AND i.`docState` IN (10, 40, 80))',
+            ItemsWithoutAccount::condition('i.'),
+            'živá účetní položka s prázdným účtem',
+        );
+
+        $viewer->selectRows(null, [['id' => 'account', 'value' => 'other']], 0);
+        $this->assertStringNotContainsString('COALESCE', $this->queries[1], 'neznámá hodnota filtru nefiltruje');
+    }
+
+    public function testWithoutTheAccountColumnThereIsNoFilterNorColumn(): void
+    {
+        $viewer = $this->accountViewer(account: false);
+
+        $this->assertSame([], $viewer->getFilters());
+        $this->assertSame(['code', 'name', 'kind', 'price'], array_column((array) $viewer->getGridColumns(), 'id'));
+
+        $viewer->selectRows(null, [['id' => 'account', 'value' => 'missing']], 0);
+        $this->assertStringNotContainsString(ItemsWithoutAccount::COLUMN, $this->queries[0], 'zdroj dat bez účetnictví sloupec nemá');
+        $this->assertArrayNotHasKey('account', $viewer->renderGridRow(self::accountRow(2, 40))['cells']);
+    }
+
+    public function testGridHasTheAccountColumnAndListStaysTheDefault(): void
+    {
+        $viewer = $this->accountViewer();
+
+        $this->assertSame(['code', 'name', 'kind', 'price', 'account'], array_column((array) $viewer->getGridColumns(), 'id'));
+        $this->assertSame('list', $viewer->getDefaultLayout());
+
+        $row = $viewer->renderGridRow(self::accountRow(2, 40));
+        $this->assertSame(7, $row['id']);
+        $this->assertSame(['code' => 'U7', 'name' => 'Služby', 'kind' => 'Účetní', 'price' => null], array_diff_key($row['cells'], ['account' => true]));
+    }
+
+    public function testAccountIsAChoiceOnlyOnLiveAccountingItems(): void
+    {
+        $viewer = $this->accountViewer();
+
+        $empty = $viewer->renderGridRow(self::accountRow(2, 40))['cells']['account'];
+        $this->assertSame([
+            'action'      => ['id' => SetItemAccountAction::ID, 'target' => ['table' => 'economy_items', 'recordId' => 7]],
+            'field'       => SetItemAccountAction::FIELD,
+            'lookup'      => ['table' => SetItemAccountAction::ACCOUNTS, 'filter' => SetItemAccountAction::LOOKUP_FILTER],
+            'value'       => null,
+            'resolved'    => null,
+            'placeholder' => 'Choose an account',
+        ], $empty['choice']);
+
+        $filled = $viewer->renderGridRow(self::accountRow(2, 10, 31))['cells']['account'];
+        $this->assertSame(31, $filled['choice']['value']);
+        $this->assertSame(['primary' => '518100 — Služby'], $filled['choice']['resolved']);
+
+        $this->assertNull($viewer->renderGridRow(self::accountRow(0, 40))['cells']['account'], 'zboží účet nenese');
+        $this->assertSame('518100 — Služby', $viewer->renderGridRow(self::accountRow(2, 70, 31))['cells']['account'], 'archiv jen text');
+        $this->assertNull($viewer->renderGridRow(self::accountRow(2, 90))['cells']['account'], 'koš bez výběru');
+    }
+
+    public function testWithoutTheActionTheAccountIsPlainText(): void
+    {
+        $viewer = $this->accountViewer(action: false);
+
+        $this->assertNull($viewer->renderGridRow(self::accountRow(2, 40))['cells']['account']);
+        $this->assertSame('518100 — Služby', $viewer->renderGridRow(self::accountRow(2, 40, 31))['cells']['account']);
     }
 }

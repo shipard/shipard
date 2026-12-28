@@ -19,7 +19,10 @@
     // Přeúčtovat doklady na pravidle účtování (#197 U24) — běh
     // accounting-reaccount --rule na pozadí; id economy.accounting.reaccount.
     "recordActions": [
-        {"id": "reaccount", "table": "economy_accounting_rules", "class": "Shipard\\Module\\Economy\\Accounting\\Actions\\ReaccountRuleAction", "order": 100}
+        {"id": "reaccount", "table": "economy_accounting_rules", "class": "Shipard\\Module\\Economy\\Accounting\\Actions\\ReaccountRuleAction", "order": 100},
+        // Nastavit účet účetní položky (#225 D9) — volá ji výběr účtu v řádku
+        // seznamu Položky; sloupec účtu je rozšíření tohoto modulu.
+        {"id": "setAccount", "table": "economy_items", "class": "Shipard\\Module\\Economy\\Accounting\\Actions\\SetItemAccountAction", "order": 100}
     ],
 
     // Záložka Účtování na kartě položky, druhu položky a druhu dokladu

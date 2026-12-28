@@ -333,9 +333,9 @@
         "text:en": "Next step: choose what to convert"
     },
     "next.setup.text": {
-        "text": "Choose what you want to convert.",
-        "text:cs": "Vyber, co chceš převést.",
-        "text:en": "Choose what you want to convert."
+        "text": "The guide What to convert tells you what is converted, what Shipard fills in and what is left out — before anything is written.",
+        "text:cs": "Průvodce Co chci převést řekne, co se převede, co doplní Shipard a co se vynechá — dřív, než se cokoli zapíše.",
+        "text:en": "The guide What to convert tells you what is converted, what Shipard fills in and what is left out — before anything is written."
     },
     "next.sourceLocked.title": {
         "text": "The import source is locked",
@@ -522,6 +522,87 @@
         "text": "Finished {when} — {who}",
         "text:cs": "Dokončeno {when} — {who}",
         "text:en": "Finished {when} — {who}"
+    },
+    // Karta Doplnit účty položek (#225 D9) — není krok plánu.
+    "card.itemAccounts": {
+        "text": "Fill in the accounts of items",
+        "text:cs": "Doplnit účty položek",
+        "text:en": "Fill in the accounts of items"
+    },
+    "itemAccounts.waiting": {
+        "text": "The items are not converted yet. Once they are, the accounting items without an account show up here.",
+        "text:cs": "Položky ještě nejsou převedené. Až budou, ukážou se tady účetní položky bez účtu.",
+        "text:en": "The items are not converted yet. Once they are, the accounting items without an account show up here."
+    },
+    "itemAccounts.done": {
+        "text": "Every accounting item has an account.",
+        "text:cs": "Všechny účetní položky mají účet.",
+        "text:en": "Every accounting item has an account."
+    },
+    "itemAccounts.why": {
+        "text": "A document with such an item is not posted correctly until you fill in the account.",
+        "text:cs": "Doklad s takovou položkou se nezaúčtuje správně, dokud účet nedoplníš.",
+        "text:en": "A document with such an item is not posted correctly until you fill in the account."
+    },
+    "itemAccounts.remaining": {
+        "text": "Remaining: {count}",
+        "text:cs": "Zbývá: {count}",
+        "text:en": "Remaining: {count}"
+    },
+    "itemAccounts.more": {
+        "text": "The first {shown} of {count} items are shown.",
+        "text:cs": "Zobrazeno prvních {shown} položek z {count}.",
+        "text:en": "The first {shown} of {count} items are shown."
+    },
+    "itemAccounts.showAll": {
+        "text": "Show all in Items",
+        "text:cs": "Zobrazit všechny v Položkách",
+        "text:en": "Show all in Items"
+    },
+    "itemAccounts.rebuild": {
+        "text": "An account filled in here does not survive Rebuild from decisions — a choice in the map of accounts does. Decide the accounts in the map first where you can.",
+        "text:cs": "Účet doplněný tady nepřežije Přestavět z rozhodnutí — výběr v mapě účtů ano. Kde to jde, rozhodni účty nejdřív v mapě.",
+        "text:en": "An account filled in here does not survive Rebuild from decisions — a choice in the map of accounts does. Decide the accounts in the map first where you can."
+    },
+    "itemAccounts.skippedRules": {
+        "text": "Posting rules skipped because of a missing account: {count}.",
+        "text:cs": "Pravidla účtování přeskočená kvůli chybějícímu účtu: {count}.",
+        "text:en": "Posting rules skipped because of a missing account: {count}."
+    },
+    "itemAccounts.openKinds": {
+        "text": "Item kinds",
+        "text:cs": "Druhy položek",
+        "text:en": "Item kinds"
+    },
+    "itemAccounts.choose": {
+        "text": "Choose an account",
+        "text:cs": "Vyber účet",
+        "text:en": "Choose an account"
+    },
+    "itemAccounts.column.code": {
+        "text": "Code",
+        "text:cs": "Kód",
+        "text:en": "Code"
+    },
+    "itemAccounts.column.name": {
+        "text": "Name",
+        "text:cs": "Název",
+        "text:en": "Name"
+    },
+    "itemAccounts.column.old": {
+        "text": "Account in the old system",
+        "text:cs": "Účet ve starém systému",
+        "text:en": "Account in the old system"
+    },
+    "itemAccounts.column.account": {
+        "text": "Account",
+        "text:cs": "Účet",
+        "text:en": "Account"
+    },
+    "next.done.itemAccounts": {
+        "text": "The account is left to fill in for {count, plural, one {# accounting item} other {# accounting items}}. You can do it any time.",
+        "text:cs": "Zbývá doplnit účet u {count, plural, one {# účetní položky} few {# účetních položek} other {# účetních položek}}. Můžeš to udělat kdykoli.",
+        "text:en": "The account is left to fill in for {count, plural, one {# accounting item} other {# accounting items}}. You can do it any time."
     },
     "card.outOfScope": {
         "text": "Out of scope",

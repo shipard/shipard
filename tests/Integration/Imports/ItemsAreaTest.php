@@ -10,7 +10,16 @@ use Shipard\Core\Document\DocumentRegistry;
 use Shipard\Core\Document\DocumentResult;
 use Shipard\Core\Document\TableGateway;
 use Shipard\Core\Module\ModulePathResolver;
+use Shipard\Core\Page\PageContract;
 use Shipard\Core\RecordAction\RecordActionContext;
+use Shipard\Core\RecordAction\RecordActionInput;
+use Shipard\Core\RecordAction\RecordActionResult;
+use Shipard\Core\RecordAction\RecordActionValidationException;
+use Shipard\Module\Economy\Accounting\Actions\SetItemAccountAction;
+use Shipard\Module\Economy\Items\ItemsWithoutAccount;
+use Shipard\Module\Imports\Core\Ui\AreaTelling;
+use Shipard\Module\Imports\Core\Ui\ConversionPage;
+use Shipard\Module\Imports\Core\Ui\Page\ItemAccountsCard;
 use Shipard\Module\Imports\Core\Actions\RebuildAction;
 use Shipard\Module\Core\Exchange\Export\ItemExporter;
 use Shipard\Module\Core\Exchange\Resolve\KindResolver;
@@ -60,6 +69,8 @@ use Shipard\Tests\Fixtures\Core\Config\ConfigRuntimeFactory;
  */
 class ItemsAreaTest extends ImportMapsTestCase
 {
+    use ConversionPageHarness;
+
     private const AREA = self::AREA_ITEMS;
     private const KINDS = self::AREA_ITEM_KINDS;
     private const UNITS_AREA = self::AREA_UNITS;
@@ -1191,6 +1202,177 @@ class ItemsAreaTest extends ImportMapsTestCase
             ['I2' => $this->accountId('501'), 'I4' => $this->accountId('518')],
             array_intersect_key($this->itemAccounts(), ['I2' => 1, 'I4' => 1]),
         );
+    }
+
+    // ── Doplnit účty položek (#225 D9) ─────────────────────────────────────
+
+    private function accountsCard(): ItemAccountsCard
+    {
+        $ctx = $this->pageContext();
+        return new ItemAccountsCard($ctx, $ctx->texts(ConversionPage::TEXTS_ITEM), new AreaTelling($ctx->config, $ctx->language));
+    }
+
+    /** @return array<string, mixed>|null karta Doplnit účty položek, jak ji dostane klient */
+    private function accountsCardOf(): ?array
+    {
+        $card = $this->accountsCard();
+        $plan = $this->converter()->status($this->source());
+        return $card->card($plan, $card->remaining($plan))?->toArray();
+    }
+
+    /** @return list<array<string, mixed>> bloky těla karty po kontrole kontraktu stránek */
+    private function accountsBody(): array
+    {
+        $body = $this->accountsCard()->body($this->converter()->status($this->source()));
+        $this->assertNotNull($body);
+        return PageContract::cardBody($body)['content']['blocks'];
+    }
+
+    private function setAccount(string $itemKey, int $accountId): RecordActionResult
+    {
+        $context = new RecordActionContext(
+            self::ITEMS, $this->db, $this->config, $this->dsConfig, 'cs',
+            userId: self::USER, isAdmin: false, documents: $this->documents, tables: $this->tables,
+        );
+        return (new SetItemAccountAction())->execute(
+            self::ITEMS,
+            $this->items()[$itemKey],
+            new RecordActionInput([SetItemAccountAction::FIELD => $accountId]),
+            $context,
+        );
+    }
+
+    /**
+     * Karta **Doplnit účty položek**: jen když se Položky převádějí bez
+     * Dokladů; čeká na převod Položek, pak ukazuje účetní položky bez účtu
+     * se starým účtem a výběrem, a po doplnění je hotová. Počet je týž jako
+     * ve filtru „Účetní bez účtu“ v Položkách.
+     */
+    public function testCardOfItemAccountsWaitsListsTheItemsAndIsDone(): void
+    {
+        $this->prepareItems();
+        $this->undecideAccount('518');
+        $others = ItemsWithoutAccount::count($this->db);
+
+        // S Doklady v rozsahu účet prázdný zůstat nesmí — karta není.
+        $this->assertNull($this->accountsCardOf());
+
+        // Bez Dokladů karta čeká, dokud Položky nejsou převedené.
+        $this->withoutDocuments();
+        $waiting = $this->accountsCardOf();
+        $this->assertSame(
+            ['itemAccounts', 'Doplnit účty položek', true, [['label' => 'Čeká na: Položky', 'style' => 'neutral']], false],
+            [$waiting['id'], $waiting['title'], $waiting['muted'], $waiting['badges'], $waiting['lazy']],
+        );
+        $this->assertNull($this->accountsCard()->body($this->converter()->status($this->source())));
+
+        // Převedeno: I4 je účetní položka bez účtu (518 není rozhodnutý), I2 účet má.
+        $this->assertTrue($this->convert()->isClean());
+        $this->assertSame($others + 1, ItemsWithoutAccount::count($this->db));
+        $remaining = $this->accountsCardOf();
+        $this->assertSame(
+            [false, 'Doklad s takovou položkou se nezaúčtuje správně, dokud účet nedoplníš.', [['label' => 'Zbývá: ' . ($others + 1), 'style' => 'warning']], true],
+            [$remaining['muted'], $remaining['subtitle'], $remaining['badges'], $remaining['lazy']],
+        );
+
+        $blocks = $this->accountsBody();
+        $table = array_values(array_filter($blocks, static fn (array $block): bool => $block['type'] === 'table'))[0];
+        $this->assertSame(['Kód', 'Název', 'Účet ve starém systému', 'Účet'], array_column($table['columns'], 'label'));
+        $rows = array_column($table['rows'], null, 'code');
+        $row = $rows[$this->prefix . 'I4'];
+        $this->assertSame(['Ostatní služby', $this->entries(self::ACC)['518']['source_label']], [$row['name'], $row['old']]);
+        $this->assertStringStartsWith($this->account('518'), $row['old']);
+        $this->assertSame(
+            [
+                'action'      => ['id' => SetItemAccountAction::ID, 'target' => ['table' => self::ITEMS, 'recordId' => (int) $this->items()['I4']['id']]],
+                'field'       => SetItemAccountAction::FIELD,
+                'lookup'      => ['table' => self::ACCOUNTS, 'filter' => ['account_level' => 4]],
+                'value'       => null,
+                'resolved'    => null,
+                'placeholder' => 'Vyber účet',
+            ],
+            $row['account']['choice'],
+        );
+        $this->assertArrayNotHasKey($this->prefix . 'I2', $rows, 'položka s účtem v tabulce není');
+        // Položky se starým účtem jdou před položkami bez něj.
+        $this->assertSame($this->prefix . 'I4', $table['rows'][0]['code']);
+
+        // Odkaz otevírá Položky jako tabulku s filtrem — týž počet.
+        $links = array_merge(...array_column(array_filter($blocks, static fn (array $block): bool => $block['type'] === 'actions'), 'items'));
+        $this->assertSame(
+            ['viewerId' => 'economy.items', 'filters' => ['account' => 'missing'], 'layout' => 'grid'],
+            array_column($links, 'target', 'id')['openItemsWithoutAccount'],
+        );
+        // Účty jsou hotové (zamčené) — upozornění na přestavbu není.
+        $this->assertSame([], array_filter($blocks, static fn (array $block): bool => $block['type'] === 'notice'));
+
+        // Dokud oblast Účty hotová není, karta na přestavbu upozorní a odkáže do mapy účtů.
+        (new AreaStore($this->db))->setLocked(self::ACC, false, self::USER);
+        $blocks = $this->accountsBody();
+        $notices = array_values(array_filter($blocks, static fn (array $block): bool => $block['type'] === 'notice'));
+        $this->assertSame('warning', $notices[0]['tone']);
+        $this->assertStringContainsString('nepřežije Přestavět z rozhodnutí', $notices[0]['text']);
+        (new AreaStore($this->db))->setLocked(self::ACC, true, self::USER);
+
+        // Stránka má kartu za kroky plánu a převod kvůli ní nedokončený není.
+        $page = $this->buildPage(null, $this->connectors(), true, $this->fills());
+        $ids = array_column($page['cards'], 'id');
+        $this->assertContains('itemAccounts', $ids);
+        $this->assertGreaterThan(array_search('items', $ids, true), array_search('itemAccounts', $ids, true));
+        $this->assertNotNull($this->conversionPage(null, $this->connectors(), $this->fills())->cardBody($this->pageContext(), 'itemAccounts'));
+
+        // Výběr účtu položku z karty odebere.
+        $this->assertSame(RecordActionResult::SUCCESS, $this->setAccount('I4', $this->accountId('518'))->level);
+        $this->assertSame($this->accountId('518'), $this->itemAccounts()['I4']);
+        $this->assertSame($others, ItemsWithoutAccount::count($this->db));
+        // Bez zbývajících položek je karta hotová (sdílený zdroj dat může mít cizí položky bez účtu — počet jde parametrem).
+        $done = $this->accountsCard()->card($this->converter()->status($this->source()), 0)?->toArray();
+        $this->assertSame(
+            ['success', 'Všechny účetní položky mají účet.', [['label' => 'Dokončeno', 'style' => 'success']], false],
+            [$done['tone'], $done['subtitle'], $done['badges'], $done['muted']],
+        );
+        if ($others === 0) {
+            $this->assertSame([['type' => 'text', 'text' => 'Všechny účetní položky mají účet.']], $this->accountsBody());
+        }
+    }
+
+    /** `setAccount` ukládá přes dokument položky: syntetický a archivovaný účet odmítne, jinou než účetní položku taky. */
+    public function testSetAccountRefusesASyntheticAndAnArchivedAccount(): void
+    {
+        $this->prepareItems();
+        $this->withoutDocuments();
+        $this->undecideAccount('518');
+        $this->assertTrue($this->convert()->isClean());
+
+        $account = fn (string $number, int $level, int $state): int => $this->db->insertRow(self::ACCOUNTS, [
+            'number' => $number, 'name' => 'Účet ' . $number, 'account_level' => $level,
+            'g1' => substr($number, 0, 1), 'g2' => substr($number, 0, 2), 'g3' => substr($number, 0, 3),
+            'docState' => $state, 'docStateMain' => $state === 40 ? 3 : 5,
+        ]);
+        $refused = function (string $itemKey, int $accountId): array {
+            try {
+                $this->setAccount($itemKey, $accountId);
+            } catch (RecordActionValidationException $e) {
+                return array_keys($e->fieldErrors());
+            }
+            $this->fail('akce účet přijala');
+        };
+
+        $this->assertSame([SetItemAccountAction::FIELD], $refused('I4', $account($this->prefix . 'S', 3, 40)), 'syntetický účet');
+        $this->assertSame([SetItemAccountAction::FIELD], $refused('I4', $account($this->prefix . 'Z', 4, 70)), 'archivovaný účet');
+        $this->assertSame([SetItemAccountAction::FIELD], $refused('I4', 0), 'bez účtu');
+        $this->assertNull($this->itemAccounts()['I4']);
+
+        // Služba účet nenese — akce se jí nenabízí a provedení odmítne.
+        $context = new RecordActionContext(self::ITEMS, $this->db, $this->config, $this->dsConfig, 'cs', userId: self::USER, isAdmin: false, tables: $this->tables);
+        $this->assertFalse((new SetItemAccountAction())->available(self::ITEMS, $this->items()['I1'], $context));
+        $this->assertTrue((new SetItemAccountAction())->available(self::ITEMS, $this->items()['I4'], $context));
+        $this->assertSame([RecordActionValidationException::FORM], $refused('I1', $this->accountId('501')), 'chyba akce, ne pole');
+        $this->assertNull($this->itemAccounts()['I1']);
+
+        // Aktivní analytický účet projde.
+        $this->assertSame(RecordActionResult::SUCCESS, $this->setAccount('I4', $account($this->prefix . 'N', 4, 40))->level);
+        $this->assertNotNull($this->itemAccounts()['I4']);
     }
 
     /** Výjimka je jen pro nerozhodnutý a nepřeváděný účet — jiný výsledek zůstává nálezem. */

@@ -34,8 +34,15 @@ final class NextStepNotice
      * @param bool $canFetch snímek jde načíst akcí z aplikace (zdroj je spárovaný a párování jde použít)
      * @return array<string, mixed> blok `notice`
      */
-    public function of(NextStep $step, ConversionStatus $status, ?AreaFocus $focus, bool $settingsArea, bool $canFetch, string $sourceKind): array
-    {
+    public function of(
+        NextStep $step,
+        ConversionStatus $status,
+        ?AreaFocus $focus,
+        bool $settingsArea,
+        bool $canFetch,
+        string $sourceKind,
+        int $itemsWithoutAccount = 0,
+    ): array {
         $area = ['step' => (string) $focus?->stepName, 'area' => (string) $focus?->areaName];
         $t = $this->texts;
 
@@ -79,7 +86,7 @@ final class NextStepNotice
             ],
             NextStep::Setup => [
                 'title' => $t->t('next.setup.title', 'Next step: choose what to convert'),
-                'text'  => $t->t('next.setup.text', 'Choose what you want to convert.'),
+                'text'  => $t->t('next.setup.text', 'The guide What to convert tells you what is converted, what Shipard fills in and what is left out — before anything is written.'),
             ],
             NextStep::SourceLocked => [
                 'title' => $t->t('next.sourceLocked.title', 'The import source is locked'),
@@ -168,7 +175,15 @@ final class NextStepNotice
             ],
             NextStep::Done => [
                 'title' => $t->t('next.done.title', 'The conversion is done'),
-                'text'  => $t->t('next.done.text', 'Every area that is converted is marked as done.'),
+                // Účty položek jdou doplnit i po dokončení — převod kvůli nim nedokončený není (#225 D9).
+                'text'  => $t->t('next.done.text', 'Every area that is converted is marked as done.')
+                    . ($itemsWithoutAccount > 0
+                        ? ' ' . $t->t(
+                            'next.done.itemAccounts',
+                            'The account is left to fill in for {count, plural, one {# accounting item} other {# accounting items}}. You can do it any time.',
+                            ['count' => $itemsWithoutAccount],
+                        )
+                        : ''),
             ],
         };
     }

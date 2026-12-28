@@ -42,21 +42,27 @@ test('druhy, které řeší hostitel sám, spouštěč nezná', () => {
 test('navCall: open_viewer z target i z plochých polí akce', () => {
   assert.deepEqual(
     navCall({ kind: 'open_viewer', target: { viewerId: 'docs.core.heads', recordId: 5, viewGroup: 'active', filters: { partner: 3 } } }),
-    { method: 'navigateToViewer', args: ['docs.core.heads', 5, 'active', { partner: 3 }] },
+    { method: 'navigateToViewer', args: ['docs.core.heads', 5, 'active', { partner: 3 }, null] },
   );
   assert.deepEqual(
     navCall({ kind: 'open_viewer', viewerId: 'economy.accbal.ledger', recordId: 9 }),
-    { method: 'navigateToViewer', args: ['economy.accbal.ledger', 9, null, null] },
+    { method: 'navigateToViewer', args: ['economy.accbal.ledger', 9, null, null, null] },
   );
   assert.deepEqual(
     navCall({ kind: 'open_viewer', target: { viewerId: 'base.persons.persons' } }),
-    { method: 'navigateToViewer', args: ['base.persons.persons', null, null, null] },
+    { method: 'navigateToViewer', args: ['base.persons.persons', null, null, null, null] },
   );
   // Plochá pole mají přednost — tak je četl detail záznamu.
   assert.deepEqual(
     navCall({ kind: 'open_viewer', viewerId: 'a.b.c', target: { viewerId: 'x.y.z', recordId: 2 } }).args,
-    ['a.b.c', 2, null, null],
+    ['a.b.c', 2, null, null, null],
   );
+  // Layout v cíli (#225 D9) — viewer se otevře jako tabulka; jiná hodnota než text se nebere.
+  assert.deepEqual(
+    navCall({ kind: 'open_viewer', target: { viewerId: 'economy.items.items', filters: { account: 'missing' }, layout: 'grid' } }).args,
+    ['economy.items.items', null, null, { account: 'missing' }, 'grid'],
+  );
+  assert.equal(navCall({ kind: 'open_viewer', target: { viewerId: 'a.b.c', layout: 3 } }).args[4], null);
 });
 
 test('navCall: panel, report a stránka', () => {
