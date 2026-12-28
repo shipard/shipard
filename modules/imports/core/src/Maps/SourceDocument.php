@@ -13,12 +13,14 @@ use Shipard\Module\Imports\Core\Areas\AreaLocks;
 use Shipard\Module\Imports\Core\Areas\AreaRuleException;
 use Shipard\Module\Imports\Core\Areas\AreaRuleTexts;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
+use Shipard\Module\Imports\Core\Areas\Scope\SourceScope;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 
 /**
  * Zdroj převodu uložený z formuláře (#185 D33, task U4): člověk tu volí
- * jediné — **první převáděný rok**. Dokument ho ověří proti rokům konektoru,
+ * jediné — **první převáděný rok**, a jen když se převádějí doklady
+ * (#225 D6; rozsah a používané období nastavuje `Areas\Scope`). Dokument ho ověří proti rokům konektoru,
  * dopočte začátek období (`convert_from`) a po uložení spustí obnovu map,
  * aby statistika i rozhodnutí odvozená z roku odpovídaly novému období.
  * Dokud je zamčená oblast, o jejíchž položkách rok rozhoduje, změnu odmítne.
@@ -44,6 +46,11 @@ class SourceDocument extends Document
         $year = trim((string) ($data['first_fiscal_year'] ?? ''));
         $data['first_fiscal_year'] = $year === '' ? null : $year;
         if ($year === (string) ($stored['first_fiscal_year'] ?? '')) {
+            return $result;
+        }
+        // První rok patří dokladům (#225 D6) — bez nich v rozsahu ho zdroj nemá.
+        if ($year !== '' && !SourceScope::ofSource($stored)->hasDocuments()) {
+            $result->addError('first_fiscal_year', 'První převáděný rok se volí jen s Doklady v rozsahu převodu.', 'scope_without_documents');
             return $result;
         }
         // Rok rozhoduje o položkách oblasti fiskálních roků (etapa 3b) —
@@ -82,6 +89,12 @@ class SourceDocument extends Document
             return;
         }
         $data['convert_from'] = $year === null ? null : $this->years($originalData)?->find((string) $year)?->dateBegin;
+        // Používané období nesmí začínat později než období dokladů (#225 D6)
+        // — pozdější začátek se posouvá s prvním rokem.
+        $scope = SourceScope::ofSource($originalData);
+        if ($scope->isChosen() && SourceScope::usageStartsTooLate($scope->usageFrom, $data['convert_from'])) {
+            $data['usage_from'] = $data['convert_from'];
+        }
         $data['updated'] = date('Y-m-d H:i:s');
         $this->periodChanged = true;
         $this->sourceCode = (string) $originalData['code'];

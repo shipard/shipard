@@ -8,6 +8,7 @@ use Shipard\Core\Settings\SettingsStore;
 use Shipard\Module\Imports\Core\Areas\AreaMode;
 use Shipard\Module\Imports\Core\Areas\AreaStore;
 use Shipard\Module\Imports\Core\Areas\ConversionDiscard;
+use Shipard\Module\Imports\Core\Areas\Scope\SourceScope;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Areas\DiscardPlan;
 use Shipard\Module\Imports\Core\Connector\MapDefinition;
@@ -137,7 +138,10 @@ class ConversionDiscardTest extends ImportMapsTestCase
         $decided = count(array_filter($areaRows, static fn (array $row): bool => AreaStore::modeOf($row) !== AreaMode::Undecided));
         $locked = count(array_filter($areaRows, AreaStore::isLocked(...)));
         $this->assertGreaterThan(0, $locked);
-        $this->assertSame([$decided, $locked, '2023'], [$plan->decidedAreas, $plan->lockedAreas, $plan->firstYear]);
+        $this->assertSame([$decided, $locked, '2023', null], [$plan->decidedAreas, $plan->lockedAreas, $plan->firstYear, $plan->scope]);
+        // Vybraný rozsah převodu je rozhodnutí také (#225 D6).
+        $this->registry->setScope($sourceId, ['persons', 'documents']);
+        $this->assertSame(['persons', 'documents'], $this->discard()->plan($sourceId)->scope);
         // Jen klíče plánu s hodnotou, v pořadí plánu: nerozhodnutý parametr ani klíč mimo plán tu nejsou.
         $this->assertSame(
             ['economy.fiscalYearStartMonth', 'economy.homeCurrency', 'economy.accountChart', 'economy.accountChartSeed'],
@@ -175,13 +179,15 @@ class ConversionDiscardTest extends ImportMapsTestCase
         $sourceId = $this->sourceId();
         $snapshot = $this->activeSnapshot($this->code);
         $before = $this->mapRows($sourceId);
+        $this->registry->setScope($sourceId, ['persons', 'documents']);
+        $this->registry->setUsageFrom($sourceId, '2022-01-01');
         $plan = $this->discard()->plan($sourceId);
 
         $result = $this->discard()->execute($sourceId, $plan);
 
-        $this->assertSame([$before['maps'], $before['entries'], 2, true, 4], [$result->maps, $result->entries, $result->aiProposals, $result->firstYearCleared, $result->settings]);
+        $this->assertSame([$before['maps'], $before['entries'], 2, true, 4, true], [$result->maps, $result->entries, $result->aiProposals, $result->firstYearCleared, $result->settings, $result->scopeCleared]);
         $this->assertSame(
-            "Discarded: {$before['maps']} map(s) with {$before['entries']} entries (2 AI proposals), {$result->areas} area(s) reset, first year cleared, 4 setting(s) cleared.",
+            "Discarded: {$before['maps']} map(s) with {$before['entries']} entries (2 AI proposals), {$result->areas} area(s) reset, first year cleared, scope cleared, 4 setting(s) cleared.",
             $result->summary(),
         );
 
@@ -201,9 +207,10 @@ class ConversionDiscardTest extends ImportMapsTestCase
             }
         }
 
-        // První rok zrušený; zdroj dál otevřený a jeho snímek aktivní.
+        // První rok, rozsah i používané období zrušené; zdroj dál otevřený a jeho snímek aktivní.
         $source = $this->sourceById($sourceId);
         $this->assertSame([null, null, 'open'], [$source['first_fiscal_year'], $source['convert_from'], $source['state']]);
+        $this->assertSame([null, null], [$source['scope'], $source['usage_from']]);
         $this->assertSame($snapshot['id'], $this->activeSnapshot($this->code)['id']);
 
         // Parametry plánu smazané, klíč mimo plán zůstal.
@@ -215,7 +222,7 @@ class ConversionDiscardTest extends ImportMapsTestCase
 
         // Druhé zahození nemá co dělat.
         $again = $this->discard()->execute($sourceId, $this->discard()->plan($sourceId));
-        $this->assertSame([0, 0, 0, false, 0], [$again->maps, $again->entries, $again->aiProposals, $again->firstYearCleared, $again->settings]);
+        $this->assertSame([0, 0, 0, false, 0, false], [$again->maps, $again->entries, $again->aiProposals, $again->firstYearCleared, $again->settings, $again->scopeCleared]);
         $this->assertSame("Discarded: 0 map(s) with 0 entries (0 AI proposals), {$again->areas} area(s) reset, 0 setting(s) cleared.", $again->summary());
     }
 
@@ -224,6 +231,8 @@ class ConversionDiscardTest extends ImportMapsTestCase
         $this->prepare();
         $sourceId = $this->sourceId();
         $before = $this->mapRows($sourceId);
+        $this->registry->setScope($sourceId, ['persons']);
+        $this->registry->setUsageFrom($sourceId, '2022-01-01');
         $plan = $this->discard()->plan($sourceId);
         $throwing = new class ($this->db) extends SettingsStore {
             public function delete(string $key): void
@@ -243,6 +252,8 @@ class ConversionDiscardTest extends ImportMapsTestCase
         $this->assertSame($before, $this->mapRows($sourceId));
         $this->assertSame($plan->approved, $this->discard()->plan($sourceId)->approved);
         $this->assertSame('2023', $this->sourceById($sourceId)['first_fiscal_year']);
+        $this->assertSame(['persons'], $this->discard()->plan($sourceId)->scope);
+        $this->assertSame('2022-01-01', SourceScope::ofSource($this->sourceById($sourceId))->usageFrom);
         $this->assertGreaterThan(0, $this->discard()->plan($sourceId)->lockedAreas);
     }
 

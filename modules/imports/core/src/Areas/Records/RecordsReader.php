@@ -74,7 +74,7 @@ final class RecordsReader
         $raw = null;
         try {
             $raw = RawSnapshotReader::forSource($this->db, $this->dsConfig, (string) $source['code']);
-            $groups = $connector->recordGroups($area->id, $raw, ImportPeriod::ofSource($source, $raw->snapshotAt()));
+            $groups = $connector->recordGroups($area->id, $raw, ImportPeriod::ofRecords($source, $raw->snapshotAt()));
         } catch (RawSnapshotUnavailable $e) {
             return RecordsRead::failed(RecordsRead::UNAVAILABLE, $e->getMessage());
         } catch (\Throwable $e) {

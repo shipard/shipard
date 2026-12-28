@@ -14,6 +14,7 @@ use Shipard\Core\RecordAction\RecordActionResult;
 use Shipard\Core\RecordAction\RecordActionValidationException;
 use Shipard\Module\Imports\Core\Areas\AreaRuleException;
 use Shipard\Module\Imports\Core\Areas\AreaRuleTexts;
+use Shipard\Module\Imports\Core\Areas\Scope\SourceScope;
 use Shipard\Module\Imports\Core\Connector\ConnectorMissing;
 use Shipard\Module\Imports\Core\Maps\MapKeyCollision;
 use Shipard\Module\Imports\Core\Maps\SourceSetup;
@@ -39,7 +40,9 @@ class SetupAction extends ImportActionBase
 
     public function available(string $table, array $record, RecordActionContext $context): bool
     {
-        return $this->connectors($context)->has((string) ($record['source_kind'] ?? ''))
+        // První rok patří dokladům (#225 D6) — zdroj s vybraným rozsahem bez nich ho nevolí.
+        return SourceScope::ofSource($record)->hasDocuments()
+            && $this->connectors($context)->has((string) ($record['source_kind'] ?? ''))
             && (new RawRegistry($context->db))->activeSnapshot((int) ($record['id'] ?? 0)) !== null;
     }
 
@@ -77,7 +80,7 @@ class SetupAction extends ImportActionBase
         return new RecordActionDescriptor(
             self::text($context, 'setup.label', 'Initial setup'),
             // Hlavní tlačítko, dokud je úvodní nastavení dalším krokem.
-            ($record['convert_from'] ?? null) === null ? RecordActionDescriptor::PRIMARY : RecordActionDescriptor::SECONDARY,
+            SourceScope::ofSource($record)->isSet() ? RecordActionDescriptor::SECONDARY : RecordActionDescriptor::PRIMARY,
             dialog: new RecordActionDialog(
                 self::text($context, 'setup.title', 'Initial setup of the conversion'),
                 $fields,

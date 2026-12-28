@@ -9,6 +9,7 @@ use Shipard\Core\RecordAction\RecordActionDescriptor;
 use Shipard\Core\RecordAction\RecordActionInput;
 use Shipard\Core\RecordAction\RecordActionResult;
 use Shipard\Core\RecordAction\RecordActionValidationException;
+use Shipard\Module\Imports\Core\Areas\Scope\SourceScope;
 use Shipard\Module\Imports\Core\Connector\ConnectorMissing;
 use Shipard\Module\Imports\Core\Maps\MapKeyCollision;
 use Shipard\Module\Imports\Core\Maps\MapRefresher;
@@ -32,8 +33,8 @@ class RefreshMapsAction extends ImportActionBase
     {
         return new RecordActionDescriptor(
             self::text($context, 'refresh.label', 'Refresh maps'),
-            // Bez prvního roku je dalším krokem úvodní nastavení — to mapy obnoví samo.
-            ($record['convert_from'] ?? null) === null ? RecordActionDescriptor::SECONDARY : RecordActionDescriptor::PRIMARY,
+            // Bez úvodního nastavení je dalším krokem ono — to mapy obnoví samo.
+            SourceScope::ofSource($record)->isSet() ? RecordActionDescriptor::PRIMARY : RecordActionDescriptor::SECONDARY,
         );
     }
 

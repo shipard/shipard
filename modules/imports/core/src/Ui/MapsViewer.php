@@ -7,6 +7,7 @@ namespace Shipard\Module\Imports\Core\Ui;
 use Shipard\Core\Database\SearchCondition;
 use Shipard\Core\Viewer\Detail\DetailHeader;
 use Shipard\Core\Viewer\ViewerFilter;
+use Shipard\Module\Imports\Core\Areas\Scope\SourceScope;
 use Shipard\Module\Imports\Core\Maps\EntryState;
 use Shipard\Module\Imports\Core\Maps\MapStore;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
@@ -19,7 +20,7 @@ use Shipard\Module\Imports\Core\Raw\RawRegistry;
 class MapsViewer extends ImportsViewerBase
 {
     private const string SELECT = 'SELECT m.*, s.`code` AS `source_code`, s.`name` AS `source_name`,'
-        . ' s.`source_kind`, s.`convert_from`,'
+        . ' s.`source_kind`, s.`convert_from`, s.`scope`, s.`usage_from`,'
         . ' (SELECT COUNT(*) FROM `' . MapStore::ENTRIES . '` e WHERE e.`map` = m.`id`) AS `cnt_total`,'
         . ' (SELECT COUNT(*) FROM `' . MapStore::ENTRIES . '` e WHERE e.`map` = m.`id` AND e.`state` = \'unmapped\') AS `cnt_unmapped`,'
         . ' (SELECT COUNT(*) FROM `' . MapStore::ENTRIES . '` e WHERE e.`map` = m.`id` AND e.`state` = \'proposed\') AS `cnt_proposed`,'
@@ -172,10 +173,11 @@ class MapsViewer extends ImportsViewerBase
                 'The connector of the source does not define this map any more — it cannot be refreshed.',
             )];
         }
-        if ($record['refreshed_at'] !== null && $periodFrom !== self::day($record['convert_from'] ?? null)) {
+        // Statistika map běží nad používaným obdobím zdroje (#225 D6).
+        if ($record['refreshed_at'] !== null && $periodFrom !== SourceScope::ofSource($record)->usageStart()) {
             $notices[] = ['type' => 'notice', 'tone' => 'warning', 'text' => $this->text(
                 'notice.stalePeriod',
-                'The maps hold statistics of a different period than the first converted year gives — refresh the maps.',
+                'The maps hold statistics of a different period than the setup of the conversion gives — refresh the maps.',
             )];
         }
         if ($notices !== []) {

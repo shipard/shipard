@@ -1063,14 +1063,14 @@
     // Co se zahodí — první poznámka dialogu, s počty z plánu zahození
     // (`Areas\ConversionDiscard::plan()`); bez počtů, když plán nejde sestavit.
     "startOver.notice.discard": {
-        "name": "All decisions of the conversion will be discarded: approved entries of the maps: {approved}, AI proposals: {aiProposals}, modes of areas: {decidedAreas}, Done marks: {lockedAreas}, the first converted year and parameters of Settings from the settings areas: {settings}.",
-        "name:cs": "Zahodí se všechna rozhodnutí převodu: schválených položek map: {approved}, návrhů AI: {aiProposals}, způsobů oblastí: {decidedAreas}, označení Hotovo: {lockedAreas}, první převáděný rok a parametrů Nastavení z oblastí nastavení: {settings}.",
-        "name:en": "All decisions of the conversion will be discarded: approved entries of the maps: {approved}, AI proposals: {aiProposals}, modes of areas: {decidedAreas}, Done marks: {lockedAreas}, the first converted year and parameters of Settings from the settings areas: {settings}."
+        "name": "All decisions of the conversion will be discarded: approved entries of the maps: {approved}, AI proposals: {aiProposals}, modes of areas: {decidedAreas}, Done marks: {lockedAreas}, the scope of the conversion with the first converted year and parameters of Settings from the settings areas: {settings}.",
+        "name:cs": "Zahodí se všechna rozhodnutí převodu: schválených položek map: {approved}, návrhů AI: {aiProposals}, způsobů oblastí: {decidedAreas}, označení Hotovo: {lockedAreas}, rozsah převodu s prvním převáděným rokem a parametrů Nastavení z oblastí nastavení: {settings}.",
+        "name:en": "All decisions of the conversion will be discarded: approved entries of the maps: {approved}, AI proposals: {aiProposals}, modes of areas: {decidedAreas}, Done marks: {lockedAreas}, the scope of the conversion with the first converted year and parameters of Settings from the settings areas: {settings}."
     },
     "startOver.notice.discardPlain": {
-        "name": "All decisions of the conversion will be discarded: the approved entries of the maps, the AI proposals, the modes of the areas, the Done marks, the first converted year and the parameters of Settings from the settings areas.",
-        "name:cs": "Zahodí se všechna rozhodnutí převodu: schválené položky map, návrhy AI, způsoby oblastí, označení Hotovo, první převáděný rok a parametry Nastavení z oblastí nastavení.",
-        "name:en": "All decisions of the conversion will be discarded: the approved entries of the maps, the AI proposals, the modes of the areas, the Done marks, the first converted year and the parameters of Settings from the settings areas."
+        "name": "All decisions of the conversion will be discarded: the approved entries of the maps, the AI proposals, the modes of the areas, the Done marks, the scope of the conversion with the first converted year and the parameters of Settings from the settings areas.",
+        "name:cs": "Zahodí se všechna rozhodnutí převodu: schválené položky map, návrhy AI, způsoby oblastí, označení Hotovo, rozsah převodu s prvním převáděným rokem a parametry Nastavení z oblastí nastavení.",
+        "name:en": "All decisions of the conversion will be discarded: the approved entries of the maps, the AI proposals, the modes of the areas, the Done marks, the scope of the conversion with the first converted year and the parameters of Settings from the settings areas."
     },
     // Jen když nějaké návrhy AI jsou (D149).
     "startOver.notice.ai": {

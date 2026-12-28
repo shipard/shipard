@@ -298,7 +298,7 @@ class StartOverJobTest extends ImportMapsTestCase
 
         $this->assertStringContainsString("Start the conversion of import source {$this->code} from the beginning:", $display);
         $this->assertStringContainsString("discards the decisions of the conversion: {$before['maps']} map(s) with {$before['entries']} entries (", $display);
-        $this->assertStringContainsString('the first converted year (2023), 4 setting(s) of the conversion plan', $display);
+        $this->assertStringContainsString('no scope of the conversion is chosen, the first converted year (2023), 4 setting(s) of the conversion plan', $display);
         $this->assertStringContainsString('drops 2 table(s)', $display);
         $this->assertStringContainsString('the conversion then starts with the initial setup', $display);
         $this->assertStringContainsString('Start from the beginning complete.', $display);

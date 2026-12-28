@@ -28,6 +28,7 @@ use Shipard\Module\Imports\Core\Areas\AreaReset;
 use Shipard\Module\Imports\Core\Areas\AreaState;
 use Shipard\Module\Imports\Core\Areas\AreaStore;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
+use Shipard\Module\Imports\Core\Areas\Scope\SourceScope;
 use Shipard\Module\Imports\Core\Areas\Standard\AccountChartFill;
 use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
 use Shipard\Module\Imports\Core\Areas\StepState;
@@ -423,6 +424,9 @@ class RebuildJobTest extends ImportMapsTestCase
         $this->convertedAndLocked();
         $this->assertSame([4, 2], $this->convertedCounts());
         $config = $this->config();
+        // Rozsah převodu a používané období jsou rozhodnutí — přestavba je nechává (#225 D6).
+        $this->registry->setScope($this->sourceId, ['documents', 'costCenters']);
+        $this->registry->setUsageFrom($this->sourceId, '2023-01-01');
 
         // `--no-convert`: fáze se vynechá, cíl zůstane prázdný a oblasti čekají na Převést.
         $this->dropConverted();
@@ -454,6 +458,8 @@ class RebuildJobTest extends ImportMapsTestCase
         $this->assertStringContainsString('Converting the areas of source', $display);
         $this->assertSame([4, 2], $this->convertedCounts());
         $this->assertTrue(self::doneUpToRecords($this->converter()->status($this->sourceRow($this->code))));
+        $scope = SourceScope::ofSource($this->sourceRow($this->code));
+        $this->assertSame([['documents', 'costCenters'], '2023-01-01', '2023-01-01'], [$scope->choices, $scope->usageFrom, $scope->convertFrom]);
     }
 
     /**

@@ -87,13 +87,14 @@ class ImportStartOverCommand extends ConversionResetCommand
         $discard = $this->discardPlan ?? throw new \LogicException('the discard plan is prepared before the report');
         $output->writeln("Start the conversion of import source {$code} from the beginning:");
         $output->writeln(sprintf(
-            '  discards the decisions of the conversion: %d map(s) with %d entries (%d approved, %d AI proposals), the modes of %d area(s) and %d Done mark(s), %s, %d setting(s) of the conversion plan',
+            '  discards the decisions of the conversion: %d map(s) with %d entries (%d approved, %d AI proposals), the modes of %d area(s) and %d Done mark(s), %s, %s, %d setting(s) of the conversion plan',
             $discard->maps,
             $discard->entries,
             $discard->approved,
             $discard->aiProposals,
             $discard->decidedAreas,
             $discard->lockedAreas,
+            $discard->scope === null ? 'no scope of the conversion is chosen' : 'the scope of the conversion (' . ($discard->scope === [] ? 'no choice' : implode(', ', $discard->scope)) . ')',
             $discard->firstYear === null ? 'no first converted year is chosen' : "the first converted year ({$discard->firstYear})",
             count($discard->settings),
         ));

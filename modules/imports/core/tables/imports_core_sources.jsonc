@@ -11,7 +11,10 @@
     //
     // Řádky zakládá a stav mění jen `Raw\RawRegistry`. Člověk tu nastavuje
     // jediné: **první převáděný rok** (#185 D33, task U4) — formulář zdroje,
-    // `Maps\SourceDocument` dopočte `convert_from`.
+    // `Maps\SourceDocument` dopočte `convert_from`. První rok a `convert_from`
+    // platí jen pro doklady a fiskální roky; co se převádí, říká `scope`,
+    // a od kdy se osoby a položky berou jako používané, `usage_from`
+    // (#225 D6) — obojí zapisuje jen `RawRegistry`.
     //
     // V `keepOnReset`: evidence přežívá `ds-reset` stejně jako surové
     // databáze a `raw/`, které popisuje.
@@ -127,6 +130,32 @@
             "name": "Converted from",
             "name:cs": "Převádí se od",
             "name:en": "Converted from",
+            "type": "date",
+            "nullable": true,
+            "system": true
+        },
+        {
+            // Rozsah převodu (#225 D2, D8): JSON seznam vybraných voleb
+            // a doplňků plánu. `NULL` = rozsah nikdo nevybral — zdroj se
+            // chová jako před zavedením rozsahu (v rozsahu je celý plán).
+            // Čte jen `Areas\Scope\SourceScope`.
+            "id": "scope",
+            "name": "Conversion scope",
+            "name:cs": "Rozsah převodu",
+            "name:en": "Conversion scope",
+            "type": "json",
+            "nullable": true,
+            "system": true
+        },
+        {
+            // Začátek roku, od kterého se osoby a položky berou jako
+            // používané (#225 D6); `NULL` = celá historie. Čte se jen
+            // u zdroje s vybraným rozsahem — bez něj používané období
+            // začíná `convert_from`.
+            "id": "usage_from",
+            "name": "Used from",
+            "name:cs": "Používané od",
+            "name:en": "Used from",
             "type": "date",
             "nullable": true,
             "system": true

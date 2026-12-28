@@ -293,6 +293,41 @@ class MapRefreshTest extends ImportMapsTestCase
         $this->assertSame('proposed/skip/-/unused', $this->decisions(self::BA)['Z']);
     }
 
+    /**
+     * Zdroj s vybraným rozsahem (#225 D6): statistika a návrhy map běží nad
+     * **používaným obdobím** (`usage_from`), ne nad prvním převáděným rokem.
+     */
+    public function testUsagePeriodOfAScopedSourceGivesTheStatistics(): void
+    {
+        $this->loadSnapshot();
+        $sourceId = (int) $this->sourceRow($this->code)['id'];
+        $this->db->updateWhere(RawRegistry::SOURCES, ['first_fiscal_year' => '2024', 'convert_from' => '2024-01-01'], '[id] = %i', $sourceId);
+        $this->registry->setScope($sourceId, ['persons', 'documents']);
+        $this->registry->setUsageFrom($sourceId, '2023-01-01');
+
+        // Doklady od roku 2024, používané od roku 2023 — statistika jako s prvním rokem 2023.
+        $result = $this->refresher()->refresh($this->code);
+        $this->assertSame('2023-01-01', $result->periodFrom);
+        $this->assertSame('2023-01-01', substr((string) $this->map(self::CC)['period_from'], 0, 10));
+        $entries = $this->entries(self::CC);
+        $this->assertSame([1, 1, 0, 0], array_map('intval', array_column($entries, 'used_in_period')));
+        $this->assertSame('proposed/skip/-/unused', $this->decisions(self::CC)['C']);
+        $this->assertEquals(['count' => 2, 'countTotal' => 3, 'amount' => 5500.0, 'firstUse' => '2023-02-14', 'lastUse' => '2024-01-15', 'lastUseTotal' => '2024-01-15'], $entries['A']['stats']);
+
+        // Používané za celou historii: i hodnota z roku 2022 je použitá.
+        $this->registry->setUsageFrom($sourceId, null);
+        $result = $this->refresher()->refresh($this->code);
+        $this->assertNull($result->periodFrom);
+        $this->assertNull($this->map(self::CC)['period_from']);
+        $this->assertSame([1, 1, 1, 0], array_map('intval', array_column($this->entries(self::CC), 'used_in_period')));
+        $this->assertSame('proposed/create/-/create', $this->decisions(self::CC)['C']);
+
+        // Bez dokladů v rozsahu první rok nic neřídí — období dává jen `usage_from`.
+        $this->registry->setScope($sourceId, ['persons']);
+        $this->registry->setUsageFrom($sourceId, '2023-01-01');
+        $this->assertSame('2023-01-01', $this->refresher()->refresh($this->code)->periodFrom);
+    }
+
     /** Závislé záznamy hodnoty (#185 etapa 3b): měsíce jdou do položky roku, neúplný rok je blokovaný. */
     public function testFiscalYearsCarryTheirMonthsAndAnIncompleteYearIsBlocked(): void
     {

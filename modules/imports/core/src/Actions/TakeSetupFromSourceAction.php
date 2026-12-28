@@ -17,6 +17,7 @@ use Shipard\Module\Imports\Core\Areas\AreaStatus;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Areas\ConvertTelling;
 use Shipard\Module\Imports\Core\Areas\PlanArea;
+use Shipard\Module\Imports\Core\Areas\Scope\SourceScope;
 use Shipard\Module\Imports\Core\Areas\SetupFromSource;
 use Shipard\Module\Imports\Core\Maps\MapStore;
 use Shipard\Module\Imports\Core\Raw\SourceState;
@@ -161,7 +162,8 @@ class TakeSetupFromSourceAction extends PlanActionBase
     /** @param array<string, mixed> $source */
     private static function yearChosen(array $source): bool
     {
-        return ($source['convert_from'] ?? null) !== null;
+        // Rozsah vybraný a s doklady i první rok (#225 D6); bez vybraného rozsahu první rok.
+        return SourceScope::ofSource($source)->isSet();
     }
 
     private function stepName(RecordActionContext $context): string

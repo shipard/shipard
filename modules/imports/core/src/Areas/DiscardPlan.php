@@ -20,6 +20,7 @@ final readonly class DiscardPlan
      * @param int $lockedAreas oblasti označené Hotovo
      * @param string|null $firstYear první převáděný rok (klíč roku ve zdroji); `null` = nezvolený
      * @param list<string> $settings klíče Nastavení z oblastí plánu, které mají hodnotu
+     * @param list<string>|null $scope vybraný rozsah převodu (volby a doplňky plánu, #225); `null` = nikdo nevybral
      */
     public function __construct(
         public int $maps,
@@ -30,6 +31,7 @@ final readonly class DiscardPlan
         public int $lockedAreas,
         public ?string $firstYear,
         public array $settings,
+        public ?array $scope = null,
     ) {
     }
 }

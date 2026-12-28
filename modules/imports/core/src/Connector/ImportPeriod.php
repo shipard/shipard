@@ -4,10 +4,15 @@ declare(strict_types=1);
 
 namespace Shipard\Module\Imports\Core\Connector;
 
+use Shipard\Module\Imports\Core\Areas\Scope\SourceScope;
+
 /**
- * Převáděné období (#185 D33, D34, task U2): od začátku prvního převáděného
- * roku do konce snímku. Bez zvoleného roku (`from === null`) celá historie.
- * Statistika hodnot map se počítá v něm.
+ * Převáděné období (#185 D33, D34, task U2): od začátku roku do konce
+ * snímku. Bez začátku (`from === null`) celá historie.
+ *
+ * Zdroj převodu má období dvě (#225 D6): **používané** ({@see ofUsage()} —
+ * statistika a návrhy map) a **záznamů** ({@see ofRecords()} — doklady).
+ * Konektor dostává vždy jedno z nich a rozdíl neřeší.
  */
 final readonly class ImportPeriod
 {
@@ -34,19 +39,31 @@ final readonly class ImportPeriod
     }
 
     /**
-     * Převáděné období zdroje převodu nad snímkem: od začátku jeho prvního
-     * převáděného roku (`convert_from`) do času snímku. Jediné místo, kde se
-     * z řádku zdroje období skládá — mapy i návrhy parametrů ho mají stejné.
+     * **Používané období** zdroje převodu nad snímkem (#225 D6): od začátku
+     * roku, od kterého se osoby a položky berou jako používané
+     * (`usage_from`), do času snímku — statistika a návrhy map, návrhy
+     * způsobu oblastí. U zdroje bez vybraného rozsahu od začátku prvního
+     * převáděného roku, jako dřív.
      *
      * @param array<string, mixed> $source řádek zdroje převodu
      */
-    public static function ofSource(array $source, string $snapshotAt): self
+    public static function ofUsage(array $source, string $snapshotAt): self
     {
-        $from = $source['convert_from'] ?? null;
-        if ($from instanceof \DateTimeInterface) {
-            $from = $from->format('Y-m-d');
-        }
-        return self::until(is_string($from) ? $from : null, $snapshotAt);
+        return self::until(SourceScope::ofSource($source)->usageStart(), $snapshotAt);
+    }
+
+    /**
+     * **Období záznamů** zdroje převodu nad snímkem (#225 D6): od začátku
+     * prvního převáděného roku (`convert_from`) do času snímku — doklady
+     * a návrhy parametrů. Když se doklady nepřevádějí, používané období.
+     *
+     * Z řádku zdroje se období skládá jen tady a v {@see ofUsage()}.
+     *
+     * @param array<string, mixed> $source řádek zdroje převodu
+     */
+    public static function ofRecords(array $source, string $snapshotAt): self
+    {
+        return self::until(SourceScope::ofSource($source)->recordsStart(), $snapshotAt);
     }
 
     public function isWholeHistory(): bool

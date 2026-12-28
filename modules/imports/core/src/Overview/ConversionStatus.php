@@ -7,6 +7,7 @@ namespace Shipard\Module\Imports\Core\Overview;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Module\Imports\Core\Areas\AreaFocus;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
+use Shipard\Module\Imports\Core\Areas\Scope\SourceScope;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Connector\PlanScope;
 use Shipard\Module\Imports\Core\Jobs\Job;
@@ -75,13 +76,16 @@ final readonly class ConversionStatus
         $maps = $store->mapsOf($sourceId);
         $counts = $store->entryCounts($sourceId);
 
-        $convertFrom = self::day($source['convert_from'] ?? null);
+        // Mapy jsou spočítané za používané období (#225 D6) — u zdroje bez
+        // vybraného rozsahu od prvního převáděného roku.
+        $scope = SourceScope::ofSource($source);
+        $usageFrom = $scope->usageStart();
         $loadedAt = self::stamp($snapshot['loaded_at'] ?? null);
         $stale = [];
         $byKey = [];
         foreach ($maps as $map) {
             $byKey[(string) $map['map_id']] = $map;
-            if (self::isStale($map, $convertFrom, $loadedAt)) {
+            if (self::isStale($map, $usageFrom, $loadedAt)) {
                 $stale[] = (int) $map['id'];
             }
         }
@@ -143,7 +147,7 @@ final readonly class ConversionStatus
                 hasSnapshot: $snapshot !== null,
                 hasConnector: $connectors->has($kind),
                 redacted: $snapshot !== null && ($snapshot['redacted'] ?? null) !== null,
-                yearChosen: $convertFrom !== null,
+                yearChosen: $scope->isSet(),
                 mapsCurrent: $mapsCurrent,
                 unmapped: $unmapped,
                 proposed: $proposed,
@@ -191,10 +195,10 @@ final readonly class ConversionStatus
     }
 
     /** @param array<string, mixed> $map */
-    private static function isStale(array $map, ?string $convertFrom, ?int $snapshotLoadedAt): bool
+    private static function isStale(array $map, ?string $usageFrom, ?int $snapshotLoadedAt): bool
     {
         $refreshedAt = self::stamp($map['refreshed_at'] ?? null);
-        if ($refreshedAt === null || self::day($map['period_from'] ?? null) !== $convertFrom) {
+        if ($refreshedAt === null || self::day($map['period_from'] ?? null) !== $usageFrom) {
             return true;
         }
         return $snapshotLoadedAt !== null && $refreshedAt < $snapshotLoadedAt;

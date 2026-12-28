@@ -48,12 +48,12 @@ class StartOverAction extends ConversionResetActionBase
                 ? self::text(
                     $context,
                     'startOver.notice.discardPlain',
-                    'All decisions of the conversion will be discarded: the approved entries of the maps, the AI proposals, the modes of the areas, the Done marks, the first converted year and the parameters of Settings from the settings areas.',
+                    'All decisions of the conversion will be discarded: the approved entries of the maps, the AI proposals, the modes of the areas, the Done marks, the scope of the conversion with the first converted year and the parameters of Settings from the settings areas.',
                 )
                 : self::text(
                     $context,
                     'startOver.notice.discard',
-                    'All decisions of the conversion will be discarded: approved entries of the maps: {approved}, AI proposals: {aiProposals}, modes of areas: {decidedAreas}, Done marks: {lockedAreas}, the first converted year and parameters of Settings from the settings areas: {settings}.',
+                    'All decisions of the conversion will be discarded: approved entries of the maps: {approved}, AI proposals: {aiProposals}, modes of areas: {decidedAreas}, Done marks: {lockedAreas}, the scope of the conversion with the first converted year and parameters of Settings from the settings areas: {settings}.',
                     [
                         'approved' => $discard->approved,
                         'aiProposals' => $discard->aiProposals,

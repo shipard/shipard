@@ -7,6 +7,7 @@ namespace Shipard\Module\Imports\Core\Areas;
 use Shipard\Core\Database\DataSourceConnection;
 use Shipard\Core\Database\NestedTransaction;
 use Shipard\Core\Settings\SettingsStore;
+use Shipard\Module\Imports\Core\Areas\Scope\SourceScope;
 use Shipard\Module\Imports\Core\Maps\MapStore;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Raw\SourceState;
@@ -22,6 +23,8 @@ use Shipard\Module\Imports\Core\Raw\SourceState;
  *   a nálezy ({@see AreaStore::resetAll()}; nejvýš jeden otevřený zdroj,
  *   D75, proto všechny řádky),
  * - první převáděný rok zdroje ({@see RawRegistry::clearFirstYear()}),
+ * - rozsah převodu a začátek používaného období ({@see RawRegistry::clearScope()},
+ *   #225 D6) — zdroj je zase ve stavu „rozsah nikdo nevybral“,
  * - parametry Nastavení, které plán převádí oblastmi `settings` a nastavuje
  *   podle způsobu (`modeParameters`) — jen ty, které mají hodnotu.
  *
@@ -67,6 +70,7 @@ final class ConversionDiscard
             $areas['locked'],
             self::firstYearOf($source),
             $this->presentSettings(),
+            SourceScope::ofSource($source)->choices,
         );
     }
 
@@ -87,6 +91,8 @@ final class ConversionDiscard
             $deleted = $this->maps->deleteMapsOf($sourceId);
             $areas = $this->areas->resetAll();
             $this->registry->clearFirstYear($sourceId);
+            // Rozsah převodu a používané období (#225 D6) jsou rozhodnutí také.
+            $this->registry->clearScope($sourceId);
             $cleared = 0;
             foreach ($this->settings->getMany($plan->settings) as $key => $value) {
                 if ($value !== null) {
@@ -94,7 +100,15 @@ final class ConversionDiscard
                 }
                 $this->settings->delete((string) $key);
             }
-            return new DiscardResult($deleted['maps'], $deleted['entries'], $counts['aiProposals'], $areas, self::firstYearOf($source) !== null, $cleared);
+            return new DiscardResult(
+                $deleted['maps'],
+                $deleted['entries'],
+                $counts['aiProposals'],
+                $areas,
+                self::firstYearOf($source) !== null,
+                $cleared,
+                SourceScope::ofSource($source)->isChosen(),
+            );
         });
     }
 

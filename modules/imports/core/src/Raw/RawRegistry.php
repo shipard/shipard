@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Shipard\Module\Imports\Core\Raw;
 
 use Shipard\Core\Database\DataSourceConnection;
+use Shipard\Module\Imports\Core\Areas\Scope\SourceScope;
 use Shipard\Module\Imports\Core\Raw\Package\PackageManifest;
 
 /**
@@ -117,6 +118,51 @@ final class RawRegistry
         $this->db->updateWhere(
             self::SOURCES,
             ['first_fiscal_year' => null, 'convert_from' => null, 'updated' => new \DateTimeImmutable()],
+            '[id] = %i',
+            $sourceId,
+        );
+    }
+
+    /**
+     * Rozsah převodu (#225 D2, D8): vybrané volby a doplňky plánu. Prázdný
+     * seznam je vybraný rozsah bez voleb, ne „nikdo nevybral“ — to vrací
+     * jen {@see clearScope()}.
+     *
+     * @param list<string> $choices
+     */
+    public function setScope(int $sourceId, array $choices): void
+    {
+        $this->db->updateWhere(
+            self::SOURCES,
+            ['scope' => SourceScope::encode($choices), 'updated' => new \DateTimeImmutable()],
+            '[id] = %i',
+            $sourceId,
+        );
+    }
+
+    /**
+     * Začátek roku, od kterého se osoby a položky berou jako používané
+     * (#225 D6); `null` = celá historie. Čte se jen s vybraným rozsahem.
+     */
+    public function setUsageFrom(int $sourceId, ?string $usageFrom): void
+    {
+        $this->db->updateWhere(
+            self::SOURCES,
+            ['usage_from' => $usageFrom, 'updated' => new \DateTimeImmutable()],
+            '[id] = %i',
+            $sourceId,
+        );
+    }
+
+    /**
+     * Zruší rozsah převodu i používané období (Začít od začátku) — zdroj je
+     * zase ve stavu „rozsah nikdo nevybral“.
+     */
+    public function clearScope(int $sourceId): void
+    {
+        $this->db->updateWhere(
+            self::SOURCES,
+            ['scope' => null, 'usage_from' => null, 'updated' => new \DateTimeImmutable()],
             '[id] = %i',
             $sourceId,
         );

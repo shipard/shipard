@@ -202,7 +202,7 @@ class StartOverActionTest extends TestCase
         $this->assertSame(['notice', 'notice', 'notice', 'notice', 'notice', 'checkbox'], array_column($fields, 'type'));
 
         $this->assertSame(
-            'All decisions of the conversion will be discarded: approved entries of the maps: 12, AI proposals: 5, modes of areas: 9, Done marks: 3, the first converted year and parameters of Settings from the settings areas: 2.',
+            'All decisions of the conversion will be discarded: approved entries of the maps: 12, AI proposals: 5, modes of areas: 9, Done marks: 3, the scope of the conversion with the first converted year and parameters of Settings from the settings areas: 2.',
             $fields[0]['text'],
         );
         $this->assertSame('The AI proposals are discarded too — creating them cost money.', $fields[1]['text']);
@@ -241,7 +241,7 @@ class StartOverActionTest extends TestCase
         $fields = $this->fields();
         $this->assertSame(['discard', 'delete', 'keeps', 'after', StartOverAction::FIELD_CONFIRM], array_column($fields, 'id'));
         $this->assertSame(
-            'All decisions of the conversion will be discarded: the approved entries of the maps, the AI proposals, the modes of the areas, the Done marks, the first converted year and the parameters of Settings from the settings areas.',
+            'All decisions of the conversion will be discarded: the approved entries of the maps, the AI proposals, the modes of the areas, the Done marks, the scope of the conversion with the first converted year and the parameters of Settings from the settings areas.',
             $fields[0]['text'],
         );
     }

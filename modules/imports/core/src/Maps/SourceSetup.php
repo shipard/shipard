@@ -10,6 +10,7 @@ use Shipard\Core\Database\NestedTransaction;
 use Shipard\Module\Imports\Core\Areas\AreaLocks;
 use Shipard\Module\Imports\Core\Areas\AreaRuleException;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
+use Shipard\Module\Imports\Core\Areas\Scope\SourceScope;
 use Shipard\Module\Imports\Core\Connector\ConnectorMissing;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Connector\MapDefinitionRules;
@@ -25,6 +26,10 @@ use Shipard\Module\Imports\Core\Raw\RawSnapshotUnavailable;
  * První rok rozhoduje o položkách oblasti fiskálních roků (etapa 3b) —
  * obnova je přepočítá. Dokud je ta oblast zamčená, **jiný rok zvolit nejde**
  * ({@see AreaLocks::guardFirstYearChange()}).
+ *
+ * První rok platí jen pro doklady a fiskální roky (#225 D6): zdroj
+ * s vybraným rozsahem bez dokladů ho nemá, a je-li začátek používaného
+ * období (`usage_from`) pozdější než nový první rok, posune se s ním.
  *
  * Co se nepřevádí, říká způsob oblasti ({@see \Shipard\Module\Imports\Core\Areas\AreaModes},
  * D67) — zaškrtávátka volitelných map zanikla.
@@ -53,6 +58,11 @@ final class SourceSetup
     {
         $sourceId = (int) $source['id'];
         $kind = (string) $source['source_kind'];
+        $scope = SourceScope::ofSource($source);
+        if (!$scope->hasDocuments()) {
+            // První rok patří dokladům (#225 D6) — akce se bez nich nenabízí.
+            throw new \LogicException('The first converted year has no meaning without documents in the scope of the conversion.');
+        }
         if ($year->key !== (string) ($source['first_fiscal_year'] ?? '')) {
             (new AreaLocks($this->db, $this->plan))->guardFirstYearChange();
         }
@@ -67,8 +77,13 @@ final class SourceSetup
 
         return NestedTransaction::run(
             $this->db->getDibiConnection(),
-            static function () use ($source, $sourceId, $year, $registry, $refresher): RefreshResult {
+            static function () use ($source, $sourceId, $year, $scope, $registry, $refresher): RefreshResult {
                 $registry->setFirstYear($sourceId, $year->key, $year->dateBegin);
+                // Používané období nesmí začínat později než období dokladů —
+                // pozdější začátek se posouvá s prvním rokem.
+                if ($scope->isChosen() && SourceScope::usageStartsTooLate($scope->usageFrom, $year->dateBegin)) {
+                    $registry->setUsageFrom($sourceId, $year->dateBegin);
+                }
                 return $refresher->refresh((string) $source['code']);
             },
         );

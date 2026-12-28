@@ -157,7 +157,7 @@ final class RecordConverter
         $total = null;
         $raw = RawSnapshotReader::forSource($this->db, $this->dsConfig, (string) $source['code']);
         try {
-            $period = ImportPeriod::ofSource($source, $raw->snapshotAt());
+            $period = ImportPeriod::ofRecords($source, $raw->snapshotAt());
             $existing = $format->existing($lineage);
             $known = $this->store->known($sourceId, $areaId);
 

@@ -25,9 +25,11 @@ use Shipard\Module\Imports\Core\Areas\AreaConverter;
 use Shipard\Module\Imports\Core\Areas\AreaLocks;
 use Shipard\Module\Imports\Core\Areas\AreaMode;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
+use Shipard\Module\Imports\Core\Areas\Scope\SourceScope;
 use Shipard\Module\Imports\Core\Maps\DecisionRefused;
 use Shipard\Module\Imports\Core\Maps\EntryDecisions;
 use Shipard\Module\Imports\Core\Maps\MapStore;
+use Shipard\Module\Imports\Core\Overview\ConversionStatus;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 
 /**
@@ -282,6 +284,79 @@ class FirstYearDecisionsTest extends ImportMapsTestCase
             ['unmapped/-/-/-'],
             array_values(array_unique($this->decisions(self::FY))),
         );
+    }
+
+    /**
+     * „Používané od roku“ fiskální roky neřídí (#225 D6): o položkách roků
+     * rozhoduje jen první převáděný rok; pozdější začátek používaného
+     * období se s prvním rokem posouvá.
+     */
+    public function testUsagePeriodDoesNotDecideTheFiscalYears(): void
+    {
+        $this->loadSnapshot();
+        $this->chooseYear('2024');
+        $sourceId = (int) $this->source()['id'];
+        $registry = new RawRegistry($this->db);
+        $registry->setScope($sourceId, ['documents']);
+        $registry->setUsageFrom($sourceId, '2022-01-01');
+        $usage = fn (): ?string => SourceScope::ofSource($this->source())->usageFrom;
+        $years = ['2022' => 'approved/skip/-/firstYear', '2023' => 'approved/skip/-/firstYear', '2024' => 'approved/create/-/firstYear'];
+
+        // Používané od roku 2022, doklady od roku 2024: roky 2022 a 2023 se nepřevádějí.
+        $result = $this->refresher()->refresh($this->code);
+        $this->assertSame('2022-01-01', $result->periodFrom);
+        $this->assertSame($years, $this->decisions(self::FY));
+        // Statistika ostatních map běží od roku 2022 — středisko z roku 2022 je použité.
+        $this->assertSame('proposed/create/-/create', $this->decisions(self::CC)['C']);
+        // Mapy jsou aktuální proti používanému období, ne proti prvnímu roku.
+        $status = fn (): ConversionStatus => ConversionStatus::load($this->db, $this->connectors(), $this->source(), $this->plan());
+        $this->assertSame([true, true], [$status()->state->yearChosen, $status()->state->mapsCurrent]);
+        $registry->setUsageFrom($sourceId, '2023-01-01');
+        $this->assertFalse($status()->state->mapsCurrent);
+        $this->refresher()->refresh($this->code);
+        $this->assertTrue($status()->state->mapsCurrent);
+        $this->assertSame($years, $this->decisions(self::FY));
+
+        // Dřívější první rok: používané období začíná později — posune se s ním (akce i formulář).
+        $registry->setUsageFrom($sourceId, '2024-01-01');
+        $this->chooseYear('2023');
+        $this->assertSame([['2023', '2023-01-01'], '2023-01-01'], [$this->period(), $usage()]);
+        $this->assertTrue($this->sourceGateway()->saveDocument(['id' => $sourceId, 'first_fiscal_year' => '2022'])->isSuccess());
+        $this->assertSame([['2022', '2022-01-01'], '2022-01-01'], [$this->period(), $usage()]);
+        // Pozdější první rok dřívější začátek používaného období nemění.
+        $this->chooseYear('2024');
+        $this->assertSame([['2024', '2024-01-01'], '2022-01-01'], [$this->period(), $usage()]);
+        $this->assertSame($years, $this->decisions(self::FY));
+        // Celá historie se neposouvá nikdy.
+        $registry->setUsageFrom($sourceId, null);
+        $this->chooseYear('2023');
+        $this->assertNull($usage());
+    }
+
+    /** Bez dokladů v rozsahu zdroj první rok nemá (#225 D6): akce se nenabízí a formulář ho odmítne. */
+    public function testWithoutDocumentsInTheScopeThereIsNoFirstYear(): void
+    {
+        $this->loadSnapshot();
+        $sourceId = (int) $this->source()['id'];
+        $this->assertTrue($this->offered(SetupAction::class, RawRegistry::SOURCES, $sourceId));
+        $registry = new RawRegistry($this->db);
+        $registry->setScope($sourceId, ['persons', 'items']);
+        $registry->setUsageFrom($sourceId, '2023-01-01');
+
+        $this->assertFalse($this->offered(SetupAction::class, RawRegistry::SOURCES, $sourceId));
+        $saved = $this->sourceGateway()->saveDocument(['id' => $sourceId, 'first_fiscal_year' => '2023']);
+        $this->assertFalse($saved->isSuccess());
+        $error = $saved->getValidation()?->getErrors()[0];
+        $this->assertSame(['first_fiscal_year', 'scope_without_documents'], [$error?->column, $error?->code]);
+        $this->assertSame(['', ''], $this->period());
+
+        // Úvodní nastavení je hotové výběrem rozsahu — další krok jsou mapy, ne volba roku.
+        $state = ConversionStatus::load($this->db, $this->connectors(), $this->source(), $this->plan())->state;
+        $this->assertSame([true, false], [$state->yearChosen, $state->mapsCurrent]);
+        // S doklady v rozsahu první rok chybí.
+        $registry->setScope($sourceId, ['persons', 'documents']);
+        $this->assertFalse(ConversionStatus::load($this->db, $this->connectors(), $this->source(), $this->plan())->state->yearChosen);
+        $this->assertTrue($this->offered(SetupAction::class, RawRegistry::SOURCES, $sourceId));
     }
 
     public function testLockedAreaKeepsItsDecisionsAndRefusesAnotherYear(): void

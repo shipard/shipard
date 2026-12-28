@@ -14,6 +14,7 @@ use Shipard\Module\Imports\Core\Areas\AreaModes;
 use Shipard\Module\Imports\Core\Areas\AreaStore;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Areas\PlanArea;
+use Shipard\Module\Imports\Core\Areas\Scope\SourceScope;
 use Shipard\Module\Imports\Core\Connector\AreaModeProposal;
 use Shipard\Module\Imports\Core\Connector\AreaModeSource;
 use Shipard\Module\Imports\Core\Connector\AreaModeSourceRules;
@@ -182,7 +183,10 @@ final class MapRefresher
                 $skipped = array_values(array_filter($skipped, static fn (array $map): bool => $map['map'] === $onlyMap));
             }
 
-            $period = ImportPeriod::ofSource($source, $reader->snapshotAt());
+            // Statistika a návrhy běží nad používaným obdobím; o fiskálních
+            // rocích rozhoduje první převáděný rok (#225 D6) — to jsou dvě data.
+            $period = ImportPeriod::ofUsage($source, $reader->snapshotAt());
+            $convertFrom = SourceScope::ofSource($source)->convertFrom;
             if ($definitions === [] && $onlyMap !== null) {
                 // Jediná žádaná mapa je mimo plán — není co obnovit.
                 return new RefreshResult(
@@ -212,7 +216,7 @@ final class MapRefresher
                         $connector,
                         $reader,
                         $period,
-                        $period->from,
+                        $convertFrom,
                         $allMaps,
                         $loaded[$definition->id] ?? null,
                         $revertStaleSameCode,

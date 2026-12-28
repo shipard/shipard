@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Shipard\Module\Imports\Core\Ui;
 
 use Shipard\Core\Form\FormDefinition;
+use Shipard\Module\Imports\Core\Areas\Scope\SourceScope;
 use Shipard\Module\Imports\Core\Maps\SourceYears;
 
 /**
@@ -63,7 +64,8 @@ class SourceForm extends ImportsFormBase
                     ->select(
                         'first_fiscal_year',
                         options: $options,
-                        readOnly: $years === null || !$years->available(),
+                        // Bez dokladů v rozsahu převodu zdroj první rok nemá (#225 D6).
+                        readOnly: $years === null || !$years->available() || !SourceScope::ofSource($data)->hasDocuments(),
                         placeholder: $this->formText('imports.core.formTexts', 'source.wholeHistory', 'Not chosen — the whole history'),
                     )
                     ->content([['type' => 'hint', 'text' => $hint]])
