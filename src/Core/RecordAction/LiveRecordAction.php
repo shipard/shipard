@@ -13,7 +13,11 @@ namespace Shipard\Core\RecordAction;
  * překreslí podle odpovědi; žádné pravidlo akce si nekopíruje.
  *
  * `describe()` dává popis pro otevření dialogu (výchozí hodnoty) —
- * typicky `describeFor()` s prázdnými hodnotami. Popis v detailu pak nese
+ * typicky `describeFor()` s prázdnými hodnotami. Akce, jejíž popis něco
+ * stojí, vrátí z `describe()` jen zástupný dialog s
+ * {@see RecordActionDialog::$deferred} — frontend si pak o skutečný popis
+ * řekne při otevření (`describeFor()` s prázdnými hodnotami) a detail ani
+ * stránka ho neplatí při každém vykreslení. Popis v detailu pak nese
  * `dialog.live: true`. Při provedení složí endpoint popis znovu přes
  * `describeFor()` s poslanými hodnotami a vstup validuje proti němu,
  * takže pole, které dialog pro tyto hodnoty nemá, akce nedostane

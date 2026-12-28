@@ -92,6 +92,23 @@ class RecordActionDescriptorTest extends TestCase
         $this->assertTrue($descriptor->toArray(true)['dialog']['live']);
     }
 
+    public function testDeferredDescriptionIsOnlyForTheLiveDialog(): void
+    {
+        $dialog = new RecordActionDialog('T', deferred: true);
+
+        // Popis při otevření umí jen živý dialog — běžnému by ho nikdo nedodal.
+        $this->assertArrayNotHasKey('deferred', $dialog->toArray());
+        $this->assertSame(['live' => true, 'deferred' => true], array_slice($dialog->toArray(true), -2, null, true));
+        $this->assertArrayNotHasKey('deferred', (new RecordActionDialog('T'))->toArray(true));
+    }
+
+    public function testSubmitDisabledIsOnTheDialog(): void
+    {
+        $this->assertArrayNotHasKey('submitDisabled', (new RecordActionDialog('T'))->toArray(true));
+        $this->assertTrue((new RecordActionDialog('T', submitDisabled: true))->toArray()['submitDisabled']);
+        $this->assertTrue((new RecordActionDialog('T', submitDisabled: true))->toArray(true)['submitDisabled']);
+    }
+
     public function testLiveActionNeedsADialog(): void
     {
         $this->expectException(\UnexpectedValueException::class);

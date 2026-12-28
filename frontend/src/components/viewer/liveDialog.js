@@ -120,12 +120,21 @@ export function createLiveSequence() {
 
 /**
  * Smí se dialog odeslat? U živého dialogu až když poslední změna má
- * odpověď a ta nebyla chyba.
- * @param {{live: boolean, pending: boolean, failed: boolean, submitting: boolean}} state
+ * odpověď a ta nebyla chyba; dialog s `submitDisabled` nikdy.
+ * @param {{live: boolean, pending: boolean, failed: boolean, submitting: boolean, blocked?: boolean}} state
  */
-export function canSubmit({ live, pending, failed, submitting }) {
-  if (submitting) return false;
+export function canSubmit({ live, pending, failed, submitting, blocked = false }) {
+  if (submitting || blocked) return false;
   return !live || (!pending && !failed);
+}
+
+/**
+ * Má si dialog o popis říct hned při otevření? Živý dialog s `deferred`
+ * nese z detailu jen zástupný popis.
+ * @param {object|null|undefined} dialog popis dialogu z detailu
+ */
+export function describesOnOpen(dialog) {
+  return dialog?.live === true && dialog?.deferred === true;
 }
 
 /**

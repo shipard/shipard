@@ -47,8 +47,9 @@
   import {
     clientErrors, dialogFields, errorText, initialValues, isInvalid, requestBody, responseErrors,
   } from './recordActionRequest.js';
+  import { untrack } from 'svelte';
   import {
-    canSubmit, createLiveSequence, describeDelay, describeValues, groupedFields, mergeValues, seenTypes,
+    canSubmit, describesOnOpen, createLiveSequence, describeDelay, describeValues, groupedFields, mergeValues, seenTypes,
     shownValue, shownValues,
   } from './liveDialog.js';
 
@@ -86,7 +87,15 @@
   let live = $derived(action?.dialog?.live === true);
   let wide = $derived(dialog?.size === 'wide');
   let side = $derived(Array.isArray(dialog?.side) ? dialog.side : []);
-  let submittable = $derived(canSubmit({ live, pending: livePending, failed: liveError !== null, submitting }));
+  // Zástupný popis (`deferred`): dokud nepřijde skutečný, dialog jen čeká.
+  let awaiting = $derived(describesOnOpen(action?.dialog) && liveDialog === null);
+  let submittable = $derived(canSubmit({
+    live,
+    pending: livePending || awaiting,
+    failed: liveError !== null,
+    submitting,
+    blocked: dialog?.submitDisabled === true,
+  }));
 
   const translateCode = (code) => t(`recordAction.fieldError.${code}`);
 
@@ -149,6 +158,8 @@
       resolvedOf = Object.fromEntries(
         dialogFields(action).filter((field) => field.type === 'lookup' && field.resolved).map((field) => [field.id, field.resolved]),
       );
+      // Mimo sledování efektu — požadavek čte hodnoty, které sám přepíše.
+      if (describesOnOpen(action.dialog)) untrack(requestDescription);
     } else {
       reset();
     }
@@ -233,6 +244,10 @@
         {liveError}
         <button type="button" class="shpd-record-action__retry" onclick={requestDescription}>{t('recordAction.liveRetry')}</button>
       </Notice>
+    {/if}
+
+    {#if awaiting && liveError === null}
+      <p class="shpd-record-action__intro" data-testid="record-action-loading">{t('common.loading')}</p>
     {/if}
 
     {#each rows as { field, heading } (field.id)}

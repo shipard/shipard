@@ -24,6 +24,11 @@ final class RecordActionDialog
      * @param string|null $size `null` = běžný dialog, {@see SIZE_WIDE} = široký
      * @param list<array<string, mixed>> $side bloky sdíleného obsahu vedle polí
      *        ({@see RecordActionContent}); u běžného dialogu pod poli
+     * @param bool $deferred jen živý dialog ({@see LiveRecordAction}): popis
+     *        z detailu je jen zástupný a frontend si o skutečný řekne při
+     *        otevření — `describe()` pak nemusí nic počítat
+     * @param bool $submitDisabled odeslat teď nejde (proč, říká obsah dialogu).
+     *        Jen pro tlačítko — akce stejný stav odmítne i v `execute()`
      */
     public function __construct(
         public readonly string $title,
@@ -32,6 +37,8 @@ final class RecordActionDialog
         public readonly ?string $submitLabel = null,
         public readonly ?string $size = null,
         public readonly array $side = [],
+        public readonly bool $deferred = false,
+        public readonly bool $submitDisabled = false,
     ) {
         if (trim($title) === '') {
             throw new \InvalidArgumentException('Record action dialog needs a title');
@@ -99,8 +106,14 @@ final class RecordActionDialog
         if ($this->side !== []) {
             $dialog['side'] = $this->side;
         }
+        if ($this->submitDisabled) {
+            $dialog['submitDisabled'] = true;
+        }
         if ($live) {
             $dialog['live'] = true;
+            if ($this->deferred) {
+                $dialog['deferred'] = true;
+            }
         }
         return $dialog;
     }

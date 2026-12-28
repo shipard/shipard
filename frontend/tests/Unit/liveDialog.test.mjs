@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  LIVE_TYPING_DELAY, canSubmit, createLiveSequence, describeDelay, describeValues, groupedFields, mergeValues,
+  LIVE_TYPING_DELAY, canSubmit, createLiveSequence, describeDelay, describesOnOpen, describeValues, groupedFields, mergeValues,
   seenTypes, shownValue, shownValues,
 } from '../../src/components/viewer/liveDialog.js';
 import { clientErrors, requestBody } from '../../src/components/viewer/recordActionRequest.js';
@@ -99,6 +99,19 @@ test('canSubmit: živý dialog až s odpovědí na poslední změnu a bez chyby'
   assert.equal(canSubmit({ live: true, pending: false, failed: true, submitting: false }), false);
   assert.equal(canSubmit({ live: true, pending: false, failed: false, submitting: false }), true);
   assert.equal(canSubmit({ live: true, pending: false, failed: false, submitting: true }), false);
+});
+
+test('canSubmit: dialog se zákazem odeslání nejde odeslat nikdy', () => {
+  assert.equal(canSubmit({ live: true, pending: false, failed: false, submitting: false, blocked: true }), false);
+  assert.equal(canSubmit({ live: false, pending: false, failed: false, submitting: false, blocked: true }), false);
+  assert.equal(canSubmit({ live: true, pending: false, failed: false, submitting: false, blocked: false }), true);
+});
+
+test('describesOnOpen: jen živý dialog se zástupným popisem', () => {
+  assert.equal(describesOnOpen({ live: true, deferred: true, fields: [] }), true);
+  assert.equal(describesOnOpen({ live: true, fields: [] }), false);
+  assert.equal(describesOnOpen({ deferred: true, fields: [] }), false);
+  assert.equal(describesOnOpen(null), false);
 });
 
 test('groupedFields: nadpis jen u prvního pole skupiny', () => {
