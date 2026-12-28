@@ -104,7 +104,7 @@ class TakeSetupFromSourceAction extends PlanActionBase
             throw RecordActionValidationException::form(self::text(
                 $context,
                 'takeSetup.noYear',
-                'The first converted year is not chosen — run the action Initial setup first.',
+                'The conversion scope is not chosen — run the action What to convert first.',
             ));
         }
         if ($this->candidates($record, $context) === []) {

@@ -212,7 +212,7 @@ class StartOverActionTest extends TestCase
             'The snapshots and the attachments stay (nothing is fetched again), as well as the pairing of the source, the job history, the users, the other settings of the data source and AI.',
             $fields[3]['text'],
         );
-        $this->assertStringStartsWith('The conversion then starts with the Initial setup.', $fields[4]['text']);
+        $this->assertStringStartsWith('The conversion then starts with the choice of what to convert.', $fields[4]['text']);
         $this->assertStringContainsString('runs in the background', $fields[4]['text']);
         $this->assertSame('I understand that the data of the data source and the decisions of the conversion will be deleted', $fields[5]['label']);
         $this->assertFalse($fields[5]['default'] ?? false, 'zaškrtnutí není předvyplněné');

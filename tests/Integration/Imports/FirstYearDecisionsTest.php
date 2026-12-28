@@ -19,12 +19,13 @@ use Shipard\Core\RecordAction\RecordActionValidationException;
 use Shipard\Module\Imports\Core\Actions\ApproveCreateAction;
 use Shipard\Module\Imports\Core\Actions\ApproveEntryAction;
 use Shipard\Module\Imports\Core\Actions\ResetEntryAction;
-use Shipard\Module\Imports\Core\Actions\SetupAction;
+use Shipard\Module\Imports\Core\Actions\ScopeAction;
 use Shipard\Module\Imports\Core\Actions\SkipEntryAction;
 use Shipard\Module\Imports\Core\Areas\AreaConverter;
 use Shipard\Module\Imports\Core\Areas\AreaLocks;
 use Shipard\Module\Imports\Core\Areas\AreaMode;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
+use Shipard\Module\Imports\Core\Areas\Scope\ScopeWizard;
 use Shipard\Module\Imports\Core\Areas\Scope\SourceScope;
 use Shipard\Module\Imports\Core\Maps\DecisionRefused;
 use Shipard\Module\Imports\Core\Maps\EntryDecisions;
@@ -43,7 +44,7 @@ class FirstYearDecisionsTest extends ImportMapsTestCase
     private const FY = 'fiscalYears';
     private const CC = 'costCenters';
     private const USER = 7;
-    private const DERIVED = 'O převodu roků rozhoduje první převáděný rok (Úvodní nastavení).';
+    private const DERIVED = 'O převodu roků rozhoduje první převáděný rok (akce Změnit výběr).';
     private const YEAR_LOCKED = 'První převáděný rok nejde změnit, dokud je oblast Fiskální roky označená jako hotová — rok rozhoduje o jejích položkách. Nejdřív oblast odemkni.';
 
     private ConfigRuntime $config;
@@ -75,7 +76,7 @@ class FirstYearDecisionsTest extends ImportMapsTestCase
     {
         $args = [$this->connectors(), $this->plan()];
         return match ($class) {
-            SetupAction::class => new class (...$args) extends SetupAction {
+            ScopeAction::class => new class (...$args) extends ScopeAction {
                 use TestSystemActionWiring;
             },
             ApproveEntryAction::class => new class (...$args) extends ApproveEntryAction {
@@ -122,12 +123,24 @@ class FirstYearDecisionsTest extends ImportMapsTestCase
         return $this->record(RawRegistry::SOURCES, (int) $this->sourceRow($this->code)['id']);
     }
 
+    /**
+     * První převáděný rok průvodcem „Co chci převést“: celý plán (všechny
+     * volby a doplňky) s doklady od daného roku. Používané období test
+     * nevyplňuje — průvodce nabídne uložené, a kdyby začínalo později než
+     * doklady, rok dokladů.
+     */
     private function chooseYear(string $year): RecordActionResult
     {
-        return $this->action(SetupAction::class)->execute(
+        $values = [ScopeWizard::DOCUMENTS_YEAR => $year];
+        foreach ($this->plan()->areas() as $area) {
+            if ($area->scope->isSelectable()) {
+                $values[ScopeWizard::AREA . $area->id] = true;
+            }
+        }
+        return $this->action(ScopeAction::class)->execute(
             RawRegistry::SOURCES,
             $this->source(),
-            new RecordActionInput([SetupAction::FIELD_YEAR => $year]),
+            new RecordActionInput($values),
             $this->context(RawRegistry::SOURCES, true),
         );
     }
@@ -333,17 +346,17 @@ class FirstYearDecisionsTest extends ImportMapsTestCase
         $this->assertNull($usage());
     }
 
-    /** Bez dokladů v rozsahu zdroj první rok nemá (#225 D6): akce se nenabízí a formulář ho odmítne. */
+    /** Bez dokladů v rozsahu zdroj první rok nemá (#225 D6): formulář ho odmítne; průvodce rozsahem se nabízí dál. */
     public function testWithoutDocumentsInTheScopeThereIsNoFirstYear(): void
     {
         $this->loadSnapshot();
         $sourceId = (int) $this->source()['id'];
-        $this->assertTrue($this->offered(SetupAction::class, RawRegistry::SOURCES, $sourceId));
+        $this->assertTrue($this->offered(ScopeAction::class, RawRegistry::SOURCES, $sourceId));
         $registry = new RawRegistry($this->db);
         $registry->setScope($sourceId, ['persons', 'items']);
         $registry->setUsageFrom($sourceId, '2023-01-01');
 
-        $this->assertFalse($this->offered(SetupAction::class, RawRegistry::SOURCES, $sourceId));
+        $this->assertTrue($this->offered(ScopeAction::class, RawRegistry::SOURCES, $sourceId));
         $saved = $this->sourceGateway()->saveDocument(['id' => $sourceId, 'first_fiscal_year' => '2023']);
         $this->assertFalse($saved->isSuccess());
         $error = $saved->getValidation()?->getErrors()[0];
@@ -356,7 +369,6 @@ class FirstYearDecisionsTest extends ImportMapsTestCase
         // S doklady v rozsahu první rok chybí.
         $registry->setScope($sourceId, ['persons', 'documents']);
         $this->assertFalse(ConversionStatus::load($this->db, $this->connectors(), $this->source(), $this->plan())->state->yearChosen);
-        $this->assertTrue($this->offered(SetupAction::class, RawRegistry::SOURCES, $sourceId));
     }
 
     public function testLockedAreaKeepsItsDecisionsAndRefusesAnotherYear(): void
@@ -375,7 +387,7 @@ class FirstYearDecisionsTest extends ImportMapsTestCase
             $this->chooseYear('2024');
             $this->fail('Jiný první rok se u zamčené oblasti roků neměl uložit.');
         } catch (RecordActionValidationException $e) {
-            $this->assertSame([SetupAction::FIELD_YEAR => self::YEAR_LOCKED], $e->fieldErrors());
+            $this->assertSame([ScopeWizard::DOCUMENTS_YEAR => self::YEAR_LOCKED], $e->fieldErrors());
         }
         $this->assertSame(['2023', '2023-01-01'], $this->period());
 

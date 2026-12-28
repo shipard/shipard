@@ -84,7 +84,8 @@ use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
  *   a `extraOf` se vylučují; `extraOf` míří na jinou oblast plánu s `choice`
  *   a doplněk sám je `optional` — nevybraný doplněk nechává odkaz na sebe
  *   prázdný; `with` jmenuje existující oblasti, ne oblast samu a žádnou
- *   dvakrát.
+ *   dvakrát; `description` smí mít jen volba a doplněk, `preselected` jen
+ *   doplněk.
  *
  * Pravidla bez tabulek hlídá čtení plánu ({@see ConversionPlan::fromConfig()}),
  * všechna test nad cfgItemem a obnova map.
@@ -274,6 +275,12 @@ final class ConversionPlanRules
             if (!$area->optional) {
                 $violations[] = "Conversion plan: area '{$area->id}' is an extra of a choice, so it must be optional";
             }
+        }
+        if ($scope->description !== null && !$scope->isSelectable()) {
+            $violations[] = "Conversion plan: area '{$area->id}' has scope.description, but it is neither a choice nor an extra";
+        }
+        if ($scope->preselected && !$scope->isExtra()) {
+            $violations[] = "Conversion plan: area '{$area->id}' has scope.preselected, but it is not an extra of a choice";
         }
         $seen = [];
         foreach ($scope->with as $id) {

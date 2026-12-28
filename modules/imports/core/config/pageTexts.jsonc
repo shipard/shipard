@@ -303,14 +303,14 @@
         "text:en": "The snapshot was loaded before the load started to redact secret columns. Load a new package of the source."
     },
     "next.setup.title": {
-        "text": "Next step: initial setup",
-        "text:cs": "Další krok: úvodní nastavení",
-        "text:en": "Next step: initial setup"
+        "text": "Next step: choose what to convert",
+        "text:cs": "Další krok: vyber, co chceš převést",
+        "text:en": "Next step: choose what to convert"
     },
     "next.setup.text": {
-        "text": "The first converted year is not chosen. Run the action Initial setup.",
-        "text:cs": "První převáděný rok není zvolený. Spusť akci Úvodní nastavení.",
-        "text:en": "The first converted year is not chosen. Run the action Initial setup."
+        "text": "Choose what you want to convert.",
+        "text:cs": "Vyber, co chceš převést.",
+        "text:en": "Choose what you want to convert."
     },
     "next.sourceLocked.title": {
         "text": "The import source is locked",
@@ -499,9 +499,9 @@
         "text:en": "Finished {when} — {who}"
     },
     "advice.setupYear": {
-        "text": "The first converted year is not chosen — Initial setup",
-        "text:cs": "Není zvolený první převáděný rok — Úvodní nastavení",
-        "text:en": "The first converted year is not chosen — Initial setup"
+        "text": "Nothing is chosen for the conversion yet — What to convert",
+        "text:cs": "Zatím není vybráno, co se převádí — Co chci převést",
+        "text:en": "Nothing is chosen for the conversion yet — What to convert"
     },
     "advice.takeSetup": {
         "text": "{area}: the source can supply the initial setup — take it from the source",

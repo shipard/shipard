@@ -245,7 +245,10 @@
                     // Volba rozsahu převodu (#225 D2): se smlouvami jdou
                     // vždy jejich druhy a místa — obojí je volitelná
                     // oblast, kterou by odkaz sám do rozsahu nepřivedl.
-                    "scope": { "choice": true, "with": ["contractKinds", "places"] },
+                    "scope": {
+                        "choice": true, "with": ["contractKinds", "places"],
+                        "description": "Contracts with their places and periodic invoicing.", "description:cs": "Smlouvy s místy a jejich periodickou fakturací.", "description:en": "Contracts with their places and periodic invoicing."
+                    },
                     "kind": "records",
                     "format": "shpd.buildings.contract.v1",
                     "table": "facility_buildings_contracts",

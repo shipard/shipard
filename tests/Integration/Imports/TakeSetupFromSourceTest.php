@@ -314,7 +314,7 @@ class TakeSetupFromSourceTest extends ImportMapsTestCase
             $this->fail('bez prvního roku');
         } catch (RecordActionValidationException $e) {
             $this->assertSame(
-                'Není zvolený první převáděný rok — nejdřív spusť akci Úvodní nastavení.',
+                'Není vybráno, co se převádí — nejdřív spusť akci Co chci převést.',
                 $e->fieldErrors()[RecordActionValidationException::FORM],
             );
         }

@@ -56,7 +56,7 @@ class PageActionsTest extends TestCase
         $this->assertSame('danger', $actions->source(AreaAdvice::ACTION_REBUILD)['variant']);
         $this->assertSame(['danger', 'Start from the beginning'], [$actions->source(PageActions::START_OVER)['variant'], $actions->source(PageActions::START_OVER)['label']]);
         // Akce, kterou uživatel nemá, se nenabízí.
-        $this->assertNull($actions->source(PageActions::SETUP));
+        $this->assertNull($actions->source(PageActions::SCOPE));
 
         $this->assertSame(
             [AreaAdvice::ACTION_REBUILD, PageActions::START_OVER, AreaAdvice::ACTION_REFRESH_MAPS],

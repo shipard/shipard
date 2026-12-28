@@ -299,7 +299,7 @@ final class StepCards
 
     private function yearText(): string
     {
-        return $this->texts->t('advice.setupYear', 'The first converted year is not chosen — Initial setup');
+        return $this->texts->t('advice.setupYear', 'Nothing is chosen for the conversion yet — What to convert');
     }
 
     private static function stamp(mixed $value): ?int

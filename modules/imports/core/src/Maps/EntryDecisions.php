@@ -259,7 +259,7 @@ final class EntryDecisions
     /** Proč o položce nerozhoduje člověk — jedna věta pro akce i formulář. */
     public static function derivedText(?ConfigRuntime $config): string
     {
-        return Texts::t($config, 'entry.derived', 'The first converted year decides which years are converted (Initial setup).');
+        return Texts::t($config, 'entry.derived', 'The first converted year decides which years are converted (action Change the selection).');
     }
 
     /**

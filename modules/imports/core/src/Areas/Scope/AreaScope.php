@@ -14,6 +14,9 @@ namespace Shipard\Module\Imports\Core\Areas\Scope;
  * "scope": { "always": true }                          // v rozsahu vždy
  * ```
  *
+ * Volba a doplněk smějí nést `description` (věta pod volbou v průvodci
+ * „Co chci převést“) a doplněk `preselected` (průvodce ho nabízí zapnutý).
+ *
  * Oblast bez klíče je **podklad**: v rozsahu je, jen když ji něco potřebuje.
  * `with` smí mít i podklad — jmenuje oblasti, které potřebuje a na které
  * neodkazuje (oblast `settings`, fiskální roky). Čistá data; že se role
@@ -28,12 +31,16 @@ final readonly class AreaScope
      * @param bool $always v rozsahu vždy
      * @param string|null $extraOf id volby, jejíž je oblast volitelný doplněk
      * @param list<string> $with oblasti, které oblast v rozsahu potřebuje navíc k odkazům
+     * @param string|null $description věta pod volbou v průvodci rozsahem (jen volba a doplněk)
+     * @param bool $preselected doplněk, který průvodce nabízí zapnutý, dokud o něm zdroj neřekne jinak
      */
     public function __construct(
         public bool $choice = false,
         public bool $always = false,
         public ?string $extraOf = null,
         public array $with = [],
+        public ?string $description = null,
+        public bool $preselected = false,
     ) {
     }
 
@@ -50,11 +57,11 @@ final readonly class AreaScope
             throw new \InvalidArgumentException("Conversion plan: scope of the area '{$areaId}' must be an object");
         }
         foreach (array_keys($value) as $key) {
-            if (!in_array($key, ['choice', 'always', 'extraOf', 'with'], true)) {
+            if (!in_array($key, ['choice', 'always', 'extraOf', 'with', 'description', 'preselected'], true)) {
                 throw new \InvalidArgumentException("Conversion plan: scope of the area '{$areaId}' has an unknown key '{$key}'");
             }
         }
-        foreach (['choice', 'always'] as $flag) {
+        foreach (['choice', 'always', 'preselected'] as $flag) {
             if (array_key_exists($flag, $value) && !is_bool($value[$flag])) {
                 throw new \InvalidArgumentException("Conversion plan: scope.{$flag} of the area '{$areaId}' must be a boolean");
             }
@@ -72,7 +79,18 @@ final readonly class AreaScope
                 throw new \InvalidArgumentException("Conversion plan: scope.with of the area '{$areaId}' must be non-empty strings");
             }
         }
-        return new self(($value['choice'] ?? false) === true, ($value['always'] ?? false) === true, $extraOf, $with);
+        $description = $value['description'] ?? null;
+        if ($description !== null && (!is_string($description) || trim($description) === '')) {
+            throw new \InvalidArgumentException("Conversion plan: scope.description of the area '{$areaId}' must be a non-empty string");
+        }
+        return new self(
+            ($value['choice'] ?? false) === true,
+            ($value['always'] ?? false) === true,
+            $extraOf,
+            $with,
+            $description,
+            ($value['preselected'] ?? false) === true,
+        );
     }
 
     /** Volitelný doplněk jiné volby. */
@@ -101,6 +119,18 @@ final readonly class AreaScope
      */
     public function withAreas(array $with): self
     {
-        return new self($this->choice, $this->always, $this->extraOf, $with);
+        return $this->withExtraOf($this->extraOf, $with);
+    }
+
+    /**
+     * Táž role s jinou volbou doplňku a seznamem `with` — plán zdroje dat
+     * vypouští oblasti, kterým chybí modul. Doplněk bez své volby doplňkem
+     * přestává být, proto nezůstává ani předvybraný.
+     *
+     * @param list<string> $with
+     */
+    public function withExtraOf(?string $extraOf, array $with): self
+    {
+        return new self($this->choice, $this->always, $extraOf, $with, $this->description, $extraOf !== null && $this->preselected);
     }
 }

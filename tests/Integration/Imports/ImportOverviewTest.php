@@ -239,7 +239,7 @@ class ImportOverviewTest extends ImportMapsTestCase
         $detail = $this->areasViewer()->renderDetail((int) $this->area(self::FY)['id']);
         $notices = array_column($this->blocks($this->tab($detail, 'overview'), 'notice'), 'text');
         $this->assertContains('Oblast má nálezy (1), které Převést nevyřeší — dokud trvají, nejde označit Hotovo. Podívej se do plánu převodu.', $notices);
-        $this->assertContains('O převodu roků rozhoduje první převáděný rok (Úvodní nastavení).', $notices);
+        $this->assertContains('O převodu roků rozhoduje první převáděný rok (akce Změnit výběr).', $notices);
 
         $plan = $this->tab($detail, 'plan');
         $groups = $this->block($plan, 'properties')['groups'];
@@ -855,7 +855,7 @@ class ImportOverviewTest extends ImportMapsTestCase
         $jobs->finish($second->id, Job::STATE_DONE, message: 'Discarded: 3 map(s) with 12 entries (0 AI proposals), 9 area(s) reset, first year cleared, 2 setting(s) cleared. Dropped 142 table(s).');
         $this->db->updateWhere(RawRegistry::SOURCES, ['first_fiscal_year' => null, 'convert_from' => null], '[id] = %i', $this->sourceId());
         $detail = $this->detail(null, null, $jobs);
-        $this->assertSame('Další krok: úvodní nastavení', $this->nextStep(null, $jobs)['title']);
+        $this->assertSame('Další krok: vyber, co chceš převést', $this->nextStep(null, $jobs)['title']);
         $last = $this->lastJob($detail);
         $this->assertSame('Začít od začátku', $last['Úloha']);
         $this->assertStringStartsWith('Hotovo — Discarded: 3 map(s)', $last['Výsledek']);

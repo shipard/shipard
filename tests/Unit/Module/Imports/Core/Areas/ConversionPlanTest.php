@@ -519,6 +519,8 @@ class ConversionPlanTest extends TestCase
             [['scope' => ['extraOf' => '']], "scope.extraOf of the area 'bankAccounts' must be a non-empty string"],
             [['scope' => ['with' => 'accounts']], "scope.with of the area 'bankAccounts' must be a list"],
             [['scope' => ['with' => [7]]], "scope.with of the area 'bankAccounts' must be non-empty strings"],
+            [['scope' => ['description' => ' ']], "scope.description of the area 'bankAccounts' must be a non-empty string"],
+            [['scope' => ['preselected' => 'yes']], "scope.preselected of the area 'bankAccounts' must be a boolean"],
         ] as [$extra, $message]) {
             try {
                 ConversionPlan::fromArray(['steps' => [self::step('codebooks', [], [self::area('bankAccounts', extra: $extra)])]]);
@@ -543,6 +545,9 @@ class ConversionPlanTest extends TestCase
         };
         $this->assertSame([], $violationsOf(['extraOf' => 'persons'], ['optional' => true]));
         $this->assertSame([], $violationsOf(['choice' => true, 'with' => ['accounts', 'persons']]));
+        // Věta pod volbou a předvybraný doplněk — jen pro průvodce rozsahem.
+        $this->assertSame([], $violationsOf(['extraOf' => 'persons', 'preselected' => true, 'description' => 'Centers on documents.'], ['optional' => true]));
+        $this->assertSame([], $violationsOf(['choice' => true, 'description' => 'Centers.']));
 
         foreach ([
             [['choice' => true, 'always' => true], [], "scope of the area 'centers' may be only one of choice, always and extraOf"],
@@ -555,6 +560,8 @@ class ConversionPlanTest extends TestCase
             [['with' => ['centers']], [], "area 'centers' names itself in scope.with"],
             [['with' => ['nonsense']], [], "area 'centers' names the unknown area 'nonsense' in scope.with"],
             [['with' => ['accounts', 'accounts']], [], "area 'centers' names 'accounts' in scope.with twice"],
+            [['description' => 'Centers.'], [], "area 'centers' has scope.description, but it is neither a choice nor an extra"],
+            [['choice' => true, 'preselected' => true], [], "area 'centers' has scope.preselected, but it is not an extra of a choice"],
         ] as [$scope, $extra, $message]) {
             $this->assertSame(["Conversion plan: {$message}"], $violationsOf($scope, $extra), json_encode($scope));
         }

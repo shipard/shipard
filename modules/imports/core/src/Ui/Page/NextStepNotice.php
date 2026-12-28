@@ -78,8 +78,8 @@ final class NextStepNotice
                 'text'  => $t->t('next.reloadSnapshot.text', 'The snapshot was loaded before the load started to redact secret columns. Load a new package of the source.'),
             ],
             NextStep::Setup => [
-                'title' => $t->t('next.setup.title', 'Next step: initial setup'),
-                'text'  => $t->t('next.setup.text', 'The first converted year is not chosen. Run the action Initial setup.'),
+                'title' => $t->t('next.setup.title', 'Next step: choose what to convert'),
+                'text'  => $t->t('next.setup.text', 'Choose what you want to convert.'),
             ],
             NextStep::SourceLocked => [
                 'title' => $t->t('next.sourceLocked.title', 'The import source is locked'),

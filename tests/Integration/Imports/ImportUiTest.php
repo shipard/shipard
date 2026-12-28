@@ -330,7 +330,7 @@ class ImportUiTest extends ImportMapsTestCase
         $this->assertStringContainsString($locked, (string) json_encode($detail('imports.core.mapEntries', $entryId), JSON_UNESCAPED_UNICODE));
         // Mapa roků a její položky: o převodu rozhoduje první převáděný rok; položka
         // ukáže, kolik závislých záznamů konektor dodal, nebo proč rok založit nejde.
-        $derived = 'O převodu roků rozhoduje první převáděný rok (Úvodní nastavení).';
+        $derived = 'O převodu roků rozhoduje první převáděný rok (akce Změnit výběr).';
         $years = $this->entries('fiscalYears');
         $this->assertStringContainsString($derived, (string) json_encode($detail('imports.core.maps', (int) $this->map('fiscalYears')['id']), JSON_UNESCAPED_UNICODE));
         $year = (string) json_encode($detail('imports.core.mapEntries', (int) $years['2023']['id']), JSON_UNESCAPED_UNICODE);

@@ -678,9 +678,9 @@
     },
     // Položky mapy oblasti s `decisions: "firstYear"` (etapa 3b, task U5).
     "entry.derived": {
-        "name": "The first converted year decides which years are converted (Initial setup).",
-        "name:cs": "O převodu roků rozhoduje první převáděný rok (Úvodní nastavení).",
-        "name:en": "The first converted year decides which years are converted (Initial setup)."
+        "name": "The first converted year decides which years are converted (action Change the selection).",
+        "name:cs": "O převodu roků rozhoduje první převáděný rok (akce Změnit výběr).",
+        "name:en": "The first converted year decides which years are converted (action Change the selection)."
     },
     "area.noSource": {
         "name": "The data source has no single open import source to convert from.",
@@ -1124,9 +1124,9 @@
         "name:en": "The snapshots and the attachments stay (nothing is fetched again), as well as the pairing of the source, the job history, the users, the other settings of the data source and AI."
     },
     "startOver.notice.after": {
-        "name": "The conversion then starts with the Initial setup. The action runs in the background and the data source cannot be used for a short while.",
-        "name:cs": "Převod pak začne Úvodním nastavením. Akce běží na pozadí a zdroj dat je mezitím krátce nepoužitelný.",
-        "name:en": "The conversion then starts with the Initial setup. The action runs in the background and the data source cannot be used for a short while."
+        "name": "The conversion then starts with the choice of what to convert. The action runs in the background and the data source cannot be used for a short while.",
+        "name:cs": "Převod pak začne výběrem, co převést. Akce běží na pozadí a zdroj dat je mezitím krátce nepoužitelný.",
+        "name:en": "The conversion then starts with the choice of what to convert. The action runs in the background and the data source cannot be used for a short while."
     },
     "startOver.confirm": {
         "name": "I understand that the data of the data source and the decisions of the conversion will be deleted",
@@ -1171,51 +1171,211 @@
         "name:en": "The connection to the source could not be verified: {reason}"
     },
 
-    // --- Úvodní nastavení zdroje převodu (`Actions\SetupAction`, #185 D41) ---
-    "setup.label": {
-        "name": "Initial setup",
-        "name:cs": "Úvodní nastavení",
-        "name:en": "Initial setup"
+    // --- Průvodce Co chci převést (`Actions\ScopeAction`, #225 D1) ---
+    "scope.label": {
+        "name": "What to convert",
+        "name:cs": "Co chci převést",
+        "name:en": "What to convert"
     },
-    "setup.title": {
-        "name": "Initial setup of the conversion",
-        "name:cs": "Úvodní nastavení převodu",
-        "name:en": "Initial setup of the conversion"
+    "scope.labelChange": {
+        "name": "Change the selection",
+        "name:cs": "Změnit výběr",
+        "name:en": "Change the selection"
     },
-    "setup.submit": {
-        "name": "Save and refresh maps",
-        "name:cs": "Uložit a obnovit mapy",
-        "name:en": "Save and refresh maps"
+    "scope.title": {
+        "name": "What do you want to convert?",
+        "name:cs": "Co chceš převést?",
+        "name:en": "What do you want to convert?"
     },
-    "setup.year": {
-        "name": "First converted year",
-        "name:cs": "První převáděný rok",
-        "name:en": "First converted year"
+    "scope.submit": {
+        "name": "Save the selection",
+        "name:cs": "Uložit výběr",
+        "name:en": "Save the selection"
     },
-    "setup.yearOption": {
-        "name": "{name} ({from} – {to}), documents: {count}",
-        "name:cs": "{name} ({from} – {to}), dokladů: {count}",
-        "name:en": "{name} ({from} – {to}), documents: {count}"
+    "scope.group.what": {
+        "name": "What to convert",
+        "name:cs": "Co převést",
+        "name:en": "What to convert"
     },
-    "setup.yearHint": {
-        "name": "The converted period starts with this year. Saving refreshes the maps.",
-        "name:cs": "Převáděné období začíná tímto rokem. Uložení obnoví mapy.",
-        "name:en": "The converted period starts with this year. Saving refreshes the maps."
+    "scope.group.underlays": {
+        "name": "Where to take the basics from",
+        "name:cs": "Odkud vzít podklady",
+        "name:en": "Where to take the basics from"
     },
-    "setup.yearUnknown": {
-        "name": "The source does not have this fiscal year.",
-        "name:cs": "Zdroj tenhle fiskální rok nemá.",
-        "name:en": "The source does not have this fiscal year."
+    "scope.group.period": {
+        "name": "Period",
+        "name:cs": "Období",
+        "name:en": "Period"
     },
-    "setup.notice": {
-        "name": "Skipped years lose nothing: the first converted year starts with opening balances including open items.",
-        "name:cs": "Vynechané roky nic neztratí: první převáděný rok začíná počátečními stavy včetně otevřených položek.",
-        "name:en": "Skipped years lose nothing: the first converted year starts with opening balances including open items."
+    "scope.neededBy": {
+        "name": "Needed by {areas}",
+        "name:cs": "Potřebují to {areas}",
+        "name:en": "Needed by {areas}"
     },
-    "setup.done": {
-        "name": "The conversion starts with {year}. Maps refreshed: {maps}. Entries new {created}, updated {updated}, missing in the snapshot {vanished}.",
-        "name:cs": "Převod začíná rokem {year}. Obnoveno map: {maps}. Položek nových {created}, aktualizovaných {updated}, chybějících ve snímku {vanished}.",
-        "name:en": "The conversion starts with {year}. Maps refreshed: {maps}. Entries new {created}, updated {updated}, missing in the snapshot {vanished}."
+    "scope.underlay.accounts": {
+        "name": "Chart of accounts",
+        "name:cs": "Účtový rozvrh",
+        "name:en": "Chart of accounts"
+    },
+    "scope.mode.standard": {
+        "name": "Shipard defaults",
+        "name:cs": "Výchozí Shipardu",
+        "name:en": "Shipard defaults"
+    },
+    "scope.mode.source": {
+        "name": "From the old system",
+        "name:cs": "Ze starého systému",
+        "name:en": "From the old system"
+    },
+    "scope.mode.manual": {
+        "name": "Manually",
+        "name:cs": "Ručně",
+        "name:en": "Manually"
+    },
+    "scope.documentsYear": {
+        "name": "Convert documents from the year",
+        "name:cs": "Doklady převést od roku",
+        "name:en": "Convert documents from the year"
+    },
+    "scope.usageYear": {
+        "name": "Persons and items used from the year",
+        "name:cs": "Osoby a položky používané od roku",
+        "name:en": "Persons and items used from the year"
+    },
+    "scope.usageAll": {
+        "name": "All",
+        "name:cs": "Všechny",
+        "name:en": "All"
+    },
+    "scope.yearOption": {
+        "name": "{name}, documents: {count}",
+        "name:cs": "{name}, dokladů: {count}",
+        "name:en": "{name}, documents: {count}"
+    },
+    "scope.count.used": {
+        "name": "used: {count}",
+        "name:cs": "používané: {count}",
+        "name:en": "used: {count}"
+    },
+    "scope.count.total": {
+        "name": "total: {count}",
+        "name:cs": "celkem: {count}",
+        "name:en": "total: {count}"
+    },
+    "scope.count.documents": {
+        "name": "documents: {count}",
+        "name:cs": "dokladů: {count}",
+        "name:en": "documents: {count}"
+    },
+    "scope.side.title": {
+        "name": "What happens",
+        "name:cs": "Co se stane",
+        "name:en": "What happens"
+    },
+    "scope.side.source": {
+        "name": "Converted from the old system",
+        "name:cs": "Převede se ze starého systému",
+        "name:en": "Converted from the old system"
+    },
+    "scope.side.standard": {
+        "name": "Filled in by Shipard",
+        "name:cs": "Doplní Shipard",
+        "name:en": "Filled in by Shipard"
+    },
+    "scope.side.own": {
+        "name": "You settle during the conversion",
+        "name:cs": "Vyřešíš v průběhu převodu",
+        "name:en": "You settle during the conversion"
+    },
+    "scope.side.skipped": {
+        "name": "Left out",
+        "name:cs": "Vynechá se",
+        "name:en": "Left out"
+    },
+    "scope.side.nothing": {
+        "name": "Nothing is chosen yet. Tick what you want to convert.",
+        "name:cs": "Zatím není vybráno nic. Zaškrtni, co chceš převést.",
+        "name:en": "Nothing is chosen yet. Tick what you want to convert."
+    },
+    "scope.reason.chosen": {
+        "name": "chosen",
+        "name:cs": "vybráno",
+        "name:en": "chosen"
+    },
+    "scope.reason.always": {
+        "name": "always",
+        "name:cs": "vždy",
+        "name:en": "always"
+    },
+    "scope.reason.neededBy": {
+        "name": "needed by {areas}",
+        "name:cs": "potřebují to {areas}",
+        "name:en": "needed by {areas}"
+    },
+    "scope.reason.manual": {
+        "name": "filled in manually",
+        "name:cs": "plní se ručně",
+        "name:en": "filled in manually"
+    },
+    "scope.reason.undecided": {
+        "name": "the way is chosen in the step {step}",
+        "name:cs": "způsob zvolíš v kroku {step}",
+        "name:en": "the way is chosen in the step {step}"
+    },
+    "scope.note.itemsWithoutAccount": {
+        "name": "Accounting items are converted even without an account. You add the accounts afterwards from the list.",
+        "name:cs": "Účetní položky se převedou i bez účtu. Účty doplníš potom ze seznamu.",
+        "name:en": "Accounting items are converted even without an account. You add the accounts afterwards from the list."
+    },
+    "scope.change.title": {
+        "name": "The change of the scope",
+        "name:cs": "Změna rozsahu",
+        "name:en": "The change of the scope"
+    },
+    "scope.change.removed": {
+        "name": "No longer converted: {areas}. Approved creations return to the undecided ones.",
+        "name:cs": "Přestane se převádět: {areas}. Schválená založení se vrátí mezi nerozhodnutá.",
+        "name:en": "No longer converted: {areas}. Approved creations return to the undecided ones."
+    },
+    "scope.change.switched": {
+        "name": "The way changes: {areas}. The areas start again and approved creations return to the undecided ones.",
+        "name:cs": "Změní se způsob: {areas}. Oblasti začnou znovu a schválená založení se vrátí mezi nerozhodnutá.",
+        "name:en": "The way changes: {areas}. The areas start again and approved creations return to the undecided ones."
+    },
+    "scope.change.unlocked": {
+        "name": "No longer marked as done: {areas}.",
+        "name:cs": "Přestanou být Hotovo: {areas}.",
+        "name:en": "No longer marked as done: {areas}."
+    },
+    "scope.change.leftConverted": {
+        "name": "Converted records stay in: {areas}. Rebuild from decisions removes them.",
+        "name:cs": "Převedené záznamy zůstanou v oblastech: {areas}. Odstraní je Přestavět z rozhodnutí.",
+        "name:en": "Converted records stay in: {areas}. Rebuild from decisions removes them."
+    },
+    "scope.confirm": {
+        "name": "I understand what the change discards",
+        "name:cs": "Rozumím, co změna zahodí",
+        "name:en": "I understand what the change discards"
+    },
+    "scope.confirmRequired": {
+        "name": "Confirm the change — it discards decisions or leaves converted records.",
+        "name:cs": "Potvrď změnu — zahodí rozhodnutí nebo nechá převedené záznamy.",
+        "name:en": "Confirm the change — it discards decisions or leaves converted records."
+    },
+    "scope.nothingChosen": {
+        "name": "Tick at least one thing to convert.",
+        "name:cs": "Zaškrtni aspoň jednu věc, kterou chceš převést.",
+        "name:en": "Tick at least one thing to convert."
+    },
+    "scope.noYears": {
+        "name": "The fiscal years of the source could not be read.",
+        "name:cs": "Roky zdroje se nepodařilo načíst.",
+        "name:en": "The fiscal years of the source could not be read."
+    },
+    "scope.done": {
+        "name": "The scope is set: {choices}. Maps refreshed: {maps}.",
+        "name:cs": "Rozsah je nastavený: {choices}. Obnoveno map: {maps}.",
+        "name:en": "The scope is set: {choices}. Maps refreshed: {maps}."
     },
 
     // --- Rozsah převodu (`Areas\Scope\ScopeSetup`, `ScopeTexts`, #225 D8) ---
@@ -1272,9 +1432,9 @@
         "name:en": "Not approved — {problems}"
     },
     "takeSetup.noYear": {
-        "name": "The first converted year is not chosen — run the action Initial setup first.",
-        "name:cs": "Není zvolený první převáděný rok — nejdřív spusť akci Úvodní nastavení.",
-        "name:en": "The first converted year is not chosen — run the action Initial setup first."
+        "name": "The conversion scope is not chosen — run the action What to convert first.",
+        "name:cs": "Není vybráno, co se převádí — nejdřív spusť akci Co chci převést.",
+        "name:en": "The conversion scope is not chosen — run the action What to convert first."
     },
     "takeSetup.nothing": {
         "name": "The step {step} has no undecided area the source can fill.",

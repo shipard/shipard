@@ -342,7 +342,10 @@
                     // u bankovních účtů (D107).
                     "id": "cashDesks",
                     "name": "Cash desks", "name:cs": "Pokladny", "name:en": "Cash desks",
-                    "scope": { "extraOf": "documents" },
+                    "scope": {
+                        "extraOf": "documents", "preselected": true,
+                        "description": "Cash desks and documents paid in cash.", "description:cs": "Pokladny a doklady placené hotově.", "description:en": "Cash desks and documents paid in cash."
+                    },
                     "table": "economy_codebooks_cash_desks",
                     "optional": true,
                     "references": ["accounts"],
@@ -368,7 +371,10 @@
                 {
                     "id": "costCenters",
                     "name": "Cost centers", "name:cs": "Střediska", "name:en": "Cost centers",
-                    "scope": { "extraOf": "documents" },
+                    "scope": {
+                        "extraOf": "documents", "preselected": true,
+                        "description": "Cost centers on documents.", "description:cs": "Střediska na dokladech.", "description:en": "Cost centers on documents."
+                    },
                     "table": "economy_codebooks_cost_centers",
                     "optional": true,
                     "preview": {
@@ -399,7 +405,10 @@
                     // říká konektor.
                     "id": "persons",
                     "name": "Persons", "name:cs": "Osoby", "name:en": "Persons",
-                    "scope": { "choice": true },
+                    "scope": {
+                        "choice": true,
+                        "description": "Companies and people with addresses and bank accounts.", "description:cs": "Firmy a lidé s adresami a bankovními účty.", "description:en": "Companies and people with addresses and bank accounts."
+                    },
                     "table": "base_persons_persons",
                     "children": [
                         { "table": "base_persons_addresses", "foreignKey": "person" },
@@ -510,7 +519,10 @@
                     // v cíli zná až převodník.
                     "id": "items",
                     "name": "Items", "name:cs": "Položky", "name:en": "Items",
-                    "scope": { "choice": true },
+                    "scope": {
+                        "choice": true,
+                        "description": "Goods, services and accounting items.", "description:cs": "Zboží, služby a účetní položky.", "description:en": "Goods, services and accounting items."
+                    },
                     "table": "economy_items",
                     "references": ["units", "itemKinds", "vatGroups", "accounts"],
                     // Bez Dokladů smí položka vzniknout bez účtu (#225 D7).
@@ -560,7 +572,10 @@
                     // mapě, ne jen mezi sourozenci.
                     "id": "places",
                     "name": "Places", "name:cs": "Místa", "name:en": "Places",
-                    "scope": { "choice": true },
+                    "scope": {
+                        "choice": true,
+                        "description": "Places with their hierarchy.", "description:cs": "Místa s jejich hierarchií.", "description:en": "Places with their hierarchy."
+                    },
                     "table": "base_places_places",
                     "optional": true,
                     "treeColumn": "parent",
@@ -599,7 +614,10 @@
                     // dokladu jen u druhu s účtem; cíl přes mapu účtů.
                     "id": "docKinds",
                     "name": "Document kinds", "name:cs": "Druhy dokladů", "name:en": "Document kinds",
-                    "scope": { "extraOf": "documents" },
+                    "scope": {
+                        "extraOf": "documents",
+                        "description": "Sorting of documents within a type with its posting.", "description:cs": "Třídění dokladů uvnitř typu i s jeho účtováním.", "description:en": "Sorting of documents within a type with its posting."
+                    },
                     "table": "docs_core_kinds",
                     "optional": true,
                     "children": [
@@ -701,7 +719,10 @@
                 {
                     "id": "documents",
                     "name": "Documents", "name:cs": "Doklady", "name:en": "Documents",
-                    "scope": { "choice": true, "with": ["fiscalYears", "balances"] },
+                    "scope": {
+                        "choice": true, "with": ["fiscalYears", "balances"],
+                        "description": "Documents from the chosen year with opening balances.", "description:cs": "Doklady od zvoleného roku s počátečními stavy.", "description:en": "Documents from the chosen year with opening balances."
+                    },
                     "kind": "records",
                     "format": "shpd.docs.document.v1",
                     "table": "docs_core_heads",

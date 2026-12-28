@@ -99,7 +99,7 @@ class StartOverAction extends ConversionResetActionBase
         $fields[] = RecordActionField::notice('after', self::text(
             $context,
             'startOver.notice.after',
-            'The conversion then starts with the Initial setup. The action runs in the background and the data source cannot be used for a short while.',
+            'The conversion then starts with the choice of what to convert. The action runs in the background and the data source cannot be used for a short while.',
         ));
         $fields[] = RecordActionField::checkbox(
             self::FIELD_CONFIRM,

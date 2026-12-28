@@ -138,7 +138,7 @@ class ConversionPage implements ContentPage
                 $users,
                 match ($advise) {
                     StepCards::ADVISE_AREA => $this->stepAction($ctx, $step, $stepTakeSetup, $actions),
-                    StepCards::ADVISE_YEAR => $actions->source(PageActions::SETUP),
+                    StepCards::ADVISE_YEAR => $actions->source(PageActions::SCOPE),
                     default => null,
                 },
                 $advise,
@@ -392,7 +392,7 @@ class ConversionPage implements ContentPage
             NextStep::RebuildFailed => $actions->source(AreaAdvice::ACTION_REBUILD),
             NextStep::StartOverFailed => $actions->source(PageActions::START_OVER),
             NextStep::FetchFailed, NextStep::LoadSnapshot, NextStep::ReloadSnapshot => $actions->source(PageActions::FETCH),
-            NextStep::Setup => $actions->source(PageActions::SETUP),
+            NextStep::Setup => $actions->source(PageActions::SCOPE),
             NextStep::RefreshMaps => $actions->source(AreaAdvice::ACTION_REFRESH_MAPS),
             NextStep::ConvertAll => $actions->source(PageActions::CONVERT_ALL),
             NextStep::TakeSetup, NextStep::ChooseMode, NextStep::RebuildForMode, NextStep::DecideArea, NextStep::TargetMissing, NextStep::TargetMissingLocked,
@@ -446,7 +446,7 @@ class ConversionPage implements ContentPage
         }
         $area = $step->firstOpenArea();
         if ($area === null) {
-            return $actions->source(PageActions::SETUP);
+            return $actions->source(PageActions::SCOPE);
         }
         $advice = StepCards::advice($step, $takeSetup);
         // Akce záznamu oblasti se čtou jen pro radu, která se u oblasti provádí.

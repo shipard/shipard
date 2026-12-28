@@ -147,7 +147,7 @@ class StepCardsTest extends TestCase
         $noYear = PageFixture::step('setup', StepState::Undecided, [PageFixture::area('years', AreaState::Done)]);
         $this->assertNull(StepCards::advice($noYear));
         $this->assertSame(
-            'The first converted year is not chosen — Initial setup',
+            'Nothing is chosen for the conversion yet — What to convert',
             self::cards()->card($noYear, 1, [$noYear], true, 0, [], null)->subtitle,
         );
     }

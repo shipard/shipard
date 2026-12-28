@@ -180,12 +180,12 @@ class ConversionPageTest extends ImportMapsTestCase
         $this->targetCostCenter('A');
         $this->loadSnapshot();
 
-        // Bez prvního roku: Úvodní nastavení je hlavní akce stránky i karty.
+        // Bez rozsahu a prvního roku: průvodce Co chci převést je hlavní akce stránky i karty.
         $page = $this->build();
         $this->assertMatchesRegularExpression('/^' . preg_quote($this->code->code(), '/') . ' · snímek \d{2}\.\d{2}\.\d{4} \d{2}:\d{2}$/', $page['subtitle']);
-        $this->assertSame(['info', 'Další krok: úvodní nastavení'], [$page['notices'][0]['tone'], $page['notices'][0]['title']]);
+        $this->assertSame(['info', 'Další krok: vyber, co chceš převést'], [$page['notices'][0]['tone'], $page['notices'][0]['title']]);
         $this->assertCount(1, $page['notices']);
-        $this->assertSame(['imports.core.setup', 'primary', 'record_action'], [$page['actions'][0]['id'], $page['actions'][0]['variant'], $page['actions'][0]['kind']]);
+        $this->assertSame(['imports.core.scope', 'primary', 'record_action'], [$page['actions'][0]['id'], $page['actions'][0]['variant'], $page['actions'][0]['kind']]);
         $this->assertSame(['table' => RawRegistry::SOURCES, 'recordId' => $this->sourceId()], $page['actions'][0]['target']);
         // Ostatní akce zdroje jsou v menu, poslední vede do detailu zdroje.
         $last = $page['actions'][count($page['actions']) - 1];
@@ -199,8 +199,8 @@ class ConversionPageTest extends ImportMapsTestCase
             ['1 · Úvodní nastavení', '2 · Účetní rozvrh', '3 · Číselníky', '4 · Osoby', '5 · Položky', '6 · Místa', '7 · Příprava dokladů', '8 · Doklady'],
             array_column($page['cards'], 'title'),
         );
-        $this->assertSame('Není zvolený první převáděný rok — Úvodní nastavení', $cards['setup']['subtitle']);
-        $this->assertSame('imports.core.setup', $cards['setup']['action']['id']);
+        $this->assertSame('Zatím není vybráno, co se převádí — Co chci převést', $cards['setup']['subtitle']);
+        $this->assertSame('imports.core.scope', $cards['setup']['action']['id']);
         $this->assertTrue($cards['setup']['open']);
         $this->assertSame([['label' => 'Nerozhodnuto', 'style' => 'concept']], $cards['setup']['badges']);
         // Čekající kroky: ztlumené, bez akce, se jmény kroků, na které čekají.

@@ -351,7 +351,7 @@ final readonly class ConversionPlan
                 $extraOf = $area->scope->extraOf !== null && isset($keptAreas[$area->scope->extraOf]) ? $area->scope->extraOf : null;
                 return $with === $area->scope->with && $extraOf === $area->scope->extraOf
                     ? $area
-                    : $area->withScope(new AreaScope($area->scope->choice, $area->scope->always, $extraOf, $with));
+                    : $area->withScope($area->scope->withExtraOf($extraOf, $with));
             }, $step->areas);
             $steps[] = new PlanStep($step->id, $step->name, $step->order, $requires, $areas, $step->module);
         }

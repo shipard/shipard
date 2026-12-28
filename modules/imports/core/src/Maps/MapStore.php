@@ -556,6 +556,38 @@ final class MapStore
     }
 
     /**
+     * Počty položek map zdroje z poslední obnovy pro průvodce rozsahem
+     * (#225 D1): položky přítomné ve snímku a z nich použité v období, pro
+     * které mapa statistiku počítala (`periodFrom`, `null` = celá historie).
+     * Jeden dotaz; mapa, kterou obnova ještě nezaložila, tu není.
+     *
+     * @return array<string, array{total: int, used: int, periodFrom: ?string, refreshed: bool}> klíč mapy → počty
+     */
+    public function usageCounts(int $sourceId): array
+    {
+        $counts = [];
+        foreach ($this->db->fetchAll(
+            'SELECT m.[map_id], m.[period_from], m.[refreshed_at], COUNT(e.[id]) AS [total], COALESCE(SUM(e.[used_in_period]), 0) AS [used]'
+            . ' FROM [' . self::MAPS . '] m LEFT JOIN [' . self::ENTRIES . '] e ON e.[map] = m.[id] AND e.[present] = 1'
+            . ' WHERE m.[source] = %i GROUP BY m.[id], m.[map_id], m.[period_from], m.[refreshed_at]',
+            $sourceId,
+        ) as $row) {
+            $from = $row['period_from'] ?? null;
+            $counts[(string) $row['map_id']] = [
+                'total' => (int) $row['total'],
+                'used' => (int) $row['used'],
+                'periodFrom' => match (true) {
+                    $from instanceof \DateTimeInterface => $from->format('Y-m-d'),
+                    $from === null || $from === '' => null,
+                    default => substr((string) $from, 0, 10),
+                },
+                'refreshed' => ($row['refreshed_at'] ?? null) !== null,
+            ];
+        }
+        return $counts;
+    }
+
+    /**
      * Jednorázová úprava dat z doby před D68 (#185): schválení „založit“
      * tehdy záznam v cíli rovnou založilo a položku přepnulo na převod
      * (`action = map`, `proposed_by = create`). Schválené „založit“ má

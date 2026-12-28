@@ -18,7 +18,8 @@ use Shipard\Module\Imports\Core\Ui\AreaTelling;
 final class PageActions
 {
     public const string FETCH = 'imports.core.fetchSnapshot';
-    public const string SETUP = 'imports.core.setup';
+    /** Průvodce „Co chci převést“ (#225 D1) — nahradil Úvodní nastavení. */
+    public const string SCOPE = 'imports.core.scope';
     public const string CONVERT_ALL = 'imports.core.convertAll';
     /** Začít od začátku (#196 D146) — jen akce zdroje, žádná rada pro oblast na ni nevede. */
     public const string START_OVER = 'imports.core.startOver';

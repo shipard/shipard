@@ -108,12 +108,14 @@ final class ScopeSetup
      * Co by změna udělala — nic nezapisuje.
      *
      * @param array<string, mixed> $source řádek zdroje převodu
+     * @param SourceYears|null $years roky zdroje, když je volající už přečetl
+     *        (průvodce rozsahem) — bez nich si je služba přečte, jen když je potřebuje
      * @throws ScopeRefused rozsah nejde nastavit
      * @throws AreaRuleException způsob některé oblasti porušuje pravidla, nebo jiný rok při zamčené oblasti roků
      */
-    public function plan(array $source, ScopeInput $input): ScopeChange
+    public function plan(array $source, ScopeInput $input, ?SourceYears $years = null): ScopeChange
     {
-        return $this->compute($source, $input);
+        return $this->compute($source, $input, $years);
     }
 
     /**
@@ -122,9 +124,9 @@ final class ScopeSetup
      * @throws AreaRuleException způsob některé oblasti porušuje pravidla, nebo jiný rok při zamčené oblasti roků
      * @throws \LogicException konektor porušuje pravidla definic map (z obnovy map)
      */
-    public function apply(array $source, ScopeInput $input, ?int $userId): ScopeChange
+    public function apply(array $source, ScopeInput $input, ?int $userId, ?SourceYears $years = null): ScopeChange
     {
-        $change = $this->compute($source, $input);
+        $change = $this->compute($source, $input, $years);
         $sourceId = (int) $source['id'];
         $refresher = new MapRefresher($this->db, $this->dsConfig, $this->connectors, $this->targets, $this->plan);
 
@@ -166,7 +168,7 @@ final class ScopeSetup
     }
 
     /** @param array<string, mixed> $source */
-    private function compute(array $source, ScopeInput $input): ScopeChange
+    private function compute(array $source, ScopeInput $input, ?SourceYears $years = null): ScopeChange
     {
         $sourceId = (int) $source['id'];
         $kind = (string) ($source['source_kind'] ?? '');
@@ -186,7 +188,7 @@ final class ScopeSetup
         }
 
         $current = SourceScope::ofSource($source);
-        [$firstYear, $convertFrom, $usageFrom] = $this->period($source, $current, $input, $scope->includes(SourceScope::DOCUMENTS));
+        [$firstYear, $convertFrom, $usageFrom] = $this->period($source, $current, $input, $scope->includes(SourceScope::DOCUMENTS), $years);
 
         // Způsoby po změně.
         $rows = $this->areas->rows();
@@ -290,9 +292,8 @@ final class ScopeSetup
      * @param array<string, mixed> $source
      * @return array{0: ?string, 1: ?string, 2: ?string} [klíč prvního roku, jeho začátek, začátek používaného období]
      */
-    private function period(array $source, SourceScope $current, ScopeInput $input, bool $documents): array
+    private function period(array $source, SourceScope $current, ScopeInput $input, bool $documents, ?SourceYears $years = null): array
     {
-        $years = null;
         $yearOf = function (string $key) use ($source, &$years): \Shipard\Module\Imports\Core\Connector\SourceFiscalYear {
             $years ??= SourceYears::load($this->db, $this->dsConfig, $this->connectors, (string) $source['code'], (string) $source['source_kind']);
             if (!$years->available()) {
