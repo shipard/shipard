@@ -15,8 +15,8 @@ oblastí, označení **Hotovo**, rozsah převodu, první převáděný rok i par
 **Nastavení**, které převod nastavil — a **smaže data zdroje dat**. Tím se
 liší od akce [Přestavět z rozhodnutí](prestavet-z-rozhodnuti.md), která
 data smaže také, ale rozhodnutí nechá a cíl z nich postaví znovu. Snímky
-a přílohy zůstávají, nic se znovu nestahuje. Převod pak začne **Úvodním
-nastavením**.
+a přílohy zůstávají, nic se znovu nestahuje. Převod pak začne výběrem,
+co převést.
 
 Sekce **Import dat** je **doplněk** a vidí ji jen administrátor. Zapíná ho
 správce serveru při zahájení převodu — na stránce **Nastavení aplikace →
@@ -58,7 +58,7 @@ stálo peníze a akce je nevrátí.
 Zdroj dat se pak založí znovu **bez výchozích dat** — jako hned po načtení
 snímku: nejsou v něm jednotky, druhy položek, číselné řady, účty ani
 saldokonta. Mapy se neobnovují a nic se nepřevádí; to všechno přijde až
-s **Úvodním nastavením** a dalšími kroky převodu.
+s výběrem, co převést, a s kroky převodu.
 
 ## Postup
 
@@ -76,7 +76,7 @@ s **Úvodním nastavením** a dalšími kroky převodu.
      data zdroje dat;
    - **co zůstane** — snímky a přílohy (nic se znovu nestahuje), párování
      zdroje, historie úloh, uživatelé, ostatní nastavení zdroje dat a AI;
-   - že převod pak začne **Úvodním nastavením** a že akce běží na pozadí
+   - že převod pak začne výběrem, co převést, a že akce běží na pozadí
      a zdroj dat je mezitím krátce nepoužitelný.
 4. Zaškrtni **Rozumím, že se data zdroje dat i rozhodnutí převodu smažou**
    a potvrď tlačítkem **Začít od začátku**.
@@ -91,10 +91,11 @@ s **Úvodním nastavením** a dalšími kroky převodu.
    **Úlohy**. Ve výsledku je, kolik map a položek (a z nich návrhů AI) se
    zahodilo, kolik oblastí se vrátilo na začátek, že se zrušil první rok,
    kolik parametrů Nastavení se smazalo a kolik tabulek se smazalo.
-7. Pokračuj **Úvodním nastavením** — **Další krok** na stránce **Převod
-   dat** ho nabízí hlavním tlačítkem. Zvolíš **První převáděný rok**, mapy
-   se založí znovu a převod jde dál od prvního kroku, bez dřívějších
-   rozhodnutí (viz [Kroky a oblasti převodu](kroky-a-oblasti.md)).
+7. Pokračuj tlačítkem **Co chci převést** — **Další krok** na stránce
+   **Převod dat** ho nabízí jako hlavní. Vybereš, co převést a od kterého
+   roku, mapy se založí znovu a převod jde dál od prvního kroku, bez
+   dřívějších rozhodnutí (viz
+   [Kroky a oblasti převodu](kroky-a-oblasti.md#co-chci-převést-výběr-rozsahu)).
 
 Akce trvá obvykle desítky sekund. **Zdroj dat je mezitím krátce
 nepoužitelný** — ostatním uživatelům můžou obrazovky hlásit chybu. Spouštěj

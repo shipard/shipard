@@ -371,6 +371,18 @@ Závislost směřuje správně: `economy.accounting` zná items i doklady, ale a
 Formulář položky: pole viditelné pro `item_type = 2`; picker omezený na
 analytické účty (`account_level = 4`) a aktivní záznamy.
 
+**Účet účetní položky výběrem v řádku** (#225 D9). Akce záznamu
+`economy.accounting.setAccount` (`Actions\SetItemAccountAction`, pole
+`recordActions` nad tabulkou `economy_items`, ne jen pro správce) nastaví
+účet živé účetní položce: dostupná je podle pravidla položek
+`ItemsWithoutAccount::accepts()` (typ Účetní položka, Koncept / V pořádku
+/ V opravě), má jedno pole `account` typu `lookup` (analytické účty)
+a ukládá cestou `ItemDocument` — syntetický a archivovaný účet odmítne
+validace položky a akce ji vrátí jako chybu pole. Volá ji výběr ve sloupci
+Účet seznamu Položky (tabulka, filtr „Účetní bez účtu“) a karta Doplnit
+účty položek stránky Převod dat; z detailu položky má dialog. Viz
+`modules/economy/items/README.md` → Účetní položky bez účtu.
+
 ---
 
 ## 4. Účtovací předpis

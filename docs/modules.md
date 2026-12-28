@@ -821,7 +821,15 @@ jen endpoint akce; v detailu vieweru a na stránce modulu je `null`.
 | `checkbox()` | `bool` | `default` |
 | `select()` | hodnota z nabídky v deklarovaném typu | `options` `[{value, label}]` — pevná nabídka |
 | `file()` | `RecordActionInput::file()` → `RecordActionFile` | `maxBytes` povinné (strop 10 MB), `accept`; jeden soubor |
+| `lookup()` | `RecordActionInput::int()` — id vybraného záznamu (celé kladné číslo) | `table` (tabulka s registrovaným lookupem), `filter` (jako u pole formuláře), `default` + `resolved` (`{primary, secondary?}` předvyplněné hodnoty); hledá týž `TableLookup` jako formulář (#225 D9) |
 | `notice()` | — (jen text) | |
+
+Pole jde doplnit metodami (#225 D1): `inGroup(název)` — pole pod společným
+nadpisem (pole téže skupiny jdou za sebou), `indented()` — odsazené pod
+předchozím polem, `withMeta(text)` — tlumený text vpravo od pole,
+`segmented()` — `select` jako přepínač, a `disabledWith(hodnota, důvod)` —
+pole je vidět, ale změnit nejde, platí hodnota serveru a důvod se ukáže
+u pole.
 
 Tvar pole i popisu hlídají konstruktory — pole mimo kontrakt je výjimka
 z `describe()`, tedy vynechaná akce. **Heslo a soubor jdou jen do
@@ -838,9 +846,88 @@ zamčeným nebo potvrzeným záznamem, rozhodují `available()` a `execute()`
 logu `ErrorLogger::info('Record action')` — uživatel, akce, tabulka,
 záznam, výsledek; hodnoty polí nikdy.
 
+**Živý dialog** (#225 D1, `tasks/import-scope-wizard.md`). Akce, jejíž
+dialog závisí na tom, co uživatel právě vyplnil (které pole je vidět,
+které je zakázané, co se stane), implementuje
+`Shipard\Core\RecordAction\LiveRecordAction` — `RecordAction` s metodou
+navíc:
+
+```php
+public function describeFor(string $table, array $record, array $values, RecordActionContext $context): RecordActionDescriptor;
+```
+
+- **Závislosti počítá jen server.** Frontend při každé změně pole pošle
+  rozepsané hodnoty na `POST /_ui/record-action/{table}/{id}/{akce}/describe`
+  a dialog překreslí podle odpovědi — žádné pravidlo akce se ve frontendu
+  nepíše podruhé. Popis v detailu nese `dialog.live: true`.
+- `describeFor()` **nic nezapisuje** a běží při každé změně, má být levná.
+  `$values` jsou hodnoty z prohlížeče podle id pole — skaláry a `null`,
+  nezvalidované a nepřetypované (i pro pole, které dialog nemá); akce je
+  čte shovívavě a nesmysl bere jako výchozí hodnotu. Heslo ani soubor mezi
+  nimi nejsou.
+- **Provedení** skládá popis znovu přes `describeFor()` s poslanými
+  hodnotami a vstup validuje proti němu: pole, které dialog pro tyto
+  hodnoty nemá, akce nedostane, a u zakázaného pole platí hodnota serveru.
+- Dialog (`RecordActionDialog`) má pro živé akce další klíče: `size:
+  "wide"` (široký dialog — pole vlevo, obsah vpravo), `side` (bloky
+  sdíleného obsahu vedle polí, bez `actions`; kontrola je jednou
+  v `RecordActionContent`, stejně jako u obsahu výsledku), `deferred`
+  (popis v detailu je jen zástupný — titulek a velikost — a skutečný si
+  dialog vyžádá voláním `describe` při otevření; pro akci, jejíž popis
+  něco stojí, aby ho detail a stránka neplatily při každém vykreslení)
+  a `submitDisabled` (s rozepsanými hodnotami odeslat nejde — tlačítko je
+  zakázané; **akce týž stav odmítne i při provedení**, příznak je jen
+  pohodlí dialogu).
+- `describe()` běží při každém vykreslení detailu a výjimka v ní akci
+  tiše vynechá — nesmí být pomalá ani záviset na tom, že odpoví cizí zdroj.
+
+První živá akce je průvodce rozsahem převodu (`imports.core.scope`,
+`docs/import-converter.md` § 6a → Rozsah převodu); fixtura
+`tests/Fixtures/modules/test/uiExtensions/src/FixtureLiveAction.php`.
+
+**Výběr v buňce** (#225 D9). Buňka gridu vieweru a buňka bloku `table`
+(detail, stránka modulu) smí místo textu nést výběr záznamu z velké
+tabulky — rozhodnutí jde udělat v řádku, bez detailu a klávesnicí:
+
+```php
+// viewer — v renderGridRow():
+$cells['account'] = $this->choiceCell($recordId, 'economy.accounting.setAccount', 'account',
+    ['table' => 'economy_accounting_accounts', 'filter' => ['account_level' => 4]],
+    $value, $resolved, $placeholder) ?? $text;
+
+// stránka modulu — buňka řádku bloku `table`:
+$row['account'] = $ctx->choiceCell($table, $recordId, $actionId, 'account', $lookup, placeholder: $placeholder) ?? '';
+```
+
+- Výběr **nic nezapisuje sám**: zavolá akci záznamu (`recordActions` výše)
+  s hodnotami `{<pole>: <id>}` — práva, validace i log jsou tytéž jako
+  u akce z detailu. Akce má pro totéž pole `RecordActionField::lookup()`,
+  takže ji jde spustit i z detailu dialogem.
+- Tvar buňky (`Core\Viewer\ChoiceCell`): `{choice: {action: {id, target:
+  {table, recordId}}, field, lookup: {table, filter?, prefer?}, value,
+  resolved, placeholder}}`. `filter` platí vždy, `prefer` jen pro prázdné
+  hledání (co nabídnout po otevření).
+- **Kdo výběr nedostane**, dostane prostý text — `choiceCell()` vrací
+  `null` ve zdroji dat jen ke čtení, bez přihlášeného uživatele, když akce
+  není mezi akcemi aktivních modulů a u akce `admin` pro ne-správce
+  (`ChoiceCell::offered()`). Viewer proto vždy píše `?? <text>`. Modul,
+  který akci nedeklaruje sám (viewer Položek × akce účetnictví), tak bez
+  druhého modulu ukáže text a o akci ví jen její id.
+- Viewer s výběrem přepíše `TableViewer::gridRecord(int $id)` — jeden
+  záznam v podobě, v jaké ho dává `selectRows()`, **bez ohledu na filtry**:
+  frontend jím po výběru překreslí řádek na místě
+  (`GET /_ui/viewer/{id}/rows/{recordId}?layout=grid`), takže řádek ze
+  seznamu „bez účtu“ po výběru nezmizí pod rukama.
+- U bloku `table` se stránka po výběru nepřekresluje — buňka ukáže
+  vybranou položku nabídky; akce smí ve výsledku vrátit její novou podobu
+  (`RecordActionResult::withChoice()`), když se má lišit.
+- Výběr bez akce, pole nebo lookupu odmítne kontrola řádku gridu
+  i kontrola bloků obsahu (`ChoiceCell::problems()` /
+  `tableProblems()`).
+
 Endpoint a tvar chyb: [rest-api.md](rest-api.md) → `POST
 /_ui/record-action/…`; detail a frontend: [frontend.md](frontend.md) → Akce
-detailu.
+detailu / Živý dialog akce / Výběr v buňce.
 
 ### Pole `pages`
 
@@ -973,7 +1060,7 @@ neposílá.
 | `kind` | `target` | Význam |
 |--------|----------|--------|
 | `record_action` | `{table, recordId}` | akce záznamu z modulu (`recordActions` výše) — položka z `PageContext::recordActions()` včetně `confirm` / `dialog` |
-| `open_viewer` | `{viewerId, recordId?, viewGroup?, filters?}` | přechod do vieweru |
+| `open_viewer` | `{viewerId, recordId?, viewGroup?, filters?, layout?}` | přechod do vieweru; `layout` (`list` / `grid` / `tree`) ho otevře v daném rozložení bez ohledu na uloženou volbu uživatele (#225 D9) |
 | `open_detail` | `{viewerId, recordId, tabId?}` | detail záznamu v okně nad stránkou, jen ke čtení |
 | `open_page` | `{pageId}` | přechod na jinou stránku modulu (globální id) |
 

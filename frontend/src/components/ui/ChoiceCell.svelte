@@ -263,8 +263,9 @@
     min-width: 0;
   }
 
-  /* Buňka je ovládací prvek v řádku tabulky: nízký, s rámečkem ovládacího
-     prvku, písmo řádku. */
+  /* Buňka je ovládací prvek v řádku tabulky: kompaktní výška z tokenu
+     (na telefonu vyšší — docs/design-system.md §8 Výška ovládacího prvku),
+     rámeček ovládacího prvku, písmo řádku. */
   .shpd-choice__button {
     display: inline-flex;
     align-items: center;
@@ -272,7 +273,8 @@
     gap: var(--shpd-space-sm);
     width: 100%;
     min-width: 0;
-    padding: var(--shpd-space-xs) var(--shpd-space-sm);
+    height: var(--shpd-control-height-sm);
+    padding: 0 var(--shpd-space-sm);
     border: 1px solid var(--shpd-color-border-control);
     border-radius: var(--shpd-radius-md);
     background: var(--shpd-color-bg);
@@ -373,6 +375,7 @@
     align-items: baseline;
     gap: var(--shpd-space-sm);
     width: 100%;
+    min-height: var(--shpd-control-height-sm);
     padding: var(--shpd-space-xs) var(--shpd-space-md);
     border: none;
     background: transparent;

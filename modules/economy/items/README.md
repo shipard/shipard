@@ -40,7 +40,8 @@ v cizí měně. DPH řeší jen **daňovou skupinou** položky a dvěma cenami
 | [ItemKinds.php](src/ItemKinds.php) | Výchozí druh typu položky `defaultFor()` a živé stavy druhu |
 | [ItemDocument.php](src/ItemDocument.php) | Validace položky (i daňové skupiny a ceny s DPH) + auto-gen kódu + denormalizace `item_type` |
 | [ItemsForm.php](src/ItemsForm.php) | Formulář pro položku, recalculate na změnu druhu, sekce Cena s dopočtem v nápovědě |
-| [ItemsViewer.php](src/ItemsViewer.php) | Viewer položek s JOIN na druh, jednotku a daňovou skupinu |
+| [ItemsViewer.php](src/ItemsViewer.php) | Viewer položek s JOIN na druh, jednotku a daňovou skupinu; seznam a tabulka, filtr „Účetní bez účtu“ a výběr účtu v řádku |
+| [ItemsWithoutAccount.php](src/ItemsWithoutAccount.php) | **Jediné pravidlo „účetní položka bez účtu“** — podmínka SQL, počet a test jednoho záznamu |
 | [ItemPrice.php](src/ItemPrice.php) | Čistý přepočet ceny bez DPH ↔ s DPH a shoda dvou zadaných cen |
 | [ItemVatRate.php](src/ItemVatRate.php) | Sazba pro přepočet cen položky k zemi a datu (`ItemVatRateResult`) |
 | [VatGroupDocument.php](src/VatGroupDocument.php) | Validace daňové skupiny — kód, pevná základní skupina, koš použité skupiny |
@@ -91,6 +92,39 @@ ve zdroji dat s druhy na míru živý druh typu s nejnižším id. Jde přes ně
 startovní sada, nabídka podle obsahových štítků i seeder datových sad
 (`AccountingItemMaterializer`). Zdroj dat bez živého druhu typu vrací
 chybu `ITEM_KIND_MISSING` — položka v druhu jiného typu by se nezaúčtovala.
+
+### Účetní položky bez účtu (#225 D9)
+
+Položku jde uložit bez účtu (převod bez Dokladů je tak i zakládá,
+`docs/import-converter.md` § 6a → Odkaz, který smí zůstat prázdný);
+doklad s ní pak skončí chybovým řádkem deníku. Najít a doplnit je jde
+v seznamu:
+
+- **Které položky to jsou**, říká jen `ItemsWithoutAccount`: typ Účetní
+  položka, prázdný `accounting_account`, živý stav (Koncept, V pořádku,
+  V opravě). Čte ho filtr vieweru, výběr v řádku, akce `setAccount`
+  i karta Doplnit účty položek stránky Převod dat — proto všude tentýž
+  počet. `applies()` říká, jestli tabulka sloupec vůbec má.
+- **Viewer** (`ItemsViewer`): filtr **Účet** s volbou **Účetní bez účtu**
+  (`account` = `missing`, klíčové slovo `account` / `ucet`) a rozložení
+  **tabulka** se sloupci Kód, Název, Druh, Cena, Účet. Výchozí zůstává
+  seznam; odkaz z karty převodu otevírá tabulku (`layout` v cíli
+  `open_viewer`). Sloupec Účet je u položky, která účet smí dostat,
+  **výběr v řádku** (`docs/modules.md` kap. 5 → Výběr v buňce), jinak
+  text „číslo — název“. `gridRecord()` vrací řádek bez ohledu na filtr —
+  položka po výběru ze seznamu nezmizí.
+- **Zápis** dělá akce záznamu `economy.accounting.setAccount`
+  (`SetItemAccountAction` v modulu účetnictví, deklarovaná nad tabulkou
+  položek): ukládá cestou `ItemDocument`, takže syntetický a archivovaný
+  účet odmítne validace položky (chyba pole). Z detailu položky je to
+  tlačítko **Nastavit účet** s dialogem.
+- **Hranice modulů:** sloupec i akce patří účetnictví. Viewer položek zná
+  jen název sloupce a id akce — ve zdroji dat bez `economy.accounting`
+  filtr ani sloupec nemá (`ItemsWithoutAccount::applies()`), a bez akce
+  mezi aktivními moduly kreslí účet jako text (`choiceCell()` vrací
+  `null`).
+
+Uživatelský návod: `help/polozky/ucetni-polozky-bez-uctu.md`.
 
 ## Obsahové štítky a místo plnění
 

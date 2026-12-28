@@ -80,7 +80,13 @@
   jen o položkách, na které vybrané záznamy odkazují (`need`), starému
   účtu se navrhne jediný účet pod jeho syntetikou, položka se bez Dokladů
   převede i bez účtu a osoby a položky mají vlastní začátek „používané
-  od“; rozsah nastavuje a mění příkaz `import-scope`,
+  od“; rozsah nastavuje a mění průvodce **Co chci převést** na stránce
+  Převod dat (dialog, který při každé změně řekne, co se převede, doplní
+  a vynechá) a příkaz `import-scope`,
+- **výběr v řádku** (#225 D9) — starý účet se zmapuje výběrem cíle přímo
+  v seznamu Položky map (Rozhodnout účty) a účetním položkám převedeným
+  bez účtu se účet doplní na kartě Doplnit účty položek stránky Převod
+  dat nebo v seznamu Položky,
 - **převodní můstek účtů** (D43) — report nad surovou vrstvou a mapami:
   obraty starých účtů seskupené podle nového účtu.
 
@@ -311,7 +317,9 @@ doplněk sám; jde jen přes `Core\Database\DatabaseManager`.
 | `Maps\PrefixProposals`, `Areas\PrefixRule` | Návrh „zmapovat“ na **jediný záznam pod předponou klíče** (`proposeByPrefix`, D5 — jediný účet pod syntetikou) |
 | `Areas\EmptyReferences` | Odkaz oblasti, který **smí zůstat prázdný**, dokud se nepřevádí jiná oblast (`emptyReferences`, D7 — položka bez účtu bez Dokladů) |
 | `Maps\SourceYears` | Roky zdroje z konektoru a snímku pro výběr prvního převáděného roku |
-| `Maps\SourceSetup` | Úvodní nastavení v jedné transakci: první rok a obnova map |
+| `Areas\Scope\ScopeWizard`, `ScopeWizardView` | **Průvodce Co chci převést** (#225 D1): z rozepsaných hodnot dialogu volby a doplňky, podklady, období a změna spočítaná `ScopeSetup::plan()`; nic nezapisuje, ze surové vrstvy čte jen roky zdroje |
+| `Actions\ScopeAction` | Akce zdroje `scope` — živý dialog průvodce (pole, souhrn „Co se stane“, potvrzení změny, která něco zahodí); odeslání volá `ScopeSetup::apply()`. Nahradila dialog Úvodní nastavení |
+| `Areas\TargetChoice`, `Maps\TargetChoices`, `Actions\ChooseTargetAction` | **Výběr cíle položky mapy v řádku** (`targetChoice` v plánu, #225 D9): která položka výběr má a jak vypadá jeho lookup; akce `chooseTarget` převede id na `@klíč` a položku schválí jako „zmapovat“ (`EntryDecisions::mapTo()`) |
 | `Overview\NextStep`, `ConversionState` | **Další krok převodu** — první nesplněná podmínka, nakonec oblast plánu, na které převod stojí; čisté rozhodování bez databáze |
 | `Overview\AreaAdvice` | **Rada pro oblast** podle jejího stavu a akce záznamu, která ji provede — jediné místo rozhodnutí pro Další krok, kartu kroku i položku oblasti |
 | `Overview\ConversionStatus`, `MapCounts` | Stav převodu zdroje z evidence: aktivní snímek, mapy, neaktuální mapy a počty položek jedním agregačním dotazem |
@@ -322,6 +330,8 @@ doplněk sám; jde jen přes `Core\Database\DatabaseManager`.
 | `Ui\ConversionPage` | **Stránka Převod dat** (`pages`, #194): hlavička zdroje, Další krok s hlavní akcí, akce zdroje, karty kroků a v jejich líných tělech oblasti s akcemi a náhledy — jen čte, nemá komponentu frontendu ani endpoint |
 | `Areas\PlanShare` | Stav plánu a definice tabulek **sdílené po dobu jednoho čtení** stránky Převod dat — akce záznamu, kterých se stránka ptá, si je nenačítají každá znovu; jen uvnitř `during()`, čtení nesmí zapisovat |
 | `Ui\Page\NextStepNotice`, `StepCards`, `PageActions` | Hláška Další krok; karty kroků a položky oblastí nad stavem plánu (bez databáze); výběr akce z akcí záznamu zdroje a oblasti — jediné místo, kde se rada mění na tlačítko |
+| `Ui\Page\PageScope` | Co stránka Převod dat u zdroje s vybraným rozsahem vynechá (oblast mimo rozsah, která se nepřevádí) a které volby jmenuje v hlavičce; karta **Mimo rozsah** |
+| `Ui\Page\ItemAccountsCard` | Karta **Doplnit účty položek** (#225 D9): účetní položky bez účtu s výběrem účtu v řádku a účtem ve starém systému; není to krok plánu |
 | `Areas\Preview\PlanPreview`, `PreviewColumn`, `PreviewKinds` | Deklarace **náhledu oblasti** v plánu převodu (`preview`) a registr druhů |
 | `Ui\Preview\AreaPreviews`, `PreviewSentence`, `*Preview`, `AccountTree` | Obsah náhledů: úvodní věta z plánu převodu oblasti a bloky druhu — tabulka, vlastnosti vlastní firmy, souhrn osob, parametry, **strom účtů** se starými účty zdroje; čte cíl hromadně |
 | `Ui\AreaTelling` | Texty a obsah oblastí, které říká stejně stránka i viewery (počty, štítky, tabulka parametrů, akce Rozhodnout položky) |
@@ -357,11 +367,11 @@ První je stránka **Převod dat**, pod ní agendy s podrobnostmi:
 
 | Viewer | Akce záznamu |
 |--------|--------------|
-| Zdroje převodu | Načíst nový snímek, Přestavět z rozhodnutí a Začít od začátku (jen v režimu převodu), Ověřit spojení, Úvodní nastavení (dialog), Převzít úvodní nastavení ze zdroje, Obnovit mapy, Převést vše, Schválit návrhy „stejný kód“ / „nepoužito“ / „založit“ napříč mapami |
+| Zdroje převodu | Načíst nový snímek, Přestavět z rozhodnutí a Začít od začátku (jen v režimu převodu), Ověřit spojení, Co chci převést / Změnit výběr (průvodce rozsahem), Převzít úvodní nastavení ze zdroje, Obnovit mapy, Převést vše, Schválit návrhy „stejný kód“ / „nepoužito“ / „založit“ napříč mapami |
 | Oblasti převodu | Způsob (dialog), Převést / Převést znovu, Zkontrolovat (oblast záznamů), Hotovo, Odemknout, Reset oblasti |
 | Doklady převodu | — (jen ke čtení: výsledky převodu po záznamech, filtry stavu, skupiny a nálezů, odkaz na doklad) |
 | Mapy | Schválit návrhy „stejný kód“ / „nepoužito“ / „založit“ |
-| Položky map | Schválit, Nepřevádět, Zrušit rozhodnutí |
+| Položky map | Schválit, Nepřevádět, Zrušit rozhodnutí, Vybrat cíl (i výběrem ve sloupci Cíl) |
 
 **Stránka Převod dat** (#185 D95–D101) je první položka sekce a hlavní
 vstup do převodu: hlavička zdroje, hláška **Další krok** s hlavním
@@ -373,7 +383,10 @@ deklaruje plán převodu; Účty jsou strom osnovy se starými účty zdroje).
 Stránku skládá server třídou `Ui\ConversionPage` — akce jsou akce záznamu
 zdroje a oblasti, po akci se stránka načte znovu a při běžící úloze se
 obnovuje sama. Týká se jediného otevřeného zdroje převodu; bez něj ukáže
-jen hlášku. Detail zdroje převodu popisuje zdroj (taby Přehled, Roky,
+jen hlášku. U zdroje s vybraným rozsahem říká podtitul, co se převádí,
+kroky jen z vynechaných oblastí se nekreslí a za kroky jsou karty
+**Doplnit účty položek** (když se Položky převádějí bez Dokladů) a **Mimo
+rozsah** s akcí Přidat do převodu. Detail zdroje převodu popisuje zdroj (taby Přehled, Roky,
 Mapy, Snímky a Úlohy) a na stránku odkazuje tlačítkem **Otevřít Převod
 dat** — `docs/import-converter.md` § 7.
 
@@ -689,7 +702,7 @@ v `config/main.json` zdroje dat (zapisuje jen `shpd-ds raw-source`).
   a ostatní příkazy, vymazání tajemství včetně pořadí proti přidělení čtení
   (`RawRedactColumnsTest`); převodník nad syntetickým snímkem a konektorem
   `testSystem` (`MapRefreshTest`, `MapDecisionsTest`, `ImportUiTest`,
-  `ImportOverviewTest`, `SourceSetupTest`), oblasti převodu
+  `ImportOverviewTest`, `ScopeActionTest`), oblasti převodu
   (`AreaModesTest`, `PlanStatusTest`, `AreaConverterTest`, `AreaLocksTest`
   — průchod plánem, Převést znovu, konflikt, zámky, zamčený plán postavený
   jedním Převést vše, Reset oblasti a data z jiného způsobu; cíl, který
@@ -716,8 +729,10 @@ v `config/main.json` zdroje dat (zapisuje jen `shpd-ds raw-source`).
   skutečnou evidencí (`ConversionStatusItemTest`) a převodní můstek účtů
   přes `ReportRunner` včetně exportu (`AccountBridgeReportTest`), rozsah
   převodu (`ScopeSetupTest` — nastavení a změna rozsahu a příkaz
-  `import-scope`; `NeededEntriesTest` — potřeba položek; položka bez účtu
-  v `ItemsAreaTest`, návrh podle syntetiky v `MapDecisionsTest`).
+  `import-scope`; `ScopeActionTest` — průvodce Co chci převést;
+  `NeededEntriesTest` — potřeba položek; položka bez účtu a karta Doplnit
+  účty položek v `ItemsAreaTest`, návrh podle syntetiky a výběr cíle
+  v řádku v `MapDecisionsTest`).
   `RawSourceCommandTest` a `RawFetchCommandTest` běží nad kopií
   konfigurace v dočasném adresáři; `raw-fetch` jde celou cestou bez sshd —
   obal místo `ssh` pouští **skutečnou bránu** se syntetickou databází

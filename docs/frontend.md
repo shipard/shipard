@@ -1765,6 +1765,12 @@ jehož detail `edit` ve svém `toolbar` nese (zamčený záznam ho nemá) —
 úzkého vieweru nese z `toolbar` detailu jen Otevřít a to, co lišta nemá
 (`recordToolbarActions()`).
 
+Lišta smí nést i **navigační akci** (#225 D9): položka `meta.toolbar`
+s `kind` z `NAV_ACTION_KINDS` (`open_page`, `open_viewer`, …) a `target`
+jde přes sdílený spouštěč akcí (`actionHost.run()`), ne přes pevný seznam
+id — tak se seznam vrací na stránku, ze které byl otevřen (Položky map →
+Převod dat). Jiný druh akce v liště spouštěč neprovede.
+
 **Tři režimy** (`data-bar-mode` na `[data-testid=viewer-bar]`):
 
 | Režim | Kdy | Co je vidět |
@@ -2478,6 +2484,82 @@ a hostitel ji řeší sám (pevná id detailu, `open_form`, `select_row`).
 
 **Nový druh akce patří sem**, ne do hostitele — detail i stránka ho pak
 umí oba.
+
+**Rozložení cílového vieweru** (#225 D9): cíl `open_viewer` smí nést
+`layout` (`list` / `grid` / `tree`). `navCall()` ho předá jako pátý
+argument `navigateToViewer()`, store ho drží jako jednorázový
+`pendingLayout` a `Viewer.svelte` ho při načtení převezme
+(`consumePendingLayout()`) — má přednost před volbou uloženou v prohlížeči
+a platí jen, když ho viewer umí (`meta.layouts`). Uloženou volbu uživatele
+nepřepisuje.
+
+### Živý dialog akce
+
+Dialog akce záznamu, jehož podobu při každé změně pole přepočítá server
+(`LiveRecordAction`, #225 D1 — `docs/modules.md` kap. 5 → Pole
+`recordActions` → Živý dialog). Kreslí ho týž `RecordActionDialog.svelte`;
+popis s `dialog.live: true` ho přepne do živého režimu:
+
+- **Při změně pole** pošle rozepsané hodnoty na
+  `POST …/{akce}/describe` (`describeRecordAction()` v
+  `api/recordActions.js`) a překreslí se podle odpovědi. Přepínače hned,
+  psaná pole po pauze `LIVE_TYPING_DELAY` (300 ms). Heslo a soubor do
+  požadavku nejdou.
+- **Platí jen poslední odpověď** — požadavky se číslují
+  (`createLiveSequence()`), starší odpověď se zahodí.
+- **Odeslat jde až s odpovědí na poslední změnu** (`canSubmit()`): ne
+  během čekání, ne po chybě popisu (až po dalším úspěšném pokusu) a ne,
+  když server pošle `submitDisabled`.
+- **Dialog si pamatuje vlastní volby uživatele** pro každé pole, které kdy
+  ukázal (`mergeValues()`): zakázané pole (`disabled`) ukazuje hodnotu
+  serveru (`field.value`) s důvodem (`disabledReason`) a vlastní volba se
+  vrátí, až ho server zase povolí; pole, které dialog právě nemá, hodnotu
+  neztrácí.
+- **`deferred`** — popis z detailu je jen zástupný; dialog si skutečný
+  vyžádá hned při otevření (`describesOnOpen()`), do té doby ukazuje
+  „Načítám…“ a odeslat nejde.
+- **Rozvržení:** pole se skupinou (`group`) jdou pod společný nadpis
+  (`groupedFields()`), `indent` pole odsadí, `meta` je tlumený text vpravo,
+  `display: "segmented"` kreslí `select` jako přepínač. `size: "wide"` =
+  široký dialog se dvěma sloupci v těle — pole vlevo, obsah `side` vpravo
+  (bloky sdíleného obsahu přes `ContentBlock`); v úzkém okně pod sebou.
+  Pole `lookup` hledá sdíleným hledáním lookupu jako pole formuláře.
+
+Žádné pravidlo závislostí ve frontendu není — čisté funkce
+`viewer/liveDialog.js` drží jen paměť hodnot, pořadí požadavků
+a podmínku odeslání (`tests/Unit/liveDialog.test.mjs`).
+
+### Výběr v buňce
+
+Buňka gridu vieweru a buňka bloku `table` smí nést výběr záznamu z velké
+tabulky (`{choice: …}`, #225 D9 — `docs/modules.md` kap. 5 → Výběr
+v buňce, `docs/viewer-grid.md` § 3.3). Kreslí ji
+`components/ui/ChoiceCell.svelte` v `ViewerGrid.svelte` i v
+`ContentBlock.svelte`:
+
+- **Nabídka je plovoucí vrstva** (`Popover`) — rolovací oblast tabulky ji
+  neořízne. Hledá `createLookupSearch` jako pole formuláře; po otevření
+  platí `lookup.prefer` (zúžená nabídka), psaním se hledá ve všech
+  záznamech lookupu (`choiceLookup()`).
+- **Výběr volá akci záznamu** (`runRecordAction()` s `{values: {<pole>:
+  id}}`). Běžící buňka je zakázaná a ukazuje vybranou položku; chyba 422
+  se ukáže pod buňkou a buňka se vrátí na hodnotu serveru. Úspěch je
+  tichý — oznámení dostane jen výsledek úrovně `warning` a `info`.
+- **Po úspěchu se řádek překreslí na místě**: grid si načte jeden řádek
+  (`GET /_ui/viewer/{id}/rows/{recordId}?layout=grid`,
+  `replaceRowById()`) — bez nového dotazu na seznam, takže řádek, který
+  po výběru filtru neodpovídá, nezmizí pod rukama; blok `table` drží
+  novou podobu buňky sám (`cellWithOverride()`).
+- **Klávesnice:** Tab mezi výběry, Enter / mezerník otevře nabídku, šipky
+  vybírají, Enter potvrdí, Esc zavře a vrátí fokus na buňku. Po úspěchu
+  jde fokus na další nevyřízený výběr téže tabulky
+  (`nextPendingIndex()`, `[data-choice-scope]`). Klik do výběru řádek
+  neoznačí.
+- Popisek pro čtečky = název sloupce a řádku (`choiceAriaLabel()`,
+  `rowLabelOf()`).
+
+Čisté funkce `ui/choiceCell.js`, testy `tests/Unit/choiceCell.test.mjs`;
+vzhled a dotyk `docs/design-system.md` §8 → Výběr v řádku.
 
 ### Stránka modulu (`ContentPage`)
 

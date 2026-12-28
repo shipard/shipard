@@ -28,9 +28,9 @@ use Shipard\Module\Imports\Core\Raw\SourceState;
  * dodat, dá způsob „ze zdroje“, schválí návrhy jejich map a krok převede
  * ({@see SetupFromSource}). Potvrzení říká, kolik návrhů se schválí.
  *
- * Nabízí se, dokud taková oblast existuje. Bez zvoleného prvního
- * převáděného roku odkáže na akci Úvodní nastavení — fiskální roky by se
- * bez něj nerozhodly.
+ * Nabízí se, dokud taková oblast existuje. Dokud není vybráno, co se
+ * převádí, odkáže na průvodce Co chci převést — fiskální roky by se bez
+ * prvního převáděného roku nerozhodly.
  */
 class TakeSetupFromSourceAction extends PlanActionBase
 {

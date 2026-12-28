@@ -431,12 +431,26 @@ roky s měsíci, vlastní firmu s adresami, registrace DPH, účty, bankovní
 jednotky, druhy položek a číselné řady umí naplnit výchozími daty Shipardu (viz
 [Kroky a oblasti převodu](import-dat/kroky-a-oblasti.md)).
 
-**Rozsah převodu z aplikace nenastavíš.** Co se z původního systému
-převádí (jen osoby a položky, nebo i doklady) a od kterého roku se osoby
-a položky berou jako používané, nastavuje správce serveru z konzole.
-V aplikaci rozsah jen vidíš — v detailu zdroje převodu. Průvodce výběrem
-rozsahu přijde později (viz
-[Kroky a oblasti převodu](import-dat/kroky-a-oblasti.md#rozsah-převodu-co-se-převádí)).
+**Mimo režim převodu nejde z rozsahu převodu ubrat to, co už je
+převedené.** Co se převádí, vybereš a změníš tlačítkem **Co chci převést**
+/ **Změnit výběr** na stránce **Převod dat**. Změnu, po které by ve zdroji
+dat zůstaly záznamy převedené z oblasti, která se už převádět nemá,
+ale průvodce mimo režim převodu odmítne — odstranit je umí jen
+**Přestavět z rozhodnutí**, a to jde jen v režimu převodu. Přidat do
+převodu jde vždy (viz
+[Kroky a oblasti převodu](import-dat/kroky-a-oblasti.md#co-chci-převést-výběr-rozsahu)).
+
+**Výběr v řádku je jen u účtů a cílů map.** Přímo v seznamu vybereš cíl
+položky mapy (agenda **Položky map**) a účet účetní položky (seznam
+**Položky** zobrazený jako tabulka, karta **Doplnit účty položek**). Jiné
+pole záznamu v řádku seznamu upravit nejde — otevři záznam.
+
+**Účet doplněný položce ručně nepřežije Přestavět z rozhodnutí.** Účet,
+který vybereš na kartě **Doplnit účty položek** nebo v seznamu
+**Položky**, je údaj položky ve zdroji dat — přestavba zdroj dat smaže
+a postaví znovu z rozhodnutí map. Přežije jen účet vybraný v mapě účtů
+(**Rozhodnout účty**). Po dokončení převodu (v ostrém provozu) už
+přestavba nejde a účet položky zůstává.
 
 **Rozhodnutý parametr převod nepřepíše.** Když je první měsíc fiskálního
 roku, domácí měna nebo agenda DPH už nastavená jinak, než navrhuje původní

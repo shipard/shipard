@@ -67,7 +67,7 @@ final readonly class ScopeInput
 
     /**
      * Dosavadní rozsah zdroje beze změny — základ pro změnu jedné věci
-     * (akce Úvodní nastavení mění jen první rok).
+     * (výchozí hodnoty průvodce Co chci převést, příkaz `import-scope`).
      *
      * @param array<string, mixed> $source řádek zdroje převodu
      * @throws \LogicException rozsah zdroje nikdo nevybral

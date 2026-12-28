@@ -1,6 +1,6 @@
 # Task: Převod — průvodce rozsahem a výběr účtu v řádku (#225 D1, D9)
 
-**Stav:** naplánováno — zadání 2026-12-28; staví na `tasks/import-scope-rules.md`
+**Stav:** hotovo — 2026-12-28 (#225 D1, D2, D8, D9); ověřeno integračními testy nad testovacím konektorem a ručně v prohlížeči na volném zdroji dat, nad zdrojem převodu s reálnými daty zatím neověřeno (odchylky od zadání na konci)
 
 **Issue:** #225 (D1, D2, D8, D9), #185 (D38, D82, D95, D97, D98), #172 (D12–D14, D19), #194 (D1–D5)
 
@@ -291,17 +291,17 @@ Commit a push dělá člověk.
 
 ## Hotovo když
 
-- [ ] Převod Osob a Položek na výchozí osnovu jde celý odklikat ze stránky
+- [x] Převod Osob a Položek na výchozí osnovu jde celý odklikat ze stránky
       Převod dat, bez příkazové řádky.
-- [ ] Průvodce při každé změně řekne, co se převede, doplní a vynechá,
+- [x] Průvodce při každé změně řekne, co se převede, doplní a vynechá,
       a potřebnou oblast nedovolí vypnout.
-- [ ] Účty jdou vybrat v řádku jen klávesnicí, řádek po výběru nezmizí.
-- [ ] Karta Doplnit účty položek a filtr v Položkách ukazují stejný počet.
-- [ ] V jádru ani ve frontendu není nic, co by znalo import nebo účty.
-- [ ] Zdroj rozpracovaný před změnou jde dokončit bez průvodce.
-- [ ] Testy výše zelené, frontend sestavený, `tasks-index.py --check`,
+- [x] Účty jdou vybrat v řádku jen klávesnicí, řádek po výběru nezmizí.
+- [x] Karta Doplnit účty položek a filtr v Položkách ukazují stejný počet.
+- [x] V jádru ani ve frontendu není nic, co by znalo import nebo účty.
+- [x] Zdroj rozpracovaný před změnou jde dokončit bez průvodce.
+- [x] Testy výše zelené, frontend sestavený, `tasks-index.py --check`,
       `help-index.py --check`, `check-sensitive.py` projdou.
-- [ ] Docs a nápověda odpovídají kódu, hlavička tasku aktualizovaná.
+- [x] Docs a nápověda odpovídají kódu, hlavička tasku aktualizovaná.
 
 ## Pasti
 
@@ -324,3 +324,66 @@ Commit a push dělá člověk.
   řádků najednou.
 - Účtování prodejních položek na jiné tržbové účty — otevřené v #225.
 - Vlastní firma a bankovní účty z Nastavení — #226.
+
+## Upřesnění při implementaci
+
+Jádro:
+
+- **Živý dialog:** `describeFor()` dostává rozepsané hodnoty jako skaláry
+  podle id pole, nepřetypované. Navíc proti zadání klíče **`deferred`**
+  (popis v detailu jen zástupný, skutečný si dialog vyžádá při otevření —
+  průvodce tak při vykreslení stránky nečte surovou vrstvu)
+  a **`submitDisabled`**. Dva sloupce širokého dialogu jsou v těle
+  dialogu, ne ve sloupci `side` modalu.
+- **Výběr v buňce:** `ChoiceCell` stojí nad `Popover` a sdíleným hledáním
+  lookupu, ne nad `LookupInput` — jeho nabídku by rolovací oblast gridu
+  ořízla. Úspěšný výběr je tichý. Výška prvku je z tokenu
+  `--shpd-control-height-sm`.
+- Cíl akce `open_viewer` smí nést `layout`; lišta vieweru provede
+  navigační akci (`kind`) sdíleným spouštěčem akcí.
+
+Průvodce a stránka:
+
+- Texty říkají „ze starého systému“, ne „ze starého Shipardu“ — doplněk je
+  obecný. Souhrn má čtvrtou skupinu „Vyřešíš v průběhu převodu“; podklad
+  plněný ručně má třetí volbu Ručně; vynucená volba se uloží jako vybraná;
+  potvrzení změny má v id otisk změny.
+- Plán nese u `scope` navíc `description` a `preselected`.
+- `SetupAction` a `Maps\SourceSetup` zanikly i s testy.
+- Podtitul stránky je jeden řádek; akce Přidat do převodu je v těle karty
+  Mimo rozsah (tlumená karta nemá tlačítko v hlavičce); oblast mimo rozsah
+  přepnutá na jiný způsob zůstává ve svém kroku.
+
+Rozhodnutí účtů (U5):
+
+- Oblast s výběrem označuje plán (`targetChoice`) — viewer registr lookupů
+  nezná; test nad stromem hlídá shodu s tabulkami, které lookup mají.
+- Výběr mají i položky s návrhem a schválené „zmapovat“. Akce cíl
+  neomezuje podmínkou lookupu. Filtr Potřeba je bez vybraného rozsahu
+  skrytý, ne vynechaný. „Použito v“ je prázdné, kde se potřeba z odkazů
+  nepočítá.
+
+Účty položek (U6):
+
+- Akci `setAccount` deklaruje `economy.accounting` nad tabulkou položek
+  (sloupec účtu je jeho rozšíření) a není jen pro správce; pravidlo „bez
+  účtu“ je třída `ItemsWithoutAccount` v `economy.items`.
+- „Stav, kdy jde záznam uložit“ = Koncept, V pořádku, V opravě.
+- Sloupec karty je „Účet ve starém systému“. Čekající karta má větu
+  v těle; proč účet doplnit, říká podtitul. Nad 50 položek karta řekne,
+  kolik jich ukazuje. Po výběru na kartě se počet „Zbývá“ srovná až při
+  dalším načtení stránky.
+- Stavy karty zbývá / hotovo testuje `ItemsAreaTest` (má připravený převod
+  Položek), větu po dokončení `NextStepNoticeTest`; `ConversionPageTest`
+  ověřuje umístění karty a čekající stav.
+
+Ověřeno v prohlížeči na volném zdroji dat s testovacím konektorem: celý
+převod Osob a Položek na výchozí osnovu odklikaný ze stránky Převod dat,
+průvodce na počítači i telefonu, výběr účtu jen klávesnicí, světlý
+i tmavý vzhled.
+
+Neověřeno: průchod nad zdrojem převodu s reálnými daty a soukromým
+konektorem — zdroje dat v režimu převodu potřebují `ds-upgrade` (sloupec
+`need_count`, nové texty, plán a akce). Integrační test soukromého
+konektoru, který volal zaniklou akci Úvodní nastavení, je potřeba přepsat
+na průvodce.

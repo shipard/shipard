@@ -2,7 +2,7 @@
 title: Založení položky
 summary: Jak přidat položku do katalogu, co je povinné, co Shipard doplní sám, jak fungují dvě ceny a daňová skupina a co na položce vědomě není.
 keywords: [položky, položka, nová položka, založit položku, přidat položku, katalog položek, druh položky, typ položky, jednotka, prodejní cena, cena položky, cena s DPH, cena bez DPH, dopočtená cena, daňová skupina, daňové skupiny, snížená sazba, základní sazba, změna sazby DPH, kód položky, kód druhu položky, kód druhu, SKU, EAN, ceník, sazba DPH u položky, účet u položky, účetní položka]
-related: [uctarna/kod-dph-radku.md, uctarna/datum-sazby-dph.md, faktury-vydane/vystaveni-faktury.md, pokladna/prodejka.md, zakazky/periodicka-fakturace.md, posta/kontrola-vytezeni.md, co-dnes-nejde.md, co-shipard-umi.md, slovnicek.md]
+related: [polozky/ucetni-polozky-bez-uctu.md, uctarna/kod-dph-radku.md, uctarna/datum-sazby-dph.md, faktury-vydane/vystaveni-faktury.md, pokladna/prodejka.md, zakazky/periodicka-fakturace.md, posta/kontrola-vytezeni.md, co-dnes-nejde.md, co-shipard-umi.md, slovnicek.md]
 ---
 
 # Založení položky
@@ -128,6 +128,11 @@ Pohyb se na řádku předvolí podle **typu položky**, kterou vybereš —
 *Služba* dá nákup nebo prodej služeb, *Zásoba* zboží, *Účetní položka*
 pohyb *Účetní položka*; změnit ho můžeš.
 
+**Účetní položka bez účtu.** Položku jde uložit i bez účtu, ale doklad
+s ní se nezaúčtuje správně. Všechny takové najdeš filtrem **Účet: Účetní
+bez účtu** a účet jim doplníš přímo v seznamu (viz
+[Účetní položky bez účtu](ucetni-polozky-bez-uctu.md)).
+
 **Kód nevyplňuj, pokud nemusíš.** Necháš-li ho prázdný, Shipard
 vygeneruje vlastní. Zadaný kód musí být v katalogu jedinečný; kód se
 ukazuje ve výběru položky na dokladu před názvem, takže se vyplatí jen
@@ -172,6 +177,8 @@ si ji nechají. Číselník vidíš, jen když firma vede DPH.
 
 ## Souvisí
 
+- [Účetní položky bez účtu](ucetni-polozky-bez-uctu.md) — jak je najít
+  a doplnit jim účet v seznamu
 - [Řádek mimo DPH a řádek bez kódu DPH](../uctarna/kod-dph-radku.md) —
   kódy DPH na řádku dokladu
 - [Datum sazby DPH](../uctarna/datum-sazby-dph.md) — ke kterému datu se

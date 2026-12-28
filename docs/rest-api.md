@@ -205,6 +205,8 @@ http://{ip-adresa}/{ds-id}/api/v1/{tabulka}
 | `POST` | `/api/v1/_docs/corrective` | Vystavit opravný doklad k potvrzené faktuře vydané — založí koncept (auth) |
 | `GET` | `/api/v1/_ui/form/{table}/attachment-preview/{id}` | Skupiny příloh záznamu pro náhled vedle polí formuláře (#202) — `{groups}` ve tvaru `detail.attachments.groups`; [edit-forms.md](edit-forms.md) kap. 29 (auth) |
 | `POST` | `/api/v1/_ui/record-action/{table}/{id}/{akce}` | Provést akci záznamu z modulu (`recordActions`, #172) — JSON nebo multipart (auth) |
+| `POST` | `/api/v1/_ui/record-action/{table}/{id}/{akce}/describe` | Popis dialogu živé akce pro rozepsané hodnoty (#225 D1) — nic nezapisuje (auth) |
+| `GET` | `/api/v1/_ui/viewer/{id}/rows/{recordId}?layout=grid` | Jeden řádek gridu vieweru bez ohledu na filtry (#225 D9) — `{row}` (auth) |
 | `POST` | `/api/v1/_tasks/tasks/{id}/comments` | Komentář úkolu, i s uzavřením nebo znovuotevřením (#199) — `{text?, close?, reopen?}` (auth) |
 | `PATCH` | `/api/v1/_tasks/comments/{id}` | Úprava vlastního komentáře úkolu — `{text}` (auth, jen autor) |
 | `GET` | `/api/v1/_prints/{printId}/{recordId}` | Tisk nad záznamem — `format=pdf` (výchozí), `json` (jen admin) nebo `receipt` (účtenka jako struktura); nepovinné `language` (auth, práva čtení tabulky tisku) |
@@ -512,6 +514,45 @@ polí se do odpovědi ani do logu nedostávají.
 
 Zámky záznamu endpoint neuplatňuje — o běhu nad zamčeným záznamem rozhoduje
 akce. Deklarace a rozhraní: [modules.md](modules.md) → Pole `recordActions`.
+
+Pole `lookup` (#225 D9) bere **id záznamu** — celé kladné číslo nebo jeho
+číselný řetězec, jinak `invalid_value`. Tak akci volá i výběr v buňce
+(`{"values": {"<pole>": 15}}`); odpověď pak smí nést `choice` — novou
+podobu buňky, ze které byla akce spuštěna.
+
+**`POST /_ui/record-action/{table}/{recordId}/{globalActionId}/describe`**
+— popis dialogu **živé akce** pro rozepsané hodnoty (#225 D1; akce
+s rozhraním `LiveRecordAction`). Frontend ho volá při každé změně pole
+dialogu a při otevření dialogu s `deferred`.
+
+- Vstup `{"values": {"<id pole>": hodnota, …}}` — jen skaláry a `null`;
+  hodnoty se **nevalidují** (ani povinnost, ani typ, ani neznámé pole)
+  a nelogují. Heslo a soubor se neposílají.
+- Odpověď `200` — `{"dialog": {…}}` ve tvaru `detail.actions[].dialog`:
+  `title`, `fields[]`, `intro?`, `submitLabel?`, `live: true` a klíče
+  živého dialogu `size?` (`wide`), `side?` (bloky sdíleného obsahu),
+  `submitDisabled?`; pole navíc `group?`, `indent?`, `meta?`, `display?`
+  (`segmented`) a u zakázaného pole `disabled: true` + `value` +
+  `disabledReason?`.
+- Kontroly a chyby jsou tytéž jako u provedení (401, 403, 404
+  `RECORD_NOT_FOUND`, 409 `RECORD_ACTION_NOT_AVAILABLE`); akce bez živého
+  dialogu je 404 `RECORD_ACTION_NOT_FOUND`, výjimka akce 500
+  `RECORD_ACTION_FAILED`. Do logu jde jen selhání.
+- Nic nezapisuje, přesto **ve zdroji dat jen ke čtení zůstává zakázaný**
+  (403 `DS_READ_ONLY`) — dialog akce, kterou nejde provést, se neotevírá.
+
+Provedení živé akce skládá popis znovu pro poslané hodnoty a validuje
+proti němu: pole, které dialog pro tyto hodnoty nemá, je 400
+`RECORD_ACTION_UNKNOWN_FIELD`, u zakázaného pole platí hodnota serveru.
+
+**`GET /_ui/viewer/{viewerId}/rows/{recordId}?layout=grid`** — jeden řádek
+gridu vieweru (#225 D9). Frontend jím po výběru v buňce překreslí řádek na
+místě. Odpověď `{"row": {…}}` ve tvaru řádku `rows?layout=grid`
+([viewer-grid.md](viewer-grid.md) § 3.3) z `TableViewer::gridRecord()` —
+**bez ohledu na hledání a filtry**, takže řádek, který po výběru filtru
+neodpovídá, se dál vykreslí. Práva jako u `rows`. Jiný layout než `grid`
+je 400 `LAYOUT_NOT_SUPPORTED`; viewer bez `gridRecord()` a neexistující
+záznam 404 `RECORD_NOT_FOUND`.
 
 **`GET /_ui/ds-about`** — backend panelu „O zdroji dat"
 (`tasks/ds-about-panel.md`, Issue #41; komponenta `DsAbout.svelte`,

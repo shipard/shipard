@@ -148,6 +148,36 @@ formátuje viewer v `renderGridRow()` (stejně jako dnes `renderRow()` přes
 - Ikona se v gridu nerenderuje (na rozdíl od listu) — stav nese proužek,
   typ záznamu je v gridu zřejmý z kontextu vieweru.
 
+**Buňka s výběrem** (#225 D9). Hodnota buňky smí být místo spanů výběr
+záznamu z velké tabulky:
+
+```json
+"account": {"choice": {
+    "action": {"id": "economy.accounting.setAccount", "target": {"table": "economy_items", "recordId": 815}},
+    "field": "account",
+    "lookup": {"table": "economy_accounting_accounts", "filter": {"account_level": 4}, "prefer": {}},
+    "value": null, "resolved": null, "placeholder": "Vyber účet"
+}}
+```
+
+- Skládá ji `TableViewer::choiceCell()` (`Core\Viewer\ChoiceCell`); vrací
+  `null`, když uživatel výběr dostat nesmí — viewer pak dá do buňky text.
+- Výběr **zavolá akci záznamu** `action` s `{<field>: <id>}`; sám nic
+  nezapisuje. `value` + `resolved` (`{primary, secondary?}`) je vybraný
+  záznam, `placeholder` text prázdného výběru. `lookup.filter` platí
+  vždy, `lookup.prefer` jen pro nabídku po otevření.
+- Po výběru si frontend načte **jeden řádek** —
+  `GET /_ui/viewer/{id}/rows/{recordId}?layout=grid` → `{row}` z
+  `TableViewer::gridRecord($id)` + `renderGridRow()`. `gridRecord()` vrací
+  záznam v podobě `selectRows()` **bez ohledu na filtry** (viewer s výběrem
+  ji přepíše; bez ní endpoint vrací 404), takže řádek po výběru zůstává,
+  i když už filtru neodpovídá.
+- Buňku mimo kontrakt (bez akce, pole nebo lookupu) odmítne kontrola
+  řádku gridu.
+
+Viewery s výběrem: Položky map převodu (sloupec Cíl) a Položky (sloupec
+Účet). Pravidla a akce: `docs/modules.md` kap. 5 → Výběr v buňce.
+
 ### 3.4 Span formát — badge rozšíření (D5)
 
 Span objekt se rozšiřuje o `badge: <style>` — místo barevného textu se
@@ -402,8 +432,11 @@ ve FormDialogu). Grid default, list přes toggle.
   řádek nese součet zůstatku partnera přes filtrovaný set spočítaný
   oknem `SUM() OVER (PARTITION BY partner)` v labelu skupiny; footer
   Σ předpisy / úhrady / zůstatek). Viz `accbal.md` §3.4.
-- CSV export, cell akce (klikatelný doklad v buňce), inline editace
-  buněk — server-driven `cells` formát nic z toho neblokuje.
+- CSV export, cell akce (klikatelný doklad v buňce) — server-driven
+  `cells` formát nic z toho neblokuje.
+- **Inline editace buněk** — hotová je jedna podoba: **výběr záznamu
+  v buňce** (§ 3.3 → Buňka s výběrem, #225 D9), který volá akci záznamu.
+  Obecná editace buňky (text, číslo, datum) dál není.
 
 ## 8. Vztah k `TableBrowser`
 

@@ -1283,6 +1283,35 @@ a formuláře, ne pro ni.
 - Dialogy a hlášky jsou sdílené komponenty (`Modal`, `Notice`,
   `ConfirmDialog`).
 
+### Výběr v řádku
+
+Buňka tabulky, ve které se vybírá záznam z velké tabulky bez otevření
+detailu (`ui/ChoiceCell.svelte`, #225 D9 — grid vieweru a blok `table`).
+
+- **Vzhled:** kompaktní ovládací prvek — výška `--shpd-control-height-sm`
+  (28 px, na telefonu 32 px), rámeček `--shpd-color-border-control`, písmo
+  řádku, vpravo šipka. Prázdný výběr ukazuje zástupný text tlumeně
+  („Vyber účet“); vybraná hodnota je `primary` číslicemi stejné šířky
+  a `secondary` tlumeně, dlouhý text se krátí výpustkou. Buňka vyplní
+  šířku sloupce — šířku drží definice sloupce, ne obsah.
+- **Nabídka je plovoucí vrstva** nad stránkou (`Popover`), nikdy uvnitř
+  rolovací oblasti tabulky — ta by ji ořízla. Nahoře pole hledání, pod ním
+  nejvýš `17.5rem` výsledků; položka má aspoň výšku kompaktního prvku.
+- **Stavy:** běžící výběr je zakázaný a ukazuje právě vybranou položku;
+  chyba má červený rámeček a text pod buňkou a buňka se vrátí na původní
+  hodnotu. Úspěch je tichý — řádek se překreslí na místě a **nezmizí**,
+  ani když už filtru neodpovídá.
+- **Klávesnice:** Tab mezi výběry, Enter nebo mezerník otevře nabídku
+  s fokusem v hledání, šipky vybírají, Enter potvrdí, Esc zavře a vrátí
+  fokus na buňku. Po úspěchu jde fokus na další nevyřízený výběr — celý
+  seznam jde projít bez myši.
+- **Dotyk:** klepnutí otevře nabídku s polem hledání (písmo pole 16 px,
+  iOS stránku nepřibližuje); klepnutí do výběru řádek neoznačí a neotevře
+  detail. Tabulka s výběrem se na telefonu roluje vodorovně, nabídka je
+  široká nejvýš jako okno.
+- Výběr je **jen pro jedno rozhodnutí na řádek**, které jde uložit samo
+  (cíl položky mapy, účet položky). Víc polí na řádek = formulář.
+
 ### Popisky a pole
 
 Rozhodnutí D117–D119 z #157. Platí pro každou mřížku **popisek–ovládací
@@ -1653,6 +1682,20 @@ vrstvu; body scroll lock se uvolňuje až při zavření posledního modalu.
   - **Neoznačuje se** tlačítko, které dělá víc než zavření: vrací krok
     průvodce (Zpět v importu z registru), ruší běžící operaci, zahazuje
     rozpracovaná data jinak než ×.
+
+- **Široký dialog akce** (#225 D1): dialog akce záznamu s `size: "wide"`
+  (`RecordActionDialog`, šířka `67.5rem` místo `32.5rem`) má v těle dva
+  stejně široké sloupce — pole vlevo, vpravo obsah na podkladu
+  `--shpd-color-bg-secondary`, který říká, co se odesláním stane. Pod
+  šířkou shellu (`48rem`) jdou sloupce pod sebe, obsah za pole. Je pro
+  dialog, kde uživatel při vyplňování potřebuje vidět důsledek (průvodce
+  rozsahem převodu); běžný dialog akce zůstává úzký a obsah `side` kreslí
+  pod poli. Sloupce jsou **v těle** dialogu, ne ve sloupci `side` modalu —
+  ten nese × a pod sebe se neskládá. Skupiny polí mají nadpis
+  (`SectionHeading` úrovně 3), podřízené pole je odsazené
+  o `--shpd-space-xl` a text vpravo od pole (`meta`) je tlumený.
+  Přepočítávaný dialog neposkakuje: pole, které právě změnit nejde,
+  zůstává vidět zakázané s důvodem pod sebou, nemizí.
 
 **Použití**:
 ```svelte
