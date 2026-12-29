@@ -619,6 +619,16 @@
         "name:cs": "Oblast {area} je odemčená.",
         "name:en": "The area {area} is unlocked."
     },
+    "unlock.confirmDependents": {
+        "name": "The area {area} will be unlocked together with the done areas of the following steps: {areas}. Their decisions can change again and Convert may rewrite their records; no decision and no data change by unlocking. Continue?",
+        "name:cs": "Oblast {area} se odemkne i s hotovými oblastmi navazujících kroků: {areas}. Jejich rozhodnutí půjdou zase měnit a Převést smí jejich záznamy přepsat; odemčením se nezmění žádné rozhodnutí ani data. Pokračovat?",
+        "name:en": "The area {area} will be unlocked together with the done areas of the following steps: {areas}. Their decisions can change again and Convert may rewrite their records; no decision and no data change by unlocking. Continue?"
+    },
+    "unlock.doneDependents": {
+        "name": "The area {area} is unlocked, and with it the areas of the following steps: {areas}.",
+        "name:cs": "Oblast {area} je odemčená a s ní oblasti navazujících kroků: {areas}.",
+        "name:en": "The area {area} is unlocked, and with it the areas of the following steps: {areas}."
+    },
     // Dialog Způsob: co doplní výchozí data Shipardu (#185 D84).
     "mode.standard": {
         "name": "Shipard defaults: Convert adds {defaults}. The entries of the map are then mapped to existing records or not converted — and an entry may be approved to create a record of its own on top of the defaults.",

@@ -28,8 +28,12 @@ use Shipard\Module\Imports\Core\Actions\ResetEntryAction;
 use Shipard\Module\Imports\Core\Actions\SkipEntryAction;
 use Shipard\Module\Imports\Core\Actions\UnlockAreaAction;
 use Shipard\Module\Imports\Core\Areas\AreaDiffReader;
+use Shipard\Module\Imports\Core\Areas\AreaLocks;
+use Shipard\Module\Imports\Core\Areas\AreaRuleException;
+use Shipard\Module\Imports\Core\Areas\AreaRuleTexts;
 use Shipard\Module\Imports\Core\Areas\AreaStore;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
+use Shipard\Module\Imports\Core\Areas\PlanArea;
 use Shipard\Module\Imports\Core\Areas\PlanStatus;
 use Shipard\Module\Imports\Core\Maps\DecisionRefused;
 use Shipard\Module\Imports\Core\Maps\EntryDecisions;
@@ -348,43 +352,85 @@ class AreaLocksTest extends ImportMapsTestCase
         $this->assertSame(['setup' => 'done', 'chart' => 'done', 'codebooks' => 'done', 'persons' => 'done', 'items' => 'done', 'places' => 'done', 'docsPrep' => 'done', 'documents' => 'undecided'], $this->stepStates());
         $this->assertTrue(self::doneUpToRecords($this->planStatus()));
 
-        // Odemknout jde jen odzadu: oblast, na které stojí hotové oblasti dalších kroků, zůstává zamčená.
-        $unlock = $this->action(UnlockAreaAction::class)->describe($areas, $this->record($areas, self::ACC), $this->context($areas));
-        $this->assertSame('Odemknout', $unlock->label);
+        // Oblast bez navazujících se odemyká sama, jako dřív.
+        $alone = $this->action(UnlockAreaAction::class)->describe($areas, $this->record($areas, self::AREA_NUMBER_SERIES), $this->context($areas));
+        $this->assertSame(
+            ['Odemknout', 'Oblast Číselné řady se odemkne: rozhodnutí půjde znovu měnit a Převést smí přepsat její záznamy. Pokračovat?'],
+            [$alone->label, $alone->toArray()['confirm']],
+        );
+        $this->assertSame('Oblast Číselné řady je odemčená.', $this->perform(UnlockAreaAction::class, $areas, self::AREA_NUMBER_SERIES)->message);
+        $this->assertSame([0, null], [(int) $this->area(self::AREA_NUMBER_SERIES)['locked'], $this->area(self::AREA_NUMBER_SERIES)['locked_by']]);
+        $this->assertSame(1, (int) $this->area(self::AREA_DOC_KINDS)['locked']);
+        // Střediska se nepřevádějí — zámek nemají, takže se neodemykají a nikoho nedrží.
+        $this->assertFalse($this->offered(UnlockAreaAction::class, $areas, self::CC));
+
+        // Oblast, na které stojí hotové oblasti dalších kroků: sama odemknout nejde…
+        $after = [self::BA, self::AREA_CASH_DESKS, self::AREA_UNITS, self::AREA_ITEM_KINDS, self::AREA_VAT_GROUPS, self::AREA_ITEMS, self::AREA_DOC_KINDS, self::AREA_VAT_REGISTRATIONS];
+        $names = 'Bankovní účty, Pokladny, Jednotky, Druhy položek, Daňové skupiny, Položky, Druhy dokladů, Registrace DPH';
+        $locks = new AreaLocks($this->db, $this->plan());
+        $this->assertSame($after, array_map(static fn (PlanArea $area): string => $area->id, $locks->blockers(self::ACC)));
+        try {
+            $locks->unlock(self::ACC, self::USER);
+            $this->fail('Účty samotné odemknout nejdou');
+        } catch (AreaRuleException $e) {
+            $this->assertSame(AreaRuleException::DEPENDENT_LOCKED, $e->rule);
+            $this->assertSame(
+                "Oblast Účty nejde odemknout, dokud jsou hotové oblasti navazujících kroků — nejdřív odemkni: {$names}.",
+                AreaRuleTexts::ofException($this->config, $e),
+            );
+        }
+        $this->assertSame(1, (int) $this->area(self::ACC)['locked']);
+        // …akce ji proto odemkne i s nimi (#225 D14) a potvrzení je vyjmenuje.
         $this->assertTrue($this->offered(UnlockAreaAction::class, $areas, self::ACC));
         $this->assertSame(
-            'Oblast Účty nejde odemknout, dokud jsou hotové oblasti navazujících kroků — nejdřív odemkni: Bankovní účty, Pokladny, Jednotky, Druhy položek, Daňové skupiny, Položky, Druhy dokladů, Číselné řady, Registrace DPH.',
-            $this->refusal(UnlockAreaAction::class, $areas, self::ACC),
+            "Oblast Účty se odemkne i s hotovými oblastmi navazujících kroků: {$names}. Jejich rozhodnutí půjdou zase měnit a Převést smí jejich záznamy přepsat; odemčením se nezmění žádné rozhodnutí ani data. Pokračovat?",
+            $this->action(UnlockAreaAction::class)->describe($areas, $this->record($areas, self::ACC), $this->context($areas))->toArray()['confirm'],
         );
-        // Střediska se nepřevádějí — zámek nemají, takže nikoho nedrží; Osoby stojí jen na Úvodním nastavení (#225 D3).
-        $this->assertStringContainsString('Parametry osnovy, Účty, Saldokonta, Bankovní účty, Pokladny, Osoby, Jednotky', $this->refusal(UnlockAreaAction::class, $areas, self::FY));
-        $this->assertFalse($this->offered(UnlockAreaAction::class, $areas, self::CC));
-        $this->assertSame(1, (int) $this->area(self::ACC)['locked']);
+        // Osoby stojí jen na Úvodním nastavení (#225 D3): drží fiskální roky, Účty ne.
+        $this->assertStringContainsString(
+            'navazujících kroků: Parametry osnovy, Účty, Saldokonta, Bankovní účty, Pokladny, Osoby, Jednotky',
+            (string) $this->action(UnlockAreaAction::class)->describe($areas, $this->record($areas, self::FY), $this->context($areas))->toArray()['confirm'],
+        );
 
-        // Číselníky drží Příprava dokladů, která na nich a na Osobách stojí (D109).
-        $this->assertStringContainsString('odemkni: Druhy dokladů, Číselné řady, Registrace DPH.', $this->refusal(UnlockAreaAction::class, $areas, self::BA));
-        $this->assertStringContainsString('odemkni: Druhy dokladů, Číselné řady, Registrace DPH.', $this->refusal(UnlockAreaAction::class, $areas, self::AREA_PERSONS));
-        // Oblast posledního kroku nikdo neblokuje; sousední oblast téhož kroku také ne.
-        $this->assertSame('Oblast Číselné řady je odemčená.', $this->perform(UnlockAreaAction::class, $areas, self::AREA_NUMBER_SERIES)->message);
-        $this->assertSame('Oblast Druhy dokladů je odemčená.', $this->perform(UnlockAreaAction::class, $areas, self::AREA_DOC_KINDS)->message);
-        // Registrace DPH jsou od D112 v Přípravě dokladů — drží číselníky i Osoby stejně jako řady.
-        $this->assertStringContainsString('odemkni: Registrace DPH.', $this->refusal(UnlockAreaAction::class, $areas, self::BA));
-        $this->assertSame('Oblast Registrace DPH je odemčená.', $this->perform(UnlockAreaAction::class, $areas, self::AREA_VAT_REGISTRATIONS)->message);
-        // Osoby na Účetní rozvrh nečekají (#225 D3) — Účty nedrží a jdou odemknout hned.
-        $this->assertSame('Oblast Osoby je odemčená.', $this->perform(UnlockAreaAction::class, $areas, self::AREA_PERSONS)->message);
-        $this->assertSame([0, null], [(int) $this->area(self::AREA_PERSONS)['locked'], $this->area(self::AREA_PERSONS)['locked_by']]);
-        $this->assertStringContainsString('odemkni: Bankovní účty, Pokladny, Jednotky, Druhy položek, Daňové skupiny, Položky.', $this->refusal(UnlockAreaAction::class, $areas, self::ACC));
-        $this->perform(UnlockAreaAction::class, $areas, self::BA);
-        $this->assertStringContainsString('odemkni: Pokladny, Jednotky, Druhy položek, Daňové skupiny, Položky.', $this->refusal(UnlockAreaAction::class, $areas, self::ACC));
-        $this->perform(UnlockAreaAction::class, $areas, self::AREA_CASH_DESKS);
-        // Položky jsou souběžný krok nad účetním rozvrhem — drží ho stejně jako číselníky (D105).
-        $this->assertStringContainsString('odemkni: Jednotky, Druhy položek, Daňové skupiny, Položky.', $this->refusal(UnlockAreaAction::class, $areas, self::ACC));
-        foreach ([self::AREA_ITEMS, self::AREA_VAT_GROUPS, self::AREA_ITEM_KINDS, self::AREA_UNITS] as $area) {
-            $this->perform(UnlockAreaAction::class, $areas, $area);
+        // Vše, nebo nic: selže-li zápis uprostřed, nezůstane odemčená žádná oblast.
+        $locked = fn (): array => array_keys(array_filter(array_map(AreaStore::isLocked(...), (new AreaStore($this->db))->rows())));
+        $before = $locked();
+        $written = [];
+        $failAfter = 3;
+        $dibi = $this->db->getDibiConnection();
+        $handlers = $dibi->onEvent;
+        $dibi->onEvent[] = static function (\Dibi\Event $event) use (&$written, &$failAfter): void {
+            if (preg_match('~^UPDATE `' . AreaStore::TABLE . '`.*`locked`=0.*`area` = \'(\w+)\'~s', (string) $event->sql, $m) === 1) {
+                $written[] = $m[1];
+                if (count($written) === $failAfter) {
+                    throw new \RuntimeException('zápis selhal');
+                }
+            }
+        };
+        try {
+            $this->perform(UnlockAreaAction::class, $areas, self::ACC);
+            $this->fail('Zápis měl selhat');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('zápis selhal', $e->getMessage());
         }
-        $this->perform(UnlockAreaAction::class, $areas, self::ACC);
+        $this->assertCount(3, $written);
+        $this->assertSame($before, $locked());
+
+        // Odemyká se od konce plánu — pravidlo „odzadu“ platí v každém okamžiku — a oblast sama poslední.
+        $written = [];
+        $failAfter = 0;
+        try {
+            $result = $this->perform(UnlockAreaAction::class, $areas, self::ACC);
+        } finally {
+            $dibi->onEvent = $handlers;
+        }
+        $this->assertSame([RecordActionResult::SUCCESS, "Oblast Účty je odemčená a s ní oblasti navazujících kroků: {$names}."], [$result->level, $result->message]);
+        $this->assertSame([...array_reverse($after), self::ACC], $written);
+        $this->assertSame(array_values(array_diff($before, $after, [self::ACC])), $locked());
+        // Co na Účtech nestojí, zůstává hotové; rozhodnutí ani data se nezměnila.
+        $this->assertSame([1, 1], [(int) $this->area(self::FY)['locked'], (int) $this->area(self::AREA_PERSONS)['locked']]);
         $this->assertSame('ready', $this->areaStates()[self::ACC]);
-        $this->assertSame(['setup' => 'done', 'chart' => 'ready', 'codebooks' => 'locked', 'persons' => 'toDecide', 'items' => 'locked', 'places' => 'done', 'docsPrep' => 'locked', 'documents' => 'locked'], $this->stepStates());
+        $this->assertSame(['setup' => 'done', 'chart' => 'ready', 'codebooks' => 'locked', 'persons' => 'done', 'items' => 'locked', 'places' => 'done', 'docsPrep' => 'locked', 'documents' => 'locked'], $this->stepStates());
         // Odemčená oblast se podruhé neodemyká.
         $this->assertFalse($this->offered(UnlockAreaAction::class, $areas, self::ACC));
         $this->assertSame('Oblast Účty není označená jako hotová.', $this->refusal(UnlockAreaAction::class, $areas, self::ACC));

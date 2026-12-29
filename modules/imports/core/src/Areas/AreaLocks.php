@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Shipard\Module\Imports\Core\Areas;
 
 use Shipard\Core\Database\DataSourceConnection;
+use Shipard\Core\Database\NestedTransaction;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 
 /**
@@ -21,7 +22,7 @@ final class AreaLocks
     private readonly AreaStore $areas;
     private readonly RawRegistry $registry;
 
-    public function __construct(DataSourceConnection $db, private readonly ConversionPlan $plan)
+    public function __construct(private readonly DataSourceConnection $db, private readonly ConversionPlan $plan)
     {
         $this->areas = new AreaStore($db);
         $this->registry = new RawRegistry($db);
@@ -69,11 +70,16 @@ final class AreaLocks
     }
 
     /**
-     * Odemkne oblast.
+     * Odemkne oblast. Zamčené oblasti navazujících kroků odemčení brání —
+     * s `$withDependents` se odemknou s ní (#225 D14): v jedné transakci
+     * a od konce plánu, takže pravidlo „odemyká se odzadu“ platí v každém
+     * okamžiku. Rozhodnutí ani data se nemění.
      *
-     * @throws AreaRuleException oblast v plánu není, není zamčená, nebo je zamčená oblast navazujícího kroku
+     * @return list<PlanArea> oblasti navazujících kroků odemčené s oblastí, v pořadí plánu
+     * @throws AreaRuleException oblast v plánu není, není zamčená, nebo je
+     *         zamčená oblast navazujícího kroku a odemknout se má jen oblast sama
      */
-    public function unlock(string $areaId, ?int $userId): void
+    public function unlock(string $areaId, ?int $userId, bool $withDependents = false): array
     {
         $area = $this->plan->area($areaId)
             ?? throw new AreaRuleException(AreaRuleException::UNKNOWN_AREA, "The conversion plan has no area '{$areaId}'.", ['area' => $areaId]);
@@ -82,7 +88,7 @@ final class AreaLocks
             throw new AreaRuleException(AreaRuleException::NOT_LOCKED, "Area '{$areaId}' is not locked.", ['area' => $area->name]);
         }
         $blockers = $this->blockers($areaId, $rows);
-        if ($blockers !== []) {
+        if ($blockers !== [] && !$withDependents) {
             $names = implode(', ', array_map(static fn (PlanArea $blocker): string => $blocker->name, $blockers));
             throw new AreaRuleException(
                 AreaRuleException::DEPENDENT_LOCKED,
@@ -90,7 +96,13 @@ final class AreaLocks
                 ['area' => $area->name, 'areas' => $names],
             );
         }
-        $this->areas->setLocked($areaId, false, $userId);
+        NestedTransaction::run($this->db->getDibiConnection(), function () use ($areaId, $blockers, $userId): void {
+            foreach (array_reverse($blockers) as $blocker) {
+                $this->areas->setLocked($blocker->id, false, $userId);
+            }
+            $this->areas->setLocked($areaId, false, $userId);
+        });
+        return $blockers;
     }
 
     /**
