@@ -15,6 +15,8 @@ enum StepState: string
     case Stale = 'stale';
     case Mismatch = 'mismatch';
     case ToDecide = 'toDecide';
+    /** Oblasti kroku zbývají jen konflikty položek mapy (#225 D12). */
+    case Conflict = 'conflict';
     case ToConvert = 'toConvert';
     case LockedToConvert = 'lockedToConvert';
     case Ready = 'ready';

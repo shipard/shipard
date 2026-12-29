@@ -332,7 +332,8 @@ class AreaConverterTest extends ImportMapsTestCase
         $this->assertSame([null, 'Target cost center'], [$rows['A']['kind'], $rows['A']['name']]);
         $this->assertSame(self::KIND, $rows['B']['kind']);
         $this->assertSame(1, (int) $this->db->fetchSingle('SELECT COUNT(*) FROM %n WHERE [code] = %s', self::COST_CENTERS, $this->prefix . 'A'));
-        $this->assertSame('toConvert', $converter->status($this->source())->area(self::CC)?->state->value);
+        // Převést už nemá co zapsat, zbývá jen konflikt (#225 D12).
+        $this->assertSame('conflict', $converter->status($this->source())->area(self::CC)?->state->value);
         $this->assertNotNull($this->area(self::CC)['converted_at']);
 
         // Rozhodnutí opraveno; jiná položka má hodnoty, které dokument cíle odmítne.

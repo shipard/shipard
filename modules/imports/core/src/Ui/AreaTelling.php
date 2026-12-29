@@ -244,6 +244,29 @@ final class AreaTelling
     }
 
     /**
+     * Akce **Konflikty** (#225 D12): položky mapy oblasti, kterým plán
+     * převodu hlásí konflikt — agenda Položky map s filtrem „Konflikt“.
+     * `null`, když oblast mapu nemá nebo konflikty nemá. Hlavní akcí je
+     * tam, kde na nich oblast stojí ({@see AreaState::Conflict}).
+     *
+     * @return array<string, mixed>|null
+     */
+    public function conflictEntriesAction(?AreaStatus $status): ?array
+    {
+        $count = $status?->diff?->count(AreaDiffGroup::Conflict) ?? 0;
+        if ($status?->map === null || $status->area->isSettings() || $count === 0) {
+            return null;
+        }
+        return [
+            'id'      => 'conflictEntries',
+            'label'   => $this->text('action.conflictEntries', 'Conflicts ({count})', ['count' => $this->count($count)]),
+            'kind'    => 'open_viewer',
+            'variant' => $status->state === AreaState::Conflict ? 'primary' : 'secondary',
+            'target'  => ['viewerId' => self::ENTRIES_VIEWER, 'filters' => ['map' => (string) (int) $status->map['id'], 'conflict' => '1']],
+        ];
+    }
+
+    /**
      * Akce **Otevřít položky** — celá mapa oblasti v agendě Položky map.
      * `null`, když oblast mapu nemá.
      *

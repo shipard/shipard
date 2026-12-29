@@ -466,7 +466,7 @@ final class ConvertTelling
             default => Texts::t(
                 $config,
                 'convert.keyTaken',
-                'The key {key} is already taken by another record of the data source. Map the entry to that record, or delete the record.',
+                'The key {key} is already held by another record of the data source, or another entry of the map creates it. The action Resolve the conflict at the entry offers what to do.',
                 ['key' => $key],
             ),
         };

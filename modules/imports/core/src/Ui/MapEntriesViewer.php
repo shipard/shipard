@@ -7,6 +7,8 @@ namespace Shipard\Module\Imports\Core\Ui;
 use Shipard\Core\Database\SearchCondition;
 use Shipard\Core\Viewer\Detail\DetailHeader;
 use Shipard\Core\Viewer\ViewerFilter;
+use Shipard\Module\Imports\Core\Maps\KeyConflicts;
+use Shipard\Module\Imports\Core\Areas\AreaDiffItem;
 use Shipard\Module\Imports\Core\Actions\ChooseTargetAction;
 use Shipard\Module\Imports\Core\Areas\AreaMode;
 use Shipard\Module\Imports\Core\Areas\AreaStore;
@@ -58,6 +60,7 @@ class MapEntriesViewer extends ImportsViewerBase
     private array $prefixes = [];
     /** @var array<string, AreaMode>|null způsoby oblastí */
     private ?array $areaModes = null;
+    private ?KeyConflicts $keyConflicts = null;
 
     private const string SELECT = 'SELECT e.*, m.`map_id`, m.`target_table`, m.`area`, m.`source` AS `source_id`,'
         . ' s.`code` AS `source_code`, s.`source_kind`, u.`full_name` AS `approver_name`, u.`login` AS `approver_login`'
@@ -101,6 +104,17 @@ class MapEntriesViewer extends ImportsViewerBase
                 [$missingSql, $missingParams] = $this->targetMissingCondition(isset($values['map']) ? (int) $values['map'] : null);
                 $conditions[] = $value === '1' ? $missingSql : 'NOT ' . $missingSql;
                 $params = array_merge($params, $missingParams);
+            } elseif ($id === 'conflict') {
+                // Konflikt říká plán převodu mapy (#225 D12) — platí jen s jednou
+                // zvolenou mapou, plán se čte jednou na požadavek.
+                $map = isset($values['map']) ? (new MapStore($this->db))->map((int) $values['map']) : null;
+                $ids = $map === null ? null : array_keys($this->keyConflicts()->ofMap($map));
+                if ($ids === []) {
+                    $conditions[] = $value === '1' ? '(1 = 0)' : '(1 = 1)';
+                } elseif ($ids !== null) {
+                    $conditions[] = 'e.`id` ' . ($value === '1' ? 'IN' : 'NOT IN') . ' %in';
+                    $params[] = $ids;
+                }
             }
         }
         if ($search !== null && $search !== '') {
@@ -217,6 +231,9 @@ class MapEntriesViewer extends ImportsViewerBase
         if (!empty($rowData['target_missing'])) {
             $t2[] = $this->targetMissingSpan();
         }
+        if (($rowData['conflict'] ?? null) !== null) {
+            $t2[] = $this->conflictSpan();
+        }
         $decision = $this->decisionText($rowData);
         if ($decision !== '') {
             $t2[] = ['text' => $decision];
@@ -307,9 +324,11 @@ class MapEntriesViewer extends ImportsViewerBase
                 'last_use' => $this->formatDate($stats->lastUse ?? $stats->lastUseTotal),
                 'action'   => $this->enumLabel(self::ACTIONS, $rowData['action'] ?? null),
                 'target'   => $this->targetChoice($rowData) ?? $target,
-                'state'    => empty($rowData['target_missing'])
-                    ? $this->stateSpan($rowData)
-                    : [$this->stateSpan($rowData), $this->targetMissingSpan()],
+                'state'    => match (true) {
+                    !empty($rowData['target_missing']) => [$this->stateSpan($rowData), $this->targetMissingSpan()],
+                    ($rowData['conflict'] ?? null) !== null => [$this->stateSpan($rowData), $this->conflictSpan()],
+                    default => $this->stateSpan($rowData),
+                },
                 'proposer' => $this->enumLabel(self::PROPOSERS, $rowData['proposed_by'] ?? null),
                 'reason'   => $this->reason($rowData, $stats),
             ],
@@ -398,6 +417,8 @@ class MapEntriesViewer extends ImportsViewerBase
                 ['value' => self::NEED_OTHER, 'label' => $this->text('need.other', 'Others')],
             ]],
             ['id' => 'targetMissing', 'label' => $this->text('filter.targetMissing', 'Target missing'), 'type' => 'select', 'keyword' => 'missing-target', 'options' => $this->yesNoOptions()],
+            // Konflikt plánu převodu (#225 D12) — jen z odkazu oblasti (akce Konflikty), s jednou mapou.
+            ['id' => 'conflict', 'label' => $this->text('filter.conflict', 'Conflict'), 'type' => 'select', 'placement' => ViewerFilter::PLACEMENT_HIDDEN, 'options' => $this->yesNoOptions()],
             ['id' => 'state', 'label' => $this->columnLabel('state', 'State'), 'type' => 'select', 'keyword' => 'state', 'placement' => ViewerFilter::PLACEMENT_BAR, 'options' => $this->enumOptions(self::STATES)],
             ['id' => 'action', 'label' => $this->columnLabel('action', 'Action'), 'type' => 'select', 'keyword' => 'action', 'placement' => ViewerFilter::PLACEMENT_BAR, 'options' => $this->enumOptions(self::ACTIONS)],
             ['id' => 'proposed_by', 'label' => $this->columnLabel('proposed_by', 'Proposed by'), 'type' => 'select', 'keyword' => 'proposed-by', 'options' => $this->enumOptions(self::PROPOSERS)],
@@ -467,6 +488,9 @@ class MapEntriesViewer extends ImportsViewerBase
         if (!empty($record['target_missing'])) {
             $badges[] = ['label' => $this->text('badge.targetMissing', 'Target missing'), 'style' => 'danger'];
         }
+        if (($record['conflict'] ?? null) !== null) {
+            $badges[] = ['label' => $this->text('badge.conflict', 'Conflict'), 'style' => 'danger'];
+        }
         return $badges;
     }
 
@@ -492,6 +516,11 @@ class MapEntriesViewer extends ImportsViewerBase
             $this->addItem($decision, $this->columnLabel(NeededEntries::COLUMN, 'Need'), $need === NeededEntries::OPTIONAL
                 ? $this->text('need.1', 'Offered — the conversion does not wait for it')
                 : $this->text('need.0', 'Not needed by the scope of the conversion'));
+        }
+        // Klíč od člověka (řešení konfliktu, #225 D12) a konflikt, který plán položce hlásí.
+        $this->addItem($decision, $this->columnLabel(MapStore::CREATE_KEY, 'Key of the new record'), MapStore::createKeyOf($record));
+        if (($record['conflict'] ?? null) instanceof AreaDiffItem) {
+            $this->addItem($decision, $this->text('badge.conflict', 'Conflict'), ConvertTelling::conflict($this->config, $record['conflict'], $this->tables, (string) $record['target_table']));
         }
         $this->addItem($decision, $this->columnLabel('proposed_by', 'Proposed by'), $this->enumLabel(self::PROPOSERS, $record['proposed_by'] ?? null));
         $this->addItem($decision, $this->columnLabel('reason', 'Reason'), $this->reason($record, $stats));
@@ -603,8 +632,10 @@ class MapEntriesViewer extends ImportsViewerBase
                 $missing[(int) $hit['id']] = true;
             }
         }
+        $conflicts = $this->conflictsOf($rows);
         foreach ($rows as &$row) {
             $table = (string) $row['target_table'];
+            $row['conflict'] = $conflicts[(int) $row['id']] ?? null;
             $row['target_label'] = $labels[$table][trim((string) ($row['target_ref'] ?? ''))] ?? null;
             $row['target_id'] = $targetIds[$table][trim((string) ($row['target_ref'] ?? ''))] ?? null;
             $row['target_missing'] = isset($missing[(int) $row['id']]);
@@ -838,6 +869,44 @@ class MapEntriesViewer extends ImportsViewerBase
     }
 
     /** Štítek „Cíl neexistuje“ ve stavu řádku (#195 D154). */
+    private function conflictSpan(): array
+    {
+        return ['text' => $this->text('state.conflict', 'Conflict'), 'class' => 'danger'];
+    }
+
+    /**
+     * Konflikty, které položkám stránky hlásí plán převodu jejich mapy
+     * (#225 D12) — konflikt může mít jen schválené „založit“ ve snímku,
+     * takže plán se čte jen pro mapy, které takový řádek na stránce mají,
+     * a jednou na požadavek ({@see KeyConflicts}).
+     *
+     * @param list<array<string, mixed>> $rows
+     * @return array<int, AreaDiffItem> id položky → nález
+     */
+    private function conflictsOf(array $rows): array
+    {
+        $maps = [];
+        foreach ($rows as $row) {
+            if (self::approvedCreate($row) && (int) ($row['present'] ?? 1) === 1) {
+                $maps[(int) $row['map']] = true;
+            }
+        }
+        $found = [];
+        $store = new MapStore($this->db);
+        foreach (array_keys($maps) as $mapId) {
+            $map = $store->map($mapId);
+            if ($map !== null) {
+                $found += $this->keyConflicts()->ofMap($map);
+            }
+        }
+        return $found;
+    }
+
+    private function keyConflicts(): KeyConflicts
+    {
+        return $this->keyConflicts ??= new KeyConflicts($this->db, $this->targets(), $this->plan(), $this->connectors(), $this->config);
+    }
+
     private function targetMissingSpan(): array
     {
         return ['text' => $this->text('state.targetMissing', 'Target missing'), 'class' => 'danger'];

@@ -23,6 +23,8 @@ final readonly class AreaDiffItem
     public const REASON_SETTING_MISSING = 'settingMissing';
     /** Návrh zdroje neprošel validací Nastavení. */
     public const REASON_SETTING_INVALID = 'settingInvalid';
+    /** Konflikty oblasti `settings` — řeší se v Nastavení, ne v položkách mapy. */
+    public const array SETTING_REASONS = [self::REASON_SETTING_DIFFERS, self::REASON_SETTING_MISSING, self::REASON_SETTING_INVALID];
 
     /**
      * @param string $sourceKey klíč položky ve zdroji (= `source_ref` řádku)

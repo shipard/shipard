@@ -58,6 +58,10 @@ enum NextStep: string
     case TargetMissing = 'targetMissing';
     /** Totéž u hotové oblasti — odemknout ji a rozhodnout položky znovu. */
     case TargetMissingLocked = 'targetMissingLocked';
+    /** Oblasti zbývají jen konflikty položek mapy (#225 D12) — vyřešit je u položek. */
+    case ResolveConflicts = 'resolveConflicts';
+    /** Totéž u hotové oblasti — odemknout ji a konflikty vyřešit. */
+    case ResolveConflictsLocked = 'resolveConflictsLocked';
     /** Cíl oblasti neodpovídá rozhodnutím — Převést. */
     case ConvertArea = 'convertArea';
     /** Víc hotových oblastí má cíl, který neodpovídá rozhodnutím (po přestavbě) — Převést vše. */
@@ -78,7 +82,7 @@ enum NextStep: string
     {
         return match ($this) {
             self::RebuildFailed, self::StartOverFailed, self::FetchFailed, self::LoadSnapshot, self::EnableConnector, self::ReloadSnapshot, self::RebuildForMode,
-            self::TargetMissing, self::TargetMissingLocked, self::ResolveRecords => 'warning',
+            self::TargetMissing, self::TargetMissingLocked, self::ResolveConflicts, self::ResolveConflictsLocked, self::ResolveRecords => 'warning',
             self::Done => 'success',
             default => 'info',
         };

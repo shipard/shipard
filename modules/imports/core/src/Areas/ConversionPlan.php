@@ -129,6 +129,7 @@ final readonly class ConversionPlan
                 proposeByPrefix: isset($area['proposeByPrefix']) ? PrefixRule::fromArray($area['proposeByPrefix'], $areaId) : null,
                 targetChoice: TargetChoice::fromArray($area['targetChoice'] ?? null, $areaId),
                 emptyReferences: isset($area['emptyReferences']) ? EmptyReferences::fromArray($area['emptyReferences'], $areaId) : null,
+                renameKey: ($area['renameKey'] ?? true) !== false,
             );
         }
         return new PlanStep(

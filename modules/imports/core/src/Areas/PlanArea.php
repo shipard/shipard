@@ -122,6 +122,10 @@ final readonly class PlanArea
      * @param EmptyReferences|null $emptyReferences odkaz, který smí zůstat
      *        prázdný, dokud se nepřevádí jiná oblast (#225 D7); kdy platí,
      *        říká {@see softReferences()}
+     * @param bool $renameKey `false` = záznam oblasti nejde při řešení
+     *        konfliktu klíče založit pod jiným klíčem (`renameKey`, #225
+     *        D12) — klíč má vlastní tvar (číslo účtu, název roku); jediné
+     *        čtení {@see allowsRenameKey()}
      */
     public function __construct(
         public string $id,
@@ -150,7 +154,18 @@ final readonly class PlanArea
         public ?PrefixRule $proposeByPrefix = null,
         public ?EmptyReferences $emptyReferences = null,
         public ?TargetChoice $targetChoice = null,
+        public bool $renameKey = true,
     ) {
+    }
+
+    /**
+     * Smí člověk při řešení konfliktu klíče dát zakládanému záznamu jiný
+     * klíč (#225 D12)? Jen oblast s tabulkou a mapou, jejíž klíč je textový
+     * kód — oblast s vlastním tvarem klíče to v plánu vypíná.
+     */
+    public function allowsRenameKey(): bool
+    {
+        return $this->renameKey && $this->kind === self::KIND_TABLE && $this->fromSource;
     }
 
     /**

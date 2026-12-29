@@ -475,7 +475,7 @@ class PersonsAreaTest extends ImportMapsTestCase
                 [$manualId, $ownId],
             ),
         );
-        $this->assertSame('toConvert', $this->state());
+        $this->assertSame('conflict', $this->state());
 
         // Člověk osobu přiřadí ručně — zmapovaná položka nic nezakládá.
         foreach (['A', 'B'] as $letter) {

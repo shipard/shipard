@@ -878,6 +878,41 @@ class ConversionPlanTest extends TestCase
     }
 
     /**
+     * Jiný klíč při řešení konfliktu (#225 D12): výchozí je dovoleno,
+     * `renameKey: false` to oblasti zakáže — ve skutečném plánu účtům
+     * (číslo je identita v osnově) a fiskálním rokům.
+     */
+    public function testRenameKeyIsAllowedUnlessTheAreaForbidsIt(): void
+    {
+        $planOf = static fn (array $area): ConversionPlan => ConversionPlan::fromArray(['steps' => [self::step('chart', [], [$area])]]);
+        $accounts = static fn (array $extra = []): array => self::area('accounts', 'economy_accounting_accounts', $extra);
+
+        $this->assertTrue($planOf($accounts())->area('accounts')?->allowsRenameKey());
+        $forbidden = $planOf($accounts(['renameKey' => false]));
+        $this->assertFalse($forbidden->area('accounts')?->allowsRenameKey());
+        $this->assertSame([], ConversionPlanRules::structure($forbidden));
+        // Filtr modulů staví oblast znovu — zákaz s ní zůstává.
+        $this->assertFalse($forbidden->visibleFor([])->area('accounts')?->allowsRenameKey());
+        // Oblast bez mapy pod klíčem nezakládá: klíč jí změnit nejde a zákaz je porušení.
+        $noMap = $planOf($accounts(['fromSource' => false, 'standard' => 'accountChart']));
+        $this->assertFalse($noMap->area('accounts')?->allowsRenameKey());
+        $this->assertContains(
+            "Conversion plan: area 'accounts' has renameKey: false, but only a table area with a map creates records under a key",
+            ConversionPlanRules::structure($planOf($accounts(['renameKey' => false, 'fromSource' => false, 'standard' => 'accountChart']))),
+        );
+
+        $real = ConversionPlan::fromConfig(null);
+        $forbiddenAreas = [];
+        foreach ($real->areas() as $area) {
+            if ($area->kind === PlanArea::KIND_TABLE && $area->fromSource && !$area->allowsRenameKey()) {
+                $forbiddenAreas[] = $area->id;
+            }
+        }
+        sort($forbiddenAreas);
+        $this->assertSame(['accounts', 'fiscalYears'], $forbiddenAreas);
+    }
+
+    /**
      * Výběr cíle v řádku (#225 D9): tvar vlastnosti, kdo ji smí mít, a ve
      * skutečném plánu doplňku ji má jen oblast, jejíž cílová tabulka má
      * v některém modulu lookup — a naopak každá taková oblast s mapou.

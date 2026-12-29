@@ -110,7 +110,8 @@ final class PageActions
     /**
      * Akce, která provede radu pro oblast: akce záznamu zdroje nebo oblasti,
      * u rozhodování položky mapy, které čekají (D91), u položek bez cíle
-     * (#195 D152) ty s filtrem „Cíl neexistuje“. Oblast `settings` se
+     * (#195 D152) ty s filtrem „Cíl neexistuje“, u konfliktů (#225 D12)
+     * ty s filtrem „Konflikt“. Oblast `settings` se
      * rozhoduje v Nastavení — rada vede do detailu oblasti. Nálezy oblasti
      * záznamů (D119) ukáže agenda Doklady převodu.
      *
@@ -126,6 +127,7 @@ final class PageActions
         return self::primary(match (true) {
             $advice === AreaAdvice::ResolveRecords => $this->telling->recordFindingsAction($area) ?? $this->openArea($area),
             $advice === AreaAdvice::TargetMissing => $this->telling->targetMissingEntriesAction($area) ?? $this->openArea($area),
+            $advice === AreaAdvice::ResolveConflicts => $this->telling->conflictEntriesAction($area) ?? $this->openArea($area),
             $id === null => $this->telling->decideEntriesAction($area) ?? $this->openArea($area),
             $advice->onSource() => self::find($this->sourceActions, $id),
             default => self::find($areaActions, $id),
@@ -148,6 +150,7 @@ final class PageActions
             $this->telling->decideEntriesAction($area),
             $this->telling->chooseTargetsAction($area),
             $this->telling->targetMissingEntriesAction($area),
+            $this->telling->conflictEntriesAction($area),
             $this->telling->openEntriesAction($area),
             $this->telling->recordFindingsAction($area),
             $this->telling->openRecordsAction($area),

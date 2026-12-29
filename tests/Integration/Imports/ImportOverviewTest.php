@@ -331,7 +331,7 @@ class ImportOverviewTest extends ImportMapsTestCase
         );
         $this->assertSame($this->account('501'), $conflict['rows'][0]['key']);
         $this->assertSame(
-            'Klíč ' . $this->account('501') . ' už ve zdroji dat drží jiný záznam. Převeď položku na něj, nebo ten záznam smaž.',
+            'Klíč ' . $this->account('501') . ' už ve zdroji dat drží jiný záznam, nebo ho zakládá jiná položka mapy. Akce Vyřešit konflikt u položky nabídne, co s tím.',
             $conflict['rows'][0]['note'],
         );
         $summary = array_column($this->block($plan, 'properties')['groups'][0]['items'], 'value', 'label');

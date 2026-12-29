@@ -27,6 +27,12 @@ final class MapStore
 
     public const MAPS = 'imports_core_maps';
     public const ENTRIES = 'imports_core_map_entries';
+    /**
+     * Sloupec položky s klíčem, pod kterým se má záznam založit místo klíče
+     * z hodnot konektoru (#225 D12) — rozhodnutí člověka, patří jen ke
+     * schválenému „založit“.
+     */
+    public const string CREATE_KEY = 'create_key';
 
     /** Položky mapy jdou jen číst: oblast je označená Hotovo. */
     public const READ_ONLY_LOCKED = 'locked';
@@ -254,7 +260,8 @@ final class MapStore
      */
     public function revertApprovedCreates(int $mapId, ?string $keyColumn = null, ?array $keys = null): int
     {
-        $unmapped = Proposal::unmapped()->columns() + ['updated' => new \DateTimeImmutable()];
+        // Klíč od člověka patřil ke zrušenému „založit“ (#225 D12).
+        $unmapped = Proposal::unmapped()->columns() + [self::CREATE_KEY => null, 'updated' => new \DateTimeImmutable()];
         if ($keys === null) {
             $this->db->execute(
                 'UPDATE %n SET %a WHERE [map] = %i AND [state] = %s AND [action] = %s',
@@ -273,14 +280,15 @@ final class MapStore
         $wanted = array_fill_keys(array_map(static fn (string $key): string => trim($key), $keys), true);
         $ids = [];
         foreach ($this->db->fetchAll(
-            'SELECT [id], [create_values] FROM %n WHERE [map] = %i AND [state] = %s AND [action] = %s',
+            'SELECT [id], [create_values], [' . self::CREATE_KEY . '] FROM %n WHERE [map] = %i AND [state] = %s AND [action] = %s',
             self::ENTRIES,
             $mapId,
             EntryState::Approved->value,
             EntryAction::Create->value,
         ) as $row) {
             $values = is_string($row['create_values'] ?? null) ? json_decode($row['create_values'], true) : null;
-            $key = is_array($values) ? trim((string) ($values[$keyColumn] ?? '')) : '';
+            // Položka přejmenovaná při řešení konfliktu se zakládá pod svým klíčem.
+            $key = self::createKeyOf($row) ?? (is_array($values) ? trim((string) ($values[$keyColumn] ?? '')) : '');
             if ($key !== '' && isset($wanted[$key])) {
                 $ids[] = (int) $row['id'];
             }
@@ -436,6 +444,18 @@ final class MapStore
     }
 
     // ── Položky ────────────────────────────────────────────────────────────
+
+    /**
+     * Klíč, pod kterým se má záznam položky založit, dal-li ho člověk
+     * ({@see CREATE_KEY}); `null` = platí klíč z hodnot konektoru.
+     *
+     * @param array<string, mixed> $entry
+     */
+    public static function createKeyOf(array $entry): ?string
+    {
+        $key = $entry[self::CREATE_KEY] ?? null;
+        return is_string($key) && trim($key) !== '' ? trim($key) : null;
+    }
 
     /** @return array<string, mixed>|null položka s dekódovanými sloupci JSON */
     public function entry(int $entryId): ?array

@@ -42,6 +42,7 @@ final class EntryDecisions
     private readonly NeededEntries $needs;
     /** Odložený přepočet potřeby: `null` = hned, jinak zdroje převodu, které na něj čekají. */
     private ?array $deferred = null;
+    private ?KeyConflicts $keyConflicts = null;
 
     public function __construct(
         private readonly DataSourceConnection $db,
@@ -309,11 +310,62 @@ final class EntryDecisions
             'action' => EntryAction::Map->value,
             'target_ref' => $ref,
             CreateInputs::COLUMN => null,
+            MapStore::CREATE_KEY => null,
             'state' => EntryState::Approved->value,
             'approved_by' => $userId,
             'approved_at' => new \DateTimeImmutable(),
         ] + ($proposed ? [] : ['proposed_by' => EntryProposer::User->value, 'reason' => null]));
         $this->decided($entry);
+    }
+
+    /**
+     * Záznam schváleného „založit“ se založí **pod jiným klíčem** (#225
+     * D12) — řešení konfliktu klíče. Klíč je rozhodnutí člověka: uloží se
+     * k položce, obnova map ho nemění a přestavba ho zachová. Položka
+     * zůstává „založit“; odkazy z jiných map vedou přes položku, ne klíč.
+     *
+     * @param array<string, mixed> $entry položka z {@see MapStore::entry()}
+     * @param array<string, mixed> $map řádek mapy
+     * @return string uložený klíč
+     * @throws DecisionRefused oblast je jen ke čtení nebo klíč měnit
+     *         nedovoluje, položka není schválené „založit“, klíč není volný
+     */
+    public function renameKey(array $entry, array $map, string $key, ?int $userId): string
+    {
+        $this->refuseLocked($entry);
+        $conflicts = $this->keyConflicts();
+        if (!$conflicts->renamable($map)) {
+            throw new DecisionRefused(Texts::t(
+                $this->config,
+                'conflict.renameNotAllowed',
+                'Records of this area cannot be created under another key — map the entry to an existing record, or do not convert it.',
+            ));
+        }
+        if ((string) ($entry['state'] ?? '') !== EntryState::Approved->value || (string) ($entry['action'] ?? '') !== EntryAction::Create->value) {
+            throw new DecisionRefused(Texts::t(
+                $this->config,
+                'conflict.notCreate',
+                'Only an entry approved to be created can get another key.',
+            ));
+        }
+        $problem = $conflicts->problem($map, $key, (int) $entry['id']);
+        if ($problem !== null) {
+            throw new DecisionRefused($conflicts->problemText($map, $problem, $key));
+        }
+        $key = trim($key);
+        $this->store->updateEntry((int) $entry['id'], [
+            MapStore::CREATE_KEY => $key,
+            'approved_by' => $userId,
+            'approved_at' => new \DateTimeImmutable(),
+        ]);
+        // Rozhodnutí zůstává „založit“ — potřeba položek jiných map se nemění.
+        return $key;
+    }
+
+    /** Konflikty klíče a volný klíč nad týmž plánem a konektory. */
+    public function keyConflicts(): KeyConflicts
+    {
+        return $this->keyConflicts ??= new KeyConflicts($this->db, $this->targets, $this->plan, $this->connectors, $this->config);
     }
 
     /**
@@ -328,6 +380,7 @@ final class EntryDecisions
             'action' => EntryAction::Skip->value,
             'target_ref' => null,
             CreateInputs::COLUMN => null,
+            MapStore::CREATE_KEY => null,
             'state' => EntryState::Approved->value,
             'proposed_by' => EntryProposer::User->value,
             'reason' => null,
@@ -385,8 +438,8 @@ final class EntryDecisions
             $proposeUnused,
             $prefixTarget,
         );
-        // Vstupy založení patřily ke zrušenému rozhodnutí (D127).
-        $this->store->updateEntry((int) $entry['id'], $proposal->columns() + [CreateInputs::COLUMN => null]);
+        // Vstupy založení i klíč od člověka patřily ke zrušenému rozhodnutí (D127, #225 D12).
+        $this->store->updateEntry((int) $entry['id'], $proposal->columns() + [CreateInputs::COLUMN => null, MapStore::CREATE_KEY => null]);
         $this->decided($entry);
         return $proposal;
     }

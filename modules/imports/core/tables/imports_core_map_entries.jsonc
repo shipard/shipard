@@ -258,6 +258,21 @@
             "system": true
         },
         {
+            // Přirozený klíč, pod kterým se má záznam založit místo klíče
+            // z hodnot konektoru (#225 D12) — řešení konfliktu klíče. Je to
+            // rozhodnutí člověka: obnova map sloupec nemění, přestavba ho
+            // zachová, jiná akce než „založit“ a reset položky ho mažou.
+            // Do plánu převodu ho dosazuje jen `AreaDiffReader`.
+            "id": "create_key",
+            "name": "Key of the new record",
+            "name:cs": "Klíč zakládaného záznamu",
+            "name:en": "Key of the new record",
+            "type": "varchar",
+            "length": 120,
+            "nullable": true,
+            "system": true
+        },
+        {
             "id": "approved_by",
             "name": "Approved by",
             "name:cs": "Schválil",

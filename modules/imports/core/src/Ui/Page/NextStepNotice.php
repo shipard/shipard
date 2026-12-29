@@ -137,6 +137,15 @@ final class NextStepNotice
                 'title' => $t->t('next.targetMissingLocked.title', 'Next step: {step} — {area}: entries point to a target that does not exist ({count, number})', $area + ['count' => (int) $focus?->targetMissing]),
                 'text'  => $t->t('next.targetMissingLocked.text', 'The area is marked as done, but approved entries of its map point to a record that is not in the target table — it was deleted, or two records hold its key. Run the action Unlock (the areas of the later steps first) and decide the entries again.'),
             ],
+            // Zbývají jen konflikty položek mapy (#225 D12): Převést je nevyřeší.
+            NextStep::ResolveConflicts => [
+                'title' => $t->t('next.resolveConflicts.title', 'Next step: {step} — {area}: resolve the conflicts ({count, number})', $area + ['count' => (int) $focus?->conflicts]),
+                'text'  => $t->t('next.resolveConflicts.text', 'Convert has nothing more to write in the area — the remaining entries of its map are in a conflict. The button Conflicts shows them: an entry whose key is held by another record offers the action Resolve the conflict, any entry can be mapped to an existing record or not converted.'),
+            ],
+            NextStep::ResolveConflictsLocked => [
+                'title' => $t->t('next.resolveConflictsLocked.title', 'Next step: {step} — {area}: resolve the conflicts ({count, number})', $area + ['count' => (int) $focus?->conflicts]),
+                'text'  => $t->t('next.resolveConflictsLocked.text', 'The area is marked as done, but entries of its map are in a conflict and Convert will not change that. Run the action Unlock — it unlocks the areas of the later steps with it — and resolve the conflicts at the entries.'),
+            ],
             NextStep::ConvertArea => [
                 'title' => $t->t('next.convertArea.title', 'Next step: {step} — {area}: Convert', $area),
                 'text'  => match (true) {

@@ -434,6 +434,36 @@
         "text:en": "Entries of the map of the area wait for a decision. The button Decide entries shows them — approve the proposals, or choose the target or Do not convert."
     },
     // Schválené „zmapovat“ na cíl, který neexistuje (#195 D152).
+    "next.resolveConflicts.title": {
+        "text": "Next step: {step} — {area}: resolve the conflicts ({count, number})",
+        "text:cs": "Další krok: {step} — {area}: vyřešit konflikty ({count, number})",
+        "text:en": "Next step: {step} — {area}: resolve the conflicts ({count, number})"
+    },
+    "next.resolveConflicts.text": {
+        "text": "Convert has nothing more to write in the area — the remaining entries of its map are in a conflict. The button Conflicts shows them: an entry whose key is held by another record offers the action Resolve the conflict, any entry can be mapped to an existing record or not converted.",
+        "text:cs": "Převést už v oblasti nemá co zapsat — zbylé položky její mapy jsou v konfliktu. Tlačítko Konflikty je ukáže: položka, jejíž klíč drží jiný záznam, má akci Vyřešit konflikt, každou položku jde zmapovat na existující záznam nebo nepřevádět.",
+        "text:en": "Convert has nothing more to write in the area — the remaining entries of its map are in a conflict. The button Conflicts shows them: an entry whose key is held by another record offers the action Resolve the conflict, any entry can be mapped to an existing record or not converted."
+    },
+    "next.resolveConflictsLocked.title": {
+        "text": "Next step: {step} — {area}: resolve the conflicts ({count, number})",
+        "text:cs": "Další krok: {step} — {area}: vyřešit konflikty ({count, number})",
+        "text:en": "Next step: {step} — {area}: resolve the conflicts ({count, number})"
+    },
+    "next.resolveConflictsLocked.text": {
+        "text": "The area is marked as done, but entries of its map are in a conflict and Convert will not change that. Run the action Unlock — it unlocks the areas of the later steps with it — and resolve the conflicts at the entries.",
+        "text:cs": "Oblast je označená jako hotová, ale položky její mapy jsou v konfliktu a Převést to nezmění. Spusť akci Odemknout — odemkne s ní i oblasti navazujících kroků — a konflikty vyřeš u položek.",
+        "text:en": "The area is marked as done, but entries of its map are in a conflict and Convert will not change that. Run the action Unlock — it unlocks the areas of the later steps with it — and resolve the conflicts at the entries."
+    },
+    "advice.resolveConflicts": {
+        "text": "{area}: conflicts to resolve ({count, number}) — Convert will not change them",
+        "text:cs": "{area}: konflikty k vyřešení ({count, number}) — Převést je nezmění",
+        "text:en": "{area}: conflicts to resolve ({count, number}) — Convert will not change them"
+    },
+    "advice.resolveConflictsLocked": {
+        "text": "{area}: conflicts to resolve ({count, number}) — unlock the area and resolve them",
+        "text:cs": "{area}: konflikty k vyřešení ({count, number}) — odemkni oblast a vyřeš je",
+        "text:en": "{area}: conflicts to resolve ({count, number}) — unlock the area and resolve them"
+    },
     "next.targetMissing.title": {
         "text": "Next step: {step} — {area}: entries point to a target that does not exist ({count, number})",
         "text:cs": "Další krok: {step} — {area}: položky míří na cíl, který neexistuje ({count, number})",

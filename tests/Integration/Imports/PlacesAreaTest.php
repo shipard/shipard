@@ -665,7 +665,7 @@ class PlacesAreaTest extends ImportMapsTestCase
             array_map(static fn (AreaDiffItem $item): ?string => $item->reason, $status?->diff?->items(AreaDiffGroup::Conflict) ?? []),
         );
         $this->assertSame(['B', 'C', 'C1', 'F1', 'F2', 'R10', 'R9'], array_keys($this->places()));
-        $this->assertSame(AreaState::ToConvert, $this->state());
+        $this->assertSame(AreaState::Conflict, $this->state());
     }
 
     // ── Přestavět z rozhodnutí ────────────────────────────────────────────────────────

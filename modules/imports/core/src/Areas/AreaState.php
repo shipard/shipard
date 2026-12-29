@@ -9,7 +9,9 @@ use Shipard\Module\Imports\Core\Areas\Standard\StandardPlan;
 
 /**
  * Stav oblasti převodu (#185 D67, task U4) — **dopočítává se**, uložený je
- * jen způsob a zámek. Pořadí případů je pořadí „nejhoršího“ stavu kroku:
+ * jen způsob a zámek. Stav `conflict` (#225 D12) má odemčená oblast, které
+ * zbývají jen konflikty položek mapy — Převést je nezmění.
+ * Pořadí případů je pořadí „nejhoršího“ stavu kroku:
  * čím dřív, tím dál je oblast od hotové.
  *
  * **Hotovo zamyká rozhodnutí, ne převod** (D72): zamčená oblast ze zdroje
@@ -30,7 +32,13 @@ enum AreaState: string
     case Mismatch = 'mismatch';
     /** Položky ve snímku čekají na rozhodnutí. */
     case ToDecide = 'toDecide';
-    /** Cíl neodpovídá rozhodnutím, nebo má konflikty — Převést. */
+    /**
+     * Převést nemá co dělat a zbývají jen konflikty položek mapy (#225 D12)
+     * — řeší je člověk u položek, další Převést nic nezmění. Jen odemčená
+     * oblast s tabulkou; má-li Převést co zapsat, je oblast `toConvert`.
+     */
+    case Conflict = 'conflict';
+    /** Cíl neodpovídá rozhodnutím, nebo má jiný nález než jen konflikty — Převést. */
     case ToConvert = 'toConvert';
     /** Zamčeno, ale cíl neodpovídá rozhodnutím, nebo má konflikty — Převést. */
     case LockedToConvert = 'lockedToConvert';
@@ -132,6 +140,8 @@ enum AreaState: string
                 $diff !== null && $diff->operations() > 0 => self::ToConvert,
                 // Cíl „stejného kódu“ nedoplnila ani výchozí data (#195 D152) — rozhodnout znovu.
                 $targetMissing > 0 => self::ToDecide,
+                // Zbývají jen konflikty vlastních záznamů (#225 D12).
+                $diff !== null && $diff->onlyConflicts() => self::Conflict,
                 $diff !== null && !$diff->isSettled() => self::ToConvert,
                 default => self::Ready,
             },
@@ -141,6 +151,8 @@ enum AreaState: string
                 $diff->operations() > 0 || !$filled => self::ToConvert,
                 // Schválené „zmapovat“ bez cíle (#195 D152): Převést už nemá co dělat — rozhodnout znovu.
                 $targetMissing > 0 => self::ToDecide,
+                // Zbývají jen konflikty položek mapy (#225 D12): Převést je nevyřeší.
+                $diff->onlyConflicts() => self::Conflict,
                 !$diff->isSettled() => self::ToConvert,
                 default => self::Ready,
             },

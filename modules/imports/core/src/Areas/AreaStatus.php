@@ -123,6 +123,22 @@ final readonly class AreaStatus
     }
 
     /**
+     * Konflikty položek mapy, které drží oblast mimo vyrovnání **samy**
+     * (#225 D12): Převést nemá co dělat (žádný zápis, výchozí data
+     * i parametry způsobu doplněné) a jiný nález plán nemá. **Jediné místo
+     * pravidla** pro stav `conflict`, radu, hlášky i počet oblastí pro
+     * Převést vše — obdoba {@see targetMissingToDecide()}. U hotové oblasti
+     * znamená „nejdřív odemknout“.
+     */
+    public function conflictsToResolve(): int
+    {
+        return $this->diff !== null && $this->operations() === 0 && ($this->standard === null || $this->standard->isSettled())
+            && $this->diff->onlyConflicts()
+            ? $this->diff->count(AreaDiffGroup::Conflict)
+            : 0;
+    }
+
+    /**
      * Má oblast u zdroje převodu z čeho brát: řádek mapy, u oblasti
      * `settings` konektor s návrhy parametrů, u oblasti `records` konektor
      * se záznamy?

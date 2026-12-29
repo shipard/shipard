@@ -159,6 +159,10 @@ class MapEntryDocument extends MapsDocument
             ? null
             : json_encode($inputs, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
         $data['action'] = $action->value;
+        if ($action !== EntryAction::Create) {
+            // Klíč od člověka patří jen k „založit“ (#225 D12).
+            $data[MapStore::CREATE_KEY] = null;
+        }
         $data['target_ref'] = $action === EntryAction::Map ? self::effective($data, $originalData, 'target_ref') : null;
         $data['proposed_by'] = EntryProposer::User->value;
         $data['reason'] = null;

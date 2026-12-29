@@ -38,6 +38,10 @@ enum AreaAdvice: string
     case TargetMissing = 'targetMissing';
     /** Totéž u hotové oblasti — odemknout ji a rozhodnout položky znovu. */
     case TargetMissingLocked = 'targetMissingLocked';
+    /** Převést nemá co dělat, zbývají jen konflikty položek mapy (#225 D12) — vyřešit je u položek. */
+    case ResolveConflicts = 'resolveConflicts';
+    /** Totéž u hotové oblasti — nejdřív ji odemknout. */
+    case ResolveConflictsLocked = 'resolveConflictsLocked';
     /** Cíl oblasti neodpovídá rozhodnutím. */
     case Convert = 'convert';
     /** Oblast je převedená — označit Hotovo. */
@@ -68,9 +72,11 @@ enum AreaAdvice: string
      * @param int $targetMissing položky bez cíle, které čekají na nové
      *        rozhodnutí (#195 D152, {@see \Shipard\Module\Imports\Core\Areas\AreaStatus::targetMissingToDecide()})
      *        — volající je dává, až když Převést nemá co dělat
+     * @param int $conflicts konflikty položek mapy, které drží oblast mimo
+     *        vyrovnání samy (#225 D12, {@see \Shipard\Module\Imports\Core\Areas\AreaStatus::conflictsToResolve()})
      * @return self|null `null` = oblast je hotová, radit není co
      */
-    public static function of(AreaState $state, int $takeSetup = 0, ?RecordsRead $records = null, int $targetMissing = 0): ?self
+    public static function of(AreaState $state, int $takeSetup = 0, ?RecordsRead $records = null, int $targetMissing = 0, int $conflicts = 0): ?self
     {
         if ($records !== null && in_array($state, [AreaState::ToConvert, AreaState::LockedToConvert], true)) {
             return self::ofRecords($records, $state === AreaState::LockedToConvert);
@@ -83,6 +89,10 @@ enum AreaAdvice: string
         if ($targetMissing > 0 && $state === AreaState::LockedToConvert) {
             return self::TargetMissingLocked;
         }
+        // Hotová oblast, kterou drží jen konflikty (#225 D12): Převést je nezmění — odemknout a vyřešit.
+        if ($conflicts > 0 && $state === AreaState::LockedToConvert) {
+            return self::ResolveConflictsLocked;
+        }
         return match ($state) {
             // Úvodní nastavení, které zdroj umí dodat, jde převzít jednou akcí (D73).
             AreaState::Undecided => $takeSetup > 0 ? self::TakeSetup : self::ChooseMode,
@@ -90,6 +100,7 @@ enum AreaAdvice: string
             AreaState::Stale => self::RefreshMaps,
             AreaState::Mismatch => self::Rebuild,
             AreaState::ToDecide => self::Decide,
+            AreaState::Conflict => self::ResolveConflicts,
             AreaState::ToConvert, AreaState::LockedToConvert => self::Convert,
             AreaState::Ready => self::Lock,
             AreaState::Done => null,
@@ -124,6 +135,8 @@ enum AreaAdvice: string
             self::Decide => NextStep::DecideArea,
             self::TargetMissing => NextStep::TargetMissing,
             self::TargetMissingLocked => NextStep::TargetMissingLocked,
+            self::ResolveConflicts => NextStep::ResolveConflicts,
+            self::ResolveConflictsLocked => NextStep::ResolveConflictsLocked,
             self::Convert => NextStep::ConvertArea,
             self::Lock => NextStep::LockArea,
             self::CheckRecords => NextStep::CheckRecords,
@@ -145,8 +158,8 @@ enum AreaAdvice: string
             self::ChooseMode => self::ACTION_MODE,
             self::RefreshMaps => self::ACTION_REFRESH_MAPS,
             self::Rebuild => self::ACTION_REBUILD,
-            self::Decide, self::TargetMissing => null,
-            self::TargetMissingLocked => self::ACTION_UNLOCK,
+            self::Decide, self::TargetMissing, self::ResolveConflicts => null,
+            self::TargetMissingLocked, self::ResolveConflictsLocked => self::ACTION_UNLOCK,
             self::Convert => self::ACTION_CONVERT,
             self::Lock => self::ACTION_LOCK,
             self::CheckRecords => self::ACTION_CHECK_RECORDS,

@@ -237,7 +237,7 @@ class ConvertTellingFindingsTest extends TestCase
         $this->assertSame(
             'Bank accounts: nothing was written, the conversion failed. Problems: 2. '
                 . 'The entry “⏱ Banka” (source 17, target key 18) cannot be created: why | '
-                . '19: The key 20 is already taken by another record of the data source. Map the entry to that record, or delete the record.',
+                . '19: The key 20 is already held by another record of the data source, or another entry of the map creates it. The action Resolve the conflict at the entry offers what to do.',
             $told,
         );
         $this->assertSame(1, substr_count($told, '17'));

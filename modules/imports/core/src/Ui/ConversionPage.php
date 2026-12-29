@@ -85,6 +85,8 @@ class ConversionPage implements ContentPage
         NextStep::DecideArea,
         NextStep::TargetMissing,
         NextStep::TargetMissingLocked,
+        NextStep::ResolveConflicts,
+        NextStep::ResolveConflictsLocked,
         NextStep::ConvertArea,
         NextStep::ConvertAll,
         NextStep::LockArea,
@@ -263,7 +265,7 @@ class ConversionPage implements ContentPage
             // U oblasti se radí akce nad ní samotnou — převzetí celého kroku ze zdroje nabízí karta.
             $main = $waiting || $job !== null
                 ? null
-                : $actions->forAdvice(AreaAdvice::of($area->state, 0, $area->records, $area->targetMissingToDecide()), $area, $areaActions);
+                : $actions->forAdvice(AreaAdvice::of($area->state, 0, $area->records, $area->targetMissingToDecide(), $area->conflictsToResolve()), $area, $areaActions);
             $link = $actions->openArea($area);
             $items[] = $cards->item(
                 $area,
@@ -464,6 +466,7 @@ class ConversionPage implements ContentPage
             NextStep::RefreshMaps => $actions->source(AreaAdvice::ACTION_REFRESH_MAPS),
             NextStep::ConvertAll => $actions->source(PageActions::CONVERT_ALL),
             NextStep::TakeSetup, NextStep::ChooseMode, NextStep::RebuildForMode, NextStep::DecideArea, NextStep::TargetMissing, NextStep::TargetMissingLocked,
+            NextStep::ResolveConflicts, NextStep::ResolveConflictsLocked,
             NextStep::ConvertArea, NextStep::LockArea, NextStep::CheckRecords, NextStep::ConvertRecords, NextStep::ResolveRecords
                 => $current === null ? null : $this->named($this->stepAction($ctx, $current, $stepTakeSetup, $actions), $current, $stepTakeSetup),
             default => null,

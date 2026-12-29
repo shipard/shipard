@@ -281,7 +281,9 @@
         { "id": "skip", "table": "imports_core_map_entries", "class": "Shipard\\Module\\Imports\\Core\\Actions\\SkipEntryAction", "admin": true, "order": 110 },
         { "id": "reset", "table": "imports_core_map_entries", "class": "Shipard\\Module\\Imports\\Core\\Actions\\ResetEntryAction", "admin": true, "order": 120 },
         // Vybrat cíl (#225 D9) — volá ji výběr ve sloupci Cíl seznamu Položky map.
-        { "id": "chooseTarget", "table": "imports_core_map_entries", "class": "Shipard\\Module\\Imports\\Core\\Actions\\ChooseTargetAction", "admin": true, "order": 130 }
+        { "id": "chooseTarget", "table": "imports_core_map_entries", "class": "Shipard\\Module\\Imports\\Core\\Actions\\ChooseTargetAction", "admin": true, "order": 130 },
+        // Vyřešit konflikt (#225 D12) — jen položka, které plán převodu hlásí konflikt klíče.
+        { "id": "resolveConflict", "table": "imports_core_map_entries", "class": "Shipard\\Module\\Imports\\Core\\Actions\\ResolveConflictAction", "admin": true, "order": 90 }
     ],
 
     // Převodní můstek účtů (#185 D43) — report nad surovou vrstvou a mapami,

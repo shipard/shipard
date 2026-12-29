@@ -205,6 +205,8 @@
                     "id": "fiscalYears",
                     "name": "Fiscal years", "name:cs": "Fiskální roky", "name:en": "Fiscal years",
                     "table": "economy_codebooks_fiscal_years",
+                    // Klíč má vlastní tvar — při konfliktu klíče se nepřejmenovává (#225 D12).
+                    "renameKey": false,
                     // Měsíce jdou ze zdroje s rokem; o převodu roků
                     // rozhoduje první převáděný rok (#185 etapa 3b).
                     "children": [
@@ -272,6 +274,8 @@
                     "name": "Accounts", "name:cs": "Účty", "name:en": "Accounts",
                     "scope": { "with": ["chartParameters"] },
                     "table": "economy_accounting_accounts",
+                    // Klíč má vlastní tvar — při konfliktu klíče se nepřejmenovává (#225 D12).
+                    "renameKey": false,
                     // Účet zdroje bez stejného čísla v cíli: jediný
                     // analytický účet pod stejnou syntetikou (#225 D5).
                     "proposeByPrefix": { "length": 3, "where": { "account_level": 4 } },

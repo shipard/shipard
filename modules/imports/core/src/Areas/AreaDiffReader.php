@@ -96,7 +96,7 @@ final class AreaDiffReader
         [$missingSql, $missingArgs] = (new TargetTables($this->db, $this->tables))->targetMissingCondition($table, 'e');
         foreach ($this->db->fetchAll(
             'SELECT e.[id], e.[source_key], e.[source_label], e.[action], e.[state], e.[present], e.[need], e.[target_ref], e.[create_values],'
-            . ' e.[create_children], e.[create_blocked], e.[create_archived]' . ($withInputs ? ', e.[' . CreateInputs::COLUMN . ']' : '')
+            . ' e.[create_children], e.[create_blocked], e.[create_archived], e.[' . MapStore::CREATE_KEY . ']' . ($withInputs ? ', e.[' . CreateInputs::COLUMN . ']' : '')
             . ', (' . $missingSql . ') AS [target_missing]'
             . ' FROM [' . MapStore::ENTRIES . '] e WHERE e.[map] = %i ORDER BY e.[source_key]',
             ...[...$missingArgs, $mapId],
@@ -117,6 +117,13 @@ final class AreaDiffReader
             // modulu), se vynechá už tady — plán i zápis pak vidí totéž.
             if ($row['create_values'] !== null) {
                 $row['create_values'] = array_intersect_key($row['create_values'], $known);
+                // Klíč, který položce dal člověk (řešení konfliktu, #225 D12), nahrazuje
+                // klíč z hodnot konektoru — **jediné místo**: plán, zápis i další
+                // Převést pak vidí týž klíč a přejmenovaný řádek není `keyChanged`.
+                $renamed = MapStore::createKeyOf($row);
+                if ($renamed !== null) {
+                    $row['create_values'][$keyColumn] = $renamed;
+                }
             }
             foreach ($children as $child) {
                 if (!is_array($row['create_children'][$child->table] ?? null) || !isset($childKnown[$child->table])) {

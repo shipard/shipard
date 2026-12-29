@@ -17,10 +17,15 @@ use Shipard\Core\RecordAction\RecordActionResult;
 use Shipard\Core\RecordAction\RecordActionValidationException;
 use Shipard\Module\Economy\Accounting\Actions\SetItemAccountAction;
 use Shipard\Module\Economy\Items\ItemsWithoutAccount;
+use Shipard\Core\Viewer\TableViewer;
+use Shipard\Module\Imports\Core\Ui\AreasViewer;
 use Shipard\Module\Imports\Core\Ui\AreaTelling;
 use Shipard\Module\Imports\Core\Ui\ConversionPage;
 use Shipard\Module\Imports\Core\Ui\Page\ItemAccountsCard;
 use Shipard\Module\Imports\Core\Actions\RebuildAction;
+use Shipard\Module\Imports\Core\Ui\MapEntriesViewer;
+use Shipard\Module\Imports\Core\Areas\ValueReferences;
+use Shipard\Module\Imports\Core\Actions\ResolveConflictAction;
 use Shipard\Module\Core\Exchange\Export\ItemExporter;
 use Shipard\Module\Core\Exchange\Resolve\KindResolver;
 use Shipard\Module\Core\Exchange\Resolve\ResolveStatus;
@@ -1407,13 +1412,243 @@ class ItemsAreaTest extends ImportMapsTestCase
             array_map(static fn (AreaDiffItem $item): ?string => $item->reason, $status?->diff?->items(AreaDiffGroup::Conflict) ?? []),
         );
         $this->assertSame(['I1', 'I2', 'I3', 'I4'], array_keys($this->items()));
-        $this->assertSame(AreaState::ToConvert, $this->state());
+        // Převést už nemá co zapsat — oblast stojí na konfliktu (#225 D12).
+        $this->assertSame(AreaState::Conflict, $this->state());
 
         // Zmapovaná na první položku nic nezakládá — oblast je vyrovnaná.
         $saved = $this->decide(self::AREA, 'I6', 'map', '@' . $this->prefix . 'I1');
         $this->assertTrue($saved->isSuccess(), (string) $saved->getErrorMessage());
         $this->assertSame(AreaState::Ready, $this->state());
         $this->assertSame(0, $this->convert()->operations());
+    }
+
+    private function conflictAction(): ResolveConflictAction
+    {
+        return new class ($this->connectors(), $this->plan()) extends ResolveConflictAction {
+            use TestSystemActionWiring;
+        };
+    }
+
+    private function entryContext(bool $execute = false): RecordActionContext
+    {
+        return new RecordActionContext(
+            MapStore::ENTRIES, $this->db, $this->config, $this->dsConfig, 'cs',
+            userId: self::USER, isAdmin: true, documents: $execute ? $this->documents : null, tables: $this->tables,
+        );
+    }
+
+    /** @param array<string, mixed> $values */
+    private function resolveConflict(string $key, array $values): RecordActionResult
+    {
+        return $this->conflictAction()->execute(MapStore::ENTRIES, $this->entries(self::AREA)[$key], new RecordActionInput($values), $this->entryContext(true));
+    }
+
+    /**
+     * Pole dialogu akce Vyřešit konflikt: volby řešení, navržený klíč a věta o tom, kdo klíč drží.
+     *
+     * @return array{options: list<string>, key: ?string, holder: string}
+     */
+    private function conflictDialog(string $key): array
+    {
+        $told = ['options' => [], 'key' => null, 'holder' => ''];
+        $fields = $this->conflictAction()->describe(MapStore::ENTRIES, $this->entries(self::AREA)[$key], $this->entryContext())->toArray()['dialog']['fields'];
+        foreach ($fields as $field) {
+            match ((string) $field['id']) {
+                ResolveConflictAction::FIELD_RESOLUTION => $told['options'] = array_map(static fn (array $option): string => (string) $option['value'], $field['options']),
+                ResolveConflictAction::FIELD_KEY => $told['key'] = (string) $field['default'],
+                'holder' => $told['holder'] = (string) $field['text'],
+                default => null,
+            };
+        }
+        return $told;
+    }
+
+    /**
+     * @template T of TableViewer
+     * @param class-string<T> $class
+     * @return T
+     */
+    private function viewer(string $class, string $table): TableViewer
+    {
+        $viewer = new $class($this->db, $table);
+        $viewer->setConfig($this->config);
+        $viewer->setDsConfig($this->dsConfig);
+        $viewer->setLanguage('cs');
+        $viewer->setTables($this->tables);
+        return $viewer;
+    }
+
+    /** @return list<string> klíče položek mapy položek ve filtru Konflikt (bez prefixu) */
+    private function conflictEntries(string $conflict = '1'): array
+    {
+        $rows = $this->viewer(MapEntriesViewer::class, MapStore::ENTRIES)->selectRows(null, [
+            ['id' => 'map', 'value' => (string) (int) $this->map(self::AREA)['id']],
+            ['id' => 'conflict', 'value' => $conflict],
+        ], 0);
+        $keys = array_map(fn (array $row): string => str_replace($this->prefix, '', (string) $row['source_key']), $rows);
+        sort($keys);
+        return $keys;
+    }
+
+    /**
+     * Řešení konfliktu klíče (#225 D12): druhá položka se stejným kódem se
+     * založí pod jiným kódem. Klíč od člověka je rozhodnutí — další Převést
+     * nic nemění a nehlásí `keyChanged`, obnova map ho nechá, cíl postavený
+     * znovu ho dostane zpět — a odkazy vedou přes položku, ne přes kód.
+     */
+    public function testSecondItemWithTheSameCodeIsConvertedUnderAnotherKey(): void
+    {
+        $this->prepareItems();
+        $this->assertTrue($this->decide(self::AREA, 'I6', 'create')->isSuccess());
+
+        // Před prvním Převést klíč zakládá jiná položka téhož běhu: sloučit není s čím.
+        $dialog = $this->conflictDialog('I6');
+        $this->assertSame([ResolveConflictAction::RENAME, ResolveConflictAction::SKIP], $dialog['options']);
+        $this->assertStringContainsString('zakládá i položka', $dialog['holder']);
+        $this->assertStringContainsString($this->prefix . 'I1', $dialog['holder']);
+
+        $this->convert();
+        $area = $this->converter()->status($this->source())->area(self::AREA);
+        $this->assertSame([AreaState::Conflict, 1], [$area?->state, $area?->conflictsToResolve()]);
+        $this->assertSame(['I6'], $this->conflictEntries());
+        $this->assertNotContains('I6', $this->conflictEntries('0'));
+        // Stránka: oblast je v konfliktu a hlavní akce ukáže položky, kterých se týká.
+        $item = $this->pageItems('items', $this->connectors(), $this->fills())[self::AREA];
+        $this->assertSame([['label' => 'Konflikt', 'style' => 'cancelled']], $item['badges']);
+        $this->assertSame(['conflictEntries', 'primary', 'Konflikty (1)'], [$item['action']['id'], $item['action']['variant'], $item['action']['label']]);
+        $this->assertSame(
+            ['viewerId' => 'imports.core.mapEntries', 'filters' => ['map' => (string) (int) $this->map(self::AREA)['id'], 'conflict' => '1']],
+            $item['action']['target'],
+        );
+        $this->assertNotContains('imports.core.convert', [$item['action']['id'], ...array_column($item['actions'], 'id')]);
+        // Detail oblasti a detail položky říkají totéž.
+        $detail = $this->viewer(AreasViewer::class, AreaStore::TABLE)->renderDetail((int) $this->area(self::AREA)['id']);
+        $this->assertSame([['label' => 'Konflikt', 'style' => 'cancelled']], $detail['badges']);
+        $this->assertContains('conflictEntries', array_column($detail['actions'], 'id'));
+        $this->assertStringContainsString('zbylé položky mapy jsou v konfliktu (1)', (string) json_encode($detail, JSON_UNESCAPED_UNICODE));
+        $entryDetail = $this->viewer(MapEntriesViewer::class, MapStore::ENTRIES)->renderDetail((int) $this->entries(self::AREA)['I6']['id']);
+        $this->assertContains(['label' => 'Konflikt', 'style' => 'danger'], $entryDetail['badges']);
+        $this->assertStringContainsString('Akce Vyřešit konflikt u položky nabídne, co s tím.', (string) json_encode($entryDetail, JSON_UNESCAPED_UNICODE));
+
+        // Akce je jen pro položku s konfliktem; teď klíč drží záznam — jde i sloučit.
+        $action = $this->conflictAction();
+        $this->assertTrue($action->available(MapStore::ENTRIES, $this->entries(self::AREA)['I6'], $this->entryContext()));
+        $this->assertFalse($action->available(MapStore::ENTRIES, $this->entries(self::AREA)['I1'], $this->entryContext()));
+        $dialog = $this->conflictDialog('I6');
+        $this->assertSame([ResolveConflictAction::RENAME, ResolveConflictAction::MERGE, ResolveConflictAction::SKIP], $dialog['options']);
+        $this->assertSame($this->prefix . 'I1-2', $dialog['key']);
+        $this->assertStringContainsString('drží záznam', $dialog['holder']);
+
+        // Obsazený, prázdný a špatně zapsaný klíč odmítne — chyba u pole, nic se nezapíše.
+        foreach ([$this->prefix . 'I2', '  ', '@' . $this->prefix . 'X', $this->prefix . str_repeat('x', 40)] as $refused) {
+            try {
+                $this->resolveConflict('I6', [ResolveConflictAction::FIELD_RESOLUTION => ResolveConflictAction::RENAME, ResolveConflictAction::FIELD_KEY => $refused]);
+                $this->fail("Klíč „{$refused}“ měl být odmítnut.");
+            } catch (RecordActionValidationException $e) {
+                $this->assertSame([ResolveConflictAction::FIELD_KEY], array_keys($e->fieldErrors()), $refused);
+            }
+        }
+        $this->assertNull($this->entries(self::AREA)['I6'][MapStore::CREATE_KEY]);
+
+        $renamed = $this->prefix . 'I1-2';
+        $result = $this->resolveConflict('I6', [ResolveConflictAction::FIELD_RESOLUTION => ResolveConflictAction::RENAME, ResolveConflictAction::FIELD_KEY => ' ' . $renamed . ' ']);
+        $this->assertSame(RecordActionResult::SUCCESS, $result->level);
+        $entry = $this->entries(self::AREA)['I6'];
+        $this->assertSame([$renamed, 'approved', 'create'], [$entry[MapStore::CREATE_KEY], $entry['state'], $entry['action']]);
+        $this->assertSame([], $this->conflictEntries());
+        $this->assertFalse($this->conflictAction()->available(MapStore::ENTRIES, $entry, $this->entryContext()));
+        $this->assertSame(AreaState::ToConvert, $this->state());
+
+        // Převést založí druhou položku pod novým kódem; první zůstává.
+        $result = $this->convert();
+        $this->assertSame(['create' => 1, 'unchanged' => 4], self::counts($result));
+        $this->assertSame([], $this->findingsOf($result));
+        $items = $this->items();
+        $this->assertSame([$this->prefix . 'I1', $renamed], [$items['I1']['code'], $items['I6']['code']]);
+        $this->assertSame('Konzultace podruhé', $items['I6']['name']);
+
+        // Druhý Převést nic nemění a klíč nehlásí jako změněný.
+        $again = $this->convert();
+        $this->assertSame([0, []], [$again->operations(), $this->findingsOf($again)]);
+        $this->assertSame(AreaState::Ready, $this->state());
+
+        // Odkaz z jiné mapy vede přes položku: míří na přejmenovaný záznam.
+        $outcomes = ValueReferences::forTables($this->db, $this->tables, $this->config)
+            ->mapOutcomes(self::AREA, (int) $this->source()['id'], TestSystemConnector::KIND);
+        $this->assertSame((int) $items['I6']['id'], $outcomes['keys'][$this->prefix . 'I6']);
+        $this->assertSame((int) $items['I1']['id'], $outcomes['keys'][$this->prefix . 'I1']);
+
+        // Obnova map klíč nemění; cíl postavený znovu z rozhodnutí ho dostane zpět.
+        $this->refresher()->refresh($this->code);
+        $this->assertSame($renamed, $this->entries(self::AREA)['I6'][MapStore::CREATE_KEY]);
+        $this->db->deleteWhere(self::ITEMS, '[id] = %i', (int) $items['I6']['id']);
+        $this->assertSame(['create' => 1, 'unchanged' => 4], self::counts($this->convert()));
+        $this->assertSame($renamed, $this->items()['I6']['code']);
+
+        // Jiné rozhodnutí klíč od člověka maže — „zmapovat“, „nepřevádět“ i návrat k návrhu.
+        $decisions = new EntryDecisions($this->db, $this->targets(), $this->config, $this->plan(), $this->connectors());
+        $decisions->reset($this->entries(self::AREA)['I6'], $this->map(self::AREA), $this->connectors()->map(TestSystemConnector::KIND, self::AREA));
+        $this->assertNull($this->entries(self::AREA)['I6'][MapStore::CREATE_KEY]);
+    }
+
+    /** Sloučit = zmapovat na záznam, který klíč drží; Nepřevádět = rozhodnutí „nepřevádět“. Obojí konflikt uzavře. */
+    public function testConflictOfTheCodeIsResolvedByMergingOrNotConverting(): void
+    {
+        $this->prepareItems();
+        $this->assertTrue($this->decide(self::AREA, 'I6', 'create')->isSuccess());
+        $this->convert();
+        $this->assertSame(AreaState::Conflict, $this->state());
+
+        $result = $this->resolveConflict('I6', [ResolveConflictAction::FIELD_RESOLUTION => ResolveConflictAction::MERGE]);
+        $this->assertSame(RecordActionResult::SUCCESS, $result->level);
+        $entry = $this->entries(self::AREA)['I6'];
+        $this->assertSame(['approved', 'map', '@' . $this->prefix . 'I1', null], [$entry['state'], $entry['action'], $entry['target_ref'], $entry[MapStore::CREATE_KEY]]);
+        $this->assertSame(AreaState::Ready, $this->state());
+        $this->assertSame(['I1', 'I2', 'I3', 'I4'], array_keys($this->items()));
+
+        // Konflikt je pryč — akce se nenabízí a provedení odmítne.
+        try {
+            $this->resolveConflict('I6', [ResolveConflictAction::FIELD_RESOLUTION => ResolveConflictAction::SKIP]);
+            $this->fail('Položka bez konfliktu nemá co řešit.');
+        } catch (RecordActionValidationException $e) {
+            $this->assertSame([RecordActionValidationException::FORM], array_keys($e->fieldErrors()));
+        }
+
+        // Znovu konflikt; klíč od člověka a pak Nepřevádět: klíč zmizí s rozhodnutím.
+        $this->assertTrue($this->decide(self::AREA, 'I6', 'create')->isSuccess());
+        $this->assertSame(AreaState::Conflict, $this->state());
+        try {
+            $this->resolveConflict('I6', []);
+            $this->fail('Bez volby řešení se nic nestane.');
+        } catch (RecordActionValidationException $e) {
+            $this->assertSame([ResolveConflictAction::FIELD_RESOLUTION], array_keys($e->fieldErrors()));
+        }
+        $this->resolveConflict('I6', [ResolveConflictAction::FIELD_RESOLUTION => ResolveConflictAction::SKIP]);
+        $entry = $this->entries(self::AREA)['I6'];
+        $this->assertSame(['approved', 'skip', null], [$entry['state'], $entry['action'], $entry[MapStore::CREATE_KEY]]);
+        $this->assertSame(AreaState::Ready, $this->state());
+    }
+
+    /** Změna rozhodnutí ve formuláři položky klíč od člověka maže — platí jen pro „založit“. */
+    public function testKeyGivenByAPersonLastsOnlyWithTheDecisionToCreate(): void
+    {
+        $this->prepareItems();
+        $this->assertTrue($this->decide(self::AREA, 'I6', 'create')->isSuccess());
+        $this->convert();
+        $renamed = $this->prefix . 'I1-2';
+        $this->resolveConflict('I6', [ResolveConflictAction::FIELD_RESOLUTION => ResolveConflictAction::RENAME, ResolveConflictAction::FIELD_KEY => $renamed]);
+
+        // Uložení „založit“ formulářem klíč nechá, „zmapovat“ ho smaže.
+        $this->assertTrue($this->decide(self::AREA, 'I6', 'create')->isSuccess());
+        $this->assertSame($renamed, $this->entries(self::AREA)['I6'][MapStore::CREATE_KEY]);
+        $this->assertTrue($this->decide(self::AREA, 'I6', 'map', '@' . $this->prefix . 'I1')->isSuccess());
+        $this->assertNull($this->entries(self::AREA)['I6'][MapStore::CREATE_KEY]);
+
+        // Zamčená oblast: položky jsou jen ke čtení, akce se nenabízí.
+        $this->assertTrue($this->decide(self::AREA, 'I6', 'create')->isSuccess());
+        $this->assertTrue($this->conflictAction()->available(MapStore::ENTRIES, $this->entries(self::AREA)['I6'], $this->entryContext()));
+        (new AreaStore($this->db))->setLocked(self::AREA, true, self::USER);
+        $this->assertFalse($this->conflictAction()->available(MapStore::ENTRIES, $this->entries(self::AREA)['I6'], $this->entryContext()));
     }
 
     /** Kód, který v cíli drží položka založená člověkem, je konflikt — převod ji nepřepíše. */

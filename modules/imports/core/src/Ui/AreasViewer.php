@@ -223,6 +223,7 @@ class AreasViewer extends ImportsViewerBase
         return array_values(array_filter([
             $this->decideEntriesAction($status),
             $this->telling()->targetMissingEntriesAction($status),
+            $this->telling()->conflictEntriesAction($status),
             $this->telling()->openEntriesAction($status),
             $this->telling()->recordFindingsAction($status),
             $this->telling()->openRecordsAction($status),
@@ -470,6 +471,14 @@ class AreasViewer extends ImportsViewerBase
                 'area.targetMissing',
                 'Entries of the map point to a target that does not exist ({count}) — it was deleted, or two records hold its key. Decide them again; the action Entries without a target shows them.',
                 ['count' => $this->count($status->targetMissingToDecide())],
+            )];
+        }
+        // Zbývají jen konflikty položek mapy (#225 D12): Převést je nezmění — řeší se u položek.
+        if ($status->state === AreaState::Conflict) {
+            $notices[] = ['type' => 'notice', 'tone' => 'danger', 'text' => $this->text(
+                'area.conflicts',
+                'Convert has nothing more to write, the remaining entries of the map are in a conflict ({count}). The action Conflicts shows them — an entry whose key is held by another record offers the action Resolve the conflict.',
+                ['count' => $this->count($status->conflictsToResolve())],
             )];
         }
         if (!$status->locked && in_array($status->mode, [AreaMode::Source, AreaMode::Standard], true) && $status->state !== AreaState::Mismatch) {

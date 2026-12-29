@@ -51,13 +51,54 @@ class AreaStateTest extends TestCase
         $this->assertSame(AreaState::ToDecide, AreaState::of(AreaMode::Source, false, true, false, self::diff(AreaDiffGroup::ToDecide, AreaDiffGroup::Create)));
         // Závislé záznamy k zápisu, zmizelý závislý řádek i blokované založení: oblast převedená není (etapa 3b).
         foreach ([...AreaDiffGroup::operations(), ...AreaDiffGroup::findings()] as $group) {
-            if ($group === AreaDiffGroup::TargetMissing) {
-                continue;   // položky bez cíle se rozhodují znovu — níže
+            if ($group === AreaDiffGroup::TargetMissing || $group === AreaDiffGroup::Conflict) {
+                continue;   // položky bez cíle se rozhodují znovu, konflikty mají vlastní stav — níže
             }
             $this->assertSame(AreaState::ToConvert, AreaState::of(AreaMode::Source, false, true, false, self::diff($group)), $group->value);
         }
         $this->assertSame(AreaState::Ready, AreaState::of(AreaMode::Source, false, true, false, $settled));
         $this->assertSame(AreaState::Ready, AreaState::of(AreaMode::Source, false, true, false, self::diff()));
+    }
+
+    /**
+     * Stav `conflict` (#225 D12): odemčená oblast, kde Převést nemá co dělat
+     * a zbývají jen konflikty položek mapy. Nesmí skrýt práci — má-li Převést
+     * co zapsat, nebo má plán i jiný nález, je oblast dál k převedení.
+     */
+    public function testAreaLeftWithConflictsOnlyHasItsOwnState(): void
+    {
+        $state = static fn (AreaDiff $diff, bool $locked = false, ?StandardPlan $standard = null): AreaState
+            => AreaState::of(AreaMode::Source, $locked, true, false, $diff, $standard);
+
+        $this->assertSame(AreaState::Conflict, $state(self::diff(AreaDiffGroup::Conflict)));
+        $this->assertSame(AreaState::Conflict, $state(self::diff(AreaDiffGroup::Conflict, AreaDiffGroup::Conflict, AreaDiffGroup::Unchanged)));
+        // Převést má co zapsat: práce má přednost, konflikty počkají.
+        foreach (AreaDiffGroup::operations() as $group) {
+            $this->assertSame(AreaState::ToConvert, $state(self::diff(AreaDiffGroup::Conflict, $group)), $group->value);
+        }
+        // Výchozí data ještě nejsou doplněná (způsob „ze zdroje“ s plničem `ensure`).
+        $missing = new StandardPlan(['systemAccounts' => StandardMissing::ofKeys(['395000'])]);
+        $this->assertSame(AreaState::ToConvert, $state(self::diff(AreaDiffGroup::Conflict), false, $missing));
+        // Jiný nález vedle konfliktu (blokováno, nevyřešený odkaz): beze změny k převedení.
+        foreach ([AreaDiffGroup::Blocked, AreaDiffGroup::Unresolved, AreaDiffGroup::ChildGone, AreaDiffGroup::ChildUnresolved] as $group) {
+            $this->assertSame(AreaState::ToConvert, $state(self::diff(AreaDiffGroup::Conflict, $group)), $group->value);
+        }
+        // Rozhodování a položky bez cíle jdou dřív.
+        $this->assertSame(AreaState::ToDecide, $state(self::diff(AreaDiffGroup::Conflict, AreaDiffGroup::ToDecide)));
+        $this->assertSame(AreaState::ToDecide, $state(self::diff(AreaDiffGroup::Conflict, AreaDiffGroup::TargetMissing)));
+        // Hotová oblast zůstává hotová k převedení — rada řekne nejdřív odemknout.
+        $this->assertSame(AreaState::LockedToConvert, $state(self::diff(AreaDiffGroup::Conflict), true));
+
+        // Konflikt parametru oblasti `settings` se řeší v Nastavení: stav nedostává.
+        $setting = new AreaDiff([new AreaDiffItem(AreaDiffGroup::Conflict, 'K', 'Label', reason: AreaDiffItem::REASON_SETTING_DIFFERS)]);
+        $this->assertFalse($setting->onlyConflicts());
+        $this->assertSame(AreaState::ToConvert, $state($setting));
+        $this->assertTrue(self::diff(AreaDiffGroup::Conflict)->onlyConflicts());
+        $this->assertFalse(self::diff(AreaDiffGroup::Unchanged)->onlyConflicts());
+        $this->assertFalse(self::diff(AreaDiffGroup::Conflict, AreaDiffGroup::Blocked)->onlyConflicts());
+        // Pořadí: za rozhodováním, před převodem — krok s konfliktem i oblastí k převedení je v konfliktu.
+        $this->assertSame(StepState::Conflict, StepState::of(true, [AreaState::ToConvert, AreaState::Conflict, AreaState::Done]));
+        $this->assertSame(StepState::ToDecide, StepState::of(true, [AreaState::ToDecide, AreaState::Conflict]));
     }
 
     /**
@@ -210,7 +251,11 @@ class AreaStateTest extends TestCase
         $this->assertSame(AreaState::ToConvert, $state(false, self::diff(AreaDiffGroup::ToDecide), $missing));
         $this->assertSame(AreaState::ToDecide, $state(false, self::diff(AreaDiffGroup::ToDecide, AreaDiffGroup::Create), $complete));
         $this->assertSame(AreaState::ToConvert, $state(false, self::diff(AreaDiffGroup::Create), $complete));
-        $this->assertSame(AreaState::ToConvert, $state(false, self::diff(AreaDiffGroup::Conflict), $complete));
+        // Zbývají jen konflikty vlastních záznamů (#225 D12) — až po doplnění výchozích dat.
+        $this->assertSame(AreaState::Conflict, $state(false, self::diff(AreaDiffGroup::Conflict), $complete));
+        $this->assertSame(AreaState::ToConvert, $state(false, self::diff(AreaDiffGroup::Conflict), $missing));
+        $this->assertSame(AreaState::ToConvert, $state(false, self::diff(AreaDiffGroup::Conflict, AreaDiffGroup::Create), $complete));
+        $this->assertSame(AreaState::LockedToConvert, $state(true, self::diff(AreaDiffGroup::Conflict), $complete));
         $this->assertSame(AreaState::Ready, $state(false, self::diff(AreaDiffGroup::Unchanged), $complete));
         $this->assertSame(AreaState::Ready, $state(false, self::diff(AreaDiffGroup::Unchanged), $complete, true), 'neaktuální mapa oblast nezastaví');
 
@@ -404,7 +449,7 @@ class AreaStateTest extends TestCase
     public function testStateOfAStepIsTheWorstOfItsAreas(): void
     {
         // Pořadí „nejhoršího“ stavu.
-        $order = [AreaState::Undecided, AreaState::Stale, AreaState::Mismatch, AreaState::ToDecide, AreaState::ToConvert, AreaState::LockedToConvert, AreaState::Ready, AreaState::Done];
+        $order = [AreaState::Undecided, AreaState::Stale, AreaState::Mismatch, AreaState::ToDecide, AreaState::Conflict, AreaState::ToConvert, AreaState::LockedToConvert, AreaState::Ready, AreaState::Done];
         $this->assertSame($order, AreaState::cases());
         foreach ($order as $index => $state) {
             $this->assertSame($index, $state->rank());

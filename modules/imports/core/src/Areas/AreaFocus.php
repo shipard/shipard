@@ -32,6 +32,9 @@ final readonly class AreaFocus
      *        který neexistuje, které čekají na nové rozhodnutí (#195 D152,
      *        {@see AreaStatus::targetMissingToDecide()}) — nenulové znamená
      *        radu rozhodnout je znovu, u hotové oblasti odemknout
+     * @param int $conflicts konflikty položek mapy, které drží oblast mimo
+     *        vyrovnání samy (#225 D12, {@see AreaStatus::conflictsToResolve()})
+     *        — rada vyřešit je u položek, u hotové oblasti odemknout
      */
     public function __construct(
         public string $stepName,
@@ -46,6 +49,7 @@ final readonly class AreaFocus
         public string $proposedReason = '',
         public ?RecordsRead $records = null,
         public int $targetMissing = 0,
+        public int $conflicts = 0,
     ) {
     }
 }

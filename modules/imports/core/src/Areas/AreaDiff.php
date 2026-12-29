@@ -603,6 +603,25 @@ final readonly class AreaDiff
         return $count;
     }
 
+    /**
+     * Jsou nálezy plánu **jen konflikty položek mapy** (#225 D12)? Takový
+     * plán Převést nezmění — konflikty řeší člověk u položek. Konflikt
+     * parametru oblasti `settings` se nepočítá: řeší se v Nastavení.
+     */
+    public function onlyConflicts(): bool
+    {
+        $conflicts = $this->items(AreaDiffGroup::Conflict);
+        if ($conflicts === [] || count($conflicts) !== $this->findings()) {
+            return false;
+        }
+        foreach ($conflicts as $item) {
+            if (in_array($item->reason, AreaDiffItem::SETTING_REASONS, true)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /** Je cíl srovnaný s rozhodnutími — není co zapsat ani co řešit? */
     public function isSettled(): bool
     {

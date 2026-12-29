@@ -15,6 +15,8 @@ use Shipard\Core\RecordAction\RecordActionInput;
 use Shipard\Core\RecordAction\RecordActionResult;
 use Shipard\Core\Settings\SettingsStore;
 use Shipard\Module\Economy\Accounting\AccountProvisioning;
+use Shipard\Module\Imports\Core\Maps\DecisionRefused;
+use Shipard\Module\Imports\Core\Actions\ResolveConflictAction;
 use Shipard\Module\Imports\Core\Actions\ConvertAreaAction;
 use Shipard\Module\Imports\Core\Areas\AreaConverter;
 use Shipard\Module\Imports\Core\Areas\AreaConvertFinding;
@@ -503,11 +505,32 @@ class StandardModeTest extends ImportMapsTestCase
         $this->assertSame($conflict, self::findings($this->convert(self::ACC, dryRun: true)));
         $result = $this->convert(self::ACC);
         $this->assertSame($conflict, self::findings($result));
-        $this->assertStringContainsString('Převeď položku na něj', $result->findings[0]->message);
+        $this->assertStringContainsString('Akce Vyřešit konflikt u položky nabídne, co s tím.', $result->findings[0]->message);
         $this->assertSame(0, $result->count(AreaDiffGroup::Create));
         // Výchozí řádek se nemění a původ nedostane; oblast s konfliktem není vyrovnaná.
         $this->assertSame(['Výchozí spotřeba materiálu', null], [$name(), $this->accounts()['501']]);
-        $this->assertSame(AreaState::ToConvert, $this->state(self::ACC));
+        $this->assertSame(AreaState::Conflict, $this->state(self::ACC));
+
+        // Účet pod jiným číslem založit nejde (`renameKey: false`, #225 D12): akce nabízí jen sloučit a nepřevádět.
+        $action = new class ($this->connectors(), $this->plan()) extends ResolveConflictAction {
+            use TestSystemActionWiring;
+        };
+        $context = new RecordActionContext(MapStore::ENTRIES, $this->db, $this->config, $this->dsConfig, 'cs', userId: self::USER, isAdmin: true, tables: $this->tables);
+        $entry = $this->entries(self::ACC)['501'];
+        $this->assertTrue($action->available(MapStore::ENTRIES, $entry, $context));
+        $fields = array_column($action->describe(MapStore::ENTRIES, $entry, $context)->toArray()['dialog']['fields'], null, 'id');
+        $this->assertSame(
+            [ResolveConflictAction::MERGE, ResolveConflictAction::SKIP],
+            array_column($fields[ResolveConflictAction::FIELD_RESOLUTION]['options'], 'value'),
+        );
+        $this->assertArrayNotHasKey(ResolveConflictAction::FIELD_KEY, $fields);
+        $decisions = new EntryDecisions($this->db, $this->targets(), $this->config, $this->plan(), $this->connectors());
+        try {
+            $decisions->renameKey($entry, $this->map(self::ACC), $this->account('501') . '-2', self::USER);
+            $this->fail('Účet nejde založit pod jiným číslem.');
+        } catch (DecisionRefused $e) {
+            $this->assertStringContainsString('pod jiným', $e->getMessage());
+        }
 
         // Zmapování na výchozí řádek konflikt řeší.
         $this->assertTrue($this->decide('501', 'map', '@' . $this->account('501'))->isSuccess());

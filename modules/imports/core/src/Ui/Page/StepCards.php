@@ -48,7 +48,7 @@ final class StepCards
     public static function advice(StepStatus $step, int $takeSetup = 0): ?AreaAdvice
     {
         $area = $step->firstOpenArea();
-        return $area === null ? null : AreaAdvice::of($area->state, $takeSetup, $area->records, $area->targetMissingToDecide());
+        return $area === null ? null : AreaAdvice::of($area->state, $takeSetup, $area->records, $area->targetMissingToDecide(), $area->conflictsToResolve());
     }
 
     /**
@@ -310,6 +310,12 @@ final class StepCards
             ]),
             AreaAdvice::TargetMissingLocked => $t->t('advice.targetMissingLocked', '{area}: entries point to a target that does not exist ({count, number}) — unlock the area and decide them again', $name + [
                 'count' => $area->targetMissingToDecide(),
+            ]),
+            AreaAdvice::ResolveConflicts => $t->t('advice.resolveConflicts', '{area}: conflicts to resolve ({count, number}) — Convert will not change them', $name + [
+                'count' => $area->conflictsToResolve(),
+            ]),
+            AreaAdvice::ResolveConflictsLocked => $t->t('advice.resolveConflictsLocked', '{area}: conflicts to resolve ({count, number}) — unlock the area and resolve them', $name + [
+                'count' => $area->conflictsToResolve(),
             ]),
             AreaAdvice::Convert => $t->t('advice.convert', '{area}: the records do not match the decisions — Convert', $name),
             // Hotovo zamkne i položky, na které převod nečeká (#225 D4) — rada je řekne předem.

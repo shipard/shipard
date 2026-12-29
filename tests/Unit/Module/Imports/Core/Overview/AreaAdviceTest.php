@@ -153,6 +153,9 @@ class AreaAdviceTest extends TestCase
                 // Položky bez cíle (#195 D152): rozhodnout znovu, u hotové oblasti nejdřív odemknout.
                 'targetMissing'       => [null, false],
                 'targetMissingLocked' => [AreaAdvice::ACTION_UNLOCK, false],
+                // Konflikty (#225 D12): řeší se u položek mapy, u hotové oblasti nejdřív odemknout.
+                'resolveConflicts'       => [null, false],
+                'resolveConflictsLocked' => [AreaAdvice::ACTION_UNLOCK, false],
                 'convert'     => [AreaAdvice::ACTION_CONVERT, false],
                 'lock'        => [AreaAdvice::ACTION_LOCK, false],
                 // Oblast záznamů: kontrola a převod jsou akce oblasti, nálezy se řeší jinde.
@@ -165,6 +168,31 @@ class AreaAdviceTest extends TestCase
                 array_map(static fn (AreaAdvice $advice): array => [$advice->action(), $advice->onSource()], AreaAdvice::cases()),
             ),
         );
+    }
+
+    /**
+     * Konflikty položek mapy (#225 D12): oblast ve stavu `conflict` radí
+     * vyřešit je u položek; hotová oblast, kterou drží jen konflikty,
+     * nejdřív odemknout. Jinde počet konfliktů radu nemění.
+     */
+    public function testConflictsAreResolvedAtTheEntries(): void
+    {
+        $this->assertSame(AreaAdvice::ResolveConflicts, AreaAdvice::of(AreaState::Conflict));
+        $this->assertSame(AreaAdvice::ResolveConflicts, AreaAdvice::of(AreaState::Conflict, conflicts: 2));
+        $this->assertSame(AreaAdvice::ResolveConflictsLocked, AreaAdvice::of(AreaState::LockedToConvert, conflicts: 2));
+        $this->assertSame(AreaAdvice::Convert, AreaAdvice::of(AreaState::LockedToConvert));
+        $this->assertSame(AreaAdvice::Convert, AreaAdvice::of(AreaState::ToConvert, conflicts: 2));
+        $this->assertSame(AreaAdvice::Decide, AreaAdvice::of(AreaState::ToDecide, conflicts: 2));
+        // Položky bez cíle se rozhodují dřív.
+        $this->assertSame(AreaAdvice::TargetMissingLocked, AreaAdvice::of(AreaState::LockedToConvert, targetMissing: 1, conflicts: 2));
+
+        // Další krok oblasti, na které převod stojí: táž rada, varuje; víc hotových oblastí k převedení ji nepřebije.
+        $state = new ConversionState(hasSnapshot: true, hasConnector: true, redacted: true, yearChosen: true, mapsCurrent: true);
+        $focus = new AreaFocus('Items', 'items', 'Items', AreaState::Conflict, 7, conflicts: 2);
+        $this->assertSame(NextStep::ResolveConflicts, $state->withFocus($focus)->nextStep());
+        $locked = new AreaFocus('Items', 'items', 'Items', AreaState::LockedToConvert, 7, lockedToConvert: 0, conflicts: 2);
+        $this->assertSame(NextStep::ResolveConflictsLocked, $state->withFocus($locked)->nextStep());
+        $this->assertSame('warning', NextStep::ResolveConflicts->tone());
     }
 
     public function testActionsAreDeclaredOnTheTableWhereTheAdviceRuns(): void
@@ -200,7 +228,8 @@ class AreaAdviceTest extends TestCase
         $this->assertSame(
             [
                 NextStep::TakeSetup, NextStep::ChooseMode, NextStep::RefreshMaps, NextStep::RebuildForMode, NextStep::DecideArea,
-                NextStep::TargetMissing, NextStep::TargetMissingLocked, NextStep::ConvertArea, NextStep::LockArea,
+                NextStep::TargetMissing, NextStep::TargetMissingLocked, NextStep::ResolveConflicts, NextStep::ResolveConflictsLocked,
+                NextStep::ConvertArea, NextStep::LockArea,
                 NextStep::CheckRecords, NextStep::ConvertRecords, NextStep::ResolveRecords,
             ],
             array_map(static fn (AreaAdvice $advice): NextStep => $advice->nextStep(), AreaAdvice::cases()),
