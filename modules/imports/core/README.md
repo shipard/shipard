@@ -94,6 +94,17 @@
   podkladů a stránka řekne pravý důvod; hotová oblast jde odemknout
   i s navazujícími; účet doplněný ručně u položek se bere jako návrh pro
   starý účet,
+- **rozhodování se záložkami** (#225 D10, D11, D13, D16–D18) — seznam
+  Položky map dělí položky do záložek nad seznamem podle toho, co s nimi
+  udělat (Konflikty, S návrhem, K výběru, Vybrané, Nepřevádí se, Ostatní)
+  a pod záložkami říká větou, co s nimi; **Schválit návrhy (N)** schválí
+  všechny návrhy najednou a v potvrzení řekne po druzích, co se stane;
+  na víc starých hodnot mířících na týž cíl upozorní (Založit je zvlášť /
+  Nechat sloučené); starému typu položek se navrhne jediný výchozí druh
+  téhož typu; stránka Převod dat u převedené oblasti říká, **co Převést
+  změní** (Převést změny (N), Ukázat rozdíly), hotovou oblast s novými
+  hodnotami označí „Potřebuje dorozhodnout“ a konflikt kódu se řeší
+  dialogem s volbami, které říkají, co udělají,
 - **převodní můstek účtů** (D43) — report nad surovou vrstvou a mapami:
   obraty starých účtů seskupené podle nového účtu.
 
@@ -301,7 +312,13 @@ doplněk sám; jde jen přes `Core\Database\DatabaseManager`.
 | `Areas\Standard\StandardFill`, `StandardFills`, `AccountChartFill`, `SystemAccountsFill`, `BalancesFill`, `VatGroupsFill`, `StandardContext`, `StandardMissing` | **Plniče výchozích dat Shipardu** (D84) — registr `id` → plnič nad provisionery modulů (`missing()` z jejich `plan()`, `fill()` z `provision()`); řádky bez původu, existující nemění. Jazyk výchozích dat a zemi zdroje dat nese `StandardContext` — jazyk z `ProvisioningLanguage` jako `ds-upgrade` (#223 U35) |
 | `Areas\Standard\StandardPlan`, `StandardReader` | Co oblasti chybí mimo mapu: výchozí řádky plničů ve způsobu oblasti a parametry `modeParameters` proti nastavení; `keysOf()` = klíče výchozích dat vlastního plniče oblasti |
 | `Areas\Standard\StandardKeys` | Volitelné rozhraní plniče (D91): všechny klíče, které výchozí data mají — má ho `AccountChartFill` |
-| `Maps\PendingEntries` | **Která položka čeká na rozhodnutí** — jedno pravidlo jako predikát (stav oblasti) i podmínka SQL (filtr „K rozhodnutí“ agendy Položky map) |
+| `Maps\PendingEntries` | **Která položka čeká na rozhodnutí** — jedno pravidlo jako predikát i podmínka SQL (stav oblasti, podklad záložek Položek map) |
+| `Maps\EntryTabs` | **Záložky seznamu Položky map** (#225 D10) — do které záložky položka patří: predikát nad řádkem, podmínka dotazu a počty všech záložek jedním dotazem; konflikty přicházejí zvenku jako seznam id z plánu převodu mapy |
+| `Areas\EntryColumns` | Názvy sloupců seznamu Položky map z plánu (`entryColumns` — „Starý účet“, „Účet v Shipardu“) |
+| `Actions\ApproveProposedAction`, `ApprovesEntries` | **Schválit návrhy (N)** (#225 D11) — jedna třída pod třemi id (oblast `approveProposed`, mapa `approveMapProposed`, zdroj `approveAllProposed`): schválí přesně záložku „S návrhem“, potvrzení říká po druzích návrhu, co se stane; schvalovací smyčku sdílí s akcemi podle druhu |
+| `Maps\MergedTargets`, `Actions\SplitMergedAction`, `KeepMergedAction` | **Sloučené cíle** (`warnMerge` v plánu, #225 D13) — skupiny položek mířících na týž cíl, upozornění nad seznamem a akce pro celou skupinu: Založit je zvlášť (`EntryDecisions::create()`), Nechat sloučené (`merge_ok` mapy) |
+| `Maps\ColumnProposals` | Návrh „zmapovat“ na **jediný záznam se stejnou hodnotou sloupce** (`proposeByColumn` v plánu, #225 D18 — starému typu položek výchozí druh téhož typu; navrhovatel `sameType`) |
+| `Ui\Page\AreaChanges` | **Co Převést změní** (#225 D16) — věta o změnách převedené oblasti a počet do tlačítka Převést změny (N); jmenuje sloupce, nikdy hodnoty. Čte ji řádek oblasti, tlačítko i potvrzení akce Převést |
 | `Areas\ConversionDiscard`, `DiscardPlan`, `DiscardResult` | **Zahození rozhodnutí převodu** (#196 D148, D149) — jediné místo, které ví, co rozhodnutí jsou: `plan()` jen čte počty, `execute()` v jedné transakci smaže mapy zdroje s položkami, vrátí oblasti na nerozhodnuto, zruší první rok a smaže parametry Nastavení z plánu; data zdroje dat nemaže |
 | `Areas\AreaReset`, `AreaResetRules`, `Actions\ResetAreaAction` | **Reset oblasti** (D88) — oblast a zamčené oblasti navazujících kroků zpět na „nerozhodnuto“ a odemčené, v jedné transakci; rozhodnutí map a data nemění |
 | `Areas\AreaDiff`, `AreaDiffReader`, `AreaDiffGroup`, `AreaDiffItem` | **Plán převodu oblasti** — čistý výpočet skupin (k rozhodnutí, založit, aktualizovat, archivovat, obnovit, konflikt, blokováno, nevyřešený odkaz, cíl neexistuje — #195 D151 — a závislé řádky: založit, aktualizovat, chybí ve zdroji, nevyřešený odkaz) nad položkami mapy a řádky cíle spárovanými podle původu; čtečka hodnoty ořízne na sloupce tabulky a odkazy nahradí id |
@@ -329,7 +346,7 @@ doplněk sám; jde jen přes `Core\Database\DatabaseManager`.
 | `Areas\Scope\ScopeWizard`, `ScopeWizardView` | **Průvodce Co chci převést** (#225 D1): z rozepsaných hodnot dialogu volby a doplňky, podklady, období a změna spočítaná `ScopeSetup::plan()`; nic nezapisuje, ze surové vrstvy čte jen roky zdroje |
 | `Actions\ScopeAction` | Akce zdroje `scope` — živý dialog průvodce (pole, souhrn „Co se stane“, potvrzení změny, která něco zahodí); odeslání volá `ScopeSetup::apply()`. Nahradila dialog Úvodní nastavení |
 | `Areas\TargetChoice`, `Maps\TargetChoices`, `Actions\ChooseTargetAction` | **Výběr cíle položky mapy v řádku** (`targetChoice` v plánu, #225 D9): která položka výběr má a jak vypadá jeho lookup; akce `chooseTarget` převede id na `@klíč` a položku schválí jako „zmapovat“ (`EntryDecisions::mapTo()`) |
-| `Maps\KeyConflicts`, `Actions\ResolveConflictAction` | **Řešení konfliktu klíče** (#225 D12): konflikty říká plán převodu mapy (jedno čtení na mapu), návrh a kontrola volného klíče; akce `resolveConflict` na položce — jiný klíč (`EntryDecisions::renameKey()` → `create_key`, jen s `renameKey` oblasti), sloučit (`mapTo()`), nepřevádět (`skip()`) |
+| `Maps\KeyConflicts`, `Actions\ResolveConflictAction` | **Řešení konfliktu klíče** (#225 D12): konflikty říká plán převodu mapy (jedno čtení na mapu), návrh a kontrola volného klíče; akce `resolveConflict` na položce je **živý dialog** (volby řádky s větou, co udělají, tlačítko podle volby, odkaz s náhledem záznamu, který kód drží; nabízí ji i tlačítko Vyřešit v řádku záložky Konflikty) — jiný klíč (`EntryDecisions::renameKey()` → `create_key`, jen s `renameKey` oblasti), sloučit (`mapTo()`), nepřevádět (`skip()`) |
 | `Maps\FilledInProposals` | Návrh „zmapovat“ na hodnotu **doplněnou ručně u odkazujících záznamů** (#225 D15 — účet položky jako návrh pro starý účet, jakmile prázdný odkaz přestane platit; navrhovatel `filledIn`, hromadné schválení `Actions\ApproveFilledInAction`) |
 | `Overview\ScopeAdded` | Co **přibylo změnou rozsahu** a ještě není hotové (`scope_added`, #225 D14) — podklad hlášky stránky Převod dat a detailu oblasti |
 | `Overview\NextStep`, `ConversionState` | **Další krok převodu** — první nesplněná podmínka, nakonec oblast plánu, na které převod stojí; čisté rozhodování bez databáze |
@@ -346,7 +363,7 @@ doplněk sám; jde jen přes `Core\Database\DatabaseManager`.
 | `Ui\Page\ItemAccountsCard` | Karta **Doplnit účty položek** (#225 D9): účetní položky bez účtu s výběrem účtu v řádku a účtem ve starém systému; není to krok plánu |
 | `Areas\Preview\PlanPreview`, `PreviewColumn`, `PreviewKinds` | Deklarace **náhledu oblasti** v plánu převodu (`preview`) a registr druhů |
 | `Ui\Preview\AreaPreviews`, `PreviewSentence`, `*Preview`, `AccountTree` | Obsah náhledů: úvodní věta z plánu převodu oblasti a bloky druhu — tabulka, vlastnosti vlastní firmy, souhrn osob, parametry, **strom účtů** se starými účty zdroje; čte cíl hromadně |
-| `Ui\AreaTelling` | Texty a obsah oblastí, které říká stejně stránka i viewery (počty, štítky, tabulka parametrů, akce Rozhodnout položky) |
+| `Ui\AreaTelling` | Texty a obsah oblastí, které říká stejně stránka i viewery (počty, štítky, tabulka parametrů, název oblasti s hodnotou parametru, akce Rozhodnout položky / Rozhodnout / Konflikty) |
 | `Ui\*Viewer`, `Ui\*Form` | Viewery a formuláře sekce Import dat |
 | `Texts` | Texty mimo viewer a formulář z katalogu `imports.core.texts` |
 
@@ -379,11 +396,17 @@ První je stránka **Převod dat**, pod ní agendy s podrobnostmi:
 
 | Viewer | Akce záznamu |
 |--------|--------------|
-| Zdroje převodu | Načíst nový snímek, Přestavět z rozhodnutí a Začít od začátku (jen v režimu převodu), Ověřit spojení, Co chci převést / Změnit výběr (průvodce rozsahem), Převzít úvodní nastavení ze zdroje, Obnovit mapy, Převést vše, Schválit návrhy „stejný kód“ / „nepoužito“ / „založit“ napříč mapami |
-| Oblasti převodu | Způsob (dialog), Převést / Převést znovu, Zkontrolovat (oblast záznamů), Hotovo, Odemknout, Reset oblasti |
+| Zdroje převodu | Načíst nový snímek, Přestavět z rozhodnutí a Začít od začátku (jen v režimu převodu), Ověřit spojení, Co chci převést / Změnit výběr (průvodce rozsahem), Převzít úvodní nastavení ze zdroje, Obnovit mapy, Převést vše, Schválit návrhy (N) napříč mapami, Schválit návrhy „stejný kód“ / „nepoužito“ / „založit“ napříč mapami |
+| Oblasti převodu | Způsob (dialog), Schválit návrhy (N), Převést / Převést změny (N) / Převést znovu, Zkontrolovat (oblast záznamů), Hotovo, Odemknout, Reset oblasti |
 | Doklady převodu | — (jen ke čtení: výsledky převodu po záznamech, filtry stavu, skupiny a nálezů, odkaz na doklad) |
-| Mapy | Schválit návrhy „stejný kód“ / „nepoužito“ / „založit“ |
-| Položky map | Schválit, Nepřevádět, Zrušit rozhodnutí, Vybrat cíl (i výběrem ve sloupci Cíl) |
+| Mapy | Schválit návrhy (N), Schválit návrhy „stejný kód“ / „nepoužito“ / „založit“ |
+| Položky map | Schválit, Nepřevádět, Zrušit rozhodnutí, Vybrat cíl (i výběrem ve sloupci Cíl), Vyřešit konflikt (i tlačítkem v řádku), Založit je zvlášť / Nechat sloučené |
+
+**Položky map mají záložky nad seznamem** (#225 D10): Konflikty (jen když
+nějaké jsou), S návrhem, K výběru, Vybrané, Nepřevádí se a Ostatní — každá
+s počtem, seznam se otevře na první neprázdné. Pod záložkami je věta, co
+s položkami, se zvolenou mapou tlačítko **Schválit návrhy (N)** a případné
+upozornění na sloučené cíle. Filtry Potřeba, Stav a K rozhodnutí zanikly.
 
 **Stránka Převod dat** (#185 D95–D101) je první položka sekce a hlavní
 vstup do převodu: hlavička zdroje, hláška **Další krok** s hlavním
@@ -438,8 +461,12 @@ způsobu Výchozí Shipardu se nepočítají řádky schválených „založit�
 
 **Rozhodnout položky** (D91). Detail oblasti s položkami mapy, které
 čekají na rozhodnutí, má první akci **Rozhodnout položky (N)** — otevře
-Položky map s filtrem mapy a „K rozhodnutí“. Tamtéž vede hlavní tlačítko
-stránky Převod dat a karty kroku, když rada říká rozhodnout položky.
+Položky map s mapou oblasti na první neprázdné záložce. Tamtéž vede hlavní
+tlačítko stránky Převod dat a karty kroku, když rada říká rozhodnout
+položky; od #225 D11 rada nejdřív nabízí **Schválit návrhy (N)** a pak
+**Rozhodnout** položky bez návrhu (záložka K výběru), a kde převod na
+položky nečeká, má řádek vedle toho tlačítko Převést nebo Hotovo i bez
+nich.
 
 **Parametry zdroje dat** (etapa 3c-1, D73). První oblast kroku Úvodní
 nastavení nemá tabulku ani mapu: nese parametry vrstvy C
@@ -746,7 +773,12 @@ v `config/main.json` zdroje dat (zapisuje jen `shpd-ds raw-source`).
   účty položek v `ItemsAreaTest`, návrh podle syntetiky a výběr cíle
   v řádku v `MapDecisionsTest`), řešení konfliktu klíče a stav Konflikt
   (`ItemsAreaTest` — jiný kód, sloučení, nepřevádět; `StandardModeTest` —
-  účet jiný kód nedostane), odemčení s navazujícími (`AreaLocksTest`).
+  účet jiný kód nedostane), odemčení s navazujícími (`AreaLocksTest`),
+  rozhodování se záložkami (`ImportUiTest` — záložky, počty a obsah nad
+  seznamem; `MapDecisionsTest` — Schválit návrhy a sloučené cíle;
+  `ItemsAreaTest` — návrh druhu téhož typu, dialog konfliktu a věta
+  o změnách; `ConversionPageTest` a `ImportOverviewTest` — tlačítka
+  a štítky řádku oblasti).
   `RawSourceCommandTest` a `RawFetchCommandTest` běží nad kopií
   konfigurace v dočasném adresáři; `raw-fetch` jde celou cestou bez sshd —
   obal místo `ssh` pouští **skutečnou bránu** se syntetickou databází

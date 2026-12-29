@@ -1676,8 +1676,10 @@ Parametry pro `rows`:
 - `page=0` — číslo stránky (0-based), server vrátí pageSize+1 pro detekci `hasMore`
 - `search=text` — fulltext hledání
 - `filter[viewGroup]=active` — filtr skupiny stavů (active / archive / trash; bez = vše)
-- `filter[bottomTab]=<id>` — aktivní spodní záložka (id z `meta.bottomTabs`;
-  význam zná jen viewer — číselná řada, šanon…, viz níže)
+- `filter[bottomTab]=<id>` — aktivní záložka vieweru (id z `meta.bottomTabs`;
+  význam zná jen viewer — číselná řada, šanon…, viz níže). Viewer, který
+  otevírá na první neprázdné záložce, dostane první dotaz **bez** ní
+  a záložku vybere server (`bottomTabs.active` v odpovědi)
 - `filter[<id>]=<hodnota>` — custom filtry vieweru (definice z `meta.filters`,
   tlačítka v liště — viz *Filtry vieweru* níže). `ViewerController::rows`
   parsuje `filter[...]` genericky a předává do `selectRows()` jako
@@ -1689,6 +1691,12 @@ Parametry pro `rows`:
 - `sort=<colId>:<asc|desc>` — řazení gridu (jen s `layout=grid`); colId
   musí být `sortable` sloupec, nevalidní hodnota se tiše ignoruje.
   Viz `docs/viewer-grid.md` §7.1
+
+Odpověď stránky 0 nese navíc, co se mění s hledáním a filtry (#225 D10):
+`bottomTabs` `{counts: [{id, count}], active?}` u vieweru, který dává
+počty záložek, `header` — blok obsahu nad seznamem — a u gridu `columns`,
+když sloupce závisejí na filtru (vše níže → *Záložky vieweru*
+a *Obsah nad seznamem*).
 - `layout=tree` — stromový render (`renderTreeRow()`, tvar `cells` +
   `parent`, `depth`, `childCount`, `match`); celý strom najednou, `page`
   a `sort` se nečtou, `hasMore` je vždy `false`. Víc vybraných uzlů než
@@ -1709,40 +1717,105 @@ v úzké liště a na telefonu je stav v panelu filtrů):
 
 Přepnutí stavu resetuje stránku a výběr záznamu. Výchozí: Aktivní.
 
-### Spodní lišta — záložky vieweru
+### Záložky vieweru
 
-`bottomTabs` (`{tabs: [...], default: id|null}`) — spodní lišta záložek,
-kterou definuje viewer přes `TableViewer::getBottomTabs()` a
-`getDefaultBottomTab()`. Záložka = `{id, label, newRecordDefaults?}`:
+`bottomTabs` (`{tabs: [...], default: id|null, placement, open}`) — lišta
+záložek, kterou definuje viewer přes `TableViewer::getBottomTabs()` a
+`getDefaultBottomTab()`. Kontrakt (umístění, počty, výchozí záložka) drží
+na serveru `Core\Viewer\ViewerTabs`, na frontendu čisté funkce
+`utils/viewerTabs.js` (`tests/Unit/viewerTabs.test.mjs`). Záložka =
+`{id, label, newRecordDefaults?, hideEmpty?}`:
 
 - `id` (string i int) je pro frontend **neprůhledné** — posílá se zpět
   nezměněné jako `filter[bottomTab]` a interpretuje ho výhradně
-  `selectRows()` daného vieweru. Žádné sdílené sentinely.
+  `selectRows()` daného vieweru. Žádné sdílené sentinely. Frontend id
+  porovnává jako text (z odkazu přichází vždy jako string).
 - `label` je lokalizovaný serverem.
 - `newRecordDefaults` (volitelné) — výchozí hodnoty záznamu založeného
   z aktivní záložky; frontend je slije **přes** `meta.newRecordDefaults`
   vieweru (záložka vítězí) a pošle formuláři jako `defaultData`.
+- `hideEmpty` (volitelné) — záložka se ukazuje, jen když má záznamy
+  (potřebuje počty); aktivní zůstává vidět i prázdná, ať po vyřízení
+  posledního záznamu nezmizí pod rukama (`shownTabs()`).
+
+**Umístění** (`placement`, #225 D10): `bottom` — lišta pod seznamem
+(výchozí; číselné řady, šanony) — nebo `top` — nad seznamem, hned pod
+lištou vieweru (`TableViewer::getBottomTabsPlacement()`). Obě umístění
+kreslí týž snippet `tabStrip` ve `Viewer.svelte`; liší se jen hrana
+a strana podtržení. Lišta je ortogonální ke stavu v horní liště
+(viewGroup filtruje `docState`) a ukazuje se, když je záložek víc než
+jedna; při jedné se filtr aplikuje, ale lišta ne. Úzká lišta roluje do
+strany.
+
+**Počty** (#225 D10): viewer, který přepíše
+`getBottomTabCounts($search, $filters)` (id záložky → počet, jedním
+dotazem pro všechny záložky, filtry bez `bottomTab`), má u každé záložky
+číslo. Počty **nejdou s meta**, ale s první stránkou řádků
+(`bottomTabs.counts` — seznam `{id, count}`, ne mapa: id je text i číslo)
+a s řádkem načteným po výběru v buňce — po rozhodnutí se tak změní bez
+nového načtení meta a platí pro aktuální hledání a filtry. Podmínku
+záložky má viewer na jednom místě, ze kterého bere řádky i počet; dvě
+kopie by se rozešly. Nulový počet je tlumený.
+
+**Která záložka se otevře** (`open`): `default` = `default` z meta (musí
+být v seznamu), jinak první. `firstNonEmpty`
+(`TableViewer::opensOnFirstNonEmptyTab()`, jen s počty) = frontend pošle
+první dotaz na řádky bez `filter[bottomTab]`, controller podle počtů
+vybere první záložku zleva, která má záznamy
+(`ViewerTabs::firstNonEmpty()`), řádky vybere z ní a řekne ji v
+`bottomTabs.active` — meta filtry nezná, proto výchozí záložku určit
+nemůže. Odkaz `open_viewer` smí záložku určit klíčem `target.tab`
+(`initialTab()` — má přednost, pokud ji viewer má). Přepnutí vieweru stav
+resetuje; aktivní záložka se nepamatuje.
 
 Konzumenti:
 
-| Viewer | Záložky | `newRecordDefaults` |
-|--------|---------|---------------------|
-| `DocsHeadsViewer` per-type (`ReceivedInvoicesViewer`, `IssuedInvoicesViewer`, …) | číselné řady `$scopedDocType` ve stavu V pořádku (`docState = 40`), abecedně; cross-type viewery bez záložek | `{number_series: id}` |
-| `RegistryDocumentsViewer` (Spisovna) | Vše (`all`) / živé šanony (id) / Nezařazené (`unfiled`) | u šanonu `{binder: id}` |
+| Viewer | Záložky | Umístění, počty | `newRecordDefaults` |
+|--------|---------|-----------------|---------------------|
+| `DocsHeadsViewer` per-type (`ReceivedInvoicesViewer`, `IssuedInvoicesViewer`, …) | číselné řady `$scopedDocType` ve stavu V pořádku (`docState = 40`), abecedně; cross-type viewery bez záložek | dole, bez počtů | `{number_series: id}` |
+| `RegistryDocumentsViewer` (Spisovna) | Vše (`all`) / živé šanony (id) / Nezařazené (`unfiled`) | dole, bez počtů | u šanonu `{binder: id}` |
+| `MapEntriesViewer` (Položky map převodu) | Konflikty (`hideEmpty`) / S návrhem / K výběru / Vybrané / Nepřevádí se / Ostatní | nahoře, s počty, otevírá na první neprázdné | — |
 
-`Viewer.svelte` lištu vykreslí na dně list-panelu (ortogonální ke stavu
-v horní liště — viewGroup filtruje `docState`), když je záložek víc než
-jedna; při jedné se filtr aplikuje, ale lišta se neukazuje. Výchozí
-záložka = `default` (musí být v seznamu), jinak první. Přepnutí vieweru
-stav resetuje. Počty záznamů na záložkách a persistence aktivní záložky
-nejsou (`tasks/viewer-bottom-tabs.md`).
+`data-testid`: `viewer-tabs`, `viewer-tab` (atribut `data-tab-id`).
+
+### Obsah nad seznamem
+
+Viewer smí nad řádky — pod lištou a záložkami — ukázat **jeden blok
+sdíleného obsahu** (#225 D10): větu, co s položkami záložky, hlášku nebo
+tlačítka. Vrací ho `TableViewer::getListHeader($search, $filters)`
+(`null` = nic); blok je ze sdílených typů (`DetailContent::SHARED_TYPES`,
+víc bloků `composite`) a controller to hlídá — blok mimo kontrakt je
+výjimka, tedy chyba vieweru, ne tiše rozbitý blok.
+
+- Jde s **první stránkou řádků** (`header`) a s řádkem načteným po výběru
+  v buňce, takže sleduje hledání, filtry i aktivní záložku — i tu, kterou
+  vybral server.
+- **Viewer tu jen čte.** Co se má stát, je akce v bloku `actions`: akce
+  záznamu (i záznamu **jiné tabulky** — chráněná
+  `TableViewer::recordActionsOf($table, $record, $recordId)` vrací tytéž
+  položky jako detail toho záznamu) nebo navigační. Provede ji sdílený
+  spouštěč akcí (níže) jako tlačítko detailu; po akci se seznam načte
+  znovu.
+- Kreslí ho `ContentBlock` v obalu `shpd-viewer__list-header`
+  (`data-testid="viewer-list-header"`) nad seznamem i tabulkou; odpověď
+  stromu ho nenese.
+
+**Sloupce gridu podle filtrů**: viewer, jehož sloupce závisejí na filtru
+(názvy podle zvoleného záznamu, sloupec navíc bez něj), je vrací z
+`getGridColumnsFor($filters)` a controller je pošle s první stránkou gridu
+(`columns`); frontend je použije místo `meta.grid.columns`
+(`docs/viewer-grid.md` § 3.5).
+
+První uživatel je seznam Položky map převodu: věta pod záložkou, tlačítko
+**Schválit návrhy (N)** mapy a upozornění na sloučené účty
+(`docs/import-converter.md` § 7).
 
 ### Lišta vieweru (`ViewerBar.svelte`)
 
 Nad seznamem i detailem leží jedna lišta přes celou šířku vieweru (#213
 D187–D201), stejná pro seznam, tabulku i strom: **stav · akce · hledání ·
 přepínače · tlačítka filtrů · „+ Filtr“**. Sloupec seznamu pod ní nese jen
-řádky a spodní záložky. Vzhled a pravidla jsou v
+řádky a záložky vieweru. Vzhled a pravidla jsou v
 [`design-system.md`](design-system.md) §8 *Lišta vieweru a filtry*; tady
 je kontrakt.
 
@@ -2483,7 +2556,15 @@ a hostitel ji řeší sám (pevná id detailu, `open_form`, `select_row`).
   a `RECORD_NOT_FOUND` se navíc zavře dialog a volá `onChanged()`.
 
 **Nový druh akce patří sem**, ne do hostitele — detail i stránka ho pak
-umí oba.
+umí oba. Týmž spouštěčem jdou i akce z obsahu nad seznamem a **akce řádku
+gridu** (`rowAction`, `docs/viewer-grid.md` § 3.3): `Viewer.svelte`
+(`handleRowAction()`) řeší sám jen `open_form`, zbytek předá `run()`.
+
+**Náhled z dialogu akce** (#225 D12): řádek tabulky v obsahu dialogu
+(`side`) smí nést odkaz na jiný záznam (`_action` druhu `open_detail`).
+`RecordActionDialog` ho hostiteli hlásí propem `onPeek` a spouštěč náhled
+otevře **nad dialogem** — `ViewerDetailModal` je v šabloně až za dialogem.
+Dialog zůstává otevřený s rozepsanými hodnotami.
 
 **Rozložení cílového vieweru** (#225 D9): cíl `open_viewer` smí nést
 `layout` (`list` / `grid` / `tree`). `navCall()` ho předá jako pátý
@@ -2520,10 +2601,24 @@ popis s `dialog.live: true` ho přepne do živého režimu:
   „Načítám…“ a odeslat nejde.
 - **Rozvržení:** pole se skupinou (`group`) jdou pod společný nadpis
   (`groupedFields()`), `indent` pole odsadí, `meta` je tlumený text vpravo,
-  `display: "segmented"` kreslí `select` jako přepínač. `size: "wide"` =
+  `display: "segmented"` kreslí `select` jako přepínač a
+  `display: "radio"` jako **řádky voleb** pod sebou (`ui/OptionRow.svelte`,
+  volba smí nést větu `description`; obal `role="radiogroup"`, testid
+  `record-action-option-<pole>-<hodnota>`) — platí i v dialogu, který živý
+  není. `size: "wide"` =
   široký dialog se dvěma sloupci v těle — pole vlevo, obsah `side` vpravo
   (bloky sdíleného obsahu přes `ContentBlock`); v úzkém okně pod sebou.
   Pole `lookup` hledá sdíleným hledáním lookupu jako pole formuláře.
+- **Výška** (#225 D17): široký živý dialog má **pevnou výšku** obsahových
+  modalů — čistá `dialogSize({wide, live}, contentModalSize(…))` bere
+  výšku z `ui/contentModalSize.js`, šířka zůstává `DIALOG_WIDTH_WIDE`.
+  Při přepočtu popisu se tak dialog neposouvá; pole a obsah vedle nich
+  rolují každý zvlášť a tlačítka zůstávají vidět. Ostatní dialogy akcí
+  mají výšku podle obsahu; na telefonu platí pravidla `Modal` beze změny.
+- **Odkaz v obsahu vedle polí:** řádek bloku `table` s `_action` druhu
+  `open_detail` je ve sloupci s `link: true` odkaz — otevře náhled záznamu
+  nad dialogem (výše → Sdílený spouštěč akcí). Bez hostitele, který náhled
+  umí (`onPeek`), zůstává prostým textem.
 
 Žádné pravidlo závislostí ve frontendu není — čisté funkce
 `viewer/liveDialog.js` drží jen paměť hodnot, pořadí požadavků
@@ -2597,7 +2692,8 @@ komponentu, endpoint ani texty do slovníku frontendu; co na stránce je,
   rámečku, `muted` = tlumená karta bez akcí): hlavička je tlačítko
   s `aria-expanded` — název, podtitul, štítky, vpravo hlavní akce
   a `KebabMenu`; tělo = položky (`page/PageItemRow.svelte`: název —
-  s `link` jako odkaz —, štítky, `meta`, akce vpravo, obsah pod řádkem)
+  s `link` jako odkaz —, štítky, `meta`, akce vpravo — před hlavní akcí
+  smí být **vedlejší tlačítko** `secondary`, #225 D11 —, obsah pod řádkem)
   a pod nimi blok obsahu (`content/ContentBlock.svelte`, tytéž bloky jako
   v detailu a formuláři včetně `tree`). Karta bez těla se nerozbaluje.
 - **Rozbalení:** výchozí stav dává `card.open`, volba uživatele má

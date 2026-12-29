@@ -2,7 +2,7 @@
 title: Přestavět převod z rozhodnutí
 summary: Jak akcí Přestavět z rozhodnutí smazat data zdroje dat, do kterého převádíš z jiného systému, a nechat ho z dosavadních rozhodnutí převodu znovu postavit — co zůstane, co se smaže, co se založí samo, kde je vidět průběh a co dělat, když se akce nedokončí.
 keywords: [přestavět z rozhodnutí, přestavět převod, přestavět převod z rozhodnutí, přestavba z rozhodnutí, přestavba převodu, přestavuji z rozhodnutí, postavit cíl znovu z rozhodnutí, začít znovu, začít převod znovu, převod od začátku, začít od nuly, vyčistit zdroj dat, smazat převedená data, smazat data převodu, reset zdroje dat, resetovat zdroj dat, vymazat zdroj dat, čistý zdroj dat, opakovat převod, zkusit převod znovu, převést znovu všechno, promítnout změnu rozhodnutí do dokladů, režim převodu, zdroj dat v režimu převodu, co zůstane po přestavbě, zůstanou rozhodnutí, zůstanou mapy, mapy po resetu, převod oblastí, záznamy se založí znovu, hotovo k převedení, převést vše po přestavbě, položky map červeně, cíl položky neexistuje, mazání dat, zakládání schématu, přestavět se nedokončilo, zdroj dat může být neúplný, tlačítko přestavět chybí, data z jiného způsobu, změna způsobu oblasti, výchozí data se doplní znovu, výchozí Shipardu, úloha na pozadí, úloha převodu, zdroje převodu, import dat, převod dat, převod z jiného systému, cíl neexistuje, položky bez cíle, položky map po přestavbě, červené položky map, položka ztratila cíl]
-related: [import-dat/zacit-od-zacatku.md, import-dat/kroky-a-oblasti.md, import-dat/nacteni-snimku.md, import-dat/prevodni-mustek.md, co-shipard-umi.md, co-dnes-nejde.md, doplnky.md]
+related: [import-dat/zacit-od-zacatku.md, import-dat/kroky-a-oblasti.md, import-dat/jednotlive-oblasti.md, import-dat/nacteni-snimku.md, import-dat/prevodni-mustek.md, co-shipard-umi.md, co-dnes-nejde.md, doplnky.md]
 modules: [imports.core]
 ---
 
@@ -96,7 +96,7 @@ Rozhodnutí akce **nezahazuje**. Když chceš zahodit i je, použij místo ní
      položky)* — jen když takové jsou: položkám převedeným bez účtu jsi
      účet vyplnil ručně a přestavba ho nezachová. Chceš-li účty zachovat,
      rozhodni je nejdřív v mapě **Účty** (viz
-     [Kroky a oblasti převodu](kroky-a-oblasti.md#položky));
+     [Jednotlivé oblasti převodu](jednotlive-oblasti.md#položky));
    - *Chceš zahodit i rozhodnutí? Použij Začít od začátku.* — to je jiná
      akce, viz [Začít převod od začátku](zacit-od-zacatku.md);
    - že akce běží na pozadí a zdroj dat je mezitím krátce nepoužitelný.

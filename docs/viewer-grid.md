@@ -147,6 +147,21 @@ formátuje viewer v `renderGridRow()` (stejně jako dnes `renderRow()` přes
 - `group` — viz §5. Null/chybí = řádek bez skupiny.
 - Ikona se v gridu nerenderuje (na rozdíl od listu) — stav nese proužek,
   typ záznamu je v gridu zřejmý z kontextu vieweru.
+- `rowAction` (nepovinné, #225 D12) — **akce řádku**: tlačítko na konci
+  poslední buňky řádku (`viewer-grid-row-action`, vedlejší, malé). Tvar
+  je akce jako v detailu (`{id, kind, label, …, target}`); klik řádek
+  neoznačí ani neotevře a akci provede sdílený spouštěč akcí
+  (`docs/frontend.md` → Sdílený spouštěč akcí), po ní se seznam načte
+  znovu. Akci záznamu s **živým dialogem** staví
+  `TableViewer::rowRecordAction($recordId, $actionId, $label)`: popis je
+  jen zástupný (`dialog.deferred`), skutečný si dialog vyžádá při
+  otevření — seznam tak akci nepopisuje řádek po řádku. Vrací `null`,
+  když ji uživatel dostat nesmí (zdroj dat jen ke čtení, akce není mezi
+  akcemi aktivních modulů, akce jen pro správce); jestli ji řádek má mít,
+  rozhoduje viewer před voláním a dostupnost ověří endpoint při otevření
+  dialogu znovu. Dosud měl `rowAction` jen strom
+  (`docs/viewer-tree.md`). První uživatel: **Vyřešit** v záložce
+  Konflikty seznamu Položky map převodu.
 
 **Buňka s výběrem** (#225 D9). Hodnota buňky smí být místo spanů výběr
 záznamu z velké tabulky:
@@ -231,6 +246,17 @@ Platí pro **oba layouty** — normalizace spanů se vytahuje z
   filter položky).
 - `layout=grid` na vieweru bez gridu → `400 LAYOUT_NOT_SUPPORTED`
   (guard; meta-driven frontend to nikdy nepošle).
+- `columns` (#225 D10) — jen když `page === 0` a viewer přepíše
+  `getGridColumnsFor($filters)`: sloupce pro aktuální filtry (názvy
+  podle zvoleného záznamu, sloupec navíc bez něj). Frontend je použije
+  místo `meta.grid.columns`, dokud další první stránka neřekne jinak. Id
+  sloupců musí být podmnožinou těch, které zná `renderGridRow()`;
+  řaditelné sloupce se dál berou z `getGridColumns()`.
+- První stránka nese i počty záložek (`bottomTabs`) a obsah nad seznamem
+  (`header`) — nejsou vázané na grid, `docs/frontend.md` → Záložky
+  vieweru / Obsah nad seznamem. Tytéž klíče vrací i jeden řádek načtený
+  po výběru v buňce (`rows/{recordId}`), aby se po rozhodnutí změnily
+  počty a obsah bez nového dotazu na seznam.
 
 `detail` endpoint beze změny — detail je layout-agnostický.
 

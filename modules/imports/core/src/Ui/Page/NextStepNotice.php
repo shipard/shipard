@@ -151,7 +151,7 @@ final class NextStepNotice
             // Zbývají jen konflikty položek mapy (#225 D12): Převést je nevyřeší.
             NextStep::ResolveConflicts => [
                 'title' => $t->t('next.resolveConflicts.title', 'Next step: {step} — {area}: resolve the conflicts ({count, number})', $area + ['count' => (int) $focus?->conflicts]),
-                'text'  => $t->t('next.resolveConflicts.text', 'Convert has nothing more to write in the area — the remaining entries of its map are in a conflict. The button Conflicts shows them: an entry whose key is held by another record offers the action Resolve the conflict, any entry can be mapped to an existing record or not converted.'),
+                'text'  => $t->t('next.resolveConflicts.text', 'Convert has nothing more to write in the area — the remaining entries of its map are in a conflict. The button Resolve the conflict shows them: an entry whose code is held by another record has the button Resolve, any entry can be mapped to an existing record or not converted.'),
             ],
             NextStep::ResolveConflictsLocked => [
                 'title' => $t->t('next.resolveConflictsLocked.title', 'Next step: {step} — {area}: resolve the conflicts ({count, number})', $area + ['count' => (int) $focus?->conflicts]),

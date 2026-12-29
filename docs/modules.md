@@ -819,7 +819,7 @@ jen endpoint akce; v detailu vieweru a na stránce modulu je `null`.
 | `number()` | `int\|float` | `min`, `max`, `step` |
 | `date()`, `datetime()` | `\DateTimeImmutable` (místní čas serveru) | `default: "now"` = okamžik otevření dialogu (doplní frontend) |
 | `checkbox()` | `bool` | `default` |
-| `select()` | hodnota z nabídky v deklarovaném typu | `options` `[{value, label}]` — pevná nabídka |
+| `select()` | hodnota z nabídky v deklarovaném typu | `options` `[{value, label, description?}]` — pevná nabídka; `description` je věta pod volbou (kreslí se u `radio()`) |
 | `file()` | `RecordActionInput::file()` → `RecordActionFile` | `maxBytes` povinné (strop 10 MB), `accept`; jeden soubor |
 | `lookup()` | `RecordActionInput::int()` — id vybraného záznamu (celé kladné číslo) | `table` (tabulka s registrovaným lookupem), `filter` (jako u pole formuláře), `default` + `resolved` (`{primary, secondary?}` předvyplněné hodnoty); hledá týž `TableLookup` jako formulář (#225 D9) |
 | `notice()` | — (jen text) | |
@@ -827,7 +827,10 @@ jen endpoint akce; v detailu vieweru a na stránce modulu je `null`.
 Pole jde doplnit metodami (#225 D1): `inGroup(název)` — pole pod společným
 nadpisem (pole téže skupiny jdou za sebou), `indented()` — odsazené pod
 předchozím polem, `withMeta(text)` — tlumený text vpravo od pole,
-`segmented()` — `select` jako přepínač, a `disabledWith(hodnota, důvod)` —
+`segmented()` — `select` jako přepínač, `radio()` — `select` jako řádky
+voleb pod sebou, každá s nepovinnou větou `description` (#225 D12; pro
+volbu, u které má být vidět, co udělá — obojí jen u `select`),
+a `disabledWith(hodnota, důvod)` —
 pole je vidět, ale změnit nejde, platí hodnota serveru a důvod se ukáže
 u pole.
 
@@ -871,7 +874,8 @@ public function describeFor(string $table, array $record, array $values, RecordA
 - Dialog (`RecordActionDialog`) má pro živé akce další klíče: `size:
   "wide"` (široký dialog — pole vlevo, obsah vpravo), `side` (bloky
   sdíleného obsahu vedle polí, bez `actions`; kontrola je jednou
-  v `RecordActionContent`, stejně jako u obsahu výsledku), `deferred`
+  v `RecordActionContent`, stejně jako u obsahu výsledku; v úzkém dialogu
+  se kreslí pod poli), `deferred`
   (popis v detailu je jen zástupný — titulek a velikost — a skutečný si
   dialog vyžádá voláním `describe` při otevření; pro akci, jejíž popis
   něco stojí, aby ho detail a stránka neplatily při každém vykreslení)
@@ -880,9 +884,26 @@ public function describeFor(string $table, array $record, array $values, RecordA
   pohodlí dialogu).
 - `describe()` běží při každém vykreslení detailu a výjimka v ní akci
   tiše vynechá — nesmí být pomalá ani záviset na tom, že odpoví cizí zdroj.
+- **Široký živý dialog má pevnou výšku** (#225 D17) — při přepočtu se
+  nemění velikost; pole a obsah `side` rolují každý zvlášť. Akce pro to
+  nic nedělá, je to vlastnost dialogu (`docs/frontend.md` → Živý dialog
+  akce).
+- **Náhled jiného záznamu z obsahu** (#225 D12): řádek bloku `table`
+  v obsahu akce smí nést `_action` — **jen** druhu `open_detail` s cílem
+  `{viewerId, recordId}`; v obsahu dialogu (`side`) je pak sloupec s
+  `link: true` odkaz, který otevře náhled záznamu jen ke čtení nad
+  dialogem (okno výsledku akce odkazy nekreslí, bloky jsou tam jen text).
+  Jiný druh akce v řádku odmítne `RecordActionContent::assert()` — obsah
+  akce další akci nespouští a nikam nenaviguje.
+- **Akce z řádku seznamu**: viewer smí živou akci nabídnout tlačítkem
+  v řádku gridu (`TableViewer::rowRecordAction()`, `rowAction` řádku —
+  `docs/viewer-grid.md` § 3.3). Popis v řádku je vždy zástupný
+  (`deferred`), skutečný vzniká při otevření dialogu.
 
 První živá akce je průvodce rozsahem převodu (`imports.core.scope`,
-`docs/import-converter.md` § 6a → Rozsah převodu); fixtura
+`docs/import-converter.md` § 6a → Rozsah převodu), druhá řešení konfliktu
+kódu položky mapy (`imports.core.resolveConflict` — volby řádky, náhled
+držitele kódu, tlačítko v řádku seznamu); fixtura
 `tests/Fixtures/modules/test/uiExtensions/src/FixtureLiveAction.php`.
 
 **Výběr v buňce** (#225 D9). Buňka gridu vieweru a buňka bloku `table`
@@ -1044,8 +1065,11 @@ final class ClosingPage implements ContentPage
   víc bloků = `composite`).
 - **`PageItem`** — `id` (jedinečné v těle), `title`, `link` (akce
   navigace, kterou spustí klik na název; bez popisku), `meta` (doplňkový
-  text — počty, datum), `badges`, `action`, `actions`, `content` (blok pod
-  řádkem).
+  text — počty, datum), `badges`, `action`, `secondary` (**vedlejší
+  tlačítko** před hlavní akcí, #225 D11 — druhá viditelná cesta, třeba
+  „Hotovo i bez nich“ vedle „Schválit návrhy“; bez `action` je porušení
+  kontraktu, karta a hlavička stránky ho nemají), `actions`, `content`
+  (blok pod řádkem).
 
 **Obsah** (`content` těla i položky) je jen ze sdílených typů obsahu
 `DetailContent::SHARED_TYPES` — tytéž bloky jako rozšíření detailu

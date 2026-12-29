@@ -2,7 +2,7 @@
 title: Účetní položky bez účtu
 summary: Jak najít účetní položky, které nemají účet, a jak jim ho doplnit výběrem přímo v řádku seznamu, bez otevírání položky.
 keywords: [účetní položky bez účtu, účetní položka bez účtu, položky bez účtu, položka bez účtu, položka nemá účet, doplnit účet položky, doplnit účty položek, nastavit účet položce, účet položky, účet účetní položky, filtr účetní bez účtu, filtr účet, položky jako tabulka, zobrazit jako tabulku, výběr účtu v řádku, vyber účet, hromadně doplnit účty, doklad se nezaúčtuje, chybí účet položky, položky po převodu bez účtu]
-related: [polozky/zalozeni-polozky.md, import-dat/kroky-a-oblasti.md, import-dat/prestavet-z-rozhodnuti.md, co-dnes-nejde.md]
+related: [polozky/zalozeni-polozky.md, import-dat/jednotlive-oblasti.md, import-dat/kroky-a-oblasti.md, import-dat/prestavet-z-rozhodnuti.md, co-dnes-nejde.md]
 modules: [economy.accounting]
 ---
 
@@ -54,7 +54,7 @@ původní hodnotu.
 **Po převodu z jiného systému.** Totéž nabízí stránka **Import dat →
 Převod dat** na kartě **Doplnit účty položek** — navíc se sloupcem **Účet
 ve starém systému**, podle kterého poznáš, kam položka patřila (viz
-[Kroky a oblasti převodu](../import-dat/kroky-a-oblasti.md#doplnit-účty-položek)).
+[Jednotlivé oblasti převodu](../import-dat/jednotlive-oblasti.md#doplnit-účty-položek)).
 Dokud převod běží, platí: účet doplněný takhle ručně nepřežije
 [Přestavět z rozhodnutí](../import-dat/prestavet-z-rozhodnuti.md).
 

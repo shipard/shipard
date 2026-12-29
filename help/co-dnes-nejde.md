@@ -303,7 +303,7 @@ myší nebo tabulátorem a mezerníkem.
 **Místa používají jen smlouvy doplňku Budovy.** Kartě majetku, zakázce
 ani dokladu místo nepřiřadíš; rezervace místností, plocha a kapacita
 místa nejsou. Místa z jiného systému převede jen krok **Místa** převodu
-dat ([Kroky a oblasti převodu](import-dat/kroky-a-oblasti.md#místa)) —
+dat ([Jednotlivé oblasti převodu](import-dat/jednotlive-oblasti.md#místa)) —
 a jen když je konektor původního systému umí předat.
 
 ---
@@ -429,7 +429,8 @@ první měsíc fiskálního roku, domácí měnu a agendu DPH a založíš fisk�
 roky s měsíci, vlastní firmu s adresami, registrace DPH, účty, bankovní
 účty, střediska, osoby s adresami a bankovními účty, položky s druhy, druhy dokladů s pravidly účtování a číselné řady dokladů; účty, saldokonta,
 jednotky, druhy položek a číselné řady umí naplnit výchozími daty Shipardu (viz
-[Kroky a oblasti převodu](import-dat/kroky-a-oblasti.md)).
+[Kroky a oblasti převodu](import-dat/kroky-a-oblasti.md)
+a [Jednotlivé oblasti převodu](import-dat/jednotlive-oblasti.md)).
 
 **Mimo režim převodu nejde z rozsahu převodu ubrat to, co už je
 převedené.** Co se převádí, vybereš a změníš tlačítkem **Co chci převést**
@@ -443,7 +444,36 @@ převodu jde vždy (viz
 **Výběr v řádku je jen u účtů a cílů map.** Přímo v seznamu vybereš cíl
 položky mapy (agenda **Položky map**) a účet účetní položky (seznam
 **Položky** zobrazený jako tabulka, karta **Doplnit účty položek**). Jiné
-pole záznamu v řádku seznamu upravit nejde — otevři záznam.
+pole záznamu v řádku seznamu upravit nejde — otevři záznam. **Nepřevádět**
+v řádku položky mapy zvolit nejde — jen v jejím detailu.
+
+**Schválit návrhy nad seznamem a záložka Konflikty chtějí zvolenou
+mapu.** V agendě **Položky map** bez vybrané mapy tlačítko **Schválit
+návrhy (N)** nad řádky není a záložka **Konflikty** se neukazuje —
+vyber mapu filtrem **Mapa**, nebo přijdi tlačítkem ze stránky **Převod
+dat**. Všechny mapy najednou schválí **Schválit návrhy** v nabídce
+stránky (viz
+[Rozhodování položek map](import-dat/rozhodovani-polozek.md)).
+
+**Odemknout a rozhodnout položky samo neotevře.** Tlačítko u hotové
+oblasti se štítkem **Potřebuje dorozhodnout** oblast jen odemkne; na
+položky tě pak dovede její další tlačítko (**Schválit návrhy (N)**,
+**Rozhodnout (N)**).
+
+**Na sloučení upozorní převod jen u účtů.** Že víc starých hodnot míří
+na jeden záznam, říká seznam položek jen v mapě účtů; u středisek, osob
+nebo druhů položek si sloučení pohlídej sám ve sloupci **Cíl**.
+
+**Co Převést změní, říká stránka jen názvy sloupců.** Věta u oblasti
+a potvrzení vyjmenují nejvýš čtyři sloupce, ve kterých se záznamy liší;
+původní a novou hodnotu vedle sebe neukáže ani **Ukázat rozdíly** — tam
+je u záznamu jen, které sloupce se mění.
+
+**Záznam, který drží kód, si z okna konfliktu neprohlédneš všude.**
+Odkaz s náhledem je v okně **Vyřešit konflikt** jen u oblastí, jejichž
+záznamy stránka **Převod dat** ukazuje jako odkazy (střediska, osoby,
+položky…). U **účtů** odkaz není — okno řekne jen, který účet číslo
+drží.
 
 **Účet doplněný položce ručně nepřežije Přestavět z rozhodnutí.** Účet,
 který vybereš na kartě **Doplnit účty položek** nebo v seznamu
@@ -463,8 +493,8 @@ výchozí osnovy v kroku **Účetní rozvrh**.
 **Změna způsobu oblasti převedená data sama nepředělá.** Když oblast,
 která už má záznamy z původního systému, přepneš na **Výchozí Shipardu**,
 **Ručně** nebo **Nepřevádí se**, převod je nesmaže — oblast má stav
-**Data z jiného způsobu** a do dat se změna promítne až akcí **Začít
-znovu**, která smaže všechna data zdroje dat. Totéž platí ve způsobu
+**Data z jiného způsobu** a do dat se změna promítne až akcí **Přestavět
+z rozhodnutí**, která smaže data zdroje dat a postaví je znovu. Totéž platí ve způsobu
 **Výchozí Shipardu** pro vlastní účet, kterému **Založit v cíli** po
 převedení zrušíš.
 
@@ -472,7 +502,8 @@ převedení zrušíš.
 tam není — záznam založ sám a položku na něj zmapuj. Ve způsobu **Výchozí
 Shipardu** jde **Založit v cíli** zvolit (vlastní účet navíc k výchozí
 osnově), Shipard ho ale sám nenavrhuje a hromadně ho zvolit nejde —
-položku po položce. Účtu, jehož číslo výchozí osnova má, tak vlastní
+položku po položce (jen skupině starých účtů, které míří na týž účet,
+ho dá najednou tlačítko **Založit je zvlášť**). Účtu, jehož číslo výchozí osnova má, tak vlastní
 podobu z původního systému nedáš: oblast ohlásí konflikt a akce **Vyřešit
 konflikt** u položky nabídne jen **Sloučit** s účtem osnovy nebo
 **Nepřevádět** — pod jiným číslem účet (ani fiskální rok) založit nejde.

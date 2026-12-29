@@ -470,9 +470,9 @@
         "text:en": "Next step: {step} — {area}: resolve the conflicts ({count, number})"
     },
     "next.resolveConflicts.text": {
-        "text": "Convert has nothing more to write in the area — the remaining entries of its map are in a conflict. The button Conflicts shows them: an entry whose key is held by another record offers the action Resolve the conflict, any entry can be mapped to an existing record or not converted.",
-        "text:cs": "Převést už v oblasti nemá co zapsat — zbylé položky její mapy jsou v konfliktu. Tlačítko Konflikty je ukáže: položka, jejíž klíč drží jiný záznam, má akci Vyřešit konflikt, každou položku jde zmapovat na existující záznam nebo nepřevádět.",
-        "text:en": "Convert has nothing more to write in the area — the remaining entries of its map are in a conflict. The button Conflicts shows them: an entry whose key is held by another record offers the action Resolve the conflict, any entry can be mapped to an existing record or not converted."
+        "text": "Convert has nothing more to write in the area — the remaining entries of its map are in a conflict. The button Resolve the conflict shows them: an entry whose code is held by another record has the button Resolve, any entry can be mapped to an existing record or not converted.",
+        "text:cs": "Převést už v oblasti nemá co zapsat — zbylé položky její mapy jsou v konfliktu. Tlačítko Vyřešit konflikt je ukáže: položka, jejíž kód drží jiný záznam, má tlačítko Vyřešit, každou položku jde zmapovat na existující záznam nebo nepřevádět.",
+        "text:en": "Convert has nothing more to write in the area — the remaining entries of its map are in a conflict. The button Resolve the conflict shows them: an entry whose code is held by another record has the button Resolve, any entry can be mapped to an existing record or not converted."
     },
     "next.resolveConflictsLocked.title": {
         "text": "Next step: {step} — {area}: resolve the conflicts ({count, number})",

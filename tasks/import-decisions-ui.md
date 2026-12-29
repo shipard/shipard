@@ -1,6 +1,6 @@
 # Task: Převod — rozhodování se záložkami a srozumitelnější Převod dat (#225 D10, D11, D13, D16–D18)
 
-**Stav:** částečně — kroky 1–7 z 8 hotové 2026-12-29 (U1 záložky vieweru nad seznamem s počty, U8 psaní do výběru v buňce, U2 položky map se záložkami, U3 Schválit návrhy, U4 upozornění na sloučené účty, U5 návrh druhu položky podle typu, U6 + U6a + U7 Převod dat říká, co se změní), krok 8 (dokumentace a nápověda) zbývá; staví na `tasks/import-scope-fixes.md`
+**Stav:** hotovo — 2026-12-29, všech 8 kroků (U1 záložky vieweru nad seznamem s počty, U8 psaní do výběru v buňce, U2 položky map se záložkami, U3 Schválit návrhy, U4 upozornění na sloučené účty, U5 návrh druhu položky podle typu, U6 + U6a + U7 Převod dat říká, co se změní, U9 dokumentace a nápověda rozdělená na tři stránky); ověřeno testy nad testovacím konektorem a v prohlížeči nad podvrženými odpověďmi, ruční průchod modelovým převodem zatím neproběhl (odchylky od zadání v „Průběh a odchylky“); staví na `tasks/import-scope-fixes.md`
 
 **Issue:** #225 (D10, D11, D13, D16–D18), #185 (D91, D97, D98), #153
 
@@ -218,14 +218,15 @@ Commit a push dělá člověk.
 ## Hotovo když
 
 - [ ] Modelový převod jde dokončit jen ze stránky Převod dat, bez sekce Mapy.
-- [ ] Na každé záložce je jasné, co s položkami, a počty sedí.
-- [ ] Návrhy účtů nejde přeskočit omylem, vědomě ano.
-- [ ] Průvodce při klikání nemění velikost.
-- [ ] Stránka před dalším Převést řekne, co se změní.
-- [ ] V jádru ani ve frontendu není nic, co by znalo import nebo účty.
-- [ ] Testy výše zelené, frontend sestavený, `tasks-index.py --check`,
+      *(neověřeno — čeká na ruční průchod nad skutečným zdrojem převodu)*
+- [x] Na každé záložce je jasné, co s položkami, a počty sedí.
+- [x] Návrhy účtů nejde přeskočit omylem, vědomě ano.
+- [x] Průvodce při klikání nemění velikost.
+- [x] Stránka před dalším Převést řekne, co se změní.
+- [x] V jádru ani ve frontendu není nic, co by znalo import nebo účty.
+- [x] Testy výše zelené, frontend sestavený, `tasks-index.py --check`,
       `help-index.py --check`, `check-sensitive.py` projdou.
-- [ ] Docs a nápověda odpovídají kódu, hlavička tasku aktualizovaná.
+- [x] Docs a nápověda odpovídají kódu, hlavička tasku aktualizovaná.
 
 ## Pasti
 
@@ -455,3 +456,38 @@ nahradil „Potřebuje dorozhodnout“. Tlačítko konfliktu má jednotné čís
 i pro víc konfliktů („Vyřešit konflikt (3)“) — test katalogů nedovolí text
 ve větvi plurálu bez `#` na začátku. Text parametru `economy.accountChart`
 je „Druh osnovy“ (dřív „Účtová osnova“).
+
+**Krok 8 (U9), 2026-12-29.** Specifikace: `docs/frontend.md` (Záložky
+vieweru, Obsah nad seznamem, sloupce gridu podle filtrů, akce z řádku
+a náhled z dialogu ve sdíleném spouštěči, řádky voleb a výška živého
+dialogu, vedlejší tlačítko položky stránky), `docs/viewer-grid.md` § 3.3
+a § 3.5, `docs/design-system.md` §8, `docs/modules.md` kap. 5,
+`docs/rest-api.md` (klíče první stránky `rows` a odpovědi jednoho řádku),
+`docs/import-converter.md` § 3, § 5, § 6 (Schválit návrhy jedním tlačítkem,
+Sloučené cíle, živý dialog konfliktu), § 6a (vlastnosti oblasti) a § 7
+(Záložky položek map, Další krok, řádek oblasti, Co Převést změní,
+průvodce), README modulu a `CLAUDE.md`.
+
+Nápověda `help/import-dat/kroky-a-oblasti.md` (1 328 řádků) je rozdělená na
+tři stránky: **Kroky a oblasti převodu** (průchod převodem — kroky, rozsah,
+stránka Převod dat, postup, stavy, obecné potíže), nová **Rozhodování
+položek map** (`rozhodovani-polozek.md` — záložky, Schválit návrhy, výběr
+v řádku, sloučené účty, konflikt kódu, položky bez cíle) a nová **Jednotlivé
+oblasti převodu** (`jednotlive-oblasti.md` — zvláštnosti kroků a jejich
+nálezy). Odkazy z ostatních stránek, katalog `co-shipard-umi.md`
+a `co-dnes-nejde.md` jsou přepsané; do „Co dnes nejde“ přibyly meze
+(Nepřevádět jen z detailu, Schválit návrhy nad seznamem a záložka Konflikty
+jen se zvolenou mapou, Odemknout a rozhodnout neotevře položky, upozornění
+na sloučení jen u účtů, rozdíly jen názvy sloupců, náhled držitele kódu jen
+u oblastí s odkazy v náhledu — **Účty `preview.viewer` v plánu nemají**,
+takže u nejčastějšího konfliktu odkaz na držitele chybí; doplnit viewer
+účtům je drobná navazující úprava plánu). Stránka oblastí má dál přes 900 řádků —
+generátor rozcestníku na to jen upozorňuje; dělit ji po krocích je další
+krok, ne součást tohoto tasku.
+
+Odchylka: commit kroku 8 nese i **jednu opravu textu aplikace** — rada
+Dalšího kroku u stavu Konflikt mluvila o tlačítku „Konflikty“, akci
+„Vyřešit konflikt“ a „klíči“; od kroku 7 je to tlačítko „Vyřešit konflikt
+(N)“, tlačítko „Vyřešit“ v řádku a „kód“ (`next.resolveConflicts.text`
+v katalogu `pageTexts.jsonc` a anglický fallback v `NextStepNotice`). Na
+zdroje dat se dostane s `ds-upgrade`.

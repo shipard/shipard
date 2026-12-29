@@ -792,7 +792,28 @@ v pod-sekci *Dropdown / popover komponenty*.
 - **Jedna lišta přes celou šířku vieweru** (#213 D187, D198) leží nad
   seznamem i detailem a je stejná u seznamu, tabulky i stromu: stav, akce,
   hledání, přepínače a filtry. Sloupec seznamu pod ní nese už jen řádky
-  a spodní záložky. Pravidla v *Lišta vieweru a filtry* níže.
+  a záložky vieweru. Pravidla v *Lišta vieweru a filtry* níže.
+- **Záložky vieweru** (#225 D10) jsou jedna podoba pro dvě umístění:
+  **pod seznamem** dělí záznamy podle toho, kam patří (číselná řada,
+  šanon), **nad seznamem** — hned pod lištou — podle toho, **co s nimi
+  udělat** (S návrhem, K výběru, Vybrané…). Nahoře patří záložky, kterými
+  uživatel prochází práci zleva doprava; mají **počet** za názvem
+  (číslice stejné šířky, tlumeně, nula ještě tlumeněji) a seznam se otevře
+  na první, která něco má. Aktivní záložka má text
+  `--shpd-color-primary-text` a podtržení `--shpd-color-primary` na straně
+  k seznamu. Záložka, která je jen
+  pro výjimečný stav (Konflikty), se bez záznamů neukazuje. Úzká lišta
+  roluje do strany, nezalamuje se.
+- **Obsah nad seznamem** je jeden klidný pruh pod záložkami, od řádků
+  oddělený linkou a odsazený jako řádky: věta, co s položkami záložky, nanejvýš
+  jedna hláška a tlačítka pro celý seznam (Schválit návrhy). Není to
+  druhá lišta — filtry a hledání do něj nepatří a akce nad jedním
+  záznamem patří do řádku nebo detailu.
+- **Akce v řádku tabulky** (#225 D12): řádek, se kterým je potřeba něco
+  udělat a jeden výběr v buňce na to nestačí, smí mít na konci poslední
+  buňky malé vedlejší tlačítko (**Vyřešit**). Jedno tlačítko na řádek
+  a jen tam, kde je akce smyslem záložky; běžné akce záznamu zůstávají
+  v detailu.
 - Vybraný řádek má sytější modré pozadí (`var(--shpd-color-bg-selected)`);
   stavový **6px proužek vlevo** zůstává podle `docState`, výběr ho nemění
 - Detail má volitelnou hlavičku (title + subtitle + badges) — vykreslí se
@@ -1421,7 +1442,11 @@ Rozhodnutí D76, D80 a D81 z #149. Jedna volba ze seznamu je sdílený
   jde na kořen / na tlačítko.
 - **Kde:** výsledky hledání v dialogu Přidat firmu z registru (velký,
   radio), převod bankovních
-  účtů (velký, checkbox), kód DPH, předmět přenesení a kandidáti partnera
+  účtů (velký, checkbox), volba v dialogu akce záznamu (velký, radio —
+  pole `select` s `display: "radio"`, #225 D12: několik voleb, z nichž
+  každá potřebuje větu, co udělá — řešení konfliktu kódu; dvě tři volby
+  bez popisu zůstávají segmentovým přepínačem), kód DPH, předmět přenesení
+  a kandidáti partnera
   v náhledu importu (kompaktní, `option`). Štítky uvnitř řádků mají dál
   vlastní třídy — sjednotí je badge systém (§5).
 - **Pravidlo:** nový volitelný řádek = `OptionRow`, ne vlastní třída
@@ -1701,6 +1726,19 @@ vrstvu; body scroll lock se uvolňuje až při zavření posledního modalu.
   o `--shpd-space-xl` a text vpravo od pole (`meta`) je tlumený.
   Přepočítávaný dialog neposkakuje: pole, které právě změnit nejde,
   zůstává vidět zakázané s důvodem pod sebou, nemizí.
+  **Výška je pevná** (#225 D17): široký živý dialog má výšku obsahových
+  modalů (`contentModalSize()`, §12) bez ohledu na to, kolik polí a obsahu
+  právě má — při klikání se nemění velikost ani poloha tlačítek. Pole
+  a obsah vpravo rolují každý zvlášť. Úzký dialog akce a dialog, který se
+  nepřepočítává, mají dál výšku podle obsahu.
+- **Odkaz na jiný záznam v dialogu** (#225 D12): záznam, o kterém dialog
+  mluví (kdo drží kód), je odkaz v tabulce pod poli nebo vedle nich —
+  otevře jeho **náhled jen ke čtení nad dialogem**. Dialog pod ním
+  zůstává s rozepsanými hodnotami; z dialogu se nikam nenaviguje.
+- **Tlačítko říká, co se stane**: potvrzovací tlačítko živého dialogu smí
+  měnit popisek podle volby („Převést pod kódem 501-2“, „Sloučit“,
+  „Nepřevádět“) — obecné „Uložit“ patří jen tam, kde volba důsledek
+  nemění.
 
 **Použití**:
 ```svelte

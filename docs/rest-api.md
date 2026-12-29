@@ -206,7 +206,7 @@ http://{ip-adresa}/{ds-id}/api/v1/{tabulka}
 | `GET` | `/api/v1/_ui/form/{table}/attachment-preview/{id}` | Skupiny příloh záznamu pro náhled vedle polí formuláře (#202) — `{groups}` ve tvaru `detail.attachments.groups`; [edit-forms.md](edit-forms.md) kap. 29 (auth) |
 | `POST` | `/api/v1/_ui/record-action/{table}/{id}/{akce}` | Provést akci záznamu z modulu (`recordActions`, #172) — JSON nebo multipart (auth) |
 | `POST` | `/api/v1/_ui/record-action/{table}/{id}/{akce}/describe` | Popis dialogu živé akce pro rozepsané hodnoty (#225 D1) — nic nezapisuje (auth) |
-| `GET` | `/api/v1/_ui/viewer/{id}/rows/{recordId}?layout=grid` | Jeden řádek gridu vieweru bez ohledu na filtry (#225 D9) — `{row}` (auth) |
+| `GET` | `/api/v1/_ui/viewer/{id}/rows/{recordId}?layout=grid` | Jeden řádek gridu vieweru bez ohledu na filtry (#225 D9) — `{row, bottomTabs?, header?}` (auth) |
 | `POST` | `/api/v1/_tasks/tasks/{id}/comments` | Komentář úkolu, i s uzavřením nebo znovuotevřením (#199) — `{text?, close?, reopen?}` (auth) |
 | `PATCH` | `/api/v1/_tasks/comments/{id}` | Úprava vlastního komentáře úkolu — `{text}` (auth, jen autor) |
 | `GET` | `/api/v1/_prints/{printId}/{recordId}` | Tisk nad záznamem — `format=pdf` (výchozí), `json` (jen admin) nebo `receipt` (účtenka jako struktura); nepovinné `language` (auth, práva čtení tabulky tisku) |
@@ -552,7 +552,27 @@ místě. Odpověď `{"row": {…}}` ve tvaru řádku `rows?layout=grid`
 **bez ohledu na hledání a filtry**, takže řádek, který po výběru filtru
 neodpovídá, se dál vykreslí. Práva jako u `rows`. Jiný layout než `grid`
 je 400 `LAYOUT_NOT_SUPPORTED`; viewer bez `gridRecord()` a neexistující
-záznam 404 `RECORD_NOT_FOUND`.
+záznam 404 `RECORD_NOT_FOUND`. Hledání a filtry seznamu (`search`,
+`filter[…]`) se čtou jen kvůli tomu, co se po výběru mění **okolo** řádku
+(#225 D10): odpověď nese i `bottomTabs: {counts}` u vieweru s počty
+záložek a `header` u vieweru s obsahem nad seznamem.
+
+**`GET /_ui/viewer/{viewerId}/rows`** — první stránka (`page=0`) nese
+vedle `rows` a `hasMore` i to, co závisí na hledání a filtrech (#225 D10;
+kontrakt [frontend.md](frontend.md) → Záložky vieweru / Obsah nad
+seznamem):
+
+| Klíč | Kdy | Obsah |
+|------|-----|-------|
+| `bottomTabs.counts` | viewer dává počty záložek | seznam `{id, count}` v pořadí záložek — pro hledání a filtry **bez** aktivní záložky |
+| `bottomTabs.active` | viewer otevírá na první neprázdné záložce a požadavek `filter[bottomTab]` nenesl | id záložky, kterou server vybral a ze které jsou řádky |
+| `header` | viewer má obsah nad seznamem | jeden blok sdíleného obsahu (`hint`, `notice`, `actions`, `composite`…) |
+| `columns` | `layout=grid` a sloupce závisejí na filtru | sloupce gridu místo `meta.grid.columns` |
+
+Meta k tomu říká `bottomTabs.placement` (`bottom` | `top`) a
+`bottomTabs.open` (`default` | `firstNonEmpty`). Řádek gridu smí nést
+`rowAction` — akci, kterou frontend provede jako akci detailu
+([viewer-grid.md](viewer-grid.md) § 3.3).
 
 **`GET /_ui/ds-about`** — backend panelu „O zdroji dat"
 (`tasks/ds-about-panel.md`, Issue #41; komponenta `DsAbout.svelte`,
