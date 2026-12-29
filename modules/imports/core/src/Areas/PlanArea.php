@@ -112,6 +112,9 @@ final readonly class PlanArea
      *        jejich řádky od konektoru obnova map zahodí
      *        ({@see \Shipard\Module\Imports\Core\Connector\PlanScope})
      * @param AreaScope $scope role oblasti v rozsahu převodu (#225 D2)
+     * @param ColumnRule|null $proposeByColumn návrh „zmapovat“ na jediný
+     *        živý záznam se stejnou hodnotou sloupce (`proposeByColumn`,
+     *        #225 D18; {@see \Shipard\Module\Imports\Core\Maps\ColumnProposals})
      * @param TargetChoice|null $targetChoice cíl položky mapy jde vybrat
      *        v řádku seznamu Položky map (`targetChoice`, #225 D9) —
      *        cílová tabulka má lookup
@@ -156,6 +159,7 @@ final readonly class PlanArea
         public array $hiddenChildren = [],
         public AreaScope $scope = new AreaScope(),
         public ?PrefixRule $proposeByPrefix = null,
+        public ?ColumnRule $proposeByColumn = null,
         public ?EmptyReferences $emptyReferences = null,
         public ?TargetChoice $targetChoice = null,
         public bool $renameKey = true,

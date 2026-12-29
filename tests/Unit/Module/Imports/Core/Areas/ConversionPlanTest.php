@@ -972,6 +972,50 @@ class ConversionPlanTest extends TestCase
         $this->assertGreaterThanOrEqual(8, $checked);
     }
 
+    /** Návrh podle sloupce (#225 D18): tvar pravidla, sloupce proti tabulce a skutečný plán. */
+    public function testProposeByColumnIsReadAndItsColumnsMustExist(): void
+    {
+        $planOf = static fn (array $area): ConversionPlan => ConversionPlan::fromArray(['steps' => [self::step('chart', [], [$area])]]);
+        $centers = static fn (mixed $rule, array $extra = []): array => self::area('centers', 'economy_codebooks_cost_centers', ['proposeByColumn' => $rule] + $extra);
+
+        $this->assertNull($planOf(self::area('centers'))->area('centers')?->proposeByColumn);
+        // Jméno sloupce je zkratka objektu bez `filled`.
+        $short = $planOf($centers('name'))->area('centers')?->proposeByColumn;
+        $this->assertSame(['name', []], [$short?->column, $short?->filled]);
+        $plan = $planOf($centers(['column' => 'name', 'filled' => ['code']]));
+        $rule = $plan->area('centers')?->proposeByColumn;
+        $this->assertSame(['name', ['code']], [$rule?->column, $rule?->filled]);
+        $this->assertSame([], ConversionPlanRules::violations($plan, self::tables()));
+        $this->assertSame('name', $plan->visibleFor([])->area('centers')?->proposeByColumn?->column);
+
+        foreach ([
+            "must be a column name or an object with 'column'" => 7,
+            'has unknown keys: where' => ['column' => 'name', 'where' => []],
+            "needs 'column' with a column name" => ['column' => 'na me'],
+            "'filled' must be a list of column names" => ['column' => 'name', 'filled' => 'code'],
+        ] as $message => $invalid) {
+            try {
+                $planOf($centers($invalid));
+                $this->fail("proposeByColumn must be refused: {$message}");
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString($message, $e->getMessage());
+            }
+        }
+        // Sloupce musí tabulka mít; oblast bez mapy nic nenavrhuje.
+        $violations = ConversionPlanRules::violations($planOf($centers(['column' => 'kind', 'filled' => ['nope']])), self::tables());
+        $this->assertContains("Conversion plan: proposeByColumn of the area 'centers': 'kind' is not a column of 'economy_codebooks_cost_centers'", $violations);
+        $this->assertContains("Conversion plan: proposeByColumn of the area 'centers': 'nope' is not a column of 'economy_codebooks_cost_centers'", $violations);
+        $this->assertContains(
+            "Conversion plan: area 'accounts' has proposeByColumn, but only a table area with a map proposes targets",
+            ConversionPlanRules::structure($planOf(self::area('accounts', 'economy_accounting_accounts', ['proposeByColumn' => 'name', 'fromSource' => false, 'standard' => 'accountChart']))),
+        );
+
+        // Skutečný plán: druhy položek podle typu, jen systémové.
+        $real = ConversionPlan::fromArray(ConfigLocalizer::localize(JsoncParser::parseFile(self::PLAN_FILE), 'cs'));
+        $kinds = $real->area('itemKinds')?->proposeByColumn;
+        $this->assertSame(['item_type', ['system_code']], [$kinds?->column, $kinds?->filled]);
+    }
+
     /** Upozornění na sloučení (#225 D13): vlastnost oblasti s mapou; skutečný plán ji má u Účtů. */
     public function testMergeWarningBelongsToAnAreaWithAMap(): void
     {

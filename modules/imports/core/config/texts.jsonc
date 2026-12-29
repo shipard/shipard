@@ -1067,6 +1067,11 @@
         "name:cs": "Převést na záznam se stejným kódem: {count}.",
         "name:en": "Map to the record with the same code: {count}."
     },
+    "approveProposed.sameType": {
+        "name": "To the only default record of the same type: {count}.",
+        "name:cs": "Na jediný výchozí záznam téhož typu: {count}.",
+        "name:en": "To the only default record of the same type: {count}."
+    },
     "approveProposed.samePrefix": {
         "name": "To the only account under the same synthetic account: {count}.",
         "name:cs": "Na jediný účet pod stejnou syntetikou: {count}.",

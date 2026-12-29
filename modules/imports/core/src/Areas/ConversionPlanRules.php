@@ -80,6 +80,8 @@ use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
  *   tabulku, není přirozeným klíčem a je nullable (kořen stromu nadřazený
  *   záznam nemá). Je to jediný odkaz do vlastní oblasti — v `references`
  *   oblast sama sebe dál jmenovat nesmí,
+ * - `proposeByColumn` (#225 D18) — návrh podle sloupce jen u oblasti
+ *   s tabulkou a mapou; sloupec pravidla i sloupce `filled` musí tabulka mít.
  * - `warnMerge` (#225 D13) — upozornění na položky mapy mířící na jeden
  *   cíl jen u oblasti s tabulkou a mapou.
  * - `entryColumns` (#225 D10) — názvy sloupců položek mapy jen u oblasti
@@ -192,6 +194,9 @@ final class ConversionPlanRules
                 array_push($violations, ...self::emptyReferenceViolations($area, $plan));
                 if ($area->proposeByPrefix !== null && ($area->kind !== PlanArea::KIND_TABLE || !$area->fromSource)) {
                     $violations[] = "Conversion plan: area '{$area->id}' has proposeByPrefix, but only a table area with a map proposes targets";
+                }
+                if ($area->proposeByColumn !== null && ($area->kind !== PlanArea::KIND_TABLE || !$area->fromSource)) {
+                    $violations[] = "Conversion plan: area '{$area->id}' has proposeByColumn, but only a table area with a map proposes targets";
                 }
                 if ($area->targetChoice !== null && ($area->kind !== PlanArea::KIND_TABLE || !$area->fromSource)) {
                     $violations[] = "Conversion plan: area '{$area->id}' has targetChoice, but only a table area with a map has targets to choose";
@@ -402,6 +407,7 @@ final class ConversionPlanRules
             if ($table !== null) {
                 array_push($violations, ...self::emptyReferenceColumnViolations($area, $table, $plan));
                 array_push($violations, ...self::prefixViolations($area, $table));
+                array_push($violations, ...self::columnRuleViolations($area, $table));
                 array_push($violations, ...self::treeViolations($area, $table));
                 array_push($violations, ...self::previewTableViolations($area, $table, $tables));
             }
@@ -478,6 +484,24 @@ final class ConversionPlanRules
         foreach (array_keys($area->proposeByPrefix?->where ?? []) as $column) {
             if (self::column($table, (string) $column) === null) {
                 $violations[] = "Conversion plan: proposeByPrefix of the area '{$area->id}': '{$column}' is not a column of '{$area->table}'";
+            }
+        }
+        return $violations;
+    }
+
+    /**
+     * Návrh podle sloupce (#225 D18) proti definici tabulky oblasti: sloupec
+     * pravidla i sloupce `filled` musí tabulka mít.
+     *
+     * @return list<string>
+     */
+    private static function columnRuleViolations(PlanArea $area, TableDefinition $table): array
+    {
+        $rule = $area->proposeByColumn;
+        $violations = [];
+        foreach ($rule === null ? [] : [$rule->column, ...$rule->filled] as $column) {
+            if (self::column($table, $column) === null) {
+                $violations[] = "Conversion plan: proposeByColumn of the area '{$area->id}': '{$column}' is not a column of '{$area->table}'";
             }
         }
         return $violations;

@@ -116,6 +116,10 @@
         {
             "table": "economy_items_vat_groups",
             "class": "Shipard\\Module\\Economy\\Items\\VatGroupsLookup"
+        },
+        {
+            "table": "economy_items_kinds",
+            "class": "Shipard\\Module\\Economy\\Items\\ItemKindsLookup"
         }
     ],
 

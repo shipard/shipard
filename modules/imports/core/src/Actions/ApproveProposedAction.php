@@ -191,6 +191,7 @@ class ApproveProposedAction extends PlanActionBase
             $params = ['count' => self::number($count, $context)];
             $sentences[] = match ($kind) {
                 EntryProposer::SameCode->value => self::text($context, 'approveProposed.sameCode', 'Map to the record with the same code: {count}.', $params),
+                EntryProposer::SameType->value => self::text($context, 'approveProposed.sameType', 'To the only default record of the same type: {count}.', $params),
                 EntryProposer::SamePrefix->value => self::text($context, 'approveProposed.samePrefix', 'To the only account under the same synthetic account: {count}.', $params),
                 EntryProposer::FilledIn->value => self::text($context, 'approveProposed.filledIn', 'To the value filled in at the items: {count}.', $params),
                 EntryProposer::Create->value => self::text($context, 'approveProposed.create', 'Create: {count}.', $params),

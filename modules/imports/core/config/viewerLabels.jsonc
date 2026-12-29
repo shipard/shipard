@@ -180,6 +180,7 @@
     "reason.neverUsed": { "name": "Never used in the source", "name:cs": "Ve zdroji nikdy nepoužito", "name:en": "Never used in the source" },
     "reason.sameCode": { "name": "Same code in the target", "name:cs": "Stejný kód v cíli", "name:en": "Same code in the target" },
     "reason.samePrefix": { "name": "The only account under {prefix}", "name:cs": "Jediný účet pod {prefix}", "name:en": "The only account under {prefix}" },
+    "reason.sameType": { "name": "The only default record of the same type", "name:cs": "Jediný výchozí záznam téhož typu", "name:en": "The only default record of the same type" },
     "reason.samePrefixPlain": { "name": "The only account under the same synthetic account", "name:cs": "Jediný účet pod stejnou syntetikou", "name:en": "The only account under the same synthetic account" },
     "reason.filledIn": { "name": "Filled in at the items that refer to it", "name:cs": "Doplněno u položek, které na něj odkazují", "name:en": "Filled in at the items that refer to it" },
     "reason.filledInDiffers": { "name": "The items have different accounts: {keys}", "name:cs": "U položek jsou různé účty: {keys}", "name:en": "The items have different accounts: {keys}" },

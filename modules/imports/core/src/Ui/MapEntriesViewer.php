@@ -1171,6 +1171,7 @@ class MapEntriesViewer extends ImportsViewerBase
             EntryProposer::SameCode => $this->text('reason.sameCode', 'Same code in the target'),
             EntryProposer::SamePrefix => $this->samePrefixReason($row),
             EntryProposer::FilledIn => $this->text('reason.filledIn', 'Filled in at the items that refer to it'),
+            EntryProposer::SameType => $this->text('reason.sameType', 'The only default record of the same type'),
             EntryProposer::Create => $this->text('reason.create', 'Missing in the target — to be created from the source'),
             default => trim((string) ($row['reason'] ?? '')),
         };

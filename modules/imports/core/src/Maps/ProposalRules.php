@@ -52,7 +52,8 @@ final class ProposalRules
     /**
      * Návrh pro položku bez rozhodnutí, v pořadí U6: nepoužito v období →
      * stejný kód v cíli → hodnota doplněná u odkazujících záznamů (#225
-     * D15) → jediný záznam pod předponou klíče (#225 D5) → založit v cíli →
+     * D15) → jediný záznam se stejnou hodnotou sloupce (#225 D18) → jediný
+     * záznam pod předponou klíče (#225 D5) → založit v cíli →
      * nezmapováno. U nepřeváděné mapy
      * se nenavrhuje nic — statistika zůstává podkladem pro rozhodnutí.
      * Mapa bez návrhu „nepoužito“ ({@see \Shipard\Module\Imports\Core\Connector\MapDefinition::$proposeUnused})
@@ -70,6 +71,9 @@ final class ProposalRules
      *        vyplněný odkazující záznamy položky
      *        ({@see FilledInProposals::targetFor()}); `null` = nemají ho,
      *        nebo se liší
+     * @param string|null $columnTarget klíč jediného živého záznamu cíle se
+     *        stejnou hodnotou sloupce ({@see ColumnProposals::targetFor()});
+     *        `null` = mapa pravidlo nemá, nebo takový záznam není
      */
     public static function propose(
         MapPolicy $policy,
@@ -81,6 +85,7 @@ final class ProposalRules
         bool $proposeUnused = true,
         ?string $prefixTarget = null,
         ?string $filledInTarget = null,
+        ?string $columnTarget = null,
     ): Proposal {
         if (!$policy->proposes()) {
             return Proposal::unmapped();
@@ -94,6 +99,9 @@ final class ProposalRules
         // Co člověk doplnil ručně, má přednost před odhadem z předpony.
         if ($filledInTarget !== null && $filledInTarget !== '') {
             return new Proposal(EntryState::Proposed, EntryAction::Map, '@' . $filledInTarget, EntryProposer::FilledIn);
+        }
+        if ($columnTarget !== null && $columnTarget !== '') {
+            return new Proposal(EntryState::Proposed, EntryAction::Map, '@' . $columnTarget, EntryProposer::SameType);
         }
         if ($prefixTarget !== null && $prefixTarget !== '') {
             return new Proposal(EntryState::Proposed, EntryAction::Map, '@' . $prefixTarget, EntryProposer::SamePrefix);

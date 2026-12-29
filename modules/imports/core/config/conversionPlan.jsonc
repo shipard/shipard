@@ -78,6 +78,16 @@
     //                     kandidát musí být delší než předpona. Navrhovatel
     //                     `samePrefix` (`Maps\PrefixProposals`). Jen oblast
     //                     s tabulkou a mapou, sloupce `where` musí tabulka mít
+    //   `proposeByColumn` návrh „zmapovat“ podle sloupce (#225 D18): jméno
+    //                     sloupce, nebo `{column, filled?}` — položce bez
+    //                     cíle „stejný kód“ se navrhne **jediný** živý záznam
+    //                     cílové tabulky, který má ve sloupci tutéž hodnotu,
+    //                     jakou konektor poslal v hodnotách založení, a má
+    //                     vyplněné sloupce `filled`. Jen ve způsobu, kde se
+    //                     „založit“ nenavrhuje (výchozí Shipardu, ručně).
+    //                     Navrhovatel `sameType` (`Maps\ColumnProposals`).
+    //                     Jen oblast s tabulkou a mapou, sloupce musí
+    //                     tabulka mít
     //   `emptyReferences` odkaz, který smí zůstat prázdný (#225 D7):
     //                     `{to: [oblasti], unless: "<oblast>"}` — dokud se
     //                     oblast `unless` nepřevádí (způsob „nepřevádí se“),
@@ -499,6 +509,10 @@
                     "name": "Item kinds", "name:cs": "Druhy položek", "name:en": "Item kinds",
                     "table": "economy_items_kinds",
                     "standard": "itemKinds",
+                    // Starému typu položek se navrhne jediný systémový druh
+                    // téhož typu (#225 D18) — kde se druhy neberou ze zdroje.
+                    "proposeByColumn": { "column": "item_type", "filled": ["system_code"] },
+                    "targetChoice": { "label": "Decide item kinds", "label:cs": "Rozhodnout druhy položek", "label:en": "Decide item kinds" },
                     "children": [
                         { "table": "economy_accounting_rules", "foreignKey": "item_kind", "requiresModules": ["economy.accounting"] }
                     ],

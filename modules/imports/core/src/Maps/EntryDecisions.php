@@ -482,6 +482,15 @@ final class EntryDecisions
                 (string) $this->store->sourceKindOf((int) $map['id']),
                 $this->config,
             )->targetFor((string) ($entry['source_key'] ?? '')),
+            // Jediný záznam se stejnou hodnotou sloupce (#225 D18) — totéž pravidlo jako obnova map.
+            !$policy->proposes() || $exists || $area?->proposeByColumn === null ? null : ColumnProposals::load(
+                $this->targets,
+                $area,
+                (new AreaStore($this->db))->mode($area->id),
+                (string) $map['target_table'],
+                $this->store->sourceKindOf((int) $map['id']),
+                $this->config,
+            )->targetFor(is_array($entry['create_values'] ?? null) ? $entry['create_values'] : null, (string) ($entry['source_key'] ?? '')),
         );
         // Vstupy založení i klíč od člověka patřily ke zrušenému rozhodnutí (D127, #225 D12).
         $this->store->updateEntry((int) $entry['id'], $proposal->columns() + [CreateInputs::COLUMN => null, MapStore::CREATE_KEY => null]);

@@ -28,8 +28,31 @@ class ProposalRulesTest extends TestCase
         bool $proposeUnused = true,
         ?string $prefixTarget = null,
         ?string $filledInTarget = null,
+        ?string $columnTarget = null,
     ): Proposal {
-        return ProposalRules::propose($policy, $proposeCreate, $used, $candidate, $exists, $createValues, $proposeUnused, $prefixTarget, $filledInTarget);
+        return ProposalRules::propose($policy, $proposeCreate, $used, $candidate, $exists, $createValues, $proposeUnused, $prefixTarget, $filledInTarget, $columnTarget);
+    }
+
+    /**
+     * Jediný záznam se stejnou hodnotou sloupce (#225 D18): za stejným kódem
+     * a hodnotou doplněnou ručně, před předponou a založením.
+     */
+    public function testColumnTargetComesAfterTheSameCodeAndBeforeThePrefix(): void
+    {
+        $same = $this->propose(proposeCreate: true, candidate: 'goods-old', createValues: true, prefixTarget: 'goods-x', columnTarget: 'goods');
+        $this->assertSame(
+            [EntryState::Proposed, EntryAction::Map, '@goods', EntryProposer::SameType],
+            [$same->state, $same->action, $same->targetRef, $same->proposedBy],
+        );
+        $this->assertSame(EntryProposer::SameCode, $this->propose(candidate: 'goods', exists: true, columnTarget: 'goods')->proposedBy);
+        $this->assertSame(EntryProposer::FilledIn, $this->propose(filledInTarget: 'services', columnTarget: 'goods')->proposedBy);
+        $this->assertSame(EntryProposer::Unused, $this->propose(used: false, columnTarget: 'goods')->proposedBy);
+        $this->assertSame(EntryProposer::SameType, $this->propose(used: false, proposeUnused: false, columnTarget: 'goods')->proposedBy);
+        // Nepřeváděná mapa nenavrhuje nic; prázdná hodnota návrh není.
+        $this->assertEquals(Proposal::unmapped(), $this->propose(policy: MapPolicy::Skip, columnTarget: 'goods'));
+        $this->assertEquals(Proposal::unmapped(), $this->propose(columnTarget: ''));
+        // Heuristika jako ostatní: obnova ji přepočítává, dokud není schválená.
+        $this->assertTrue(EntryProposer::SameType->isHeuristic());
     }
 
     /** Jediný záznam pod předponou klíče (#225 D5): za „stejný kód“, před „založit“. */

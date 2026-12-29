@@ -112,7 +112,47 @@ class ItemsAreaTest extends ImportMapsTestCase
         foreach ($this->seedFiles as $file) {
             @unlink($file);
         }
+        foreach ($this->setAsideKinds as $id => $state) {
+            $this->db->updateWhere(self::ITEM_KINDS, $state, '[id] = %i AND [docState] = 70', $id);
+        }
+        $this->setAsideKinds = [];
         parent::onTearDown();
+    }
+
+    /** @var array<int, array{docState: int, docStateMain: int}> systémové druhy zdroje dat odložené na dobu testu */
+    private array $setAsideKinds = [];
+
+    /**
+     * Odloží živé systémové druhy sdíleného zdroje dat po dobu testu do
+     * archivu — cíl převodu je před doplněním výchozích dat nemá
+     * (`ds-upgrade` v režimu převodu je nezakládá) a návrh „druh téhož
+     * typu“ (#225 D18) by na ně jinak mířil.
+     */
+    private function setAsideSystemKinds(): void
+    {
+        $rows = $this->db->fetchAll(
+            'SELECT [id], [docState], [docStateMain] FROM %n WHERE [system_code] IS NOT NULL AND [docState] IN %in AND [code] NOT LIKE %s',
+            self::ITEM_KINDS,
+            [10, 40, 80],
+            $this->prefix . '%',
+        );
+        foreach ($rows as $row) {
+            $this->setAsideKinds[(int) $row['id']] = ['docState' => (int) $row['docState'], 'docStateMain' => (int) $row['docStateMain']];
+            $this->db->updateWhere(self::ITEM_KINDS, ['docState' => 70, 'docStateMain' => 4], '[id] = %i', (int) $row['id']);
+        }
+    }
+
+    /** Druh položek testu vložený napřímo — kandidát návrhu „druh téhož typu“. */
+    private function kindOfType(string $letter, int $type, bool $system = true, int $docState = 40): int
+    {
+        return $this->db->insertRow(self::ITEM_KINDS, [
+            'code' => $this->prefix . $letter,
+            'name' => 'Druh ' . $letter,
+            'item_type' => $type,
+            'system_code' => $system ? $this->prefix . $letter : null,
+            'docState' => $docState,
+            'docStateMain' => $docState === 70 ? 4 : 3,
+        ]);
     }
 
     protected function connectors(): ImportConnectors
@@ -715,6 +755,7 @@ class ItemsAreaTest extends ImportMapsTestCase
     public function testItemKindsOfShipardGetTheTypesOfTheSourceMappedOnThem(): void
     {
         $this->prepare();
+        $this->setAsideSystemKinds();
         $this->mode(self::KINDS, AreaMode::Standard);
         // Cíl tu staví výchozí data — „založit“ se nenavrhuje (D91) a systémové druhy ještě nejsou.
         $this->assertSame(
@@ -769,6 +810,59 @@ class ItemsAreaTest extends ImportMapsTestCase
         // Druhý běh nic nezapíše.
         $again = $this->convert(self::KINDS);
         $this->assertSame([0, 0, true], [$again->operations(), $again->standardRows, $again->isClean()]);
+    }
+
+    /**
+     * Návrh „druh téhož typu“ (#225 D18): kde se druhy neberou ze zdroje,
+     * dostane typ položek zdroje navržený jediný živý systémový druh téhož
+     * typu. Víc takových druhů, druh od lidí ani archivovaný návrh nedají.
+     */
+    public function testTypeOfTheSourceIsProposedTheOnlySystemKindOfItsType(): void
+    {
+        $this->prepare();
+        $this->setAsideSystemKinds();
+        $this->mode(self::KINDS, AreaMode::Standard);
+        $this->convert(self::KINDS);
+        // Vlastní typ zdroje (typ 3) nemá mezi výchozími druhy protějšek.
+        $this->assertSame('unmapped/-/-/-', $this->decisions(self::KINDS)['X']);
+
+        $only = $this->kindOfType('Q', 3);
+        $this->refresher()->refresh($this->code);
+        $this->assertSame('proposed/map/@Q/sameType', $this->decisions(self::KINDS)['X']);
+        // Stejný kód má přednost — typy se stejným kódem návrh nemění.
+        $this->assertSame('proposed/map/@S/sameCode', $this->decisions(self::KINDS)['S']);
+
+        // Schválení a zrušení rozhodnutí: návrh dává totéž pravidlo.
+        $decisions = new EntryDecisions($this->db, $this->targets(), $this->config, $this->plan(), $this->connectors());
+        $map = $this->map(self::KINDS);
+        $decisions->approve($this->entries(self::KINDS)['X'], $map, self::USER);
+        $this->assertSame('approved/map/@Q/sameType', $this->decisions(self::KINDS)['X']);
+        $definition = $this->connectors()->map(TestSystemConnector::KIND, self::KINDS);
+        $decisions->reset($this->entries(self::KINDS)['X'], $map, $definition);
+        $this->assertSame('proposed/map/@Q/sameType', $this->decisions(self::KINDS)['X']);
+
+        // Druh od lidí (bez systémového kódu) se nepočítá — návrh zůstává.
+        $this->kindOfType('P', 3, system: false);
+        $this->refresher()->refresh($this->code);
+        $this->assertSame('proposed/map/@Q/sameType', $this->decisions(self::KINDS)['X']);
+
+        // Dva systémové druhy téhož typu — není z čeho vybrat jediný.
+        $second = $this->kindOfType('R', 3);
+        $this->refresher()->refresh($this->code);
+        $this->assertSame('unmapped/-/-/-', $this->decisions(self::KINDS)['X']);
+
+        // Archivovaný druh kandidát není.
+        $this->db->updateWhere(self::ITEM_KINDS, ['docState' => 70, 'docStateMain' => 4], '[id] = %i', $second);
+        $this->refresher()->refresh($this->code);
+        $this->assertSame('proposed/map/@Q/sameType', $this->decisions(self::KINDS)['X']);
+        $this->db->updateWhere(self::ITEM_KINDS, ['docState' => 70, 'docStateMain' => 4], '[id] = %i', $only);
+        $this->refresher()->refresh($this->code);
+        $this->assertSame('unmapped/-/-/-', $this->decisions(self::KINDS)['X']);
+
+        // Ve způsobu „ze zdroje“ má druh vzniknout, ne splynout s jiným.
+        $this->db->updateWhere(self::ITEM_KINDS, ['docState' => 40, 'docStateMain' => 3], '[id] = %i', $only);
+        $this->mode(self::KINDS, AreaMode::Source);
+        $this->assertSame('proposed/create/-/create', $this->decisions(self::KINDS)['X']);
     }
 
     /** „Založit“ na kód systémového druhu je konflikt — výchozí řádek zůstává. */

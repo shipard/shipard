@@ -127,6 +127,7 @@ final readonly class ConversionPlan
                 requiredReferences: self::references($area['requiredReferences'] ?? [], $areaId, 'requiredReferences'),
                 scope: AreaScope::fromArray($area['scope'] ?? null, $areaId),
                 proposeByPrefix: isset($area['proposeByPrefix']) ? PrefixRule::fromArray($area['proposeByPrefix'], $areaId) : null,
+                proposeByColumn: isset($area['proposeByColumn']) ? ColumnRule::fromArray($area['proposeByColumn'], $areaId) : null,
                 targetChoice: TargetChoice::fromArray($area['targetChoice'] ?? null, $areaId),
                 emptyReferences: isset($area['emptyReferences']) ? EmptyReferences::fromArray($area['emptyReferences'], $areaId) : null,
                 renameKey: ($area['renameKey'] ?? true) !== false,

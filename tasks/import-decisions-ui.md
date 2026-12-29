@@ -1,6 +1,6 @@
 # Task: Převod — rozhodování se záložkami a srozumitelnější Převod dat (#225 D10, D11, D13, D16–D18)
 
-**Stav:** částečně — kroky 1–5 z 8 hotové 2026-12-29 (U1 záložky vieweru nad seznamem s počty, U8 psaní do výběru v buňce, U2 položky map se záložkami, U3 Schválit návrhy, U4 upozornění na sloučené účty), kroky 6–8 zbývají; staví na `tasks/import-scope-fixes.md`
+**Stav:** částečně — kroky 1–6 z 8 hotové 2026-12-29 (U1 záložky vieweru nad seznamem s počty, U8 psaní do výběru v buňce, U2 položky map se záložkami, U3 Schválit návrhy, U4 upozornění na sloučené účty, U5 návrh druhu položky podle typu), kroky 7–8 zbývají; staví na `tasks/import-scope-fixes.md`
 
 **Issue:** #225 (D10, D11, D13, D16–D18), #185 (D91, D97, D98), #153
 
@@ -381,3 +381,27 @@ schvalovací smyčku sdílí s akcemi podle druhu návrhu (`ApprovesEntries`).
   způsobu „ručně“ zůstává jen Nechat sloučené.
 - Cíl ve větě je „číslo název“ (`MergedTargets::targetTexts()`), ne
   popisek „číslo — název“ ze seznamu.
+
+**Krok 6 (U5), 2026-12-29.** Kandidáty čte jedním dotazem na mapu
+`Maps\ColumnProposals` (nad `TargetTables::columnCandidates()`); návrh
+dává `ProposalRules` jako `sameType`.
+
+- **`proposeByColumn` je `{column, filled}`**, zkráceně jen jméno sloupce.
+  „Systémový druh“ říká plán sloupcem, který musí být vyplněný
+  (`filled: ["system_code"]`) — doplněk o systémovém kódu druhů neví.
+  Pravidla plánu hlídají, že oba sloupce tabulka má.
+- **Pořadí návrhů**: nepoužito → stejný kód → doplněno u položek → téhož
+  typu → předpona → založit. Pravidlo platí jen tam, kde se „založit“
+  nenavrhuje (výchozí Shipardu, ručně); ve způsobu „ze zdroje“ zůstává
+  návrh „založit“.
+- **Kandidát** je živý záznam (ne archiv, ne koš) s vyplněnými sloupci
+  `filled`; návrh vznikne jen při jediném kandidátu hodnoty. Řádek
+  s původem téže položky se nepočítá. Zrušení rozhodnutí vrací návrh týmž
+  pravidlem.
+- **Lookup druhů položek** `ItemKindsLookup` je v `economy.items`; oblast
+  má `targetChoice` s popiskem „Rozhodnout druhy položek“.
+- Texty důvodu a potvrzení jsou obecné („Jediný výchozí záznam téhož
+  typu“), název navrhovatele je „Druh téhož typu“ podle zadání.
+- Testy pravidla jsou v `ItemsAreaTest` (ne v `MapRefreshTest`): potřebují
+  typy položek zdroje. Sdílený zdroj dat má vlastní systémové druhy — test
+  je po dobu běhu odloží do archivu a vrátí.

@@ -388,6 +388,10 @@ final class MapRefresher
         $prefixes = $policy->proposes() && $area !== null
             ? self::prefixes($this->targets, $area, $this->areas->mode($area->id), $definition->targetTable, $kind, $this->runtime(...))
             : PrefixProposals::none();
+        // …a jediný záznam se stejnou hodnotou sloupce (#225 D18).
+        $byColumn = $policy->proposes() && $area?->proposeByColumn !== null && !$area->proposesCreate($this->areas->mode($area->id))
+            ? ColumnProposals::load($this->targets, $area, $this->areas->mode($area->id), $definition->targetTable, $kind, $this->runtime())
+            : ColumnProposals::none();
         // Hodnoty doplněné ručně u odkazujících záznamů (#225 D15) — jen kde
         // prázdný odkaz přestal platit; jedno načtení na mapu.
         $filledIn = $policy->proposes() && $area !== null
@@ -457,7 +461,7 @@ final class MapRefresher
                 $values += $decide !== null ? $decide($value->key) : ($entry === null ? Proposal::unmapped()->columns() : []);
             } elseif ($entry === null || !ProposalRules::isDecided($entry) || ProposalRules::isStaleSameCode($entry, isset($stale[(int) $entry['id']]))) {
                 // Návrh maže i stopy schválení (`approved_by`, `approved_at`).
-                $values += $this->proposal($kind, $definition, $policy, $value, $values['create_values'] !== null, $proposeCreate, $prefixes, $filledIn)->columns();
+                $values += $this->proposal($kind, $definition, $policy, $value, $values['create_values'] !== null, $proposeCreate, $prefixes, $filledIn, $byColumn)->columns();
                 if ($entry !== null && isset($stale[(int) $entry['id']])) {
                     $reverted++;
                 }
@@ -648,6 +652,7 @@ final class MapRefresher
         bool $proposeCreate,
         PrefixProposals $prefixes,
         FilledInProposals $filledIn,
+        ColumnProposals $byColumn,
     ): Proposal
     {
         $used = $value->stats->usedInPeriod();
@@ -669,6 +674,7 @@ final class MapRefresher
             // Předpona až po „stejný kód“: přesná shoda má přednost.
             $exists ? null : $prefixes->targetFor($candidate, $value->key),
             $filledIn->targetFor($value->key),
+            $exists ? null : $byColumn->targetFor($value->createValues, $value->key),
         );
     }
 

@@ -180,6 +180,68 @@ final class TargetTables
     }
 
     /**
+     * Živé záznamy cílové tabulky seskupené podle hodnoty sloupce (#225
+     * D18) — podklad návrhu „jediný záznam se stejnou hodnotou“
+     * ({@see ColumnProposals}). **Jeden dotaz na mapu**; živý = mimo archiv
+     * i koš, jako u {@see prefixCandidates()}.
+     *
+     * @param string $column sloupec, podle kterého se páruje
+     * @param list<string> $filled sloupce, které kandidát musí mít vyplněné;
+     *        sloupec, který tabulka nemá, znamená žádné kandidáty
+     * @return array<string, list<array{key: string, kind: ?string, ref: ?string}>>
+     *         hodnota sloupce → záznamy s ní (klíč a původ záznamu)
+     */
+    public function columnCandidates(string $table, string $column, array $filled = [], ?ConfigRuntime $config = null): array
+    {
+        $definition = $this->tables[$table] ?? null;
+        $keyColumn = $definition?->exchangeKey;
+        if ($definition === null || $keyColumn === null || $keyColumn === '') {
+            return [];
+        }
+        $known = [];
+        foreach ($definition->columns as $columnDef) {
+            $known[$columnDef->id] = true;
+        }
+        if (!isset($known[$column])) {
+            return [];
+        }
+        $conditions = ['[' . $column . '] IS NOT NULL'];
+        $params = [];
+        foreach ($filled as $name) {
+            if (!isset($known[$name])) {
+                return [];
+            }
+            $conditions[] = "COALESCE([{$name}], '') <> ''";
+        }
+        $dead = (new AreaDiffReader($this->db, $this->tables, $config))->archivedStates($definition);
+        if ($definition->docStates !== null && $dead !== []) {
+            $conditions[] = '[' . $definition->docStates->stateColumn . '] NOT IN %in';
+            $params[] = $dead;
+        }
+        $lineage = RecordLineage::has($table, $definition);
+        $columns = $lineage ? [$keyColumn, $column, RecordLineage::KIND_COLUMN, RecordLineage::REF_COLUMN] : [$keyColumn, $column];
+
+        $byValue = [];
+        foreach ($this->db->fetchAll(
+            'SELECT %n FROM %n WHERE ' . implode(' AND ', $conditions) . ' ORDER BY [' . $keyColumn . ']',
+            array_values(array_unique($columns)),
+            $table,
+            ...$params,
+        ) as $row) {
+            $key = (string) ($row[$keyColumn] ?? '');
+            if ($key === '') {
+                continue;
+            }
+            $byValue[(string) $row[$column]][] = [
+                'key'  => $key,
+                'kind' => $lineage && $row[RecordLineage::KIND_COLUMN] !== null ? (string) $row[RecordLineage::KIND_COLUMN] : null,
+                'ref'  => $lineage && $row[RecordLineage::REF_COLUMN] !== null ? (string) $row[RecordLineage::REF_COLUMN] : null,
+            ];
+        }
+        return $byValue;
+    }
+
+    /**
      * Řádky cílové tabulky, které převodník založil z položek zdroje —
      * hledají se podle původu záznamu (D70), ne podle klíče. Jeden dotaz;
      * archivovaný i zahozený řádek se vrací (Převést ho obnoví).
