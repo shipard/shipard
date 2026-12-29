@@ -1,0 +1,229 @@
+# Task: Převod — rozhodování se záložkami a srozumitelnější Převod dat (#225 D10, D11, D13, D16–D18)
+
+**Stav:** naplánováno — zadání 2026-12-29; staví na `tasks/import-scope-fixes.md`
+
+**Issue:** #225 (D10, D11, D13, D16–D18), #185 (D91, D97, D98), #153
+
+**Cíl:** Kdo převádí poprvé, pozná na každé obrazovce, co má udělat a co
+může nechat být. Po tomto tasku:
+
+- položky map mají záložky podle stavu s počty;
+- návrhy se schvalují jedním tlačítkem z Převodu dat i ze seznamu;
+- sloučení víc starých účtů do jednoho je vidět předem;
+- stránka říká, co se změní, a ne jen že se něco změní.
+
+**Předpoklad:** hotový `tasks/import-scope-fixes.md`.
+
+## Před implementací přečti
+
+- issue #225 včetně mockupu (obrazovky 6–10 jsou schválené)
+- `docs/frontend.md` (záložky vieweru, živý dialog, výběr v buňce),
+  `docs/viewer-grid.md`, `docs/design-system.md` (záložky, dialogy)
+- jádro: `src/Core/Viewer/TableViewer.php` (`getBottomTabs()`),
+  `src/Api/Controller/ViewerController.php`,
+  `frontend/src/components/viewer/Viewer.svelte`,
+  `viewer/RecordActionDialog.svelte`, `ui/Modal.svelte`,
+  `ui/contentModalSize.js`, `ui/ChoiceCell.svelte`
+- `modules/imports/core/src/`: `Ui/MapEntriesViewer.php`, `Ui/AreaTelling.php`,
+  `Ui/ConversionPage.php`, `Ui/Page/*`, `Actions/ApproveProposalsAction.php`,
+  `Actions/ScopeAction.php`, `Areas/ConvertTelling.php`,
+  `Maps/ProposalRules.php`, `config/conversionPlan.jsonc`
+
+## Rozhodnutí k designu (potvrzená 2026-12-29, #225)
+
+- ✓ **D10** Položky map se rozhodují v záložkách s počty.
+- ✓ **D11** Jedno tlačítko Schválit návrhy; potvrzení řekne, co všechno se
+  schválí. Hotovo je vedlejší, dokud je co schvalovat nebo vybírat.
+- ✓ **D13** Na sloučení víc starých účtů do jednoho se jen upozorní,
+  s nabídkou založit je zvlášť.
+- ✓ **D16** „Parametry osnovy“ se jmenují „Druh osnovy“ a ukazují hodnotu.
+- ✓ **D17** Před dalším Převést je vidět, co se změní.
+- ✓ **D18** Druh položky se s výchozími druhy navrhne podle typu položky.
+
+## Upřesnění pro implementaci
+
+### U1 — Záložky nad seznamem s počty (jádro)
+
+Záložky vieweru (`getBottomTabs()`) dostanou umístění `top` (nad seznamem,
+pod lištou) a u záložky nepovinné `count`. Počty dává viewer jedním dotazem
+pro aktuální filtry a hledání, vrací je `rows` první stránky, aby se po
+rozhodnutí změnily bez nového načtení meta. Dosavadní viewery se nemění.
+Na telefonu se záložky rolují do strany. Odkaz (`open_viewer`) smí záložku
+určit.
+
+### U2 — Položky map (D10)
+
+Záložky v tomto pořadí, každá položka je právě v jedné:
+
+| Záložka | Co v ní je |
+|---|---|
+| Konflikty | schválené „založit“ s konfliktem klíče; jen s jednou zvolenou mapou a jen když nějaké jsou |
+| S návrhem | nabízené bez rozhodnutí s návrhem, i s návrhem „nepřevádět“ |
+| K výběru | nabízené bez rozhodnutí a bez návrhu, a schválené „založit“, které neplatí |
+| Vybrané | schválené „zmapovat“ a „založit“ |
+| Nepřevádí se | schválené „nepřevádět“ |
+| Ostatní | co převod nepotřebuje (`need = 0`) a co ve snímku není |
+
+- Seznam se otevře na první neprázdné zleva. Bez vybraného rozsahu je
+  „Ostatní“ jen to, co ve snímku není.
+- Filtry Potřeba, Stav a K rozhodnutí zmizí, odkazy na ně přejdou na záložky.
+- Pod záložkami jedna věta, co s nimi (texty z mockupu).
+- Vybraný řádek zůstává na místě, změní se jen počty.
+- Sloupce gridu: Starý údaj, Použito u, Cíl, Proč. S mapou zvolenou filtrem
+  mají názvy podle ní („Starý účet“, „Účet v Shipardu“) z plánu. Bez zvolené
+  mapy přibude Mapa. Klíč je součástí Starého údaje. Obrat, poslední použití
+  a navrhovatel jsou v detailu.
+- Slova: „Nezmapováno“ → „Bez rozhodnutí“, „převod na ni nečeká“ →
+  „nemusíš rozhodovat“, „nepotřebná“ → „převod ji nepotřebuje“. Projdi
+  všechny texty doplňku a nápovědu.
+
+### U3 — Schválit návrhy (D11)
+
+Akce `approveProposed` na oblasti, na mapě a na zdroji schválí **všechny
+nabízené návrhy** bez ohledu na druh. Popisek „Schválit návrhy (2 991)“,
+potvrzení rozepíše, co se stane:
+
+> Založit: 730. Nepřevádět, protože se od roku 2026 nepoužily: 2 261.
+
+U účtů: „Převést na účet se stejným číslem: 3. Na jediný účet pod stejnou
+syntetikou: 49.“
+
+- Jedno tlačítko pro založení i nepřevádění. Kdo chce schválit jen část,
+  má v menu dosavadní akce podle druhu návrhu.
+- Chyba jedné položky ostatní nezastaví, výsledek řekne počty a prvních
+  pár důvodů.
+- Akce na zdroji vynechá zamčené oblasti a nejdřív vyjmenuje mapy.
+- Tlačítko je v řádku oblasti, v hlavičce stránky, když je na řadě, a nad
+  seznamem v záložce S návrhem.
+
+Hlavní tlačítko oblasti podle toho, co zbývá: Schválit návrhy → Rozhodnout
+(K výběru) → Převést → Hotovo. Dokud zbývá něco nabízeného, na co převod
+nečeká, je vedle i vedlejší „Hotovo i bez nich“. Oblast, jejíž výchozí data
+ještě nejsou doplněná, má dál první Převést.
+
+### U4 — Sloučené účty (D13)
+
+Oblast v plánu smí mít `"warnMerge": true` (Účty). Míří-li na jeden cíl dvě
+a víc nabízených nebo vybraných položek, ukáže se nad seznamem v S návrhem
+a Vybrané upozornění: „14 účtů se sloučí do 602100 Tržby z prodeje služeb.
+V účetnictví je pak nerozlišíš.“ Nejvýš tři největší skupiny, zbytek počtem.
+
+- **Založit je zvlášť** dá položkám skupiny schválené „založit“ (#185 D91).
+  Vynechá položku, jejíž číslo je cílem samým, a tu, kterou založit nejde;
+  výsledek je vyjmenuje. Po ní chce oblast Převést.
+- **Nechat sloučené** upozornění skupiny skryje pro všechny (`merge_ok`
+  u mapy, seznam cílů). Přibude-li do skupiny položka, ukáže se znovu.
+- Nic neblokuje a nic se nenavrhuje samo.
+
+### U5 — Druhy položek (D18)
+
+- Oblast `itemKinds` dostane v plánu `proposeByColumn: "item_type"`: ve
+  způsobu „výchozí Shipardu“ a „ručně“ se nerozhodnuté položce navrhne
+  jediný živý systémový druh stejného typu (`sameType`, „Druh téhož typu“).
+  Pořadí: za stejným kódem.
+- Druhy položek dostanou lookup a oblast `targetChoice`, takže jde vybírat
+  v řádku.
+
+### U6 — Převod dat (D16, D17)
+
+- **Druh osnovy: pro podnikatele** — oblast `settings` s jedním parametrem
+  ukáže hodnotu v názvu řádku. V průvodci je v souhrnu jako „Druh osnovy —
+  zjistí se ze starého systému“.
+- **Změny k převedení:** řádek oblasti, která už jednou převedená byla,
+  řekne, co Převést změní: „U 11 osob se liší: Telefon.“, „Přibude 5,
+  změní se 2.“ Tlačítko „Převést změny (11)“ a „Ukázat rozdíly“ do plánu
+  převodu oblasti. Potvrzení říká totéž.
+- **Konflikt:** štítek „Konflikt (1)“ a „Vyřešit konflikt (1)“.
+- **Dorozhodnout:** hotová oblast s otevřenými potřebnými položkami má
+  štítek „Potřebuje dorozhodnout“, u řádku „Bylo hotovo“ a akci „Odemknout
+  a rozhodnout“ (odemčení s navazujícími, pak seznam). Oblast ze
+  `scope_added` má štítek „Nové“.
+- U Položek bez účtu, když se nepřevádějí Doklady: „Účetních položek bez
+  účtu je 38, účet jim můžeš doplnit později.“
+
+### U7 — Průvodce
+
+- Živý dialog velikosti `wide` má pevnou výšku jako formuláře
+  (`contentModalSize`), šířka zůstává. Pole a souhrn rolují každý zvlášť,
+  tlačítka jsou vždy vidět. Na telefonu beze změny.
+- U Druhů položek krátká nápověda k volbě: výchozí = čtyři obecné druhy,
+  ze starého = druhy, jak je firma vedla. Popis podkladu dává plán.
+
+### U8 — Psaní do výběru v buňce (jádro)
+
+Znak napsaný na buňce s fokusem otevře nabídku a stane se začátkem hledání.
+Platí pro všechny výběry v buňce. Mezerník, Enter a šipka dolů otevírají
+bez textu, zkratky s Ctrl, Alt a Cmd se neberou. Skládané znaky (háčky,
+čárky) nesmí první písmeno ztratit ani zdvojit.
+
+### U9 — Dokumentace a nápověda
+
+`docs/frontend.md`, `docs/viewer-grid.md`, `docs/design-system.md` (záložky
+nad seznamem, výška živého dialogu, psaní do buňky), `docs/import-converter.md`
+§ 5 a § 7, README modulu, `help/import-dat/kroky-a-oblasti.md`. Nápověda má
+přes tisíc řádků: rozděl ji na průchod převodem, rozhodování položek
+a jednotlivé oblasti. Řádek v `tasks/README.md`, indexy.
+
+## Testy
+
+PHPUnit jen s úzkým `--filter`. Integrační testy jen na zdroji dat třídy
+`free`.
+
+- **`ImportUiTest`**, **`MapDecisionsTest`**: každá položka v právě jedné záložce,
+  součet záložek = počet položek mapy, shoda počtu a řádků, výchozí záložka,
+  odkazy ze stránky.
+- **Akce Schválit návrhy** (nový test): rozpis podle druhu, oblast × mapa ×
+  zdroj, zamčená oblast, chyba jedné položky, `need = 0` se neschválí.
+- **Sloučené účty** (nový test): skupina, založit zvlášť, výjimky, skrytí
+  a návrat po přibytí.
+- **`ProposalRulesTest`**, **`MapRefreshTest`**: `sameType`, dva druhy téhož typu.
+- **`ConversionPageTest`**, **`StepCardsTest`**: hlavní tlačítko v každém stavu,
+  Druh osnovy s hodnotou, věta o změnách, Nové, Bylo hotovo.
+- **Frontend**: záložky nahoře s počty, psaní do buňky včetně skládaných
+  znaků, stálá výška průvodce při změně obsahu.
+- **Ručně v prohlížeči** na zdroji dat třídy `free`: celý modelový převod
+  a přidání Dokladů, počítač i telefon, světlý i tmavý vzhled.
+
+## Kroky (commit strategie)
+
+1. `feat(core): záložky vieweru nad seznamem s počty (#225 D10)` — U1.
+2. `feat(core): psaní rovnou do výběru v buňce (#225 D9)` — U8.
+3. `feat(imports): položky map se záložkami (#225 D10)` — U2.
+4. `feat(imports): schválit návrhy jedním tlačítkem (#225 D11)` — U3.
+5. `feat(imports): upozornění na sloučené účty (#225 D13)` — U4.
+6. `feat(imports): návrh druhu položky podle typu (#225 D18)` — U5.
+7. `feat(imports): Převod dat říká, co se změní (#225 D16, D17)` — U6, U7.
+8. `docs(imports): rozhodování se záložkami, nápověda (#225)` — U9, hlavička
+   tasku.
+
+Commit a push dělá člověk.
+
+## Hotovo když
+
+- [ ] Modelový převod jde dokončit jen ze stránky Převod dat, bez sekce Mapy.
+- [ ] Na každé záložce je jasné, co s položkami, a počty sedí.
+- [ ] Návrhy účtů nejde přeskočit omylem, vědomě ano.
+- [ ] Průvodce při klikání nemění velikost.
+- [ ] Stránka před dalším Převést řekne, co se změní.
+- [ ] V jádru ani ve frontendu není nic, co by znalo import nebo účty.
+- [ ] Testy výše zelené, frontend sestavený, `tasks-index.py --check`,
+      `help-index.py --check`, `check-sensitive.py` projdou.
+- [ ] Docs a nápověda odpovídají kódu, hlavička tasku aktualizovaná.
+
+## Pasti
+
+- **Záložka Konflikty čte plán převodu**, ne jen mapu. Počítej ho jen pro
+  jednu zvolenou mapu a jednou na požadavek.
+- **Jedno pravidlo pro záložku a počet.** Dvě kopie podmínky se rozejdou,
+  jako se rozešlo tlačítko Rozhodnout účty.
+- **„Schválit návrhy“ na zdroji zasáhne všechny mapy.** Potvrzení je musí
+  vyjmenovat i s počty.
+- **Hodnoty ve větě o změnách:** názvy sloupců ano, osobní údaje ne.
+- **Psaní do buňky** nesmí chytat klávesy, když je otevřený dialog nebo
+  jiné pole.
+
+## Mimo rozsah
+
+- Nabídnout založení tržbových účtů automaticky (D13 je jen upozornění).
+- Hromadný výběr jednoho cíle pro víc řádků.
+- Převést znovu jen odemčené oblasti — #230. Úvodní nastavení — #226.

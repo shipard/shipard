@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 606 tasků: **naplánováno** 5 · **částečně** 38 · **zrušeno** 1 · **hotovo** 562.
+Celkem 608 tasků: **naplánováno** 7 · **částečně** 38 · **zrušeno** 1 · **hotovo** 562.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -29,6 +29,8 @@ nevypisují — níže je jen to, co není dokončené.
 | `auth-phase0a-hardening.md` | naplánováno | rate limiting a evidence neúspěšných přihlášení chybí |
 | `backup-data-source.md` | naplánováno | zadání 2026-12-27 (#203 D1–D3, D6, D9) |
 | `dashboard-alert-grouping.md` | naplánováno | design schválen 2026-07-16, neimplementováno |
+| `import-decisions-ui.md` | naplánováno | zadání 2026-12-29; staví na `tasks/import-scope-fixes.md` |
+| `import-scope-fixes.md` | naplánováno | zadání 2026-12-29; obrazovky navazují v `tasks/import-decisions-ui.md` |
 | `migration-check.md` | naplánováno | návrh, čeká na schválení rozhodnutí M1–M7, pak implementace |
 | `accbal-operation-first.md` | částečně | kód, testy a docs hotové 2026-09-22 (5 commitů); ověřeno na `btpg-p` po resetu + reimportu 2026-09-22 (rok 2026: 104 dluhů, přeplatky 0, uzávěrkové řádky 0, nastavení `legacy`; zbývajících 8 párů proti starému = proformy → #69 D21); zbývá `ds-upgrade` + reset/reimport a srovnání `e8w1-i` |
 | `accbal-payment-side.md` | částečně | generátor, viewer, testy a docs hotové 2026-09-22 (3 commity, bez změny schématu); zbývá `btpg-p` po `old_shipard` task 41 + reimportu: `accbal-regenerate --all`, kontrola Přijaté zálohy 2026 (bankovní 324 jako předpisy, `bal_side` 0, +) a Poskytnuté zálohy ≈ starý 17 / 178 078, výsledek do #69 |
@@ -465,6 +467,8 @@ v deníku. Reference [`docs/raw-layer.md`](../docs/raw-layer.md).
 | `import-map-target-missing.md` | Schválené „zmapovat“ na cíl, který v datech není (#195 D151–D155): jediné pravidlo existence cíle v `TargetTables` (SQL fragment, pravidlo `ReferenceResolver`), nález plánu `TargetMissing` (oblast nejde zamknout, souhrn Převést), stav K rozhodnutí až po Převést a rada / Další krok `TargetMissing`, obnova map vrací schválené „stejný kód“ bez cíle (jen odemčená oblast, mimo výchozí Shipardu a fázi `maps` přestavby), filtr a odznak „Cíl neexistuje“ v položkách map |
 | `import-scope-rules.md` | Rozsah převodu, pravidla (#225 D2–D8): role oblastí v plánu a výpočet, co výběr potřebuje, „nepřevádí se“ pro každou nepotřebnou oblast, jen potřebné položky map, návrh účtu podle syntetiky, rok dokladů a rok používaných zvlášť, účetní položka bez účtu bez Dokladů, příkaz `import-scope` |
 | `import-scope-wizard.md` | Průvodce „Co chci převést“ a výběr účtu v řádku (#225 D1, D9): živý dialog akce záznamu a výběr v buňce v jádru, Převod dat podle rozsahu s kartou Mimo rozsah, rozhodnutí účtů v Položkách map, karta Doplnit účty položek a filtr „Účetní bez účtu“ v Položkách |
+| `import-scope-fixes.md` | Opravy po prokliku rozsahu (#225 D12, D14, D15): výběr účtů i bez převodu dokladů, s Doklady jen používané hodnoty a pravý důvod na stránce, odemčení i s navazujícími oblastmi, řešení konfliktu klíče (jiný kód, sloučit, nepřevádět), ručně doplněný účet jako návrh |
+| `import-decisions-ui.md` | Rozhodování se záložkami (#225 D10, D11, D13, D16–D18): záložky vieweru nad seznamem s počty, jedno Schválit návrhy, upozornění na sloučené účty, druh položky podle typu, co se změní dalším Převést, pevná výška průvodce, psaní rovnou do výběru v buňce |
 
 ## Účetnictví
 
