@@ -145,8 +145,7 @@ systému dvě položky. Dokud má **Převést** co zapsat, je oblast
      na záznam, který kód drží. Nabízí se, jen když takový záznam ve
      zdroji dat už je. Pod poli je pak tabulka **Kód** / **Záznam, který
      ho drží** — kliknutím na záznam si ho prohlédneš, okno zůstane
-     otevřené (u účtů tabulka není, okno jen řekne, který účet číslo
-     drží).
+     otevřené.
    - **Nepřevádět** — stará hodnota se do zdroje dat nepřevede.
 3. Potvrď. Tlačítko říká, co se stane: **Převést pod kódem KONZ-2**,
    **Sloučit**, nebo **Nepřevádět**.

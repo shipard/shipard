@@ -310,7 +310,9 @@
                         "source": { "economy.accountChartSeed": false },
                         "standard": { "economy.accountChartSeed": true }
                     },
-                    "preview": { "kind": "accounts" },
+                    // Viewer strom účtů nečte — je tu pro náhled účtu, který drží
+                    // číslo, v okně Vyřešit konflikt (#225 D12).
+                    "preview": { "kind": "accounts", "viewer": "economy.accounting.accounts" },
                     "requiresModules": ["economy.accounting"]
                 },
                 {

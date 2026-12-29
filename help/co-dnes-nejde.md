@@ -470,10 +470,9 @@ původní a novou hodnotu vedle sebe neukáže ani **Ukázat rozdíly** — tam
 je u záznamu jen, které sloupce se mění.
 
 **Záznam, který drží kód, si z okna konfliktu neprohlédneš všude.**
-Odkaz s náhledem je v okně **Vyřešit konflikt** jen u oblastí, jejichž
-záznamy stránka **Převod dat** ukazuje jako odkazy (střediska, osoby,
-položky…). U **účtů** odkaz není — okno řekne jen, který účet číslo
-drží.
+Odkaz s náhledem je v okně **Vyřešit konflikt** u účtů, středisek, osob,
+položek a dalších oblastí, jejichž záznamy mají v Shipardu vlastní
+seznam; u oblasti bez něj okno řekne jen, kdo kód drží.
 
 **Účet doplněný položce ručně nepřežije Přestavět z rozhodnutí.** Účet,
 který vybereš na kartě **Doplnit účty položek** nebo v seznamu

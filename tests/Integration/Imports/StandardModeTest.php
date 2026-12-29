@@ -518,7 +518,14 @@ class StandardModeTest extends ImportMapsTestCase
         $context = new RecordActionContext(MapStore::ENTRIES, $this->db, $this->config, $this->dsConfig, 'cs', userId: self::USER, isAdmin: true, tables: $this->tables);
         $entry = $this->entries(self::ACC)['501'];
         $this->assertTrue($action->available(MapStore::ENTRIES, $entry, $context));
-        $fields = array_column($action->describe(MapStore::ENTRIES, $entry, $context)->toArray()['dialog']['fields'], null, 'id');
+        $dialog = $action->describe(MapStore::ENTRIES, $entry, $context)->toArray()['dialog'];
+        $fields = array_column($dialog['fields'], null, 'id');
+        // Účet, který číslo drží, jde z okna prohlédnout — oblast Účty jmenuje v plánu viewer.
+        $holder = (int) $this->db->fetchSingle('SELECT [id] FROM %n WHERE [number] = %s', self::ACCOUNTS, $this->account('501'));
+        $this->assertSame(
+            ['kind' => 'open_detail', 'target' => ['viewerId' => 'economy.accounting.accounts', 'recordId' => $holder]],
+            $dialog['side'][0]['rows'][0]['_action'],
+        );
         $this->assertSame(
             [ResolveConflictAction::MERGE, ResolveConflictAction::SKIP],
             array_column($fields[ResolveConflictAction::FIELD_RESOLUTION]['options'], 'value'),

@@ -938,8 +938,8 @@ mapy (dvě položky zdroje se stejným kódem) —, je konflikt plánu `keyTaken
   „Převést pod kódem 501-2“, „Sloučit“, „Nepřevádět“. Úvod říká, kdo kód
   drží; záznam, který ho drží, je pod poli v tabulce jako **odkaz
   s náhledem** (`_action` druhu `open_detail`) — jen u oblasti, jejíž
-  náhled v plánu jmenuje viewer (`preview.viewer`; Účty a Saldokonta ho
-  nejmenují, tam odkaz není), a jen když sloučit jde. Konflikt, který mezitím zmizel, dá dialog s větou a zakázaným
+  náhled v plánu jmenuje viewer (`preview.viewer` — Účty ho jmenují jen
+  kvůli tomuhle odkazu, strom účtů viewer nečte), a jen když sloučit jde. Konflikt, který mezitím zmizel, dá dialog s větou a zakázaným
   tlačítkem. Texty říkají „kód“, ne „klíč“.
 - **Kde se akce nabízí:** detail položky, tlačítko **Vyřešit** v řádku
   záložky Konflikty (`MapEntriesViewer::resolveConflictAction()` nad

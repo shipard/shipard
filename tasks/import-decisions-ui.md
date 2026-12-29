@@ -479,9 +479,7 @@ a `co-dnes-nejde.md` jsou přepsané; do „Co dnes nejde“ přibyly meze
 (Nepřevádět jen z detailu, Schválit návrhy nad seznamem a záložka Konflikty
 jen se zvolenou mapou, Odemknout a rozhodnout neotevře položky, upozornění
 na sloučení jen u účtů, rozdíly jen názvy sloupců, náhled držitele kódu jen
-u oblastí s odkazy v náhledu — **Účty `preview.viewer` v plánu nemají**,
-takže u nejčastějšího konfliktu odkaz na držitele chybí; doplnit viewer
-účtům je drobná navazující úprava plánu). Stránka oblastí má dál přes 900 řádků —
+u oblastí s odkazy v náhledu). Stránka oblastí má dál přes 900 řádků —
 generátor rozcestníku na to jen upozorňuje; dělit ji po krocích je další
 krok, ne součást tohoto tasku.
 
@@ -491,3 +489,9 @@ Dalšího kroku u stavu Konflikt mluvila o tlačítku „Konflikty“, akci
 (N)“, tlačítko „Vyřešit“ v řádku a „kód“ (`next.resolveConflicts.text`
 v katalogu `pageTexts.jsonc` a anglický fallback v `NextStepNotice`). Na
 zdroje dat se dostane s `ds-upgrade`.
+
+**Po kroku 8, 2026-12-29.** Oblast Účty neměla v plánu `preview.viewer`,
+takže okno konfliktu u účtů — nejčastějšího případu — odkaz na držitele
+čísla nenabízelo. Plán ho teď jmenuje (`economy.accounting.accounts`);
+strom účtů viewer nečte, takže se náhled oblasti nemění. Hlídá
+`StandardModeTest`. Na zdroje dat s `ds-upgrade`.
