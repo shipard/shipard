@@ -8,6 +8,7 @@
   import { normalizeSpans } from './viewerSpans.js';
   import ChoiceCell from '../ui/ChoiceCell.svelte';
   import { choiceAriaLabel, isChoiceCell, rowLabelOf } from '../ui/choiceCell.js';
+  import Button from '../ui/Button.svelte';
   import { t } from '../../i18n/index.js';
 
   let {
@@ -29,7 +30,13 @@
     /** Po výběru v buňce (#225 D9): `onChoiceDone(row, data)` — Viewer řádek
      *  načte znovu a nahradí na místě. */
     onChoiceDone,
+    /** Akce řádku (`row.rowAction`, #225 D12) — tlačítko na konci řádku;
+     *  `onRowAction(row)` ji spustí bez ohledu na výběr řádku. */
+    onRowAction,
   } = $props();
+
+  // Akce řádku se kreslí na konec poslední buňky — sloupec navíc grid nemá.
+  let lastColumnId = $derived(columns.length > 0 ? columns[columns.length - 1].id : null);
 
   let scrollEl = $state(null);
 
@@ -155,6 +162,23 @@
                     />
                   {:else}
                     {@render cellSpans(cell)}
+                  {/if}
+                  {#if entry.row.rowAction && col.id === lastColumnId}
+                    <!-- Akce řádku — klik na ni řádek neoznačí ani neotevře. -->
+                    <span
+                      class="shpd-grid__row-action"
+                      role="presentation"
+                      onclick={(e) => e.stopPropagation()}
+                      ondblclick={(e) => e.stopPropagation()}
+                    >
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        label={entry.row.rowAction.label}
+                        onclick={() => onRowAction?.(entry.row)}
+                        testid="viewer-grid-row-action"
+                      />
+                    </span>
                   {/if}
                 </td>
               {/each}
@@ -346,6 +370,13 @@
     padding-top: 0.125rem;
     padding-bottom: 0.125rem;
     white-space: normal;
+  }
+
+  /* Akce řádku za obsahem poslední buňky. */
+  .shpd-grid__row-action {
+    display: inline-block;
+    margin-left: var(--shpd-space-sm);
+    vertical-align: middle;
   }
 
   /* Číselné sloupce — zarovnání + tabular-nums, hlavička i buňky. */

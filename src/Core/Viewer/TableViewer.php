@@ -17,6 +17,8 @@ use Shipard\Core\I18n\DisplayDate;
 use Shipard\Core\Module\ModuleExtensionContext;
 use Shipard\Core\Module\ModuleUiExtensions;
 use Shipard\Core\RecordAction\RecordActionContext;
+use Shipard\Core\RecordAction\RecordActionDescriptor;
+use Shipard\Core\RecordAction\RecordActionDialog;
 use Shipard\Core\RecordAction\RecordActions;
 use Shipard\Core\StructuredFields\StructuredFieldRenderer;
 use Shipard\Core\StructuredFields\StructuredFieldResolver;
@@ -471,6 +473,38 @@ abstract class TableViewer
         }
 
         return ChoiceCell::cell($actionId, $this->table, $recordId, $field, $lookup, $value, $resolved, $placeholder);
+    }
+
+    /**
+     * Akce řádku gridu (`rowAction` řádku z {@see renderGridRow()}): akce
+     * záznamu s **živým dialogem** nad řádkem této tabulky, tlačítko na
+     * konci řádku. Popis je jen zástupný (`deferred`) — skutečný si dialog
+     * řekne při otevření, takže seznam akci nepopisuje řádek po řádku.
+     * Vrací `null`, když uživatel akci dostat nesmí (zdroj dat jen ke
+     * čtení, akce není mezi akcemi aktivních modulů nebo je jen pro
+     * správce, viewer neví, komu řádky kreslí). Jestli ji řádek má mít,
+     * rozhoduje viewer před voláním — dostupnost ověří endpoint při
+     * otevření dialogu znovu.
+     *
+     * @param string $actionId globální id akce záznamu `<id modulu>.<id>` —
+     *        akce musí být {@see \Shipard\Core\RecordAction\LiveRecordAction}
+     * @return array<string, mixed>|null
+     */
+    protected function rowRecordAction(int $recordId, string $actionId, string $label): ?array
+    {
+        if ($this->recordActionUser === null || $this->table === '' || !ChoiceCell::offered(
+            $this->uiExtensions,
+            $this->table,
+            $actionId,
+            $this->recordActionUser['isAdmin'],
+            $this->readOnly,
+        )) {
+            return null;
+        }
+
+        return ['id' => $actionId, 'kind' => RecordActions::KIND]
+            + (new RecordActionDescriptor($label, dialog: new RecordActionDialog($label, deferred: true)))->toArray(true)
+            + ['target' => ['table' => $this->table, 'recordId' => $recordId]];
     }
 
     /**

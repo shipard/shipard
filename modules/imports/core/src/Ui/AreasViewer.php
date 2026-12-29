@@ -206,7 +206,7 @@ class AreasViewer extends ImportsViewerBase
             $plan = ['type' => 'composite', 'blocks' => [...($plan['blocks'] ?? []), ...$standard]];
         }
         if ($plan !== null) {
-            $tabs[] = ['id' => 'plan', 'label' => $this->text('tab.plan', 'Conversion plan'), 'content' => $plan];
+            $tabs[] = ['id' => AreaTelling::PLAN_TAB, 'label' => $this->text('tab.plan', 'Conversion plan'), 'content' => $plan];
         }
         $findings = $status?->records === null ? null : $this->recordFindingsContent($record, $status);
         if ($findings !== null) {

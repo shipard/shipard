@@ -513,6 +513,10 @@
                     // téhož typu (#225 D18) — kde se druhy neberou ze zdroje.
                     "proposeByColumn": { "column": "item_type", "filled": ["system_code"] },
                     "targetChoice": { "label": "Decide item kinds", "label:cs": "Rozhodnout druhy položek", "label:en": "Decide item kinds" },
+                    // Co volba způsobu znamená — průvodce Co chci převést ji píše pod volbu (#225 D16).
+                    "modeHint": "Shipard defaults = four general kinds (service, stock, accounting item, other). From the old system = the kinds as the company kept them.",
+                    "modeHint:cs": "Výchozí Shipardu = čtyři obecné druhy (služba, zásoba, účetní položka, ostatní). Ze starého systému = druhy, jak je firma vedla.",
+                    "modeHint:en": "Shipard defaults = four general kinds (service, stock, accounting item, other). From the old system = the kinds as the company kept them.",
                     "children": [
                         { "table": "economy_accounting_rules", "foreignKey": "item_kind", "requiresModules": ["economy.accounting"] }
                     ],

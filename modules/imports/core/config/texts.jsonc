@@ -206,6 +206,17 @@
         "name:cs": "Převést znovu",
         "name:en": "Convert again"
     },
+    // Oblast, která už převedená byla (#225 D16): větu o změnách dává `Ui\Page\AreaChanges`.
+    "convert.labelChanges": {
+        "name": "Convert the changes ({count})",
+        "name:cs": "Převést změny ({count})",
+        "name:en": "Convert the changes ({count})"
+    },
+    "convert.confirmChanges": {
+        "name": "The data source will be changed. {changes} Continue?",
+        "name:cs": "Zdroj dat se změní. {changes} Pokračovat?",
+        "name:en": "The data source will be changed. {changes} Continue?"
+    },
     "convert.confirm": {
         "name": "The data source will be changed: {plan}. Continue?",
         "name:cs": "Ve zdroji dat se změní: {plan}. Pokračovat?",
@@ -637,18 +648,13 @@
     },
     "conflict.title": {
         "name": "Resolve the conflict of the key {key}",
-        "name:cs": "Vyřešit konflikt klíče {key}",
+        "name:cs": "Vyřešit konflikt kódu {key}",
         "name:en": "Resolve the conflict of the key {key}"
     },
-    "conflict.submit": {
-        "name": "Resolve",
-        "name:cs": "Vyřešit",
-        "name:en": "Resolve"
-    },
     "conflict.resolution": {
-        "name": "Resolution",
-        "name:cs": "Řešení",
-        "name:en": "Resolution"
+        "name": "What to do with the entry",
+        "name:cs": "Co s položkou udělat",
+        "name:en": "What to do with the entry"
     },
     "conflict.rename": {
         "name": "Convert under another key",
@@ -660,39 +666,69 @@
         "name:cs": "Sloučit s „{key}“",
         "name:en": "Merge with “{key}”"
     },
+    "conflict.rename.hint": {
+        "name": "The record is created under a new key; the key {key} stays with the record that holds it.",
+        "name:cs": "Záznam se založí pod novým kódem; kód {key} zůstane tomu, kdo ho drží.",
+        "name:en": "The record is created under a new key; the key {key} stays with the record that holds it."
+    },
+    "conflict.merge.hint": {
+        "name": "No new record is created — the old value is mapped to the record that holds the key.",
+        "name:cs": "Nový záznam nevznikne — stará hodnota se zmapuje na záznam, který kód drží.",
+        "name:en": "No new record is created — the old value is mapped to the record that holds the key."
+    },
+    "conflict.skip.hint": {
+        "name": "The old value is not converted to the data source.",
+        "name:cs": "Stará hodnota se do zdroje dat nepřevede.",
+        "name:en": "The old value is not converted to the data source."
+    },
+    "conflict.submit.rename": {
+        "name": "Convert under the key {key}",
+        "name:cs": "Převést pod kódem {key}",
+        "name:en": "Convert under the key {key}"
+    },
+    "conflict.submit.merge": {
+        "name": "Merge",
+        "name:cs": "Sloučit",
+        "name:en": "Merge"
+    },
+    "conflict.holder.key": {
+        "name": "Key",
+        "name:cs": "Kód",
+        "name:en": "Key"
+    },
+    "conflict.holder.record": {
+        "name": "Record that holds it",
+        "name:cs": "Záznam, který ho drží",
+        "name:en": "Record that holds it"
+    },
     "conflict.newKey": {
         "name": "New key",
         "name:cs": "Nový kód",
         "name:en": "New key"
     },
-    "conflict.newKey.hint": {
-        "name": "Used only with the resolution Convert under another key.",
-        "name:cs": "Platí jen pro řešení Převést pod jiným kódem.",
-        "name:en": "Used only with the resolution Convert under another key."
-    },
     "conflict.heldByRecord": {
         "name": "The key {key} is already held by the record {record} of the data source.",
-        "name:cs": "Klíč {key} už ve zdroji dat drží záznam {record}.",
+        "name:cs": "Kód {key} už ve zdroji dat drží záznam {record}.",
         "name:en": "The key {key} is already held by the record {record} of the data source."
     },
     "conflict.held": {
         "name": "The key {key} is already held by another record of the data source.",
-        "name:cs": "Klíč {key} už ve zdroji dat drží jiný záznam.",
+        "name:cs": "Kód {key} už ve zdroji dat drží jiný záznam.",
         "name:en": "The key {key} is already held by another record of the data source."
     },
     "conflict.heldByEntry": {
         "name": "The key {key} is also created by the entry {entry} ({source}) of this map — only one record can have it.",
-        "name:cs": "Klíč {key} zakládá i položka {entry} ({source}) této mapy — mít ho smí jen jeden záznam.",
+        "name:cs": "Kód {key} zakládá i položka {entry} ({source}) této mapy — mít ho smí jen jeden záznam.",
         "name:en": "The key {key} is also created by the entry {entry} ({source}) of this map — only one record can have it."
     },
     "conflict.gone": {
         "name": "The entry has no conflict of the key any more.",
-        "name:cs": "Položka už konflikt klíče nemá.",
+        "name:cs": "Položka už konflikt kódu nemá.",
         "name:en": "The entry has no conflict of the key any more."
     },
     "conflict.mergeGone": {
         "name": "No record of the data source holds the key — there is nothing to merge with.",
-        "name:cs": "Klíč ve zdroji dat nedrží žádný záznam — není s čím sloučit.",
+        "name:cs": "Kód ve zdroji dat nedrží žádný záznam — není s čím sloučit.",
         "name:en": "No record of the data source holds the key — there is nothing to merge with."
     },
     "conflict.resolutionMissing": {
@@ -702,7 +738,7 @@
     },
     "conflict.done.rename": {
         "name": "The record will be created under the key {key}.",
-        "name:cs": "Záznam se založí pod klíčem {key}.",
+        "name:cs": "Záznam se založí pod kódem {key}.",
         "name:en": "The record will be created under the key {key}."
     },
     "conflict.done.merge": {
@@ -712,37 +748,37 @@
     },
     "conflict.renameNotAllowed": {
         "name": "Records of this area cannot be created under another key — map the entry to an existing record, or do not convert it.",
-        "name:cs": "Záznamy této oblasti nejde založit pod jiným klíčem — zmapuj položku na existující záznam, nebo ji nepřeváděj.",
+        "name:cs": "Záznamy této oblasti nejde založit pod jiným kódem — zmapuj položku na existující záznam, nebo ji nepřeváděj.",
         "name:en": "Records of this area cannot be created under another key — map the entry to an existing record, or do not convert it."
     },
     "conflict.notCreate": {
         "name": "Only an entry approved to be created can get another key.",
-        "name:cs": "Jiný klíč může dostat jen položka se schváleným „založit“.",
+        "name:cs": "Jiný kód může dostat jen položka se schváleným „založit“.",
         "name:en": "Only an entry approved to be created can get another key."
     },
     "conflict.key.empty": {
         "name": "Enter the key the record is created under.",
-        "name:cs": "Zadej klíč, pod kterým se záznam založí.",
+        "name:cs": "Zadej kód, pod kterým se záznam založí.",
         "name:en": "Enter the key the record is created under."
     },
     "conflict.key.shape": {
         "name": "The key {key} must not start with @ and must not contain a colon.",
-        "name:cs": "Klíč {key} nesmí začínat zavináčem a nesmí obsahovat dvojtečku.",
+        "name:cs": "Kód {key} nesmí začínat zavináčem a nesmí obsahovat dvojtečku.",
         "name:en": "The key {key} must not start with @ and must not contain a colon."
     },
     "conflict.key.tooLong": {
         "name": "The key {key} is too long — the target table takes at most {max} characters.",
-        "name:cs": "Klíč {key} je moc dlouhý — cílová tabulka bere nejvýš {max} znaků.",
+        "name:cs": "Kód {key} je moc dlouhý — cílová tabulka bere nejvýš {max} znaků.",
         "name:en": "The key {key} is too long — the target table takes at most {max} characters."
     },
     "conflict.key.taken": {
         "name": "The key {key} is already held by a record of the data source.",
-        "name:cs": "Klíč {key} už ve zdroji dat drží jiný záznam.",
+        "name:cs": "Kód {key} už ve zdroji dat drží jiný záznam.",
         "name:en": "The key {key} is already held by a record of the data source."
     },
     "conflict.key.takenByEntry": {
         "name": "The key {key} is already created by another entry of the map.",
-        "name:cs": "Klíč {key} už zakládá jiná položka mapy.",
+        "name:cs": "Kód {key} už zakládá jiná položka mapy.",
         "name:en": "The key {key} is already created by another entry of the map."
     },
     // Dialog Způsob: co doplní výchozí data Shipardu (#185 D84).
@@ -1564,6 +1600,11 @@
         "name": "Nothing is chosen yet. Tick what you want to convert.",
         "name:cs": "Zatím není vybráno nic. Zaškrtni, co chceš převést.",
         "name:en": "Nothing is chosen yet. Tick what you want to convert."
+    },
+    "scope.reason.found": {
+        "name": "found out from the old system",
+        "name:cs": "zjistí se ze starého systému",
+        "name:en": "found out from the old system"
     },
     "scope.reason.chosen": {
         "name": "chosen",

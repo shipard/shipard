@@ -632,10 +632,14 @@ class AreaConverterTest extends ImportMapsTestCase
         $this->assertSame('Střediska: založeno 2, aktualizováno 0, archivováno 0, obnoveno 0, beze změny 0.', $result->message);
         $this->assertSame(['A', 'B'], array_keys($this->rows(self::COST_CENTERS)));
 
-        // Srovnáno: akce se nenabízí; s dalším rozhodnutím je to „Převést znovu“.
+        // Srovnáno: akce se nenabízí; s dalším rozhodnutím říká tlačítko i potvrzení, co se změní (#225 D16).
         $this->assertFalse($action()->available(AreaStore::TABLE, $record(), $this->context(AreaStore::TABLE)));
         $this->decide(self::CC, 'D', ['action' => 'create', 'create_values' => ['code' => $this->prefix . 'D', 'name' => '']]);
-        $this->assertSame('Převést znovu', $action()->describe(AreaStore::TABLE, $record(), $this->context(AreaStore::TABLE))->label);
+        $again = $action()->describe(AreaStore::TABLE, $record(), $this->context(AreaStore::TABLE));
+        $this->assertSame(
+            ['Převést změny (1)', 'Zdroj dat se změní. Přibude 1. Pokračovat?'],
+            [$again->label, $again->toArray()['confirm']],
+        );
 
         // Vrácená oblast je chyba formuláře s nálezy.
         try {

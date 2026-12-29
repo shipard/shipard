@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Shipard\Module\Imports\Core\Actions;
 
+use Shipard\Core\RecordAction\LiveRecordAction;
 use Shipard\Core\RecordAction\RecordActionContext;
 use Shipard\Core\RecordAction\RecordActionDescriptor;
 use Shipard\Core\RecordAction\RecordActionDialog;
@@ -28,12 +29,17 @@ use Shipard\Module\Imports\Core\Maps\KeyConflicts;
  * | Sloučit s „…“ | rozhodnutí „zmapovat“ na záznam, který klíč drží |
  * | Nepřevádět | jako akce Nepřevádět |
  *
+ * Dialog je **živý**: volby jsou řádky s vysvětlením, pole Nový kód se
+ * ukáže jen u přejmenování a tlačítko říká, co se stane („Převést pod
+ * kódem 501A“, „Sloučit“, „Nepřevádět“). Úvod jmenuje, kdo kód drží,
+ * a obsah pod poli vede na náhled toho záznamu.
+ *
  * Co je konflikt, říká plán převodu mapy ({@see KeyConflicts}) — akce se
  * nabízí jen položce, kterou plán jako `keyTaken` hlásí. Jiný klíč jde dát
  * jen v oblasti, která to dovoluje (`renameKey`), sloučit jen se záznamem,
  * který v cíli je. Volný klíč ověřuje server při provedení znovu.
  */
-class ResolveConflictAction extends ImportActionBase
+class ResolveConflictAction extends ImportActionBase implements LiveRecordAction
 {
     public const string ID = 'imports.core.resolveConflict';
     public const string FIELD_RESOLUTION = 'resolution';
@@ -52,10 +58,28 @@ class ResolveConflictAction extends ImportActionBase
 
     public function describe(string $table, array $record, RecordActionContext $context): RecordActionDescriptor
     {
+        return $this->describeFor($table, $record, [], $context);
+    }
+
+    /**
+     * Dialog podle zvoleného řešení (#225 D12): pole Nový kód je vidět jen
+     * u „Převést pod jiným kódem“ a tlačítko říká, co se stane.
+     */
+    public function describeFor(
+        string $table,
+        array $record,
+        array $values,
+        RecordActionContext $context,
+    ): RecordActionDescriptor {
         $label = self::text($context, 'conflict.label', 'Resolve the conflict');
         $found = $this->conflictOf($record, $context);
         if ($found === null) {
-            return new RecordActionDescriptor($label);
+            // Konflikt mezitím zmizel — dialog to řekne a nic neodešle.
+            return new RecordActionDescriptor($label, RecordActionDescriptor::PRIMARY, dialog: new RecordActionDialog(
+                $label,
+                intro: self::text($context, 'conflict.gone', 'The entry has no conflict of the key any more.'),
+                submitDisabled: true,
+            ));
         }
         [$conflict, $map] = $found;
         $conflicts = $this->conflicts($context);
@@ -66,29 +90,45 @@ class ResolveConflictAction extends ImportActionBase
 
         $options = [];
         if ($suggested !== null) {
-            $options[] = ['value' => self::RENAME, 'label' => self::text($context, 'conflict.rename', 'Convert under another key')];
+            $options[] = [
+                'value' => self::RENAME,
+                'label' => self::text($context, 'conflict.rename', 'Convert under another key'),
+                'description' => self::text($context, 'conflict.rename.hint', 'The record is created under a new key; the key {key} stays with the record that holds it.', ['key' => $key]),
+            ];
         }
         if ($merge !== null) {
-            $options[] = ['value' => self::MERGE, 'label' => self::text($context, 'conflict.merge', 'Merge with “{key}”', ['key' => $key])];
+            $options[] = [
+                'value' => self::MERGE,
+                'label' => self::text($context, 'conflict.merge', 'Merge with “{key}”', ['key' => $merge['label']]),
+                'description' => self::text($context, 'conflict.merge.hint', 'No new record is created — the old value is mapped to the record that holds the key.'),
+            ];
         }
-        $options[] = ['value' => self::SKIP, 'label' => self::text($context, 'skip.label', 'Do not convert')];
+        $options[] = [
+            'value' => self::SKIP,
+            'label' => self::text($context, 'skip.label', 'Do not convert'),
+            'description' => self::text($context, 'conflict.skip.hint', 'The old value is not converted to the data source.'),
+        ];
+
+        $chosen = $values[self::FIELD_RESOLUTION] ?? null;
+        $resolution = in_array($chosen, array_column($options, 'value'), true) ? (string) $chosen : $options[0]['value'];
 
         $fields = [
-            RecordActionField::notice('holder', $this->holderText($conflict, $map, $merge, $context)),
             RecordActionField::select(
                 self::FIELD_RESOLUTION,
-                self::text($context, 'conflict.resolution', 'Resolution'),
+                self::text($context, 'conflict.resolution', 'What to do with the entry'),
                 $options,
                 required: true,
-                default: $options[0]['value'],
-            )->segmented(),
+                default: $resolution,
+            )->radio(),
         ];
-        if ($suggested !== null) {
+        $newKey = null;
+        if ($resolution === self::RENAME) {
+            $typed = $values[self::FIELD_KEY] ?? null;
+            $newKey = is_string($typed) && trim($typed) !== '' ? trim($typed) : $suggested;
             $fields[] = RecordActionField::text(
                 self::FIELD_KEY,
                 self::text($context, 'conflict.newKey', 'New key'),
                 default: $suggested,
-                hint: self::text($context, 'conflict.newKey.hint', 'Used only with the resolution Convert under another key.'),
             );
         }
 
@@ -98,7 +138,13 @@ class ResolveConflictAction extends ImportActionBase
             dialog: new RecordActionDialog(
                 self::text($context, 'conflict.title', 'Resolve the conflict of the key {key}', ['key' => $key]),
                 $fields,
-                submitLabel: self::text($context, 'conflict.submit', 'Resolve'),
+                intro: $this->holderText($conflict, $map, $merge, $context),
+                submitLabel: match ($resolution) {
+                    self::RENAME => self::text($context, 'conflict.submit.rename', 'Convert under the key {key}', ['key' => (string) $newKey]),
+                    self::MERGE => self::text($context, 'conflict.submit.merge', 'Merge'),
+                    default => self::text($context, 'skip.label', 'Do not convert'),
+                },
+                side: $this->holderLink($conflict, $map, $merge, $context),
             ),
         );
     }
@@ -206,6 +252,36 @@ class ResolveConflictAction extends ImportActionBase
             return null;
         }
         return ['ref' => $ref, 'label' => $targets->labels($table, [$ref], $context->language)[$ref] ?? substr($ref, 1)];
+    }
+
+    /**
+     * Odkaz na záznam, který klíč drží — řádek tabulky, který otevře jeho
+     * náhled nad dialogem. Jen když záznam v cíli je a oblast mapy říká
+     * plánu, kterým viewerem se její cíl prohlíží (`preview.viewer`).
+     *
+     * @param array<string, mixed> $map
+     * @param array{ref: string, label: string}|null $merge
+     * @return list<array<string, mixed>>
+     */
+    private function holderLink(AreaDiffItem $conflict, array $map, ?array $merge, RecordActionContext $context): array
+    {
+        [$area] = $this->store($context)->areaOf((int) ($map['id'] ?? 0), $this->plan($context));
+        $viewer = $area?->preview?->viewer;
+        if ($merge === null || $conflict->targetId === null || $viewer === null) {
+            return [];
+        }
+        return [[
+            'type'    => 'table',
+            'columns' => [
+                ['id' => 'key', 'label' => self::text($context, 'conflict.holder.key', 'Key')],
+                ['id' => 'record', 'label' => self::text($context, 'conflict.holder.record', 'Record that holds it'), 'link' => true],
+            ],
+            'rows'    => [[
+                'key'     => (string) $conflict->key,
+                'record'  => $merge['label'],
+                '_action' => ['kind' => 'open_detail', 'target' => ['viewerId' => $viewer, 'recordId' => $conflict->targetId]],
+            ]],
+        ]];
     }
 
     /**

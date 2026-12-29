@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  LIVE_TYPING_DELAY, canSubmit, createLiveSequence, describeDelay, describesOnOpen, describeValues, groupedFields, mergeValues,
-  seenTypes, shownValue, shownValues,
+  DIALOG_WIDTH, DIALOG_WIDTH_WIDE, LIVE_TYPING_DELAY, canSubmit, createLiveSequence, describeDelay, describesOnOpen,
+  describeValues, dialogSize, groupedFields, mergeValues, seenTypes, shownValue, shownValues,
 } from '../../src/components/viewer/liveDialog.js';
+import { contentModalSize } from '../../src/components/ui/contentModalSize.js';
 import { clientErrors, requestBody } from '../../src/components/viewer/recordActionRequest.js';
 
 // Živý dialog (#225 D1) — tvar jako fixtura backendu: zapnuté Doklady vynutí
@@ -117,4 +118,29 @@ test('describesOnOpen: jen živý dialog se zástupným popisem', () => {
 test('groupedFields: nadpis jen u prvního pole skupiny', () => {
   const rows = groupedFields([...OPEN, { id: 'note', type: 'text', label: 'Poznámka' }]);
   assert.deepEqual(rows.map((row) => row.heading), ['Co převést', null, 'Období', null]);
+});
+
+// Průvodce (#225 D17): široký živý dialog má výšku obsahových modalů,
+// šířka mu zůstává — a nic jiného pevnou výšku nedostane.
+const LIMITS = { minWidth: '70rem', maxWidth: '120rem', maxHeight: '80rem' };
+
+test('dialogSize: široký živý dialog má pevnou výšku obsahového modalu', () => {
+  const big = contentModalSize(1920, 16, LIMITS);
+  assert.deepEqual(dialogSize({ wide: true, live: true }, big), {
+    fixed: true, width: DIALOG_WIDTH_WIDE, height: big.height, maxHeight: big.maxHeight,
+  });
+  // Užší okno: běžná výška obsahového modalu, strop výšky nechává na Modal.
+  const normal = contentModalSize(1000, 16, LIMITS);
+  assert.equal(normal.big, false);
+  assert.deepEqual(dialogSize({ wide: true, live: true }, normal), {
+    fixed: true, width: DIALOG_WIDTH_WIDE, height: normal.height, maxHeight: undefined,
+  });
+});
+
+test('dialogSize: ostatní dialogy mají výšku podle obsahu', () => {
+  const big = contentModalSize(1920, 16, LIMITS);
+  const free = { fixed: false, height: undefined, maxHeight: undefined };
+  assert.deepEqual(dialogSize({ wide: true, live: false }, big), { ...free, width: DIALOG_WIDTH_WIDE });
+  assert.deepEqual(dialogSize({ wide: false, live: true }, big), { ...free, width: DIALOG_WIDTH });
+  assert.deepEqual(dialogSize({ wide: false, live: false }, big), { ...free, width: DIALOG_WIDTH });
 });

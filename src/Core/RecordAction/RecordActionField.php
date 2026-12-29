@@ -43,6 +43,8 @@ final class RecordActionField
 
     /** `display` pole `select`: volby jako přepínač místo rozbalovací nabídky. */
     public const string DISPLAY_SEGMENTED = 'segmented';
+    /** Volby pod sebou, každá smí nést větu `description` (#225 D12). */
+    public const string DISPLAY_RADIO = 'radio';
 
     /** Kolik voleb se do přepínače vejde. */
     public const int MAX_SEGMENTS = 4;
@@ -58,7 +60,7 @@ final class RecordActionField
     public const string DATETIME_FORMAT = 'Y-m-d\TH:i';
 
     /**
-     * @param list<array{value: string|int, label: string}>|null $options nabídka pole `select`
+     * @param list<array{value: string|int, label: string, description?: string}>|null $options nabídka pole `select`
      */
     private function __construct(
         public readonly string $id,
@@ -175,9 +177,10 @@ final class RecordActionField
     }
 
     /**
-     * Výběr z pevné nabídky.
+     * Výběr z pevné nabídky. Volba smí nést nepovinnou větu `description`
+     * — co volba znamená; ukazuje ji jen podoba {@see radio()}.
      *
-     * @param list<array{value: string|int, label: string}> $options
+     * @param list<array{value: string|int, label: string, description?: string}> $options
      */
     public static function select(
         string $id,
@@ -204,7 +207,13 @@ final class RecordActionField
                 throw new \InvalidArgumentException("Record action field '{$id}': option '{$value}' is listed twice");
             }
             $seen[(string) $value] = true;
-            $checked[] = ['value' => $value, 'label' => $optionLabel];
+            $description = $option['description'] ?? null;
+            if ($description !== null && (!is_string($description) || trim($description) === '')) {
+                throw new \InvalidArgumentException(
+                    "Record action field '{$id}': options[{$idx}].description must be a non-empty string",
+                );
+            }
+            $checked[] = ['value' => $value, 'label' => $optionLabel] + ($description === null ? [] : ['description' => $description]);
         }
         if ($default !== null && !isset($seen[(string) $default])) {
             throw new \InvalidArgumentException("Record action field '{$id}': default is not one of the options");
@@ -353,6 +362,19 @@ final class RecordActionField
             );
         }
         return clone($this, ['display' => self::DISPLAY_SEGMENTED]);
+    }
+
+    /**
+     * Volby pole `select` pod sebou jako přepínací řádky — každá se svou
+     * větou `description`, má-li ji (#225 D12). Pro několik málo voleb,
+     * které potřebují vysvětlit; počet se neomezuje.
+     */
+    public function radio(): self
+    {
+        if ($this->type !== self::SELECT) {
+            throw new \InvalidArgumentException("Record action field '{$this->id}': only a select can be shown as radio rows");
+        }
+        return clone($this, ['display' => self::DISPLAY_RADIO]);
     }
 
     /** Nese pole hodnotu? `notice` ne. */

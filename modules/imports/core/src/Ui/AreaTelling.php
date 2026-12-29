@@ -33,6 +33,8 @@ final class AreaTelling
     public const string LABELS_CFG_ITEM = 'imports.core.viewerLabels';
     public const string AREAS_VIEWER = 'imports.core.areas';
     public const string ENTRIES_VIEWER = 'imports.core.mapEntries';
+    /** Záložka Plán převodu v detailu oblasti. */
+    public const string PLAN_TAB = 'plan';
     /** Viewer výsledků převodu po záznamech (Doklady převodu). */
     public const string RECORDS_VIEWER = 'imports.core.records';
     public const string AREA_MODES_CFG_ITEM = 'imports.core.areaModes';
@@ -97,6 +99,21 @@ final class AreaTelling
     }
 
     // ── Oblast ─────────────────────────────────────────────────────────────
+
+    /**
+     * Název řádku oblasti (#225 D16): oblast `settings` s jediným
+     * parametrem, který je rozhodnutý, říká rovnou jeho hodnotu („Druh
+     * osnovy: pro podnikatele“); jinak název oblasti z plánu.
+     */
+    public function areaTitle(AreaStatus $status): string
+    {
+        $parameters = $status->area->isSettings() ? $status->area->parameters : [];
+        $row = count($parameters) === 1 ? $status->settings?->diff?->row($parameters[0]) : null;
+        if ($row === null || !$row->isDecided()) {
+            return $status->area->name;
+        }
+        return $this->parameterName($row->key) . ': ' . $this->parameterValue($row->key, $row->current);
+    }
 
     /**
      * Počty oblasti jednou větou — k rozhodnutí, k zápisu, nálezy (plánu
@@ -448,9 +465,22 @@ final class AreaTelling
             'economy.fiscalYearStartMonth' => $this->text('param.economy.fiscalYearStartMonth', 'Fiscal year start month'),
             'economy.homeCurrency' => $this->text('param.economy.homeCurrency', 'Home currency'),
             'economy.vatAgenda' => $this->text('param.economy.vatAgenda', 'VAT agenda'),
-            'economy.accountChart' => $this->text('param.economy.accountChart', 'Account chart'),
+            'economy.accountChart' => $this->text('param.economy.accountChart', 'Chart kind'),
             'economy.accountChartSeed' => $this->text('param.economy.accountChartSeed', 'Seed the default chart'),
             default => $key,
+        };
+    }
+
+    /**
+     * Hodnota parametru slovy pro člověka — kde ji doplněk umí pojmenovat
+     * (druh osnovy), jinak jako v buňce plánu.
+     */
+    public function parameterValue(string $key, mixed $value): string
+    {
+        return match ($key . '=' . (is_string($value) ? $value : '')) {
+            'economy.accountChart=default' => $this->text('paramValue.economy.accountChart.default', 'for businesses'),
+            'economy.accountChart=npo' => $this->text('paramValue.economy.accountChart.npo', 'for non-profit organizations'),
+            default => $this->settingValue($value),
         };
     }
 

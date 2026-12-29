@@ -900,5 +900,85 @@
         "text": "last converted record {when}",
         "text:cs": "poslední převedený záznam {when}",
         "text:en": "last converted record {when}"
+    },
+    "changes.differ": {
+        "text": "{count, plural, one {# record differs} other {# records differ}} in: {columns}.",
+        "text:cs": "{count, plural, one {# záznam se liší} few {# záznamy se liší} other {# záznamů se liší}} ve sloupcích: {columns}.",
+        "text:en": "{count, plural, one {# record differs} other {# records differ}} in: {columns}."
+    },
+    "changes.add": {
+        "text": "{count, number} to add",
+        "text:cs": "přibude {count, number}",
+        "text:en": "{count, number} to add"
+    },
+    "changes.update": {
+        "text": "{count, number} to change",
+        "text:cs": "změní se {count, number}",
+        "text:en": "{count, number} to change"
+    },
+    "changes.archive": {
+        "text": "{count, number} to archive",
+        "text:cs": "do archivu {count, number}",
+        "text:en": "{count, number} to archive"
+    },
+    "changes.restore": {
+        "text": "{count, number} to restore",
+        "text:cs": "obnoví se {count, number}",
+        "text:en": "{count, number} to restore"
+    },
+    "changes.children": {
+        "text": "{count, number} dependent records to write",
+        "text:cs": "závislých záznamů k zápisu {count, number}",
+        "text:en": "{count, number} dependent records to write"
+    },
+    "changes.parameters": {
+        "text": "{count, number} parameters to set",
+        "text:cs": "parametrů k nastavení {count, number}",
+        "text:en": "{count, number} parameters to set"
+    },
+    "changes.moreColumns": {
+        "text": "{columns} and {count, number} more",
+        "text:cs": "{columns} a další ({count, number})",
+        "text:en": "{columns} and {count, number} more"
+    },
+    "action.showChanges": {
+        "text": "Show the differences",
+        "text:cs": "Ukázat rozdíly",
+        "text:en": "Show the differences"
+    },
+    "action.resolveConflicts": {
+        "text": "Resolve the conflict ({count, number})",
+        "text:cs": "Vyřešit konflikt ({count, number})",
+        "text:en": "Resolve the conflict ({count, number})"
+    },
+    "action.unlockAndDecide": {
+        "text": "Unlock and decide",
+        "text:cs": "Odemknout a rozhodnout",
+        "text:en": "Unlock and decide"
+    },
+    "badge.conflict": {
+        "text": "Conflict ({count, number})",
+        "text:cs": "Konflikt ({count, number})",
+        "text:en": "Conflict ({count, number})"
+    },
+    "badge.needsDeciding": {
+        "text": "Needs more decisions",
+        "text:cs": "Potřebuje dorozhodnout",
+        "text:en": "Needs more decisions"
+    },
+    "badge.added": {
+        "text": "New",
+        "text:cs": "Nové",
+        "text:en": "New"
+    },
+    "item.wasDone": {
+        "text": "Was done",
+        "text:cs": "Bylo hotovo",
+        "text:en": "Was done"
+    },
+    "itemAccounts.rowNote": {
+        "text": "Accounting items without an account: {count, number} — you can fill the account in later.",
+        "text:cs": "Účetních položek bez účtu je {count, number}, účet jim můžeš doplnit později.",
+        "text:en": "Accounting items without an account: {count, number} — you can fill the account in later."
     }
 }

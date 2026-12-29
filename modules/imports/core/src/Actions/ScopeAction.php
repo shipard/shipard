@@ -27,6 +27,7 @@ use Shipard\Module\Imports\Core\Connector\SourceFiscalYear;
 use Shipard\Module\Imports\Core\Maps\MapKeyCollision;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Raw\RawSnapshotUnavailable;
+use Shipard\Module\Imports\Core\Ui\AreaTelling;
 
 /**
  * Akce **Co chci převést** na zdroji převodu (#225 D1, D8) — průvodce
@@ -226,6 +227,8 @@ class ScopeAction extends ImportActionBase implements LiveRecordAction
                 array_map(static fn (string $mode): array => ['value' => $mode, 'label' => self::modeLabel($context, $mode)], $underlay['options']),
                 required: true,
                 default: $underlay['value'],
+                // Co volba znamená, říká oblast plánu (`modeHint`).
+                hint: $area->modeHint,
             )->inGroup($underlays)->segmented();
         }
 
@@ -314,7 +317,17 @@ class ScopeAction extends ImportActionBase implements LiveRecordAction
                     'step' => $plan->stepOf($area->id)?->name ?? '',
                 ])],
             };
-            $groups[$group][] = ['label' => $area->name, 'value' => $detail === null ? $reason : $reason . ', ' . $detail];
+            // Oblast s jediným parametrem (Druh osnovy) říká, o který parametr jde a že
+            // hodnotu zjistí převod sám (#225 D16) — důvod „potřebují ho Účty“ tu nic neříká.
+            $parameter = $area->isSettings() && count($area->parameters) === 1 ? $area->parameters[0] : null;
+            $groups[$group][] = [
+                'label' => $parameter === null ? $area->name : (new AreaTelling($context->config, $context->language))->parameterName($parameter),
+                'value' => match (true) {
+                    $parameter !== null && $mode === AreaMode::Source => self::text($context, 'scope.reason.found', 'found out from the old system'),
+                    $detail === null => $reason,
+                    default => $reason . ', ' . $detail,
+                },
+            ];
         }
         $titles = [
             'source' => self::text($context, 'scope.side.source', 'Converted from the old system'),

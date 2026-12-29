@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Shipard\Module\Imports\Core\Actions;
 
+use Shipard\Core\Feed\FeedTexts;
 use Shipard\Core\RecordAction\RecordActionContext;
 use Shipard\Core\RecordAction\RecordActionDescriptor;
 use Shipard\Core\RecordAction\RecordActionInput;
@@ -14,6 +15,8 @@ use Shipard\Module\Imports\Core\Areas\AreaRuleException;
 use Shipard\Module\Imports\Core\Areas\AreaRuleTexts;
 use Shipard\Module\Imports\Core\Areas\AreaStatus;
 use Shipard\Module\Imports\Core\Areas\ConvertTelling;
+use Shipard\Module\Imports\Core\Ui\ConversionPage;
+use Shipard\Module\Imports\Core\Ui\Page\AreaChanges;
 
 /**
  * Akce **Převést** / **Převést znovu** na oblasti převodu (#185 D68, D72,
@@ -39,13 +42,25 @@ class ConvertAreaAction extends PlanActionBase
     public function describe(string $table, array $record, RecordActionContext $context): RecordActionDescriptor
     {
         $area = $this->convertible($record, $context);
+        // Oblast, která už převedená byla: tlačítko i potvrzení říkají, co se změní (#225 D16).
+        $changes = $area !== null && AreaChanges::applies($area)
+            ? new AreaChanges(new FeedTexts($context->config, ConversionPage::TEXTS_ITEM, $context->language), $this->targets($context)->tables())
+            : null;
         return new RecordActionDescriptor(
-            $area?->convertedAt() === null
-                ? self::text($context, 'convert.label', 'Convert')
-                : self::text($context, 'convert.labelAgain', 'Convert again'),
+            match (true) {
+                $changes !== null => self::text($context, 'convert.labelChanges', 'Convert the changes ({count})', ['count' => $changes->count($area)]),
+                $area?->convertedAt() === null => self::text($context, 'convert.label', 'Convert'),
+                default => self::text($context, 'convert.labelAgain', 'Convert again'),
+            },
             RecordActionDescriptor::PRIMARY,
             confirm: match (true) {
                 $area === null => null,
+                $changes !== null => self::text(
+                    $context,
+                    'convert.confirmChanges',
+                    'The data source will be changed. {changes} Continue?',
+                    ['changes' => (string) $changes->sentence($area)],
+                ),
                 $area->area->isRecords() => self::text(
                     $context,
                     'records.convert.confirm',

@@ -973,6 +973,28 @@ class ConversionPlanTest extends TestCase
     }
 
     /** Návrh podle sloupce (#225 D18): tvar pravidla, sloupce proti tabulce a skutečný plán. */
+    /** #225 D16: co volba způsobu oblasti znamená, říká plán větou pro průvodce. */
+    public function testModeHintIsReadAsANonEmptySentence(): void
+    {
+        $planOf = static fn (mixed $hint): ConversionPlan => ConversionPlan::fromArray(['steps' => [
+            self::step('chart', [], [self::area('centers', 'economy_codebooks_cost_centers', ['modeHint' => $hint])]),
+        ]]);
+
+        $this->assertNull(ConversionPlan::fromArray(['steps' => [self::step('chart', [], [self::area('centers')])]])->area('centers')?->modeHint);
+        $plan = $planOf(' Defaults = four kinds. ');
+        $this->assertSame('Defaults = four kinds.', $plan->area('centers')?->modeHint);
+        $this->assertSame('Defaults = four kinds.', $plan->visibleFor([])->area('centers')?->modeHint);
+
+        foreach (['', '  ', 5, ['text']] as $invalid) {
+            try {
+                $planOf($invalid);
+                $this->fail('Neplatná nápověda způsobu měla být odmítnuta.');
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString("'modeHint' must be a non-empty string", $e->getMessage());
+            }
+        }
+    }
+
     public function testProposeByColumnIsReadAndItsColumnsMustExist(): void
     {
         $planOf = static fn (array $area): ConversionPlan => ConversionPlan::fromArray(['steps' => [self::step('chart', [], [$area])]]);

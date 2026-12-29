@@ -16,6 +16,7 @@ use Shipard\Module\Imports\Core\Areas\StepState;
 use Shipard\Module\Imports\Core\Jobs\Job;
 use Shipard\Module\Imports\Core\Overview\AreaAdvice;
 use Shipard\Module\Imports\Core\Ui\Page\PageActions;
+use Shipard\Module\Imports\Core\Ui\Page\AreaChanges;
 use Shipard\Module\Imports\Core\Ui\Page\StepCards;
 
 /**
@@ -187,6 +188,74 @@ class StepCardsTest extends TestCase
         $this->assertNull(self::cards()->meta($undecided));
         $proposed = PageFixture::area('centers', AreaState::Undecided, AreaMode::Undecided, row: ['id' => 7, 'proposed_mode' => 'source']);
         $this->assertSame('the source proposes: From the source', self::cards()->meta($proposed));
+    }
+
+    /** #225 D16: oblast s jediným rozhodnutým parametrem říká v názvu jeho hodnotu. */
+    public function testSettingsAreaWithOneParameterNamesItsValue(): void
+    {
+        $decided = PageFixture::area('chartParameters', AreaState::Done, settings: true, parameters: ['economy.accountChart' => 'default']);
+        $this->assertSame('Chart kind: for businesses', self::cards()->item($decided, null, null, [], [])->title);
+
+        $undecided = PageFixture::area('chartParameters', AreaState::ToConvert, settings: true, parameters: ['economy.accountChart' => null]);
+        $this->assertSame('ChartParameters', self::cards()->item($undecided, null, null, [], [])->title);
+
+        $more = PageFixture::area('parameters', AreaState::Done, settings: true, parameters: ['economy.accountChart' => 'npo', 'economy.homeCurrency' => 'CZK']);
+        $this->assertSame('Parameters', self::cards()->item($more, null, null, [], [])->title);
+    }
+
+    /** #225 D16: co Převést změní, říká řádek větou — počty „k zápisu“ ji neopakují. */
+    public function testConvertedAreaSaysWhatConvertWillChange(): void
+    {
+        $changes = new AreaChanges(PageFixture::texts(), []);
+        $row = ['id' => 7, 'converted_at' => '2026-11-03 09:30:00'];
+
+        $differs = PageFixture::area('centers', AreaState::ToConvert, groups: ['update' => 11, 'unchanged' => 3], row: $row, changed: ['phone']);
+        $this->assertTrue(AreaChanges::applies($differs));
+        $this->assertSame(11, $changes->count($differs));
+        $this->assertSame('11 records differ in: phone.', $changes->sentence($differs));
+        $this->assertSame(
+            'From the source · converted 2026-11-03 09:30 · 11 records differ in: phone.',
+            self::cards()->meta($differs, null, $changes->sentence($differs)),
+        );
+
+        $mixed = PageFixture::area('centers', AreaState::ToConvert, groups: ['create' => 5, 'update' => 2], row: $row, changed: ['name']);
+        $this->assertSame(7, $changes->count($mixed));
+        $this->assertSame('5 to add, 2 to change.', $changes->sentence($mixed));
+
+        // S rozhodováním zůstávají i počty; první převod větu nemá.
+        $pending = PageFixture::area('centers', AreaState::ToDecide, groups: ['toDecide' => 1, 'update' => 2], row: $row, changed: ['name']);
+        $this->assertSame(
+            'From the source · To decide: 1 • to write: 2 • findings: 0 · converted 2026-11-03 09:30 · 2 records differ in: name.',
+            self::cards()->meta($pending, null, $changes->sentence($pending)),
+        );
+        $first = PageFixture::area('centers', AreaState::ToConvert, groups: ['create' => 2], row: ['id' => 7]);
+        $this->assertFalse(AreaChanges::applies($first));
+        $this->assertNull($changes->sentence($first));
+
+        // Víc sloupců, než věta vyjmenuje, zastoupí počet.
+        $wide = PageFixture::area('centers', AreaState::ToConvert, groups: ['update' => 1], row: $row, changed: ['a', 'b', 'c', 'd', 'e', 'f']);
+        $this->assertSame('1 record differs in: a, b, c, d and 2 more.', $changes->sentence($wide));
+    }
+
+    /** #225 D12, D16: konflikt s počtem, „Nové“ a hotová oblast, která potřebuje dorozhodnout. */
+    public function testBadgesSayConflictsNewAreasAndDoneAreasToDecideAgain(): void
+    {
+        $conflict = PageFixture::area('centers', AreaState::Conflict, groups: ['conflict' => 2, 'unchanged' => 4]);
+        $this->assertSame(['Conflict (2)'], array_column(self::cards()->item($conflict, null, null, [], [])->badges, 'label'));
+
+        $added = PageFixture::area('centers', AreaState::ToDecide, groups: ['toDecide' => 3]);
+        $this->assertSame(['To decide', 'New'], array_column(self::cards()->item($added, null, null, [], [], added: true)->badges, 'label'));
+        // Hotová oblast „Nové“ nenese, i kdyby ji evidence ještě jmenovala.
+        $done = PageFixture::area('centers', AreaState::Done);
+        $this->assertSame(['Done'], array_column(self::cards()->item($done, null, null, [], [], added: true)->badges, 'label'));
+
+        $reopen = PageFixture::area('centers', AreaState::Done, groups: ['toDecide' => 2, 'unchanged' => 4]);
+        $item = self::cards()->item($reopen, null, null, [], []);
+        $this->assertSame([['label' => 'Needs more decisions', 'style' => 'warning']], $item->badges);
+        $this->assertStringStartsWith('Was done · From the source', (string) $item->meta);
+
+        // Věta navíc (účetní položky bez účtu) jde na konec řádku.
+        $this->assertStringEndsWith(' · Note.', (string) self::cards()->item($done, null, null, [], [], note: 'Note.')->meta);
     }
 
     public function testRecordsAreaIsAdvisedByItsResults(): void

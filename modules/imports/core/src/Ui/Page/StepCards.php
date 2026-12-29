@@ -156,20 +156,32 @@ final class StepCards
      * @param Job|null $job běžící úloha převodu záznamů této oblasti — řádek
      *        pod názvem ukáže její průběh (akci oblast po tu dobu nemá)
      * @param array<string, mixed>|null $besides vedlejší tlačítko vedle hlavní akce (#225 D11)
+     * @param string|null $changes co Převést změní u oblasti, která už převedená byla ({@see AreaChanges})
+     * @param bool $added oblast přibyla změnou výběru a ještě není hotová (`scope_added`) — štítek „Nové“
+     * @param string|null $note věta navíc na konec řádku pod názvem
      */
-    public function item(AreaStatus $area, ?array $link, ?array $action, array $menu, array $preview, ?Job $job = null, ?array $besides = null): PageItem
-    {
+    public function item(
+        AreaStatus $area,
+        ?array $link,
+        ?array $action,
+        array $menu,
+        array $preview,
+        ?Job $job = null,
+        ?array $besides = null,
+        ?string $changes = null,
+        bool $added = false,
+        ?string $note = null,
+    ): PageItem {
         $badges = [$this->areaBadge($area)];
-        $newValues = $this->telling->newValues($area);
-        if ($newValues !== null) {
-            $badges[] = ['label' => $newValues, 'style' => 'warning'];
+        if ($added && $area->state !== AreaState::Done) {
+            $badges[] = ['label' => $this->texts->t('badge.added', 'New'), 'style' => 'primary'];
         }
 
         return new PageItem(
             id: $area->area->id,
-            title: $area->area->name,
+            title: $this->telling->areaTitle($area),
             link: $link,
-            meta: $this->meta($area, $job),
+            meta: $this->meta($area, $job, $changes, $note),
             badges: $badges,
             action: $action,
             actions: $menu,
@@ -180,12 +192,20 @@ final class StepCards
 
     /**
      * Řádek pod názvem oblasti: průběh běžící úlohy převodu záznamů,
-     * způsob, u nerozhodnuté oblasti návrh zdroje, počty a čas posledního
-     * Převést.
+     * u hotové oblasti, která potřebuje dorozhodnout, „Bylo hotovo“,
+     * způsob, u nerozhodnuté oblasti návrh zdroje, počty, čas posledního
+     * Převést a co Převést změní (#225 D16). Věta o změnách zastoupí počty,
+     * když kromě zápisů nic nezbývá.
+     *
+     * @param string|null $changes věta z {@see AreaChanges}
+     * @param string|null $note věta navíc na konec
      */
-    public function meta(AreaStatus $area, ?Job $job = null): ?string
+    public function meta(AreaStatus $area, ?Job $job = null, ?string $changes = null, ?string $note = null): ?string
     {
         $parts = $job === null ? [] : [$this->jobProgress($job)];
+        if ($area->hasNewValues()) {
+            $parts[] = $this->texts->t('item.wasDone', 'Was done');
+        }
         // Nerozhodnutý způsob říká už štítek stavu — řádek ho neopakuje.
         if ($area->mode !== AreaMode::Undecided) {
             $parts[] = $this->telling->enumLabel(AreaTelling::AREA_MODES_CFG_ITEM, $area->mode->value);
@@ -195,12 +215,19 @@ final class StepCards
                 'mode' => $this->telling->enumLabel(AreaTelling::AREA_MODES_CFG_ITEM, $area->proposedMode()->value),
             ]);
         }
-        $parts[] = (string) $this->telling->areaCounts($area);
+        // Počty „k zápisu“ říká věta o změnách líp — zůstávají, jen když je i co rozhodnout nebo vyřešit.
+        $onlyWrites = $changes !== null && $area->toDecide() + $area->mapPending === 0
+            && $area->findings() + count($area->convertFindings()) === 0;
+        if (!$onlyWrites) {
+            $parts[] = (string) $this->telling->areaCounts($area);
+        }
         $parts[] = (string) $this->telling->notWaitedFor($area);
         $converted = $this->telling->dateTime($area->convertedAt());
         if ($converted !== null && $converted !== '') {
             $parts[] = $this->texts->t('item.converted', 'converted {when}', ['when' => $converted]);
         }
+        $parts[] = (string) $changes;
+        $parts[] = (string) $note;
         $parts = array_values(array_filter($parts, static fn (string $part): bool => $part !== ''));
         return $parts === [] ? null : implode(' · ', $parts);
     }
@@ -232,6 +259,17 @@ final class StepCards
     /** @return array{label: string, style: string} */
     private function areaBadge(AreaStatus $area): array
     {
+        // Hotová oblast, které přibyly hodnoty k rozhodnutí (#225 D16) — místo „Hotovo“.
+        if ($area->hasNewValues()) {
+            return ['label' => $this->texts->t('badge.needsDeciding', 'Needs more decisions'), 'style' => 'warning'];
+        }
+        // Konflikty, které Převést nezmění, s počtem (#225 D12).
+        if ($area->state === AreaState::Conflict) {
+            return [
+                'label' => $this->texts->t('badge.conflict', 'Conflict ({count, number})', ['count' => $area->conflictsToResolve()]),
+                'style' => $this->telling->enumStyle(AreaTelling::AREA_STATES_CFG_ITEM, $area->state->value),
+            ];
+        }
         return [
             'label' => $this->telling->enumLabel(AreaTelling::AREA_STATES_CFG_ITEM, $area->state->value),
             // Hotová oblast k převedení a data z jiného způsobu varují jako v seznamu oblastí.

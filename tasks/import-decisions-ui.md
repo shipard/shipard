@@ -1,6 +1,6 @@
 # Task: Převod — rozhodování se záložkami a srozumitelnější Převod dat (#225 D10, D11, D13, D16–D18)
 
-**Stav:** částečně — kroky 1–6 z 8 hotové 2026-12-29 (U1 záložky vieweru nad seznamem s počty, U8 psaní do výběru v buňce, U2 položky map se záložkami, U3 Schválit návrhy, U4 upozornění na sloučené účty, U5 návrh druhu položky podle typu), kroky 7–8 zbývají; staví na `tasks/import-scope-fixes.md`
+**Stav:** částečně — kroky 1–7 z 8 hotové 2026-12-29 (U1 záložky vieweru nad seznamem s počty, U8 psaní do výběru v buňce, U2 položky map se záložkami, U3 Schválit návrhy, U4 upozornění na sloučené účty, U5 návrh druhu položky podle typu, U6 + U6a + U7 Převod dat říká, co se změní), krok 8 (dokumentace a nápověda) zbývá; staví na `tasks/import-scope-fixes.md`
 
 **Issue:** #225 (D10, D11, D13, D16–D18), #185 (D91, D97, D98), #153
 
@@ -405,3 +405,53 @@ dává `ProposalRules` jako `sameType`.
 - Testy pravidla jsou v `ItemsAreaTest` (ne v `MapRefreshTest`): potřebují
   typy položek zdroje. Sdílený zdroj dat má vlastní systémové druhy — test
   je po dobu běhu odloží do archivu a vrátí.
+
+**Krok 7 (U6, U6a, U7), 2026-12-29.** Co Převést změní u oblasti, která už
+převedená byla, říká jen `Ui\Page\AreaChanges` (věta, počet do tlačítka,
+`applies()`): řádek stránky, popisek „Převést změny (N)“ i potvrzení akce
+Převést čtou tutéž větu. Jmenují se sloupce (nejvýš čtyři, zbytek počtem),
+nikdy hodnoty. Věta zastoupí v řádku počty „k zápisu“, když kromě zápisů
+nic nezbývá. Texty řádku jsou v `AreaTelling::areaTitle()` (oblast
+`settings` s jediným rozhodnutým parametrem — název oblasti v plánu zůstává
+„Parametry osnovy“, parametr se jmenuje „Druh osnovy“ a hodnotu slovy dává
+`parameterValue()`), štítky ve `StepCards` a tlačítka v `PageActions`
+(`resolveConflicts()`, `showChanges()`, `reopen()`).
+
+Nové mechanismy jádra:
+
+- **`select` jako řádky voleb** — `RecordActionField::radio()`
+  (`display: "radio"`) a nepovinný `description` volby; frontend je kreslí
+  sdílenou `ui/OptionRow.svelte`.
+- **Pevná výška širokého živého dialogu** — čistá `dialogSize()`
+  v `viewer/liveDialog.js` bere výšku z `contentModalSize()`; pole a obsah
+  vedle polí rolují každý zvlášť, na telefonu beze změny.
+- **Náhled záznamu z obsahu dialogu** — řádek bloku `table` v obsahu akce
+  smí nést `_action` druhu `open_detail`; jiný druh odmítne
+  `RecordActionContent::assert()`. Dialog ho otevře jen ke čtení nad sebou
+  (`RecordActionDialog` prop `onPeek`, zapojuje `ActionHost`), rozepsané
+  hodnoty zůstávají. Zadání chtělo odkaz na držitele kódu v úvodu — úvod je
+  prostý text, odkaz je proto v tabulce pod poli.
+- **Akce řádku v gridu** — řádek gridu smí nést `rowAction` (dosud jen
+  strom); tlačítko je na konci poslední buňky a provede ho sdílený spouštěč
+  akcí. Akci záznamu s živým dialogem staví
+  `TableViewer::rowRecordAction()` se zástupným popisem (`deferred`), takže
+  seznam akci nepopisuje řádek po řádku a záložka Konflikty čte plán mapy
+  dál jednou na požadavek.
+- **`modeHint` oblasti plánu** — věta, co volba způsobu znamená; průvodce ji
+  píše pod volbu podkladu (Druhy položek). `scope.description` zůstává jen
+  volbám a doplňkům.
+
+`ResolveConflictAction` je živý dialog: volby řádky s větou, Nový kód jen
+u přejmenování, tlačítko „Převést pod kódem …“ / „Sloučit“ / „Nepřevádět“,
+texty říkají „kód“. Odkaz na držitele je jen u oblasti, jejíž náhled v plánu
+jmenuje viewer (`preview.viewer`). Jediný konflikt oblasti otevírá tlačítko
+stránky rovnou jeho řešením (`ConversionPage::singleConflict()`), víc
+konfliktů vede na záložku Konflikty.
+
+Odchylky: **„Odemknout a rozhodnout“ po odemčení seznam neotevře** — jádro
+neumí po akci záznamu navigovat; řádek se po odemčení načte znovu a hlavní
+tlačítko pak vede na položky. Štítek „nové hodnoty: N“ u hotové oblasti
+nahradil „Potřebuje dorozhodnout“. Tlačítko konfliktu má jednotné číslo
+i pro víc konfliktů („Vyřešit konflikt (3)“) — test katalogů nedovolí text
+ve větvi plurálu bez `#` na začátku. Text parametru `economy.accountChart`
+je „Druh osnovy“ (dřív „Účtová osnova“).

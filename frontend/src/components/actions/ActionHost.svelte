@@ -139,20 +139,21 @@
   }
 </script>
 
-<ViewerDetailModal
-  open={detailModal !== null}
-  viewerId={detailModal?.viewerId ?? ''}
-  recordId={detailModal?.recordId ?? null}
-  tabId={detailModal?.tabId ?? null}
-  onClose={() => { detailModal = null; }}
-/>
-
 <RecordActionDialog
   open={dialog !== null}
   action={dialog?.action ?? null}
   onDone={(data) => handleDone(data, dialog?.action ?? null)}
   onFailed={handleFailed}
   onClose={() => { dialog = null; }}
+  onPeek={(linked) => openDetail(linked.target)}
+/>
+<!-- Náhled záznamu za dialogem akce: otevírá se i z jeho obsahu, nad ním. -->
+<ViewerDetailModal
+  open={detailModal !== null}
+  viewerId={detailModal?.viewerId ?? ''}
+  recordId={detailModal?.recordId ?? null}
+  tabId={detailModal?.tabId ?? null}
+  onClose={() => { detailModal = null; }}
 />
 <ConfirmDialog
   open={pendingConfirm !== null}

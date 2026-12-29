@@ -127,7 +127,7 @@ final class PageActions
         return self::primary(match (true) {
             $advice === AreaAdvice::ResolveRecords => $this->telling->recordFindingsAction($area) ?? $this->openArea($area),
             $advice === AreaAdvice::TargetMissing => $this->telling->targetMissingEntriesAction($area) ?? $this->openArea($area),
-            $advice === AreaAdvice::ResolveConflicts => $this->telling->conflictEntriesAction($area) ?? $this->openArea($area),
+            $advice === AreaAdvice::ResolveConflicts => $this->resolveConflicts($area) ?? $this->openArea($area),
             // Položky bez návrhu (#225 D11): záložka „K výběru“.
             $advice === AreaAdvice::Choose => $this->telling->chooseTargetsAction($area) ?? $this->openArea($area),
             $id === null => $this->telling->decideEntriesAction($area) ?? $this->openArea($area),
@@ -146,6 +146,10 @@ final class PageActions
      */
     public function besides(?AreaAdvice $advice, AreaStatus $area, array $areaActions): ?array
     {
+        // Vedle „Převést změny“ jde rozdíly nejdřív ukázat (#225 D16).
+        if ($advice === AreaAdvice::Convert && AreaChanges::applies($area)) {
+            return $this->showChanges($area);
+        }
         $besides = $advice?->besides($area->state);
         $action = $besides === null ? null : self::find($areaActions, (string) $besides->action());
         if ($action === null) {
@@ -154,6 +158,65 @@ final class PageActions
         return self::plain($besides === AreaAdvice::Lock
             ? ['label' => $this->texts->t('action.lockWithout', 'Done even without them')] + $action
             : $action);
+    }
+
+    /**
+     * **Vyřešit konflikt (N)** (#225 D12): položky mapy oblasti na záložce
+     * Konflikty. Jediný konflikt otevírá stránka rovnou jeho akcí
+     * ({@see \Shipard\Module\Imports\Core\Ui\ConversionPage}).
+     *
+     * @return array<string, mixed>|null
+     */
+    public function resolveConflicts(AreaStatus $area): ?array
+    {
+        $action = $this->telling->conflictEntriesAction($area);
+        return $action === null ? null : ['label' => $this->resolveConflictsLabel($area)] + $action;
+    }
+
+    /** Popisek tlačítka, které vede na konflikty oblasti. */
+    public function resolveConflictsLabel(AreaStatus $area): string
+    {
+        return $this->texts->t(
+            'action.resolveConflicts',
+            'Resolve the conflict ({count, number})',
+            ['count' => $area->conflictsToResolve()],
+        );
+    }
+
+    /**
+     * **Ukázat rozdíly** (#225 D16): plán převodu oblasti v náhledu jejího
+     * detailu — co přesně „Převést změny“ zapíše.
+     *
+     * @return array<string, mixed>|null oblast bez řádku evidence detail nemá
+     */
+    public function showChanges(AreaStatus $area): ?array
+    {
+        if (!isset($area->row['id'])) {
+            return null;
+        }
+        return [
+            'id'      => 'showChanges',
+            'label'   => $this->texts->t('action.showChanges', 'Show the differences'),
+            'kind'    => 'open_detail',
+            'variant' => 'secondary',
+            'target'  => ['viewerId' => AreaTelling::AREAS_VIEWER, 'recordId' => (int) $area->row['id'], 'tabId' => AreaTelling::PLAN_TAB],
+        ];
+    }
+
+    /**
+     * **Odemknout a rozhodnout** (#225 D16): hotová oblast, které přibyly
+     * hodnoty k rozhodnutí — odemčení i s hotovými oblastmi navazujících
+     * kroků (akce Odemknout), po něm řádek nabídne seznam položek.
+     *
+     * @param list<array<string, mixed>> $areaActions akce záznamu oblasti dostupné uživateli
+     * @return array<string, mixed>|null
+     */
+    public function reopen(AreaStatus $area, array $areaActions): ?array
+    {
+        $unlock = $area->hasNewValues() ? self::find($areaActions, AreaAdvice::ACTION_UNLOCK) : null;
+        return $unlock === null
+            ? null
+            : self::primary(['label' => $this->texts->t('action.unlockAndDecide', 'Unlock and decide')] + $unlock);
     }
 
     /**

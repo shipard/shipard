@@ -133,6 +133,7 @@ final readonly class ConversionPlan
                 renameKey: ($area['renameKey'] ?? true) !== false,
                 entryColumns: EntryColumns::fromArray($area['entryColumns'] ?? null, $areaId),
                 warnMerge: MergeWarning::fromArray($area['warnMerge'] ?? null, $areaId),
+                modeHint: self::modeHint($area['modeHint'] ?? null, $areaId),
             );
         }
         return new PlanStep(
@@ -535,6 +536,18 @@ final readonly class ConversionPlan
             throw new \InvalidArgumentException("Conversion plan: decisions of the area '{$areaId}' must be a non-empty string");
         }
         return $value;
+    }
+
+    /** Věta k volbě způsobu oblasti (`modeHint`) — neprázdný text, nebo nic. */
+    private static function modeHint(mixed $value, string $areaId): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+        if (!is_string($value) || trim($value) === '') {
+            throw new \InvalidArgumentException("Conversion plan: area '{$areaId}': 'modeHint' must be a non-empty string");
+        }
+        return trim($value);
     }
 
     private static function name(mixed $value, string $id): string

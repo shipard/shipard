@@ -13,6 +13,7 @@ use Shipard\Module\Imports\Core\Maps\FilledInProposals;
 use Shipard\Module\Imports\Core\Maps\KeyConflicts;
 use Shipard\Module\Imports\Core\Areas\AreaDiffItem;
 use Shipard\Module\Imports\Core\Actions\ChooseTargetAction;
+use Shipard\Module\Imports\Core\Actions\ResolveConflictAction;
 use Shipard\Module\Imports\Core\Areas\AreaMode;
 use Shipard\Module\Imports\Core\Areas\AreaStore;
 use Shipard\Module\Imports\Core\Areas\ConvertTelling;
@@ -530,6 +531,8 @@ class MapEntriesViewer extends ImportsViewerBase
         return [
             'id'         => (int) $rowData['id'],
             'stateStyle' => $this->enumStyle(self::STATES, (string) $rowData['state']),
+            // Konflikt kódu se řeší rovnou z řádku (#225 D12) — bez otevření položky.
+            'rowAction'  => $this->resolveConflictAction($rowData),
             'cells'      => [
                 'source'  => $source,
                 'map'     => $this->mapName((string) $rowData['source_kind'], (string) $rowData['map_id']),
@@ -583,6 +586,30 @@ class MapEntriesViewer extends ImportsViewerBase
             $id,
             $id === null ? null : ['primary' => (string) ($row['target_label'] ?? $ref)],
             $placeholder,
+        );
+    }
+
+    /**
+     * Akce **Vyřešit konflikt** na řádku položky, které plán hlásí konflikt
+     * kódu; `null` = položka konflikt nemá, její mapu nejde měnit, nebo
+     * akci uživatel dostat nesmí.
+     *
+     * @param array<string, mixed> $row
+     * @return array<string, mixed>|null
+     */
+    private function resolveConflictAction(array $row): ?array
+    {
+        $conflict = $row['conflict'] ?? null;
+        if (!$conflict instanceof AreaDiffItem
+            || $conflict->reason !== AreaDiffItem::REASON_KEY_TAKEN
+            || $this->readOnlyReason((int) $row['map']) !== null
+        ) {
+            return null;
+        }
+        return $this->rowRecordAction(
+            (int) $row['id'],
+            ResolveConflictAction::ID,
+            $this->text('action.resolveConflict', 'Resolve'),
         );
     }
 

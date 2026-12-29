@@ -279,6 +279,35 @@ class PageActionsTest extends TestCase
         $this->assertSame('Decide (12)', $link($status(12, choice: null))['label']);
     }
 
+    /** #225 D12, D16: konflikty s počtem, rozdíly před „Převést změny“ a odemčení hotové oblasti k dorozhodnutí. */
+    public function testConflictsChangesAndReopeningHaveTheirButtons(): void
+    {
+        $actions = self::actions();
+
+        $conflict = PageFixture::area('centers', AreaState::Conflict, groups: ['conflict' => 2], row: ['id' => 7]);
+        $resolve = $actions->forAdvice(AreaAdvice::ResolveConflicts, $conflict, []);
+        $this->assertSame(['conflictEntries', 'Resolve the conflict (2)', 'primary'], [$resolve['id'], $resolve['label'], $resolve['variant']]);
+        $this->assertSame('conflicts', $resolve['target']['tab']);
+
+        // Oblast, kterou Převést už jednou zapsal: vedle „Převést změny“ jdou rozdíly ukázat.
+        $changed = PageFixture::area('centers', AreaState::ToConvert, groups: ['update' => 2], row: ['id' => 7, 'converted_at' => '2026-11-03 09:30:00'], changed: ['name']);
+        $show = $actions->besides(AreaAdvice::Convert, $changed, self::areaActions());
+        $this->assertSame(
+            ['showChanges', 'Show the differences', 'open_detail', ['viewerId' => 'imports.core.areas', 'recordId' => 7, 'tabId' => 'plan']],
+            [$show['id'], $show['label'], $show['kind'], $show['target']],
+        );
+        $first = PageFixture::area('centers', AreaState::ToConvert, groups: ['create' => 2], row: ['id' => 7]);
+        $this->assertNull($actions->besides(AreaAdvice::Convert, $first, self::areaActions()));
+
+        // Hotová oblast s novými hodnotami: Odemknout pod jménem, které říká proč.
+        $unlock = [PageFixture::recordAction(AreaAdvice::ACTION_UNLOCK, 'Unlock')];
+        $reopen = PageFixture::area('centers', AreaState::Done, groups: ['toDecide' => 2], row: ['id' => 7]);
+        $button = $actions->reopen($reopen, $unlock);
+        $this->assertSame([AreaAdvice::ACTION_UNLOCK, 'Unlock and decide', 'primary'], [$button['id'], $button['label'], $button['variant']]);
+        $this->assertNull($actions->reopen(PageFixture::area('centers', AreaState::Done, row: ['id' => 7]), $unlock));
+        $this->assertNull($actions->reopen($reopen, []));
+    }
+
     public function testAreaMenuHoldsTheOtherActionsOnce(): void
     {
         $actions = self::actions();

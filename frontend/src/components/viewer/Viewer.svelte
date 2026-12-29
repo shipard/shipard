@@ -702,15 +702,18 @@
     expandTreeNodes([...ancestorIds(rows, parentId), parentId]);
   }
 
-  // Akce řádku stromu („+“) — stejný formát jako akce detailu, ale nezávisí
-  // na výběru: řádek akce vybraný být nemusí a výběr se nemění.
-  function handleRowAction(row) {
+  // Akce řádku stromu („+“) a gridu (tlačítko na konci řádku) — stejný
+  // formát jako akce detailu, ale nezávisí na výběru: řádek akce vybraný
+  // být nemusí a výběr se nemění. Co není formulář, provede sdílený
+  // spouštěč akcí (akce záznamu s dialogem, navigace).
+  async function handleRowAction(row) {
     const action = row?.rowAction;
     if (!action) return;
     if (action.kind === 'open_form') {
       openFormFromAction(action);
       return;
     }
+    if (await actionHost?.run(action)) return;
     console.warn('Unknown row action', action);
   }
 
@@ -1767,6 +1770,7 @@
           onRowDblClick={handleRowDblClick}
           onLoadMore={handleGridLoadMore}
           onChoiceDone={handleChoiceDone}
+          onRowAction={handleRowAction}
         />
       {:else if isTree}
         {#if treeTooMany}

@@ -1629,17 +1629,29 @@ class ItemsAreaTest extends ImportMapsTestCase
      */
     private function conflictDialog(string $key): array
     {
-        $told = ['options' => [], 'key' => null, 'holder' => ''];
-        $fields = $this->conflictAction()->describe(MapStore::ENTRIES, $this->entries(self::AREA)[$key], $this->entryContext())->toArray()['dialog']['fields'];
-        foreach ($fields as $field) {
+        $dialog = $this->liveConflictDialog($key);
+        $told = ['options' => [], 'key' => null, 'holder' => (string) $dialog['intro']];
+        foreach ($dialog['fields'] as $field) {
             match ((string) $field['id']) {
                 ResolveConflictAction::FIELD_RESOLUTION => $told['options'] = array_map(static fn (array $option): string => (string) $option['value'], $field['options']),
                 ResolveConflictAction::FIELD_KEY => $told['key'] = (string) $field['default'],
-                'holder' => $told['holder'] = (string) $field['text'],
                 default => null,
             };
         }
         return $told;
+    }
+
+    /**
+     * Živý dialog akce Vyřešit konflikt pro rozepsané hodnoty.
+     *
+     * @param array<string, string|int|float|bool|null> $values
+     * @return array<string, mixed>
+     */
+    private function liveConflictDialog(string $key, array $values = []): array
+    {
+        return $this->conflictAction()
+            ->describeFor(MapStore::ENTRIES, $this->entries(self::AREA)[$key], $values, $this->entryContext())
+            ->toArray(true)['dialog'];
     }
 
     /**
@@ -1696,12 +1708,28 @@ class ItemsAreaTest extends ImportMapsTestCase
         $this->assertNotContains('I6', $this->conflictEntries('0'));
         // Stránka: oblast je v konfliktu a hlavní akce ukáže položky, kterých se týká.
         $item = $this->pageItems('items', $this->connectors(), $this->fills())[self::AREA];
-        $this->assertSame([['label' => 'Konflikt', 'style' => 'cancelled']], $item['badges']);
-        $this->assertSame(['conflictEntries', 'primary', 'Konflikty (1)'], [$item['action']['id'], $item['action']['variant'], $item['action']['label']]);
+        $this->assertSame([['label' => 'Konflikt (1)', 'style' => 'cancelled']], $item['badges']);
+        // Jediný konflikt otevírá tlačítko rovnou jeho řešením — akcí té položky mapy (#225 D12).
         $this->assertSame(
-            ['viewerId' => 'imports.core.mapEntries', 'filters' => ['map' => (string) (int) $this->map(self::AREA)['id']], 'tab' => 'conflicts'],
-            $item['action']['target'],
+            [ResolveConflictAction::ID, 'primary', 'Vyřešit konflikt (1)', ['table' => MapStore::ENTRIES, 'recordId' => (int) $this->entries(self::AREA)['I6']['id']]],
+            [$item['action']['id'], $item['action']['variant'], $item['action']['label'], $item['action']['target']],
         );
+        $this->assertTrue($item['action']['dialog']['live']);
+        // V seznamu položek má konflikt akci přímo na řádku; položka bez konfliktu ne.
+        $entriesViewer = $this->viewer(MapEntriesViewer::class, MapStore::ENTRIES);
+        $entriesViewer->setRecordActionUser(self::USER, true);
+        $entriesViewer->setUiExtensions(\Shipard\Core\Module\ModuleUiExtensions::fromModules(self::$pageModules));
+        $gridRows = [];
+        foreach ($entriesViewer->selectRows(null, [['id' => 'map', 'value' => (string) (int) $this->map(self::AREA)['id']], ['id' => 'bottomTab', 'value' => 'conflicts']], 0) as $row) {
+            $gridRows[str_replace($this->prefix, '', (string) $row['source_key'])] = $entriesViewer->renderGridRow($row);
+        }
+        $this->assertSame(['I6'], array_keys($gridRows));
+        $rowAction = $gridRows['I6']['rowAction'];
+        $this->assertSame(
+            [ResolveConflictAction::ID, 'record_action', 'Vyřešit', true, true],
+            [$rowAction['id'], $rowAction['kind'], $rowAction['label'], $rowAction['dialog']['deferred'], $rowAction['dialog']['live']],
+        );
+        $this->assertSame(['table' => MapStore::ENTRIES, 'recordId' => (int) $this->entries(self::AREA)['I6']['id']], $rowAction['target']);
         $this->assertNotContains('imports.core.convert', [$item['action']['id'], ...array_column($item['actions'], 'id')]);
         // Detail oblasti a detail položky říkají totéž.
         $detail = $this->viewer(AreasViewer::class, AreaStore::TABLE)->renderDetail((int) $this->area(self::AREA)['id']);
@@ -1720,6 +1748,29 @@ class ItemsAreaTest extends ImportMapsTestCase
         $this->assertSame([ResolveConflictAction::RENAME, ResolveConflictAction::MERGE, ResolveConflictAction::SKIP], $dialog['options']);
         $this->assertSame($this->prefix . 'I1-2', $dialog['key']);
         $this->assertStringContainsString('drží záznam', $dialog['holder']);
+
+        // Živý dialog (#225 D12): volby jsou řádky s vysvětlením, pole Nový kód jen
+        // u přejmenování a tlačítko říká, co se stane.
+        $live = $this->liveConflictDialog('I6');
+        $this->assertTrue($live['live']);
+        $resolution = $live['fields'][0];
+        $this->assertSame([ResolveConflictAction::FIELD_RESOLUTION, 'radio', ResolveConflictAction::RENAME], [$resolution['id'], $resolution['display'], $resolution['default']]);
+        $this->assertNotContains('', array_map(static fn (array $option): string => (string) ($option['description'] ?? ''), $resolution['options']));
+        $this->assertSame([ResolveConflictAction::FIELD_RESOLUTION, ResolveConflictAction::FIELD_KEY], array_column($live['fields'], 'id'));
+        $this->assertSame('Převést pod kódem ' . $this->prefix . 'I1-2', $live['submitLabel']);
+        $typed = $this->liveConflictDialog('I6', [ResolveConflictAction::FIELD_RESOLUTION => ResolveConflictAction::RENAME, ResolveConflictAction::FIELD_KEY => ' X9 ']);
+        $this->assertSame('Převést pod kódem X9', $typed['submitLabel']);
+        foreach ([ResolveConflictAction::MERGE => 'Sloučit', ResolveConflictAction::SKIP => 'Nepřevádět'] as $chosen => $submit) {
+            $other = $this->liveConflictDialog('I6', [ResolveConflictAction::FIELD_RESOLUTION => $chosen, ResolveConflictAction::FIELD_KEY => 'X9']);
+            $this->assertSame([ResolveConflictAction::FIELD_RESOLUTION], array_column($other['fields'], 'id'), $chosen);
+            $this->assertSame([$chosen, $submit], [$other['fields'][0]['default'], $other['submitLabel']]);
+        }
+        // Nesmyslná volba je výchozí; úvod jmenuje držitele a obsah vede na jeho náhled.
+        $this->assertSame(ResolveConflictAction::RENAME, $this->liveConflictDialog('I6', [ResolveConflictAction::FIELD_RESOLUTION => 'nonsense'])['fields'][0]['default']);
+        $this->assertSame(
+            ['kind' => 'open_detail', 'target' => ['viewerId' => 'economy.items', 'recordId' => (int) $this->items()['I1']['id']]],
+            $live['side'][0]['rows'][0]['_action'],
+        );
 
         // Obsazený, prázdný a špatně zapsaný klíč odmítne — chyba u pole, nic se nezapíše.
         foreach ([$this->prefix . 'I2', '  ', '@' . $this->prefix . 'X', $this->prefix . str_repeat('x', 40)] as $refused) {

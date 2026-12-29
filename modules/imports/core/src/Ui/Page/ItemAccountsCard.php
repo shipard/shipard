@@ -86,6 +86,24 @@ final class ItemAccountsCard
     }
 
     /**
+     * Věta na řádek oblasti Položky (#225 D16): kolik účetních položek je
+     * po převodu bez účtu a že účet jde doplnit později — na kartě níž.
+     * `null` u jiné oblasti, před převodem Položek a když žádná nezbývá.
+     */
+    public function rowNote(AreaStatus $area, PlanStatus $plan): ?string
+    {
+        if ($area->area->id !== self::AREA_ITEMS) {
+            return null;
+        }
+        $remaining = (int) $this->remaining($plan);
+        return $remaining === 0 ? null : $this->texts->t(
+            'itemAccounts.rowNote',
+            'Accounting items without an account: {count, number} — you can fill the account in later.',
+            ['count' => $remaining],
+        );
+    }
+
+    /**
      * Karta stránky; `null` = převodu se netýká.
      *
      * @param int|null $remaining výsledek {@see remaining()} — stránka ho čte jednou

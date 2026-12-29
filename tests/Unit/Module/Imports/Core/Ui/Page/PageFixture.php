@@ -17,6 +17,8 @@ use Shipard\Module\Imports\Core\Areas\PlanStep;
 use Shipard\Module\Imports\Core\Areas\Records\RecordCounts;
 use Shipard\Module\Imports\Core\Areas\Records\RecordsRead;
 use Shipard\Module\Imports\Core\Areas\Records\RecordState;
+use Shipard\Module\Imports\Core\Areas\SettingsDiff;
+use Shipard\Module\Imports\Core\Areas\SettingsRead;
 use Shipard\Module\Imports\Core\Areas\StepState;
 use Shipard\Module\Imports\Core\Areas\StepStatus;
 use Shipard\Module\Imports\Core\Connector\RecordGroup;
@@ -61,6 +63,8 @@ final class PageFixture
     /**
      * @param array<string, int> $groups skupina plánu převodu → počet položek
      * @param array<string, mixed> $row řádek evidence oblasti (bez `id` = oblast řádek nemá)
+     * @param list<string> $changed sloupce, ve kterých se liší záznamy skupiny `update`
+     * @param array<string, mixed> $parameters oblast `settings`: parametr → hodnota ve zdroji dat (`null` = nerozhodnuto)
      */
     public static function area(
         string $id,
@@ -72,16 +76,25 @@ final class PageFixture
         bool $settings = false,
         int $mapPending = 0,
         ?MapCounts $counts = null,
+        array $changed = [],
+        array $parameters = [],
     ): AreaStatus {
         $items = [];
         foreach ($groups as $group => $count) {
             for ($i = 0; $i < $count; $i++) {
-                $items[] = new AreaDiffItem(AreaDiffGroup::from($group), "{$group}-{$i}", "{$group} {$i}");
+                $items[] = new AreaDiffItem(
+                    AreaDiffGroup::from($group),
+                    "{$group}-{$i}",
+                    "{$group} {$i}",
+                    entryId: 100 + count($items),
+                    values: $group === AreaDiffGroup::Update->value ? array_fill_keys($changed, 'x') : [],
+                );
             }
         }
+        $keys = $parameters === [] ? ['economy.homeCurrency'] : array_keys($parameters);
         return new AreaStatus(
             area: $settings
-                ? new PlanArea($id, ucfirst($id), null, 'setup', kind: PlanArea::KIND_SETTINGS, parameters: ['economy.homeCurrency'])
+                ? new PlanArea($id, ucfirst($id), null, 'setup', kind: PlanArea::KIND_SETTINGS, parameters: $keys)
                 : new PlanArea($id, ucfirst($id), 'economy_codebooks_cost_centers', 'codebooks'),
             row: $row === [] ? null : $row,
             mode: $mode,
@@ -91,6 +104,7 @@ final class PageFixture
             stale: false,
             diff: $groups === [] ? null : new AreaDiff($items),
             state: $state,
+            settings: $settings && $parameters !== [] ? SettingsRead::of(SettingsDiff::fromSource($keys, [], $parameters)) : null,
             mapPending: $mapPending,
             counts: $counts,
         );

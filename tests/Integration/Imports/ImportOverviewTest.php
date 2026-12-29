@@ -363,6 +363,14 @@ class ImportOverviewTest extends ImportMapsTestCase
         $this->store->updateEntry((int) $this->entries(self::AC)['501']['id'], ['state' => 'proposed', 'action' => 'create', 'proposed_by' => 'create']);
         $text = 'Snímek přinesl do oblasti Účty, která je označená jako hotová, nové hodnoty (1) — odemkni oblast a rozhodni je.';
         $this->assertContains($text, $this->pageNotices());
+        // Řádek stránky (#225 D16): místo „Hotovo“ říká, že oblast potřebuje dorozhodnout, a nabídne odemčení.
+        $item = $this->pageItems('chart')[self::AC];
+        $this->assertSame([['label' => 'Potřebuje dorozhodnout', 'style' => 'warning']], $item['badges']);
+        $this->assertStringStartsWith('Bylo hotovo · ', (string) $item['meta']);
+        $this->assertSame(
+            ['imports.core.unlock', 'Odemknout a rozhodnout', 'primary'],
+            [$item['action']['id'] ?? null, $item['action']['label'] ?? null, $item['action']['variant'] ?? null],
+        );
 
         $viewer = $this->areasViewer();
         $row = array_map($viewer->renderRow(...), $viewer->selectRows('účty', [], 0))[0];

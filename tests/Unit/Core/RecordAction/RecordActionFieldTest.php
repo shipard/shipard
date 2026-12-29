@@ -130,6 +130,30 @@ class RecordActionFieldTest extends TestCase
         ], $field->toArray());
     }
 
+    public function testRadioRowsCarryTheDescriptionOfAnOption(): void
+    {
+        $field = RecordActionField::select('resolution', 'Resolution', [
+            ['value' => 'rename', 'label' => 'Another code', 'description' => 'The record gets a new code.'],
+            ['value' => 'skip', 'label' => 'Do not convert'],
+        ], required: true, default: 'rename')->radio();
+
+        $this->assertSame([
+            'id' => 'resolution',
+            'type' => 'select',
+            'label' => 'Resolution',
+            'required' => true,
+            'default' => 'rename',
+            'options' => [
+                ['value' => 'rename', 'label' => 'Another code', 'description' => 'The record gets a new code.'],
+                ['value' => 'skip', 'label' => 'Do not convert'],
+            ],
+            'display' => 'radio',
+        ], $field->toArray());
+        // Počet voleb řádky neomezují — na rozdíl od přepínače.
+        $many = array_map(static fn (int $i): array => ['value' => $i, 'label' => "L{$i}"], range(1, 6));
+        $this->assertSame('radio', RecordActionField::select('a', 'A', $many)->radio()->toArray()['display']);
+    }
+
     public function testFluentMethodsReturnANewField(): void
     {
         $plain = RecordActionField::checkbox('persons', 'Persons');
@@ -190,6 +214,11 @@ class RecordActionFieldTest extends TestCase
                 'is not one of the options',
             ],
             'přepínač z textu' => [static fn () => RecordActionField::text('a', 'A')->segmented(), 'only a select can be segmented'],
+            'řádky voleb z textu' => [static fn () => RecordActionField::text('a', 'A')->radio(), 'only a select can be shown as radio rows'],
+            'prázdný popis volby' => [
+                static fn () => RecordActionField::select('a', 'A', [['value' => 'x', 'label' => 'X', 'description' => ' ']]),
+                'options[0].description must be a non-empty string',
+            ],
             'přepínač s pěti volbami' => [
                 static fn () => RecordActionField::select('a', 'A', array_map(
                     static fn (int $i): array => ['value' => $i, 'label' => "L{$i}"],

@@ -151,3 +151,23 @@ export function groupedFields(fields) {
     return { field, heading };
   });
 }
+
+/** Šířka dialogu akce: běžný a široký (`size: "wide"`). */
+export const DIALOG_WIDTH = '32.5rem';
+export const DIALOG_WIDTH_WIDE = '67.5rem';
+
+/**
+ * Rozměry dialogu akce (#225 D17). Široký živý dialog (průvodce) má
+ * **pevnou výšku** obsahových modalů (`contentModalSize()`), ať se při
+ * každém přepočtu popisu neposouvá — pole a obsah vedle nich pak rolují
+ * každý zvlášť a tlačítka zůstávají vidět. Šířka se nemění; ostatní
+ * dialogy mají výšku podle obsahu.
+ * @param {{wide: boolean, live: boolean}} dialog
+ * @param {{height: string, maxHeight: string|undefined}} contentSize výsledek `contentModalSize()`
+ * @returns {{fixed: boolean, width: string, height: string|undefined, maxHeight: string|undefined}}
+ */
+export function dialogSize({ wide, live }, contentSize) {
+  const width = wide ? DIALOG_WIDTH_WIDE : DIALOG_WIDTH;
+  if (!wide || !live) return { fixed: false, width, height: undefined, maxHeight: undefined };
+  return { fixed: true, width, height: contentSize.height, maxHeight: contentSize.maxHeight };
+}

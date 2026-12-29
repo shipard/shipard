@@ -25,7 +25,13 @@
    * funkcích `liveDialog.js`.
    *
    * Dialog `size: "wide"` má pole vlevo a obsah `side` vpravo (na úzké
-   * obrazovce pod sebou); běžný dialog kreslí `side` pod poli.
+   * obrazovce pod sebou); běžný dialog kreslí `side` pod poli. Široký
+   * **živý** dialog má pevnou výšku obsahových modalů (`dialogSize()`,
+   * #225 D17): pole a obsah vedle nich rolují každý zvlášť a tlačítka
+   * jsou stále vidět; na telefonu roluje celé tělo jako dřív.
+   *
+   * Pole `select` s `display: "radio"` kreslí volby pod sebou jako
+   * volitelné řádky (`OptionRow`), každou s větou `description` (#225 D12).
    */
   import Modal from '../ui/Modal.svelte';
   import Button from '../ui/Button.svelte';
@@ -38,6 +44,7 @@
   import Notice from '../ui/Notice.svelte';
   import LookupInput from '../ui/LookupInput.svelte';
   import SegmentedControl from '../ui/SegmentedControl.svelte';
+  import OptionRow from '../ui/OptionRow.svelte';
   import SectionHeading from '../ui/SectionHeading.svelte';
   import ContentBlock from '../content/ContentBlock.svelte';
   import { t } from '../../i18n/index.js';
@@ -49,9 +56,11 @@
   } from './recordActionRequest.js';
   import { untrack } from 'svelte';
   import {
-    canSubmit, describesOnOpen, createLiveSequence, describeDelay, describeValues, groupedFields, mergeValues, seenTypes,
-    shownValue, shownValues,
+    canSubmit, describesOnOpen, createLiveSequence, describeDelay, describeValues, dialogSize, groupedFields, mergeValues,
+    seenTypes, shownValue, shownValues,
   } from './liveDialog.js';
+  import { contentModalSize } from '../ui/contentModalSize.js';
+  import { CONTENT_MODAL_LIMITS } from '../../stores/layout.svelte.js';
 
   let {
     open = false,
@@ -60,7 +69,16 @@
     onDone = () => {},
     onFailed = () => {},
     onClose = () => {},
+    /** Náhled jiného záznamu z obsahu vedle polí (`rows[]._action` druhu
+     *  `open_detail`) — hostitel ho otevře jen ke čtení nad dialogem;
+     *  bez něj zůstává odkaz prostým textem. */
+    onPeek = null,
   } = $props();
+
+  // Obsah dialogu jinou akci nespouští — otevře jen náhled záznamu.
+  function peek(linked) {
+    if (linked?.kind === 'open_detail') onPeek(linked);
+  }
 
   let values = $state({});
   let files = $state({});
@@ -87,6 +105,14 @@
   let live = $derived(action?.dialog?.live === true);
   let wide = $derived(dialog?.size === 'wide');
   let side = $derived(Array.isArray(dialog?.side) ? dialog.side : []);
+  // Výška podle okna jako u formulářů — šířka okna hned při vzniku, písmo
+  // kořene při každém přepočtu (prahy jsou v rem).
+  let innerWidth = $state(typeof window === 'undefined' ? 0 : window.innerWidth);
+  let size = $derived(dialogSize({ wide, live }, contentModalSize(
+    innerWidth,
+    parseFloat(getComputedStyle(document.documentElement).fontSize),
+    CONTENT_MODAL_LIMITS,
+  )));
   // Zástupný popis (`deferred`): dokud nepřijde skutečný, dialog jen čeká.
   let awaiting = $derived(describesOnOpen(action?.dialog) && liveDialog === null);
   let submittable = $derived(canSubmit({
@@ -222,14 +248,23 @@
   }
 </script>
 
+<svelte:window bind:innerWidth />
+
 <Modal
   title={dialog?.title ?? action?.label ?? ''}
   open={open && action !== null}
   onClose={handleClose}
-  width={wide ? '67.5rem' : '32.5rem'}
+  width={size.width}
+  height={size.height}
+  maxHeight={size.maxHeight}
   testid="record-action-dialog"
 >
-  <div class="shpd-record-action" class:shpd-record-action--wide={wide} data-live-pending={live && livePending ? 'true' : undefined}>
+  <div
+    class="shpd-record-action"
+    class:shpd-record-action--wide={wide}
+    class:shpd-record-action--fixed={size.fixed}
+    data-live-pending={live && livePending ? 'true' : undefined}
+  >
    <div class="shpd-record-action__fields">
     {#if dialog?.intro}
       <p class="shpd-record-action__intro">{dialog.intro}</p>
@@ -324,6 +359,26 @@
             {#if error}
               <span class="shpd-record-action__error">{error}</span>
             {/if}
+          {:else if field.type === 'select' && field.display === 'radio'}
+            <div class="shpd-record-action__options" role="radiogroup" aria-label={field.label}>
+              {#each field.options ?? [] as option (option.value)}
+                {#snippet optionDescription()}{option.description}{/snippet}
+                <OptionRow
+                  name={inputId}
+                  value={String(option.value)}
+                  selected={shown(field, null) === option.value}
+                  disabled={off}
+                  onselect={() => change(field, option.value)}
+                  description={option.description ? optionDescription : undefined}
+                  data-testid={`record-action-option-${field.id}-${option.value}`}
+                >
+                  {option.label}
+                </OptionRow>
+              {/each}
+            </div>
+            {#if error}
+              <span class="shpd-record-action__error">{error}</span>
+            {/if}
           {:else if field.type === 'select'}
             <Select
               id={inputId}
@@ -381,7 +436,7 @@
       <div class="shpd-record-action__side" data-testid="record-action-side" aria-live="polite">
         {#each side as block}
           <div class="shpd-record-action__side-block" class:shpd-record-action__side-block--heading={block?.type === 'heading'}>
-            <ContentBlock {block} />
+            <ContentBlock {block} onAction={typeof onPeek === 'function' ? peek : null} />
           </div>
         {/each}
       </div>
@@ -428,6 +483,60 @@
     display: flex;
     flex-direction: column;
     gap: var(--shpd-space-md);
+  }
+
+  /* Široký živý dialog s pevnou výškou (#225 D17): mřížka vyplní tělo
+     modalu a sloupce rolují každý zvlášť — tělo samo ne, patička s tlačítky
+     zůstává vidět. Vnitřní odsazení sloupce polí nechává místo obrysu
+     fokusu, který by rolovací oblast jinak ořízla. */
+  .shpd-record-action--fixed {
+    flex: 1;
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+  }
+
+  .shpd-record-action--fixed > .shpd-record-action__fields,
+  .shpd-record-action--fixed > .shpd-record-action__side {
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .shpd-record-action--fixed > .shpd-record-action__fields {
+    margin: calc(-1 * var(--shpd-space-xs));
+    padding: var(--shpd-space-xs);
+    padding-right: var(--shpd-space-sm);
+  }
+
+  /* Pole ve sloupci s vlastním rolováním se nesmějí smrštit pod obsah. */
+  .shpd-record-action--fixed > .shpd-record-action__fields > :global(*),
+  .shpd-record-action--fixed > .shpd-record-action__side > :global(*) {
+    flex-shrink: 0;
+  }
+
+  /* Telefon beze změny: sloupce pod sebou, roluje celé tělo modalu. */
+  @media (max-width: 48rem) {
+    .shpd-record-action--fixed {
+      flex: none;
+      grid-template-rows: none;
+    }
+
+    .shpd-record-action--fixed > .shpd-record-action__fields,
+    .shpd-record-action--fixed > .shpd-record-action__side {
+      overflow-y: visible;
+    }
+
+    .shpd-record-action--fixed > .shpd-record-action__fields {
+      margin: 0;
+      padding: 0;
+    }
+  }
+
+  /* Volby pod sebou (`display: "radio"`). */
+  .shpd-record-action__options {
+    display: flex;
+    flex-direction: column;
+    gap: var(--shpd-space-sm);
   }
 
   .shpd-record-action--wide > .shpd-record-action__side {

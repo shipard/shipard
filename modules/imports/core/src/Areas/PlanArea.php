@@ -133,6 +133,9 @@ final readonly class PlanArea
      *        čtení {@see allowsRenameKey()}
      * @param MergeWarning|null $warnMerge seznam Položky map upozorní na
      *        položky, které míří na jeden cíl (`warnMerge`, #225 D13)
+     * @param string|null $modeHint věta, co pro oblast znamená volba způsobu
+     *        (`modeHint`, #225 D16) — průvodce Co chci převést ji píše pod
+     *        volbu podkladu („ze starého systému = druhy, jak je firma vedla“)
      */
     public function __construct(
         public string $id,
@@ -165,6 +168,7 @@ final readonly class PlanArea
         public bool $renameKey = true,
         public ?EntryColumns $entryColumns = null,
         public ?MergeWarning $warnMerge = null,
+        public ?string $modeHint = null,
     ) {
     }
 

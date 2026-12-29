@@ -10,6 +10,8 @@ use Shipard\Core\Page\ContentPage;
 use Shipard\Core\Page\PageCardBody;
 use Shipard\Core\Page\PageContext;
 use Shipard\Core\Page\PageResult;
+use Shipard\Module\Imports\Core\Actions\ResolveConflictAction;
+use Shipard\Module\Imports\Core\Areas\AreaDiffGroup;
 use Shipard\Module\Imports\Core\Areas\AreaDiffReader;
 use Shipard\Module\Imports\Core\Areas\AreaMode;
 use Shipard\Module\Imports\Core\Areas\AreaState;
@@ -19,6 +21,7 @@ use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Areas\PlanShare;
 use Shipard\Module\Imports\Core\Areas\PlanStatus;
 use Shipard\Module\Imports\Core\Areas\Records\RecordsReader;
+use Shipard\Module\Imports\Core\Areas\Scope\SourceScope;
 use Shipard\Module\Imports\Core\Areas\SettingsDiffReader;
 use Shipard\Module\Imports\Core\Areas\SetupFromSource;
 use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
@@ -28,6 +31,7 @@ use Shipard\Module\Imports\Core\Areas\StepStatus;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Jobs\Job;
 use Shipard\Module\Imports\Core\Jobs\JobLog;
+use Shipard\Module\Imports\Core\Maps\MapStore;
 use Shipard\Module\Imports\Core\Overview\AreaAdvice;
 use Shipard\Module\Imports\Core\Overview\ConversionStatus;
 use Shipard\Module\Imports\Core\Overview\NextStep;
@@ -35,6 +39,7 @@ use Shipard\Module\Imports\Core\Overview\ScopeAdded;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Raw\SourceState;
 use Shipard\Module\Imports\Core\Status\ConversionStatusProvider;
+use Shipard\Module\Imports\Core\Ui\Page\AreaChanges;
 use Shipard\Module\Imports\Core\Ui\Page\ItemAccountsCard;
 use Shipard\Module\Imports\Core\Ui\Page\NextStepNotice;
 use Shipard\Module\Imports\Core\Ui\Page\PageActions;
@@ -232,7 +237,7 @@ class ConversionPage implements ContentPage
             $source,
             $plan,
             $ctx->tables,
-            fn (): PageCardBody => $this->stepBody($ctx, $source, $step, $status->runningJob, $scope),
+            fn (): PageCardBody => $this->stepBody($ctx, $source, $plan, $step, $status->runningJob, $scope),
         );
     }
 
@@ -240,7 +245,7 @@ class ConversionPage implements ContentPage
      * @param array<string, mixed> $source
      * @param Job|null $running běžící úloha zdroje převodu
      */
-    private function stepBody(PageContext $ctx, array $source, StepStatus $step, ?Job $running, PageScope $scope): PageCardBody
+    private function stepBody(PageContext $ctx, array $source, PlanStatus $plan, StepStatus $step, ?Job $running, PageScope $scope): PageCardBody
     {
         $texts = $ctx->texts(self::TEXTS_ITEM);
         $telling = new AreaTelling($ctx->config, $ctx->language);
@@ -257,6 +262,11 @@ class ConversionPage implements ContentPage
         ));
         // Čekající krok oblasti jen ukazuje — akce dostane, až se otevře.
         $waiting = $step->state === StepState::Locked;
+        // Co Převést změní u oblasti, která už převedená byla (#225 D16).
+        $changes = new AreaChanges($texts, $ctx->tables);
+        // Oblasti přibylé změnou výběru (`scope_added`) — štítek „Nové“.
+        $added = SourceScope::ofSource($source)->added;
+        $itemAccounts = new ItemAccountsCard($ctx, $texts, $telling);
 
         $items = [];
         // Oblasti mimo rozsah karta kroku neukazuje — jmenuje je karta Mimo rozsah.
@@ -266,8 +276,13 @@ class ConversionPage implements ContentPage
             $job = $running?->isRecordsOf($area->area->id) === true ? $running : null;
             // U oblasti se radí akce nad ní samotnou — převzetí celého kroku ze zdroje nabízí karta.
             $advice = $waiting || $job !== null ? null : AreaAdvice::ofArea($area);
-            $main = $actions->forAdvice($advice, $area, $areaActions);
-            // Vedle rozhodování položek, na které převod nečeká, jde oblast převést nebo označit Hotovo (#225 D11).
+            $main = $this->singleConflict($ctx, $area, $advice, $actions) ?? $actions->forAdvice($advice, $area, $areaActions);
+            // Hotová oblast, které přibyly hodnoty k rozhodnutí: Odemknout a rozhodnout (#225 D16).
+            if ($main === null && !$waiting && $job === null) {
+                $main = $actions->reopen($area, $areaActions);
+            }
+            // Vedle rozhodování položek, na které převod nečeká, jde oblast převést nebo označit Hotovo (#225 D11);
+            // vedle „Převést změny“ jde rozdíly ukázat.
             $besides = $main === null ? null : $actions->besides($advice, $area, $areaActions);
             $link = $actions->openArea($area);
             $items[] = $cards->item(
@@ -278,6 +293,9 @@ class ConversionPage implements ContentPage
                 $previews->blocks($area),
                 $job,
                 $besides,
+                $waiting ? null : $changes->sentence($area),
+                in_array($area->area->id, $added, true),
+                $waiting ? null : $itemAccounts->rowNote($area, $plan),
             );
         }
         return new PageCardBody(items: $items);
@@ -527,7 +545,29 @@ class ConversionPage implements ContentPage
         $advice = StepCards::advice($step, $takeSetup);
         // Akce záznamu oblasti se čtou jen pro radu, která se u oblasti provádí.
         $areaActions = $advice === null || $advice->onSource() || $advice->action() === null ? [] : $this->areaActions($ctx, $area);
-        return $actions->forAdvice($advice, $area, $areaActions);
+        return $this->singleConflict($ctx, $area, $advice, $actions) ?? $actions->forAdvice($advice, $area, $areaActions);
+    }
+
+    /**
+     * Oblast stojí na **jediném** konfliktu (#225 D12): tlačítko otevře
+     * rovnou jeho řešení — akci Vyřešit konflikt té položky mapy — místo
+     * seznamu s jedním řádkem. `null` = konfliktů je víc, položku nejde
+     * najít, nebo akci uživatel nemá (pak vede tlačítko na seznam).
+     *
+     * @return array<string, mixed>|null
+     */
+    private function singleConflict(PageContext $ctx, AreaStatus $area, ?AreaAdvice $advice, PageActions $actions): ?array
+    {
+        if ($advice !== AreaAdvice::ResolveConflicts || $area->conflictsToResolve() !== 1) {
+            return null;
+        }
+        $entryId = ($area->diff?->items(AreaDiffGroup::Conflict)[0] ?? null)?->entryId;
+        $entry = $entryId === null ? null : (new MapStore($ctx->db))->entry($entryId);
+        if ($entry === null) {
+            return null;
+        }
+        $action = PageActions::find($ctx->recordActions(MapStore::ENTRIES, $entry, $entryId), ResolveConflictAction::ID);
+        return $action === null ? null : PageActions::primary(['label' => $actions->resolveConflictsLabel($area)] + $action);
     }
 
     /** @return list<array<string, mixed>> akce záznamu oblasti dostupné uživateli */

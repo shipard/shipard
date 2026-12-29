@@ -172,6 +172,20 @@ class RecordActionDescriptorTest extends TestCase
                 static fn () => new RecordActionDialog('T', side: [['type' => 'html', 'html' => '<b>x</b>']]),
                 "dialog side[0] uses type 'html'",
             ],
+            'odkaz obsahu vedle polí na jinou akci než náhled' => [
+                static fn () => new RecordActionDialog('T', side: [[
+                    'type' => 'table', 'columns' => [['id' => 'name', 'label' => 'Name', 'link' => true]],
+                    'rows' => [['name' => 'A', '_action' => ['kind' => 'open_viewer', 'target' => ['viewerId' => 'x.y']]]],
+                ]]),
+                'rows[0]._action must be an open_detail action',
+            ],
+            'náhled z obsahu vedle polí bez záznamu' => [
+                static fn () => new RecordActionDialog('T', side: [['type' => 'composite', 'blocks' => [[
+                    'type' => 'table', 'columns' => [['id' => 'name', 'label' => 'Name', 'link' => true]],
+                    'rows' => [['name' => 'A', '_action' => ['kind' => 'open_detail', 'target' => ['viewerId' => 'x.y']]]],
+                ]]]]),
+                'rows[0]._action needs a target {viewerId, recordId}',
+            ],
             'obsah vedle polí s akcemi' => [
                 static fn () => new RecordActionDialog('T', side: [['type' => 'actions', 'actions' => []]]),
                 'does not start another action',
