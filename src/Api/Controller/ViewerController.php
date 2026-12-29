@@ -29,6 +29,7 @@ use Shipard\Core\Viewer\ViewerTabs;
 use Shipard\Module\Core\Mail\Sent\SentMessageStore;
 use Shipard\Module\Core\Mail\Sent\SentMessageTransportInfo;
 use Shipard\Core\Viewer\ChoiceCell;
+use Shipard\Core\Viewer\Detail\DetailContent;
 
 class ViewerController
 {
@@ -252,6 +253,20 @@ class ViewerController
 			if ($footer !== null) {
 				$result['footer'] = $footer;
 			}
+			// Sloupce podle filtrů (#225 D10) — jen když je viewer dává.
+			$columns = $viewer->getGridColumnsFor($filters);
+			if ($columns !== null) {
+				$result['columns'] = $columns;
+			}
+		}
+
+		// Obsah nad seznamem (#225 D10) — s první stránkou, pro filtry
+		// včetně záložky, kterou vybral server.
+		if ($page === 0) {
+			$header = self::listHeader($viewerId, $viewer, $search, $filters);
+			if ($header !== null) {
+				$result['header'] = $header;
+			}
 		}
 
 		return Response::success($result);
@@ -302,12 +317,43 @@ class ViewerController
 
 		$params = $request->getQueryParams();
 		$search = isset($params['search']) && is_string($params['search']) ? $params['search'] : null;
-		$counts = self::tabCounts($viewer, $search, self::filtersOf($params));
+		$filters = self::filtersOf($params);
+		$counts = self::tabCounts($viewer, $search, $filters);
 		if ($counts !== null) {
 			$result['bottomTabs'] = ['counts' => $counts['list']];
 		}
+		// Obsah nad seznamem se po výběru mění s počty (#225 D11).
+		$header = self::listHeader($viewerId, $viewer, $search, $filters);
+		if ($header !== null) {
+			$result['header'] = $header;
+		}
 
 		return Response::success($result);
+	}
+
+	/**
+	 * Obsah nad seznamem po kontrole kontraktu (#225 D10): jen sdílené typy
+	 * obsahu v platném tvaru — porušení je chyba vieweru, ne tiše rozbitý
+	 * blok.
+	 *
+	 * @param list<array{id: mixed, value: mixed}> $filters
+	 * @return array<string, mixed>|null
+	 */
+	private static function listHeader(string $viewerId, TableViewer $viewer, ?string $search, array $filters): ?array
+	{
+		$header = $viewer->getListHeader($search, $filters);
+		if ($header === null) {
+			return null;
+		}
+		$unshared = DetailContent::unsharedTypes($header);
+		if ($unshared !== []) {
+			throw new \UnexpectedValueException("Viewer '{$viewerId}' list header uses content types that are not shared: " . implode(', ', $unshared));
+		}
+		$problems = DetailContent::blockProblems($header);
+		if ($problems !== []) {
+			throw new \UnexpectedValueException("Viewer '{$viewerId}' list header: " . $problems[0]);
+		}
+		return $header;
 	}
 
 	/**

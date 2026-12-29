@@ -1248,7 +1248,7 @@ class ItemsAreaTest extends ImportMapsTestCase
         $entry = $this->entries(self::ACC)['518'];
         $this->assertSame(['proposed', 'map', '@' . $manual, 'filledIn'], [$entry['state'], $entry['action'], $entry['target_ref'], $entry['proposed_by']]);
         $cells = $this->accountEntryCells('518');
-        $this->assertSame(['Doplněno u položek', 'Doplněno u položek, které na něj odkazují'], [$cells['proposer'], $cells['reason']]);
+        $this->assertSame('Doplněno u položek, které na něj odkazují', $cells['reason']);
         // Rozhodnutá položka (501 → účet testu) se nemění, i když má položka jiný účet.
         $decided = $this->entries(self::ACC)['501'];
         $this->assertSame(['approved', '@' . $this->account('501')], [$decided['state'], $decided['target_ref']]);
@@ -1563,13 +1563,16 @@ class ItemsAreaTest extends ImportMapsTestCase
         return $viewer;
     }
 
-    /** @return list<string> klíče položek mapy položek ve filtru Konflikt (bez prefixu) */
+    /** @return list<string> klíče položek mapy položek na záložce Konflikty (`0` = na ostatních; bez prefixu) */
     private function conflictEntries(string $conflict = '1'): array
     {
-        $rows = $this->viewer(MapEntriesViewer::class, MapStore::ENTRIES)->selectRows(null, [
-            ['id' => 'map', 'value' => (string) (int) $this->map(self::AREA)['id']],
-            ['id' => 'conflict', 'value' => $conflict],
-        ], 0);
+        $rows = [];
+        foreach ($conflict === '1' ? ['conflicts'] : ['proposed', 'toChoose', 'chosen', 'skipped', 'other'] as $tab) {
+            $rows = [...$rows, ...$this->viewer(MapEntriesViewer::class, MapStore::ENTRIES)->selectRows(null, [
+                ['id' => 'map', 'value' => (string) (int) $this->map(self::AREA)['id']],
+                ['id' => 'bottomTab', 'value' => $tab],
+            ], 0)];
+        }
         $keys = array_map(fn (array $row): string => str_replace($this->prefix, '', (string) $row['source_key']), $rows);
         sort($keys);
         return $keys;
@@ -1602,7 +1605,7 @@ class ItemsAreaTest extends ImportMapsTestCase
         $this->assertSame([['label' => 'Konflikt', 'style' => 'cancelled']], $item['badges']);
         $this->assertSame(['conflictEntries', 'primary', 'Konflikty (1)'], [$item['action']['id'], $item['action']['variant'], $item['action']['label']]);
         $this->assertSame(
-            ['viewerId' => 'imports.core.mapEntries', 'filters' => ['map' => (string) (int) $this->map(self::AREA)['id'], 'conflict' => '1']],
+            ['viewerId' => 'imports.core.mapEntries', 'filters' => ['map' => (string) (int) $this->map(self::AREA)['id']], 'tab' => 'conflicts'],
             $item['action']['target'],
         );
         $this->assertNotContains('imports.core.convert', [$item['action']['id'], ...array_column($item['actions'], 'id')]);

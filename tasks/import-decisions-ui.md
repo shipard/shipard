@@ -1,6 +1,6 @@
 # Task: Převod — rozhodování se záložkami a srozumitelnější Převod dat (#225 D10, D11, D13, D16–D18)
 
-**Stav:** částečně — kroky 1 a 2 z 8 hotové 2026-12-29 (U1 záložky vieweru nad seznamem s počty, U8 psaní do výběru v buňce), kroky 3–8 zbývají; staví na `tasks/import-scope-fixes.md`
+**Stav:** částečně — kroky 1–3 z 8 hotové 2026-12-29 (U1 záložky vieweru nad seznamem s počty, U8 psaní do výběru v buňce, U2 položky map se záložkami), kroky 4–8 zbývají; staví na `tasks/import-scope-fixes.md`
 
 **Issue:** #225 (D10, D11, D13, D16–D18), #185 (D91, D97, D98), #153
 
@@ -286,3 +286,43 @@ v `ui/choiceCell.js`.
 - Skutečnou mrtvou klávesu automat neumí stisknout — ověřeno jen
   simulací skládání v Chromiu. Zbývá ruční zkouška na české klávesnici
   (ň, ť, ď, ó) v Chromu a Firefoxu.
+
+**Krok 3 (U2), 2026-12-29.** Pravidlo záložek je jen v `Maps\EntryTabs`
+(predikát, podmínka dotazu a počty všech záložek jedním dotazem).
+
+- **Nové mechanismy jádra** (viewer i frontend o importu nevědí):
+  - **Obsah nad seznamem** — `TableViewer::getListHeader()` vrací jeden blok
+    sdíleného obsahu; controller ho posílá s první stránkou řádků
+    (`header`) a s řádkem načteným po výběru v buňce a hlídá, že nese jen
+    sdílené typy. Frontend ho kreslí pod záložkami sdílenou `ContentBlock`
+    a akce v něm provádí sdílený spouštěč akcí. V tomto kroku nese jen větu
+    (`hint`); tlačítka a hlášky přidají kroky 4 a 5.
+  - **Sloupce gridu podle filtrů** — `TableViewer::getGridColumnsFor()`;
+    controller je pošle s první stránkou gridu (`columns`) a frontend je
+    použije místo sloupců z meta.
+  - **Akce záznamu jiné tabulky** — chráněná `TableViewer::recordActionsOf()`
+    (pro tlačítka v obsahu nad seznamem; zatím bez volajícího).
+- **Názvy sloupců z plánu**: nová vlastnost oblasti `entryColumns`
+  `{source, target}` (`Areas\EntryColumns`), zatím jen Účty. Ostatní
+  oblasti mají obecné „Starý údaj“ a „Cíl“.
+- **Konflikty = konflikt klíče** (`keyTaken`). Ostatní důvody konfliktu
+  plánu záložku nemají: chybějící vstup založení je „K výběru“, zbylé jsou
+  vidět ve sloupci Proč u položky ve „Vybraných“. Plán mapy se pro záložku
+  čte jen s jednou mapou zvolenou filtrem, jednou na odpověď, a jen když
+  mapa má schválené „založit“ ve snímku.
+- **Platné rozhodnutí je vidět jako rozhodnutí i s `need = 0`** (Vybrané,
+  Nepřevádí se) — do „Ostatních“ jdou jen položky bez rozhodnutí, které
+  převod nepotřebuje, a co ve snímku není.
+- **Filtry Potřeba, Stav, K rozhodnutí a skrytý Konflikt zanikly.** Odkaz
+  Rozhodnout položky už neukazuje přesně položky, na které převod čeká:
+  otevře mapu na první neprázdné záložce (S návrhem, pak K výběru), kde
+  jsou i nabízené položky s `need = 1`. Rozhodnout účty a Konflikty míří
+  na záložku (`target.tab`), Položky bez cíle dál filtrem.
+- **Sloupec Akce není** — co se s položkou stane, říká Cíl: popisek cíle,
+  „… (založí se)“ nebo „Nepřevádí se“ (u výběru v buňce zástupným textem).
+  Počet použití v období, obrat, poslední použití a kdo navrhl jsou jen
+  v detailu.
+- **Věty pod záložkami vznikly bez mockupu** — k přečtení při prokliku
+  (`tab.*.hint` ve `viewerLabels.jsonc`).
+- Znění: v češtině „Bez rozhodnutí“, „nemusíš rozhodovat“, „převod ji
+  nepotřebuje“ — i v převodním můstku účtů. Anglické texty zůstaly.

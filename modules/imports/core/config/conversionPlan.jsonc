@@ -57,6 +57,10 @@
     //                     výchozí false) — oblast proto nikdo nepotřebuje
     //                     a jde nepřevádět vždy. Jestli jde nepřevádět
     //                     oblast bez `optional`, říká potřeba (`scope`)
+    //   `entryColumns`    názvy sloupců seznamu Položky map, když je
+    //                     mapa oblasti zvolená filtrem (#225 D10):
+    //                     `{source, target}` — „Starý účet“, „Účet
+    //                     v Shipardu“. Bez vlastnosti obecné názvy
     //   `targetChoice`    cíl položky mapy jde vybrat v řádku seznamu
     //                     Položky map (#225 D9): cílová tabulka má lookup.
     //                     `true`, nebo `{label}` — s popiskem má oblast
@@ -280,6 +284,10 @@
                     // analytický účet pod stejnou syntetikou (#225 D5).
                     "proposeByPrefix": { "length": 3, "where": { "account_level": 4 } },
                     "targetChoice": { "label": "Decide accounts", "label:cs": "Rozhodnout účty", "label:en": "Decide accounts" },
+                    "entryColumns": {
+                        "source": "Old account", "source:cs": "Starý účet", "source:en": "Old account",
+                        "target": "Account in Shipard", "target:cs": "Účet v Shipardu", "target:en": "Account in Shipard"
+                    },
                     "standard": "accountChart",
                     "ensure": ["systemAccounts"],
                     "modeParameters": {

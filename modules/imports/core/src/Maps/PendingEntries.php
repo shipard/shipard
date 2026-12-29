@@ -103,16 +103,30 @@ final class PendingEntries
     }
 
     /**
-     * {@see isOpen()} jako podmínka dotazu, zúžená potřebou.
+     * {@see isOpen()} jako podmínka dotazu — bez ohledu na potřebu
+     * (záložky seznamu Položky map, {@see EntryTabs}). Parametry jako
+     * {@see condition()}.
      *
-     * @param string $need porovnání sloupce potřeby (`= 2`, `> 0`)
      * @param list<int> $mapsWithoutCreate
      * @param array<int, list<string>> $requiredInputs
      * @return array{0: string, 1: list<mixed>}
      */
-    private static function open(string $alias, string $need, array $mapsWithoutCreate, array $requiredInputs): array
+    public static function openCondition(string $alias, array $mapsWithoutCreate, array $requiredInputs = []): array
     {
-        $present = $alias . '.`present` = 1 AND ' . $alias . '.`' . NeededEntries::COLUMN . '` ' . $need;
+        return self::open($alias, null, $mapsWithoutCreate, $requiredInputs);
+    }
+
+    /**
+     * {@see isOpen()} jako podmínka dotazu, zúžená potřebou.
+     *
+     * @param string|null $need porovnání sloupce potřeby (`= 2`, `> 0`); `null` = bez ohledu na potřebu
+     * @param list<int> $mapsWithoutCreate
+     * @param array<int, list<string>> $requiredInputs
+     * @return array{0: string, 1: list<mixed>}
+     */
+    private static function open(string $alias, ?string $need, array $mapsWithoutCreate, array $requiredInputs): array
+    {
+        $present = $alias . '.`present` = 1' . ($need === null ? '' : ' AND ' . $alias . '.`' . NeededEntries::COLUMN . '` ' . $need);
         $undecided = $alias . '.`state` <> %s';
 
         // Schválené „založit“, které čeká dál: mapa, kde se nezakládá,
@@ -140,7 +154,7 @@ final class PendingEntries
         }
         $creates = count($create) === 1 ? $create[0] : '(' . implode(' OR ', $create) . ')';
         return [
-            '(' . $present . ' AND (' . $undecided . ' OR (' . $alias . '.`action` = %s AND ' . $creates . ')))',
+            '(' . $present . ' AND (' . $undecided . ' OR (COALESCE(' . $alias . ".`action`, '') = %s AND " . $creates . ')))',
             [EntryState::Approved->value, EntryAction::Create->value, ...$params],
         ];
     }

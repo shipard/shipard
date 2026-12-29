@@ -33,6 +33,7 @@ use Shipard\Module\Imports\Core\Areas\AreaMode;
 use Shipard\Module\Imports\Core\Areas\AreaStore;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
+use Shipard\Module\Imports\Core\Maps\EntryTabs;
 use Shipard\Module\Imports\Core\Maps\MapStore;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Texts;
@@ -645,8 +646,8 @@ class MapDecisionsTest extends ImportMapsTestCase
             return $viewer;
         };
         $cells = fn (bool $admin = true): array => $viewer($admin)->renderGridRow($viewer($admin)->gridRecord($entryId) ?? [])['cells'];
-        $toChoose = [['id' => 'map', 'value' => (string) $mapId], ['id' => 'need', 'value' => MapEntriesViewer::NEED_TO_CHOOSE]];
-        $proposed = [['id' => 'map', 'value' => (string) $mapId], ['id' => 'need', 'value' => MapEntriesViewer::NEED_PROPOSED]];
+        $toChoose = [['id' => 'map', 'value' => (string) $mapId], ['id' => 'bottomTab', 'value' => EntryTabs::TO_CHOOSE]];
+        $proposed = [['id' => 'map', 'value' => (string) $mapId], ['id' => 'bottomTab', 'value' => EntryTabs::PROPOSED]];
         $keys = fn (array $filters): array => array_column($viewer()->selectRows('', $filters, 0), 'source_key');
 
         // Bez návrhu: řádek je „K výběru“, důvod říká počet účtů pod syntetikou a Cíl je výběr.
@@ -664,18 +665,18 @@ class MapDecisionsTest extends ImportMapsTestCase
         // Kdo akci dostat nesmí, má v buňce text.
         $this->assertArrayNotHasKey('choice', (array) $cells(false)['target']);
 
-        // Počet tlačítka a řádky filtru se shodují při každé potřebě (#225 D9):
-        // nabízená položka (`need = 1`) se vybírá, i když na ni převod nečeká.
+        // Počet tlačítka, počet záložky a její řádky se shodují při každé potřebě
+        // (#225 D9, D10): nabízená položka (`need = 1`) se vybírá, i když na ni převod
+        // nečeká; položka, kterou převod nepotřebuje, je mezi ostatními.
         $sourceId = (int) $this->sourceRow($this->code)['id'];
-        $needed = [['id' => 'map', 'value' => (string) $mapId], ['id' => 'need', 'value' => MapEntriesViewer::NEED_NEEDED]];
-        $pending = [['id' => 'map', 'value' => (string) $mapId], ['id' => 'pending', 'value' => '1']];
+        $other = [['id' => 'map', 'value' => (string) $mapId], ['id' => 'bottomTab', 'value' => EntryTabs::OTHER]];
         $others = array_values(array_diff($keys($toChoose), [$source]));
-        foreach ([0 => [false, false], 1 => [true, false], 2 => [true, true]] as $need => [$offered, $waits]) {
+        foreach ([0 => false, 1 => true, 2 => true] as $need => $offered) {
             $this->db->updateWhere(MapStore::ENTRIES, ['need' => $need], '[id] = %i', $entryId);
             $counts = $this->store->entryCounts($sourceId)[$mapId];
             $this->assertSame($offered, in_array($source, $keys($toChoose), true), "need {$need}: K výběru");
-            $this->assertSame($offered, in_array($source, $keys($needed), true), "need {$need}: Potřebné");
-            $this->assertSame($waits, in_array($source, $keys($pending), true), "need {$need}: K rozhodnutí");
+            $this->assertSame(!$offered, in_array($source, $keys($other), true), "need {$need}: Ostatní");
+            $this->assertSame(count($keys($toChoose)), $viewer()->getBottomTabCounts('', [['id' => 'map', 'value' => (string) $mapId]])[EntryTabs::TO_CHOOSE], "need {$need}: počet záložky");
             $this->assertSame(count($keys($toChoose)), $counts->offeredUnmapped, "need {$need}: počet tlačítka");
             $this->assertSame(count($others) + ($offered ? 1 : 0), $counts->offeredUnmapped, "need {$need}");
         }

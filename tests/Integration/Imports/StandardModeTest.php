@@ -612,7 +612,9 @@ class StandardModeTest extends ImportMapsTestCase
     // ── Rozhodnout položky (D91) ────────────────────────────────────────────
 
     /**
-     * Položky mapy účtů podle filtru „K rozhodnutí“ agendy Položky map.
+     * Položky mapy účtů na záložkách „S návrhem“ a „K výběru“ agendy Položky
+     * map (`0` = na ostatních záložkách) — bez vybraného rozsahu právě ty,
+     * které čekají na rozhodnutí.
      *
      * @return list<string> čísla účtů bez prefixu testu
      */
@@ -623,11 +625,13 @@ class StandardModeTest extends ImportMapsTestCase
         $viewer->setDsConfig($this->dsConfig);
         $viewer->setLanguage('cs');
         $viewer->setTables($this->tables);
-        $this->assertContains('pending', array_column($viewer->getFilters(), 'id'));
-        $rows = $viewer->selectRows(null, [
-            ['id' => 'map', 'value' => (string) (int) $this->map(self::ACC)['id']],
-            ['id' => 'pending', 'value' => $pending],
-        ], 0);
+        $rows = [];
+        foreach ($pending === '1' ? ['proposed', 'toChoose'] : ['conflicts', 'chosen', 'skipped', 'other'] as $tab) {
+            $rows = [...$rows, ...$viewer->selectRows(null, [
+                ['id' => 'map', 'value' => (string) (int) $this->map(self::ACC)['id']],
+                ['id' => 'bottomTab', 'value' => $tab],
+            ], 0)];
+        }
         $keys = array_map(fn (array $row): string => str_replace($this->prefix, '', (string) $row['source_key']), $rows);
         sort($keys);
         return $keys;
@@ -659,7 +663,7 @@ class StandardModeTest extends ImportMapsTestCase
 
         // Ze zdroje: na schválení čekají všechny návrhy.
         $this->mode(self::ACC, AreaMode::Source);
-        $filters = ['map' => (string) (int) $this->map(self::ACC)['id'], 'pending' => '1'];
+        $filters = ['map' => (string) (int) $this->map(self::ACC)['id']];
         $this->assertSame([6, $all], [$this->countedToDecide(), $this->pendingEntries()]);
         $this->assertSame([], $this->pendingEntries('0'));
         $detail = $this->areaDetail(self::ACC);

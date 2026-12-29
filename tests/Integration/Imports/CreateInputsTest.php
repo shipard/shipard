@@ -528,13 +528,16 @@ class CreateInputsTest extends ImportMapsTestCase
         return $viewer;
     }
 
-    /** @return list<string> písmena položek mapy bankovních účtů ve filtru „K rozhodnutí“ */
+    /** @return list<string> písmena položek mapy bankovních účtů na záložkách „S návrhem“ a „K výběru“ (`0` = na ostatních) */
     private function pendingLetters(string $pending = '1'): array
     {
-        $rows = $this->entriesViewer()->selectRows(null, [
-            ['id' => 'map', 'value' => (string) (int) $this->map(self::BA)['id']],
-            ['id' => 'pending', 'value' => $pending],
-        ], 0);
+        $rows = [];
+        foreach ($pending === '1' ? ['proposed', 'toChoose'] : ['conflicts', 'chosen', 'skipped', 'other'] as $tab) {
+            $rows = [...$rows, ...$this->entriesViewer()->selectRows(null, [
+                ['id' => 'map', 'value' => (string) (int) $this->map(self::BA)['id']],
+                ['id' => 'bottomTab', 'value' => $tab],
+            ], 0)];
+        }
         return self::sorted(array_map(fn (array $row): string => str_replace($this->prefix, '', (string) $row['source_key']), $rows));
     }
 
@@ -642,7 +645,7 @@ class CreateInputsTest extends ImportMapsTestCase
         $viewer = $this->entriesViewer();
         $spans = static fn (array $row): array => array_map(static fn (array $span): array => [$span['text'], $span['class'] ?? ''], $row);
         $this->assertContains(['chybí vstup', 'warning'], $spans($viewer->renderRow($this->viewerRow('Y'))['t2']));
-        $this->assertContains(['chybí vstup', 'warning'], $spans($viewer->renderGridRow($this->viewerRow('Y'))['cells']['label']));
+        $this->assertContains(['chybí vstup', 'warning'], $spans($viewer->renderGridRow($this->viewerRow('Y'))['cells']['source']));
         $detail = $viewer->renderDetail((int) $this->entry('Y')['id']);
         $this->assertContains(['Chybí vstup', 'warning'], array_map(static fn (array $badge): array => [$badge['label'], $badge['style']], $detail['badges']));
         $this->assertSame(['Měna' => 'nevyplněno'], array_intersect_key(self::createGroup($detail), ['Měna' => 1, $this->columnName('accounting_account') => 1]));

@@ -9,9 +9,7 @@
     "action":         { "name": "action", "name:cs": "akce" },
     "area":           { "name": "area", "name:cs": "oblast" },
     "finding":        { "name": "finding", "name:cs": "nalez" },
-    "pending":        { "name": "pending", "name:cs": "ceka" },
     "proposed-by":    { "name": "proposed-by", "name:cs": "navrhl" },
-    "need":           { "name": "need", "name:cs": "potreba" },
     "missing-target": { "name": "missing-target", "name:cs": "chybi-cil" },
     "used":           { "name": "used", "name:cs": "pouzito" },
     "present":        { "name": "present", "name:cs": "pritomno" }

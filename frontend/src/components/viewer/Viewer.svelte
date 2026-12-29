@@ -21,6 +21,7 @@
   import ViewerBar from './ViewerBar.svelte';
   import SetPasswordPrompt from './SetPasswordPrompt.svelte';
   import ActionHost from '../actions/ActionHost.svelte';
+  import ContentBlock from '../content/ContentBlock.svelte';
   import { NAV_ACTION_KINDS } from '../../utils/navActionCall.js';
   import { noticeStore } from '../../stores/notice.svelte.js';
   import AssetsDepreciationRunDialog from './AssetsDepreciationRunDialog.svelte';
@@ -200,6 +201,11 @@
 
   // Součtový footer gridu — přichází jen s page 0, append ho nemění (D7).
   let footer = $state(null);
+  // Obsah nad seznamem (#225 D10): blok sdíleného obsahu od vieweru —
+  // přichází s page 0 a s řádkem načteným po výběru v buňce.
+  let listHeader = $state(null);
+  // Sloupce gridu podle filtrů (#225 D10) — s page 0; null = sloupce z meta.
+  let gridColumns = $state(null);
   // Předchozí efektivní layout — obyčejná (ne-reaktivní) proměnná.
   // null = init po přepnutí tabu ještě neproběhl; layout-change $effect
   // pak nesmí střílet (initial fetch řeší tab-change flow).
@@ -373,6 +379,8 @@
         rows = result.data.rows;
         // Footer přichází jen s page 0 (grid); list odpověď klíč nemá → null.
         footer = result.data.footer ?? null;
+        listHeader = result.data.header ?? null;
+        gridColumns = Array.isArray(result.data.columns) ? result.data.columns : null;
         // Strop stromu (D25) — jen odpověď layoutu tree klíč nese.
         treeTooMany = result.data.tooMany === true;
         // Popisky aktivních filtrů přicházejí jen s první stránkou.
@@ -558,6 +566,8 @@
       if (result.data.bottomTabs?.counts) {
         tabCounts = countsById(result.data.bottomTabs.counts);
       }
+      // Obsah nad seznamem se mění s počty (počet v tlačítku Schválit návrhy).
+      listHeader = result.data.header ?? null;
     }
     if (row.id === selectedRowId && !detailDirty) {
       fetchDetail(row.id, { silent: true });
@@ -1373,6 +1383,8 @@
     activeLayout = 'list';
     activeSort = null;
     footer = null;
+    listHeader = null;
+    gridColumns = null;
     treeExpanded = null;
     treeTempExpanded = null;
     treeTooMany = false;
@@ -1726,10 +1738,22 @@
         {@render tabStrip(true)}
       {/if}
 
+      <!-- Obsah nad seznamem (#225 D10): věta, hláška a tlačítka od vieweru.
+           Akce provede sdílený spouštěč akcí jako tlačítko detailu. -->
+      {#if listHeader}
+        <div class="shpd-viewer__list-header" data-testid="viewer-list-header">
+          <ContentBlock
+            block={listHeader}
+            onAction={(action) => actionHost?.run(action)}
+            isBusy={(action) => busyActionId === action.id}
+          />
+        </div>
+      {/if}
+
       <!-- Row list / grid -->
       {#if isGrid}
         <ViewerGrid
-          columns={meta?.grid?.columns ?? []}
+          columns={gridColumns ?? meta?.grid?.columns ?? []}
           showIndex={meta?.grid?.showIndex ?? true}
           {rows}
           {footer}
@@ -2137,6 +2161,14 @@
 
   .shpd-viewer__bottom-tabs--top .shpd-viewer__bottom-tab--active {
     border-bottom-color: var(--shpd-color-primary);
+  }
+
+  /* Obsah nad seznamem (#225 D10): odsazení jako řádky seznamu, vlastní
+     výšku nedrží — seznam pod ním roluje. */
+  .shpd-viewer__list-header {
+    flex-shrink: 0;
+    padding: var(--shpd-space-sm) var(--shpd-space-md);
+    border-bottom: 1px solid var(--shpd-color-border);
   }
 
   /* Počet záznamů na záložce; nula je tlumená, ať je vidět, kde je co dělat. */

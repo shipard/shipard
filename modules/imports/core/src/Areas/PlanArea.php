@@ -122,6 +122,8 @@ final readonly class PlanArea
      * @param EmptyReferences|null $emptyReferences odkaz, který smí zůstat
      *        prázdný, dokud se nepřevádí jiná oblast (#225 D7); kdy platí,
      *        říká {@see softReferences()}
+     * @param EntryColumns|null $entryColumns názvy sloupců hodnoty zdroje
+     *        a cíle v seznamu Položky map (`entryColumns`, #225 D10)
      * @param bool $renameKey `false` = záznam oblasti nejde při řešení
      *        konfliktu klíče založit pod jiným klíčem (`renameKey`, #225
      *        D12) — klíč má vlastní tvar (číslo účtu, název roku); jediné
@@ -155,6 +157,7 @@ final readonly class PlanArea
         public ?EmptyReferences $emptyReferences = null,
         public ?TargetChoice $targetChoice = null,
         public bool $renameKey = true,
+        public ?EntryColumns $entryColumns = null,
     ) {
     }
 

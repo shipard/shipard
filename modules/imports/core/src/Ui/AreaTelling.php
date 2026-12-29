@@ -17,6 +17,7 @@ use Shipard\Module\Imports\Core\Areas\Records\RecordState;
 use Shipard\Module\Imports\Core\Areas\ConvertTelling;
 use Shipard\Module\Imports\Core\Areas\SettingsDiff;
 use Shipard\Module\Imports\Core\Areas\SettingsDiffRow;
+use Shipard\Module\Imports\Core\Maps\EntryTabs;
 
 /**
  * Texty a obsah oblastí převodu, které o oblasti říkají totéž na víc
@@ -187,14 +188,15 @@ final class AreaTelling
             'label'   => $this->text('action.decideEntries', 'Decide entries ({count})', ['count' => $this->count($pending)]),
             'kind'    => 'open_viewer',
             'variant' => $status->state === AreaState::ToDecide ? 'primary' : 'secondary',
-            'target'  => ['viewerId' => self::ENTRIES_VIEWER, 'filters' => ['map' => (string) (int) $status->map['id'], 'pending' => '1']],
+            // Seznam se otevře na první neprázdné záložce — S návrhem, pak K výběru (#225 D10).
+            'target'  => ['viewerId' => self::ENTRIES_VIEWER, 'filters' => ['map' => (string) (int) $status->map['id']]],
         ];
     }
 
     /**
      * Odkaz **Rozhodnout účty** (#225 D9): položky mapy oblasti, které se
-     * nabízejí a návrh nemají — agenda Položky map s filtrem Potřeba
-     * „K výběru“, kde jde cíl vybrat v řádku. Počet i filtr berou nabízené
+     * nabízejí a návrh nemají — agenda Položky map na záložce „K výběru“
+     * (#225 D10), kde jde cíl vybrat v řádku. Počet i záložka berou nabízené
      * položky (`need > 0`), ne jen ty, na které převod čeká. Popisek dává
      * plán (`targetChoice.label`); `null`, když ho oblast nemá, položky jdou
      * jen číst, nebo se žádná položka bez návrhu nenabízí.
@@ -214,7 +216,7 @@ final class AreaTelling
             'label'   => $this->text('action.chooseTargets', '{label} ({count})', ['label' => $label, 'count' => $this->count($count)]),
             'kind'    => 'open_viewer',
             'variant' => 'secondary',
-            'target'  => ['viewerId' => self::ENTRIES_VIEWER, 'filters' => ['map' => (string) (int) $status->map['id'], 'need' => MapEntriesViewer::NEED_TO_CHOOSE]],
+            'target'  => ['viewerId' => self::ENTRIES_VIEWER, 'filters' => ['map' => (string) (int) $status->map['id']], 'tab' => EntryTabs::TO_CHOOSE],
         ];
     }
 
@@ -245,7 +247,7 @@ final class AreaTelling
 
     /**
      * Akce **Konflikty** (#225 D12): položky mapy oblasti, kterým plán
-     * převodu hlásí konflikt — agenda Položky map s filtrem „Konflikt“.
+     * převodu hlásí konflikt — agenda Položky map na záložce „Konflikty“ (#225 D10).
      * `null`, když oblast mapu nemá nebo konflikty nemá. Hlavní akcí je
      * tam, kde na nich oblast stojí ({@see AreaState::Conflict}).
      *
@@ -262,7 +264,7 @@ final class AreaTelling
             'label'   => $this->text('action.conflictEntries', 'Conflicts ({count})', ['count' => $this->count($count)]),
             'kind'    => 'open_viewer',
             'variant' => $status->state === AreaState::Conflict ? 'primary' : 'secondary',
-            'target'  => ['viewerId' => self::ENTRIES_VIEWER, 'filters' => ['map' => (string) (int) $status->map['id'], 'conflict' => '1']],
+            'target'  => ['viewerId' => self::ENTRIES_VIEWER, 'filters' => ['map' => (string) (int) $status->map['id']], 'tab' => EntryTabs::CONFLICTS],
         ];
     }
 

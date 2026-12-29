@@ -118,7 +118,7 @@
     },
     "reset.unmapped": {
         "name": "The decision has been dropped, the entry is unmapped.",
-        "name:cs": "Rozhodnutí je zrušené, položka je nezmapovaná.",
+        "name:cs": "Rozhodnutí je zrušené, položka je zase bez rozhodnutí.",
         "name:en": "The decision has been dropped, the entry is unmapped."
     },
 
@@ -1646,7 +1646,7 @@
     },
     "bridge.group.unmapped": {
         "name": "Unmapped",
-        "name:cs": "Nezmapováno",
+        "name:cs": "Bez rozhodnutí",
         "name:en": "Unmapped"
     },
     "bridge.total": {
@@ -1676,7 +1676,7 @@
     },
     "bridge.msg.unmapped": {
         "name": "Unmapped accounts with a turnover: {count} (debit {debit}, credit {credit}).",
-        "name:cs": "Nezmapované účty s obratem: {count} (MD {debit}, D {credit}).",
+        "name:cs": "Účty bez rozhodnutí s obratem: {count} (MD {debit}, D {credit}).",
         "name:en": "Unmapped accounts with a turnover: {count} (debit {debit}, credit {credit})."
     },
     "bridge.msg.skipped": {
@@ -1711,7 +1711,7 @@
     },
     "bridge.msg.mapMissing": {
         "name": "The account map has not been refreshed yet — all turnovers are unmapped.",
-        "name:cs": "Mapa účtů ještě nebyla obnovena — všechny obraty jsou nezmapované.",
+        "name:cs": "Mapa účtů ještě nebyla obnovena — všechny obraty jsou bez rozhodnutí.",
         "name:en": "The account map has not been refreshed yet — all turnovers are unmapped."
     },
     "bridge.msg.failed": {

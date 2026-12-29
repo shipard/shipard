@@ -7,6 +7,7 @@ namespace Shipard\Module\Imports\Core\Ui;
 use Shipard\Core\Database\SearchCondition;
 use Shipard\Core\Viewer\Detail\DetailHeader;
 use Shipard\Core\Viewer\ViewerFilter;
+use Shipard\Core\Viewer\ViewerTabs;
 use Shipard\Module\Imports\Core\Maps\FilledInProposals;
 use Shipard\Module\Imports\Core\Maps\KeyConflicts;
 use Shipard\Module\Imports\Core\Areas\AreaDiffItem;
@@ -14,7 +15,6 @@ use Shipard\Module\Imports\Core\Actions\ChooseTargetAction;
 use Shipard\Module\Imports\Core\Areas\AreaMode;
 use Shipard\Module\Imports\Core\Areas\AreaStore;
 use Shipard\Module\Imports\Core\Areas\ConvertTelling;
-use Shipard\Module\Imports\Core\Areas\Scope\SourceScope;
 use Shipard\Module\Imports\Core\Areas\UnresolvedReference;
 use Shipard\Module\Imports\Core\Areas\ValueReferences;
 use Shipard\Module\Imports\Core\Connector\CreateInputRules;
@@ -23,7 +23,7 @@ use Shipard\Module\Imports\Core\Maps\CreateInputs;
 use Shipard\Module\Imports\Core\Maps\EntryAction;
 use Shipard\Module\Imports\Core\Maps\EntryProposer;
 use Shipard\Module\Imports\Core\Maps\EntryState;
-use Shipard\Module\Imports\Core\Maps\MapPolicy;
+use Shipard\Module\Imports\Core\Maps\EntryTabs;
 use Shipard\Module\Imports\Core\Maps\MapStore;
 use Shipard\Module\Imports\Core\Maps\NeededEntries;
 use Shipard\Module\Imports\Core\Maps\PendingEntries;
@@ -50,6 +50,14 @@ use Shipard\Module\Imports\Core\Raw\RawRegistry;
  * oblast má v plánu `targetChoice` a jejíž položky jdou rozhodovat, výběr
  * z cílové tabulky — volá akci `chooseTarget` ({@see TargetChoices}).
  * Řádek po výběru zůstává na místě ({@see gridRecord()}).
+ *
+ * **Záložky nad seznamem** (#225 D10): Konflikty | S návrhem | K výběru |
+ * Vybrané | Nepřevádí se | Ostatní — každá položka právě v jedné, pravidlo
+ * je jen v {@see EntryTabs} (řádky záložky i její počet z téže podmínky).
+ * Seznam se otevírá na první neprázdné zleva; pod záložkami je věta, co
+ * v záložce je ({@see getListHeader()}). Sloupce tabulky: starý údaj,
+ * použito u, cíl a proč — se zvolenou mapou je pojmenuje plán
+ * (`entryColumns` oblasti), bez ní přibude sloupec Mapa.
  */
 class MapEntriesViewer extends ImportsViewerBase
 {
@@ -64,6 +72,10 @@ class MapEntriesViewer extends ImportsViewerBase
     private ?KeyConflicts $keyConflicts = null;
     /** @var array<int, FilledInProposals> id mapy → hodnoty doplněné u odkazujících záznamů */
     private array $filledIn = [];
+    /** @var array<int, list<int>> id mapy → položky s konfliktem klíče (jedno čtení plánu na mapu a odpověď) */
+    private array $conflictIds = [];
+    /** @var array{0: list<int>, 1: array<int, list<string>>}|null mapy bez „založit“ a povinné vstupy založení */
+    private ?array $createRules = null;
 
     private const string SELECT = 'SELECT e.*, m.`map_id`, m.`target_table`, m.`area`, m.`source` AS `source_id`,'
         . ' s.`code` AS `source_code`, s.`source_kind`, u.`full_name` AS `approver_name`, u.`login` AS `approver_login`'
@@ -74,16 +86,39 @@ class MapEntriesViewer extends ImportsViewerBase
 
     public function selectRows(?string $search, array $filters, int $pageNumber): array
     {
+        $values = self::filterValues($filters);
+        [$conditions, $params, $mapId] = $this->baseConditions($search, $values);
+        $tab = $values[ViewerTabs::FILTER_ID] ?? null;
+        if ($tab !== null && in_array($tab, EntryTabs::ORDER, true)) {
+            [$tabSql, $tabParams] = $this->tabCondition($tab, $mapId);
+            $conditions[] = $tabSql;
+            $params = [...$params, ...$tabParams];
+        }
+
+        $sql = self::SELECT . ($conditions !== [] ? ' WHERE ' . implode(' AND ', $conditions) : '')
+            . ' ORDER BY s.`code`, m.`id`, e.`source_key`';
+        [$offset, $limit] = $this->buildPaginationLimit($pageNumber);
+        $sql .= ' LIMIT ' . $offset . ', ' . $limit;
+
+        return $this->withTargetLabels($this->db->fetchAll($sql, ...$params));
+    }
+
+    /**
+     * Podmínky hledání a filtrů lišty — bez záložky. Sdílí je výběr řádků
+     * a počty záložek, takže se nemohou rozejít.
+     *
+     * @param array<string, string> $values filtry podle id
+     * @return array{0: list<string>, 1: list<mixed>, 2: int|null} podmínky, jejich parametry a mapa zvolená filtrem
+     */
+    private function baseConditions(?string $search, array $values): array
+    {
         $conditions = [];
         $params = [];
-        $values = self::filterValues($filters);
+        $mapId = isset($values['map']) ? (int) $values['map'] : null;
         foreach ($values as $id => $value) {
             if ($id === 'map') {
                 $conditions[] = 'e.`map` = %i';
-                $params[] = (int) $value;
-            } elseif ($id === 'state') {
-                $conditions[] = 'e.`state` = %s';
-                $params[] = $value;
+                $params[] = $mapId;
             } elseif ($id === 'action') {
                 $conditions[] = 'e.`action` = %s';
                 $params[] = $value;
@@ -93,31 +128,10 @@ class MapEntriesViewer extends ImportsViewerBase
             } elseif ($id === 'used_in_period' || $id === 'present') {
                 $conditions[] = 'e.`' . $id . '` = %i';
                 $params[] = $value === '1' ? 1 : 0;
-            } elseif ($id === 'need') {
-                [$needSql, $needParams] = $this->needCondition((string) $value);
-                if ($needSql !== '') {
-                    $conditions[] = $needSql;
-                    $params = array_merge($params, $needParams);
-                }
-            } elseif ($id === 'pending') {
-                [$pendingSql, $pendingParams] = $this->pendingCondition();
-                $conditions[] = $value === '1' ? $pendingSql : 'NOT ' . $pendingSql;
-                $params = array_merge($params, $pendingParams);
             } elseif ($id === 'targetMissing') {
-                [$missingSql, $missingParams] = $this->targetMissingCondition(isset($values['map']) ? (int) $values['map'] : null);
+                [$missingSql, $missingParams] = $this->targetMissingCondition($mapId);
                 $conditions[] = $value === '1' ? $missingSql : 'NOT ' . $missingSql;
                 $params = array_merge($params, $missingParams);
-            } elseif ($id === 'conflict') {
-                // Konflikt říká plán převodu mapy (#225 D12) — platí jen s jednou
-                // zvolenou mapou, plán se čte jednou na požadavek.
-                $map = isset($values['map']) ? (new MapStore($this->db))->map((int) $values['map']) : null;
-                $ids = $map === null ? null : array_keys($this->keyConflicts()->ofMap($map));
-                if ($ids === []) {
-                    $conditions[] = $value === '1' ? '(1 = 0)' : '(1 = 1)';
-                } elseif ($ids !== null) {
-                    $conditions[] = 'e.`id` ' . ($value === '1' ? 'IN' : 'NOT IN') . ' %in';
-                    $params[] = $ids;
-                }
             }
         }
         if ($search !== null && $search !== '') {
@@ -130,74 +144,128 @@ class MapEntriesViewer extends ImportsViewerBase
                 $params = array_merge($params, $searchParams);
             }
         }
-
-        $sql = self::SELECT . ($conditions !== [] ? ' WHERE ' . implode(' AND ', $conditions) : '')
-            . ' ORDER BY s.`code`, m.`id`, e.`source_key`';
-        [$offset, $limit] = $this->buildPaginationLimit($pageNumber);
-        $sql .= ' LIMIT ' . $offset . ', ' . $limit;
-
-        return $this->withTargetLabels($this->db->fetchAll($sql, ...$params));
+        return [$conditions, $params, $mapId];
     }
 
-    /** Hodnoty filtru Potřeba (#225 D9). */
-    public const string NEED_NEEDED = 'needed';
-    public const string NEED_PROPOSED = 'proposed';
-    public const string NEED_TO_CHOOSE = 'toChoose';
-    public const string NEED_OTHER = 'other';
-
     /**
-     * Podmínka filtru Potřeba (#225 D9): položky, které rozsah převodu
-     * potřebuje nebo aspoň nabízí („Potřebné“, `need > 0`), z nich ty bez
-     * platného rozhodnutí, které návrh mají („S návrhem“) nebo nemají
-     * („K výběru“ — {@see PendingEntries::offeredCondition()}), a položky,
-     * které rozsah nepotřebuje („Ostatní“). Ptá se „má se to nabídnout?“,
-     * ne „čeká na to převod?“ — to je filtr „K rozhodnutí“. Neznámá
-     * hodnota nefiltruje.
+     * Podmínka záložky ({@see EntryTabs}) — s konflikty klíče mapy zvolené
+     * filtrem a pravidly „založit“ z evidence oblastí a definic map.
      *
      * @return array{0: string, 1: list<mixed>}
      */
-    private function needCondition(string $value): array
+    private function tabCondition(string $tab, ?int $mapId): array
     {
-        $need = 'e.`' . NeededEntries::COLUMN . '`';
-        if ($value === self::NEED_NEEDED) {
-            return [$need . ' > %i', [NeededEntries::NONE]];
+        [$withoutCreate, $requiredInputs] = $this->createRules();
+        return EntryTabs::condition($tab, 'e', $this->conflictIdsOf($mapId), $withoutCreate, $requiredInputs);
+    }
+
+    /**
+     * Mapy, kde schválené „založit“ neplatí, a povinné vstupy založení
+     * podle map — jedno čtení na odpověď.
+     *
+     * @return array{0: list<int>, 1: array<int, list<string>>}
+     */
+    private function createRules(): array
+    {
+        if ($this->createRules === null) {
+            $store = new MapStore($this->db);
+            $this->createRules = [$store->mapsWithoutCreate($this->plan()), $store->requiredCreateInputs($this->connectors())];
         }
-        if ($value === self::NEED_OTHER) {
-            return [$need . ' = %i', [NeededEntries::NONE]];
+        return $this->createRules;
+    }
+
+    /**
+     * Položky mapy s konfliktem klíče (#225 D12) — záložka Konflikty. Říká
+     * je plán převodu mapy, proto **jen s jednou mapou zvolenou filtrem**
+     * a jednou na odpověď; mapa bez schváleného „založit“ ve snímku konflikt
+     * mít nemůže a plán se pro ni nečte.
+     *
+     * @return list<int>
+     */
+    private function conflictIdsOf(?int $mapId): array
+    {
+        if ($mapId === null) {
+            return [];
         }
-        if ($value !== self::NEED_PROPOSED && $value !== self::NEED_TO_CHOOSE) {
-            return ['', []];
+        if (isset($this->conflictIds[$mapId])) {
+            return $this->conflictIds[$mapId];
         }
-        $store = new MapStore($this->db);
-        [$offeredSql, $offeredParams] = PendingEntries::offeredCondition(
-            'e',
-            $store->mapsWithoutCreate($this->plan()),
-            $store->requiredCreateInputs($this->connectors()),
+        $ids = [];
+        $map = (new MapStore($this->db))->map($mapId);
+        $creates = $map === null ? null : $this->db->fetchSingle(
+            'SELECT 1 FROM `' . MapStore::ENTRIES . '` WHERE `map` = %i AND `state` = %s AND `action` = %s AND `present` = 1 LIMIT 1',
+            $mapId,
+            EntryState::Approved->value,
+            EntryAction::Create->value,
         );
+        if ($map !== null && $creates !== null) {
+            foreach ($this->keyConflicts()->ofMap($map) as $id => $conflict) {
+                if ($conflict->reason === AreaDiffItem::REASON_KEY_TAKEN) {
+                    $ids[] = (int) $id;
+                }
+            }
+        }
+        return $this->conflictIds[$mapId] = $ids;
+    }
+
+    // ── Záložky nad seznamem (#225 D10) ────────────────────────────────────
+
+    public function getBottomTabs(): array
+    {
         return [
-            '(' . $offeredSql . ' AND e.`state` = %s)',
-            [...$offeredParams, $value === self::NEED_PROPOSED ? EntryState::Proposed->value : EntryState::Unmapped->value],
+            // Konflikty jsou vidět, jen když nějaké jsou — a jen s jednou zvolenou mapou.
+            ['id' => EntryTabs::CONFLICTS, 'label' => $this->text('tab.conflicts', 'Conflicts'), 'hideEmpty' => true],
+            ['id' => EntryTabs::PROPOSED, 'label' => $this->text('tab.proposed', 'With a proposal')],
+            ['id' => EntryTabs::TO_CHOOSE, 'label' => $this->text('tab.toChoose', 'To choose')],
+            ['id' => EntryTabs::CHOSEN, 'label' => $this->text('tab.chosen', 'Chosen')],
+            ['id' => EntryTabs::SKIPPED, 'label' => $this->text('tab.skipped', 'Not converted')],
+            ['id' => EntryTabs::OTHER, 'label' => $this->text('tab.other', 'Others')],
         ];
     }
 
-    /**
-     * Podmínka filtru „K rozhodnutí“ — položky, které počítá stav oblasti
-     * (akce Rozhodnout položky): pravidlo {@see PendingEntries}, mapy, kde
-     * schválené „založit“ neplatí, z evidence oblastí, povinné vstupy
-     * založení z definic map konektoru (D127). Mapa, která se nepřevádí,
-     * rozhodnutí nepotřebuje.
-     *
-     * @return array{0: string, 1: list<mixed>}
-     */
-    private function pendingCondition(): array
+    public function getBottomTabsPlacement(): string
     {
-        $store = new MapStore($this->db);
-        [$sql, $params] = PendingEntries::condition(
-            'e',
-            $store->mapsWithoutCreate($this->plan()),
-            $store->requiredCreateInputs($this->connectors()),
+        return ViewerTabs::PLACEMENT_TOP;
+    }
+
+    public function opensOnFirstNonEmptyTab(): bool
+    {
+        return true;
+    }
+
+    /** Počty záložek jedním dotazem — z týchž podmínek, kterými se vybírají řádky. */
+    public function getBottomTabCounts(?string $search, array $filters): ?array
+    {
+        [$conditions, $params, $mapId] = $this->baseConditions($search, self::filterValues($filters));
+        [$withoutCreate, $requiredInputs] = $this->createRules();
+        [$columns, $countParams] = EntryTabs::countsSql('e', $this->conflictIdsOf($mapId), $withoutCreate, $requiredInputs);
+        $row = $this->db->fetchRow(
+            'SELECT ' . $columns . ' FROM `' . MapStore::ENTRIES . '` e'
+            . ' JOIN `' . MapStore::MAPS . '` m ON m.`id` = e.`map`'
+            . ($conditions !== [] ? ' WHERE ' . implode(' AND ', $conditions) : ''),
+            ...$countParams,
+            ...$params,
         );
-        return ['(' . $sql . ' AND m.`policy` <> %s)', [...$params, MapPolicy::Skip->value]];
+        $counts = [];
+        foreach (EntryTabs::ORDER as $tab) {
+            $counts[$tab] = (int) ($row[$tab] ?? 0);
+        }
+        return $counts;
+    }
+
+    /** Věta pod záložkami: co v otevřené záložce je a co s tím. */
+    public function getListHeader(?string $search, array $filters): ?array
+    {
+        $text = match (self::filterValues($filters)[ViewerTabs::FILTER_ID] ?? null) {
+            EntryTabs::CONFLICTS => $this->text('tab.conflicts.hint', 'These entries are to be created, but their code is already taken in Shipard. Choose what to do with each of them.'),
+            EntryTabs::PROPOSED => $this->text('tab.proposed.hint', 'Shipard has proposed what to do with these. Approve the proposals, or choose something else in the row.'),
+            EntryTabs::TO_CHOOSE => $this->text('tab.toChoose.hint', 'There is no proposal for these. Choose the target of each, or say it is not converted.'),
+            EntryTabs::CHOSEN => $this->text('tab.chosen.hint', 'These entries have their target. You can change the choice at any time.'),
+            EntryTabs::SKIPPED => $this->text('tab.skipped.hint', 'These entries are not carried over to Shipard. You can take the decision back.'),
+            EntryTabs::OTHER => $this->text('tab.other.hint', 'The conversion does not need these, or they are no longer in the old system. You do not have to do anything with them.'),
+            default => null,
+        };
+        return $text === null ? null : ['type' => 'hint', 'text' => $text];
     }
 
     /**
@@ -272,20 +340,38 @@ class MapEntriesViewer extends ImportsViewerBase
         ];
     }
 
+    /** Všechny sloupce tabulky — bez zvolené mapy s obecnými názvy a sloupcem Mapa. */
     public function getGridColumns(): ?array
     {
+        return $this->gridColumns(null);
+    }
+
+    /** Se zvolenou mapou názvy z plánu („Starý účet“, „Účet v Shipardu“) a bez sloupce Mapa. */
+    public function getGridColumnsFor(array $filters): ?array
+    {
+        $mapId = self::filterValues($filters)['map'] ?? null;
+        $map = $mapId === null ? null : (new MapStore($this->db))->map((int) $mapId);
+        return $map === null ? null : $this->gridColumns($map);
+    }
+
+    /**
+     * @param array<string, mixed>|null $map mapa zvolená filtrem
+     * @return list<array<string, mixed>>
+     */
+    private function gridColumns(?array $map): array
+    {
+        $names = $map === null ? null : $this->plan()->area((string) ($map['area'] ?? ''))?->entryColumns;
+        $columns = [
+            ['id' => 'source', 'label' => $names->source ?? $this->text('column.source', 'Old value'), 'grow' => true],
+        ];
+        if ($map === null) {
+            $columns[] = ['id' => 'map', 'label' => $this->columnLabel('map', 'Map'), 'width' => 150];
+        }
         return [
-            ['id' => 'key', 'label' => $this->columnLabel('source_key', 'Source key'), 'width' => 120],
-            ['id' => 'label', 'label' => $this->columnLabel('source_label', 'Source label'), 'grow' => true],
-            ['id' => 'count', 'label' => $this->text('column.count', 'Uses'), 'width' => 70, 'align' => 'right'],
-            ['id' => 'used_by', 'label' => $this->columnLabel(NeededEntries::COUNT_COLUMN, 'Used by'), 'width' => 90, 'align' => 'right'],
-            ['id' => 'amount', 'label' => $this->text('column.amount', 'Turnover'), 'width' => 120, 'align' => 'right'],
-            ['id' => 'last_use', 'label' => $this->text('column.lastUse', 'Last use'), 'width' => 100],
-            ['id' => 'action', 'label' => $this->columnLabel('action', 'Action'), 'width' => 130],
-            ['id' => 'target', 'label' => $this->columnLabel('target_ref', 'Target'), 'grow' => true],
-            ['id' => 'state', 'label' => $this->columnLabel('state', 'State'), 'width' => 110],
-            ['id' => 'proposer', 'label' => $this->columnLabel('proposed_by', 'Proposed by'), 'width' => 130],
-            ['id' => 'reason', 'label' => $this->columnLabel('reason', 'Reason'), 'grow' => true],
+            ...$columns,
+            ['id' => 'used_by', 'label' => $this->text('column.usedBy', 'Used by'), 'width' => 90, 'align' => 'right'],
+            ['id' => 'target', 'label' => $names->target ?? $this->columnLabel('target_ref', 'Target'), 'grow' => true],
+            ['id' => 'reason', 'label' => $this->text('column.reason', 'Why'), 'grow' => true],
         ];
     }
 
@@ -297,16 +383,22 @@ class MapEntriesViewer extends ImportsViewerBase
     public function renderGridRow(array $rowData): array
     {
         $stats = self::stats($rowData);
-        $label = [['text' => $this->title($rowData)]];
+        // Starý údaj: klíč a popis v jedné buňce.
+        $key = (string) $rowData['source_key'];
+        $title = $this->title($rowData);
+        $source = [['text' => $key, 'class' => 'primary']];
+        if ($title !== $key) {
+            $source[] = ['text' => $title];
+        }
         if ((int) ($rowData['present'] ?? 1) === 0) {
-            $label[] = ['text' => $this->text('entry.absent', 'not in the snapshot'), 'class' => 'muted'];
+            $source[] = ['text' => $this->text('entry.absent', 'not in the snapshot'), 'class' => 'muted'];
         }
         $need = $this->needSpan($rowData);
         if ($need !== null) {
-            $label[] = $need;
+            $source[] = $need;
         }
         if ($this->missingInputs($rowData) !== []) {
-            $label[] = ['text' => $this->text('entry.inputMissing', 'input missing'), 'class' => 'warning'];
+            $source[] = ['text' => $this->text('entry.inputMissing', 'input missing'), 'class' => 'warning'];
         }
 
         // Vstupy založení u cíle — doplnil je člověk a vzniknou s ním.
@@ -315,32 +407,40 @@ class MapEntriesViewer extends ImportsViewerBase
             $target[] = ['text' => $rowData['inputs_text'], 'class' => 'muted'];
         }
 
+        // Proč: nález, který položka má, před důvodem návrhu.
+        $why = [];
+        if (($rowData['conflict'] ?? null) instanceof AreaDiffItem) {
+            $why[] = [
+                'text'  => ConvertTelling::conflict($this->config, $rowData['conflict'], $this->tables, (string) $rowData['target_table']),
+                'class' => 'danger',
+            ];
+        }
+        if (!empty($rowData['target_missing'])) {
+            $why[] = $this->targetMissingSpan();
+        }
+        $reason = $this->reason($rowData, $stats);
+        if ($why !== [] && $reason !== '') {
+            $why[] = ['text' => $reason];
+        }
+
         return [
             'id'         => (int) $rowData['id'],
             'stateStyle' => $this->enumStyle(self::STATES, (string) $rowData['state']),
             'cells'      => [
-                'key'      => ['text' => (string) $rowData['source_key'], 'class' => 'primary'],
-                'label'    => $label,
-                'count'    => $this->count($stats->count),
-                'used_by'  => isset($rowData[NeededEntries::COUNT_COLUMN]) ? $this->count((int) $rowData[NeededEntries::COUNT_COLUMN]) : null,
-                'amount'   => $stats->amount === null ? null : ['text' => $this->money($stats->amount), 'class' => 'amount'],
-                'last_use' => $this->formatDate($stats->lastUse ?? $stats->lastUseTotal),
-                'action'   => $this->enumLabel(self::ACTIONS, $rowData['action'] ?? null),
-                'target'   => $this->targetChoice($rowData) ?? $target,
-                'state'    => match (true) {
-                    !empty($rowData['target_missing']) => [$this->stateSpan($rowData), $this->targetMissingSpan()],
-                    ($rowData['conflict'] ?? null) !== null => [$this->stateSpan($rowData), $this->conflictSpan()],
-                    default => $this->stateSpan($rowData),
-                },
-                'proposer' => $this->enumLabel(self::PROPOSERS, $rowData['proposed_by'] ?? null),
-                'reason'   => $this->reason($rowData, $stats),
+                'source'  => $source,
+                'map'     => $this->mapName((string) $rowData['source_kind'], (string) $rowData['map_id']),
+                'used_by' => isset($rowData[NeededEntries::COUNT_COLUMN]) ? $this->count((int) $rowData[NeededEntries::COUNT_COLUMN]) : null,
+                'target'  => $this->targetChoice($rowData) ?? $target,
+                // Bez nálezu holý důvod návrhu, s nálezem nález červeně před ním.
+                'reason'  => $why !== [] ? $why : ($reason !== '' ? $reason : null),
             ],
         ];
     }
 
     /**
-     * Řádek po výběru cíle v buňce — bez ohledu na filtry seznamu, aby
-     * rozhodnutá položka z filtru „K výběru“ nezmizela pod rukama.
+     * Řádek po výběru cíle v buňce — bez ohledu na filtry a záložku, aby
+     * rozhodnutá položka ze záložky „K výběru“ nezmizela pod rukama; mění
+     * se jen počty záložek.
      */
     public function gridRecord(int $id): ?array
     {
@@ -364,9 +464,13 @@ class MapEntriesViewer extends ImportsViewerBase
         $id = isset($row['target_id']) ? (int) $row['target_id'] : null;
         // Cíl, který v cílové tabulce není (#195 D154), výběr pojmenuje — vybrat jde jiný.
         $ref = trim((string) ($row['target_ref'] ?? ''));
-        $placeholder = $id === null && $ref !== ''
-            ? $this->text('target.missing', '{target} — not in the data source', ['target' => $ref])
-            : $this->text('entry.chooseTarget', 'Choose the target');
+        // Bez sloupce Akce říká zástupný text výběru, co se s položkou stane teď.
+        $placeholder = match (true) {
+            $id === null && $ref !== '' => $this->text('target.missing', '{target} — not in the data source', ['target' => $ref]),
+            (string) ($row['action'] ?? '') === EntryAction::Create->value => $this->pendingTarget($row),
+            (string) ($row['action'] ?? '') === EntryAction::Skip->value => $this->text('target.skip', 'Not converted'),
+            default => $this->text('entry.chooseTarget', 'Choose the target'),
+        };
         return $this->choiceCell(
             (int) $row['id'],
             ChooseTargetAction::ID,
@@ -408,48 +512,20 @@ class MapEntriesViewer extends ImportsViewerBase
                 'label' => $this->mapName((string) $row['source_kind'], (string) $row['map_id']) . ' · ' . $row['code'],
             ];
         }
+        // Stav, potřebu a „k rozhodnutí“ říkají záložky (#225 D10) — filtry zanikly.
         return [
             ['id' => 'map', 'label' => $this->columnLabel('map', 'Map'), 'type' => 'select', 'keyword' => 'map', 'placement' => ViewerFilter::PLACEMENT_BAR, 'options' => $maps],
-            ['id' => 'pending', 'label' => $this->text('filter.pending', 'To decide'), 'type' => 'select', 'keyword' => 'pending', 'options' => $this->yesNoOptions()],
-            // Potřeba se počítá z vybraného rozsahu — bez něj je potřebné všechno
-            // a filtr se nenabízí; platí jen z odkazu (Rozhodnout účty).
-            ['id' => 'need', 'label' => $this->columnLabel(NeededEntries::COLUMN, 'Need'), 'type' => 'select', 'keyword' => 'need', 'placement' => $this->needPlacement(), 'options' => [
-                ['value' => self::NEED_NEEDED, 'label' => $this->text('need.needed', 'Needed')],
-                ['value' => self::NEED_PROPOSED, 'label' => $this->text('need.proposed', 'With a proposal')],
-                ['value' => self::NEED_TO_CHOOSE, 'label' => $this->text('need.toChoose', 'To choose')],
-                ['value' => self::NEED_OTHER, 'label' => $this->text('need.other', 'Others')],
-            ]],
-            ['id' => 'targetMissing', 'label' => $this->text('filter.targetMissing', 'Target missing'), 'type' => 'select', 'keyword' => 'missing-target', 'options' => $this->yesNoOptions()],
-            // Konflikt plánu převodu (#225 D12) — jen z odkazu oblasti (akce Konflikty), s jednou mapou.
-            ['id' => 'conflict', 'label' => $this->text('filter.conflict', 'Conflict'), 'type' => 'select', 'placement' => ViewerFilter::PLACEMENT_HIDDEN, 'options' => $this->yesNoOptions()],
-            ['id' => 'state', 'label' => $this->columnLabel('state', 'State'), 'type' => 'select', 'keyword' => 'state', 'placement' => ViewerFilter::PLACEMENT_BAR, 'options' => $this->enumOptions(self::STATES)],
             ['id' => 'action', 'label' => $this->columnLabel('action', 'Action'), 'type' => 'select', 'keyword' => 'action', 'placement' => ViewerFilter::PLACEMENT_BAR, 'options' => $this->enumOptions(self::ACTIONS)],
+            ['id' => 'targetMissing', 'label' => $this->text('filter.targetMissing', 'Target missing'), 'type' => 'select', 'keyword' => 'missing-target', 'options' => $this->yesNoOptions()],
             ['id' => 'proposed_by', 'label' => $this->columnLabel('proposed_by', 'Proposed by'), 'type' => 'select', 'keyword' => 'proposed-by', 'options' => $this->enumOptions(self::PROPOSERS)],
             ['id' => 'used_in_period', 'label' => $this->columnLabel('used_in_period', 'Used in the period'), 'type' => 'select', 'keyword' => 'used', 'options' => $this->yesNoOptions()],
             ['id' => 'present', 'label' => $this->columnLabel('present', 'In the snapshot'), 'type' => 'select', 'keyword' => 'present', 'options' => $this->yesNoOptions()],
         ];
     }
 
-    /** Filtr Potřeba se nabízí jen s vybraným rozsahem; bez něj platí jen z odkazu. */
-    private function needPlacement(): string
-    {
-        return $this->scopeChosen() ? ViewerFilter::PLACEMENT_MORE : ViewerFilter::PLACEMENT_HIDDEN;
-    }
-
-    /** Má některý zdroj převodu vybraný rozsah? */
-    private function scopeChosen(): bool
-    {
-        foreach ($this->db->fetchAll('SELECT `scope` FROM `' . RawRegistry::SOURCES . '` WHERE `scope` IS NOT NULL') as $row) {
-            if (SourceScope::decode($row['scope']) !== null) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     /**
-     * Štítek položky ve snímku bez rozhodnutí, na kterou převod nečeká
-     * (#225 D4) — potřebná a rozhodnutá položka štítek nemá.
+     * Štítek položky ve snímku bez rozhodnutí, kterou člověk rozhodovat
+     * nemusí (#225 D4) — potřebná a rozhodnutá položka štítek nemá.
      *
      * @param array<string, mixed> $row
      * @return array{text: string, class: string}|null
@@ -944,12 +1020,16 @@ class MapEntriesViewer extends ImportsViewerBase
     {
         $target = trim((string) ($row['target_ref'] ?? ''));
         if ($target === '') {
-            // Schválené „založit“: řádek z cíle, nebo klíč s dovětkem „(založí se)“.
+            // „Založit“: řádek z cíle, nebo klíč s dovětkem „(založí se)“ — i u návrhu,
+            // seznam sloupec Akce nemá. „Nepřevádět“ slovem.
             $created = $row['target_label'] ?? null;
             $pending = $row['target_pending'] ?? null;
+            $action = (string) ($row['action'] ?? '');
             return match (true) {
                 is_string($created) => [['text' => $created]],
                 is_string($pending) => [['text' => $pending, 'class' => 'muted']],
+                $action === EntryAction::Create->value => [['text' => $this->pendingTarget($row), 'class' => 'muted']],
+                $action === EntryAction::Skip->value => [['text' => $this->text('target.skip', 'Not converted'), 'class' => 'muted']],
                 default => null,
             };
         }

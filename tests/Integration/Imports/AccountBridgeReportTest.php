@@ -301,8 +301,8 @@ final class AccountBridgeReportTest extends ImportMapsTestCase
             'detail 501|Spotřeba materiálu|1000|0|Navrženo|V cíli chybí',
             'subtotal -|Nepřevádí se|200|0||',
             'detail 395|Vnitřní zúčtování|200|0|Schváleno|Uživatel',
-            'subtotal -|Nezmapováno|0|1000||',
-            'detail 321|Dodavatelé|0|1000|Nezmapováno|',
+            'subtotal -|Bez rozhodnutí|0|1000||',
+            'detail 321|Dodavatelé|0|1000|Bez rozhodnutí|',
             'total -|Celkem|1200|1000||',
         ], $this->outline($result));
         $this->assertSame('warnings', $result->status->value);
@@ -313,7 +313,7 @@ final class AccountBridgeReportTest extends ImportMapsTestCase
         ], self::messageCodes($result));
 
         $messages = array_column(array_map(static fn ($message) => $message->toArray(), $result->messages), null, 'code');
-        $this->assertSame("Nezmapované účty s obratem: 1 (MD 0,00, D 1\u{a0}000,00).", $messages[BridgeComposer::CODE_UNMAPPED]['text']);
+        $this->assertSame("Účty bez rozhodnutí s obratem: 1 (MD 0,00, D 1\u{a0}000,00).", $messages[BridgeComposer::CODE_UNMAPPED]['text']);
         $this->assertSame('rows.4', $messages[BridgeComposer::CODE_UNMAPPED]['rowRef']);
         $this->assertStringStartsWith('Účty označené „nepřevádět“ mají v období obrat: 1 (MD 200,00, D 0,00).', $messages[BridgeComposer::CODE_SKIPPED]['text']);
         $this->assertSame('rows.2', $messages[BridgeComposer::CODE_SKIPPED]['rowRef']);
@@ -332,11 +332,11 @@ final class AccountBridgeReportTest extends ImportMapsTestCase
         $result = $this->report($year);
 
         $this->assertSame([
-            'subtotal -|Nezmapováno|2500|2500||',
-            'detail 221|V mapě účtů chybí|0|250|Nezmapováno|',
-            'detail 321|V mapě účtů chybí|250|2250|Nezmapováno|',
-            'detail 501|V mapě účtů chybí|750|0|Nezmapováno|',
-            'detail 518|V mapě účtů chybí|1500|0|Nezmapováno|',
+            'subtotal -|Bez rozhodnutí|2500|2500||',
+            'detail 221|V mapě účtů chybí|0|250|Bez rozhodnutí|',
+            'detail 321|V mapě účtů chybí|250|2250|Bez rozhodnutí|',
+            'detail 501|V mapě účtů chybí|750|0|Bez rozhodnutí|',
+            'detail 518|V mapě účtů chybí|1500|0|Bez rozhodnutí|',
             'total -|Celkem|2500|2500||',
         ], $this->outline($result));
         $this->assertSame(

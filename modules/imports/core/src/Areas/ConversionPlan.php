@@ -130,6 +130,7 @@ final readonly class ConversionPlan
                 targetChoice: TargetChoice::fromArray($area['targetChoice'] ?? null, $areaId),
                 emptyReferences: isset($area['emptyReferences']) ? EmptyReferences::fromArray($area['emptyReferences'], $areaId) : null,
                 renameKey: ($area['renameKey'] ?? true) !== false,
+                entryColumns: EntryColumns::fromArray($area['entryColumns'] ?? null, $areaId),
             );
         }
         return new PlanStep(

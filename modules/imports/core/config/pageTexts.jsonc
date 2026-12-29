@@ -734,7 +734,7 @@
     // Položky mapy, na které převod nečeká (#225 D4): Hotovo je zamkne také.
     "advice.lockOptional": {
         "text": "{area}: ready — mark as Done (left to choose: {count, number}, the conversion does not wait for them)",
-        "text:cs": "{area}: připraveno — označit Hotovo (k výběru zbývá: {count, number}, převod na ně nečeká)",
+        "text:cs": "{area}: připraveno — označit Hotovo (k výběru zbývá: {count, number}, nemusíš je rozhodovat)",
         "text:en": "{area}: ready — mark as Done (left to choose: {count, number}, the conversion does not wait for them)"
     },
 

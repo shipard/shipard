@@ -668,6 +668,45 @@ abstract class TableViewer
     }
 
     /**
+     * Akce záznamu z modulů pro záznam **jiné tabulky** (#225 D11) — pro
+     * obsah nad seznamem ({@see getListHeader()}): seznam položek nabízí
+     * akci nad záznamem, kterému položky patří (mapa, zdroj). Tytéž položky
+     * jako v detailu toho záznamu (`{id, kind: "record_action", label,
+     * variant, confirm, dialog, target}`); nedostupná akce v seznamu není.
+     * Ve zdroji dat jen ke čtení a bez uživatele nic.
+     *
+     * @param array<string, mixed> $record holý řádek tabulky (stejný dostane `execute()`)
+     * @return list<array<string, mixed>>
+     */
+    protected function recordActionsOf(string $table, array $record, int $recordId): array
+    {
+        if ($this->uiExtensions === null
+            || $this->recordActionUser === null
+            || $this->readOnly
+            || $this->uiExtensions->for(ModuleUiExtensions::RECORD_ACTIONS, $table) === []
+        ) {
+            return [];
+        }
+
+        return RecordActions::forDetail(
+            $this->uiExtensions,
+            new RecordActionContext(
+                $table,
+                $this->db,
+                $this->config,
+                $this->dsConfig,
+                $this->language ?? 'en',
+                $this->tables[$table] ?? null,
+                $this->recordActionUser['userId'],
+                $this->recordActionUser['isAdmin'],
+                $this->recordActionUser['serverConfig'],
+            ),
+            $record,
+            $recordId,
+        );
+    }
+
+    /**
      * Akce záznamu z modulů (`recordActions`, #172 D12) — za akce vieweru.
      * Akce dostává **holý řádek tabulky** (`loadRecord()`), ne záznam háčků
      * s JOINy: endpoint, který akci provede, viewer nemá a musí vidět
@@ -1072,6 +1111,43 @@ abstract class TableViewer
      * @return array<string|int, int>|null
      */
     public function getBottomTabCounts(?string $search, array $filters): ?array
+    {
+        return null;
+    }
+
+    /**
+     * Obsah nad seznamem (#225 D10, D11, D13): jeden blok sdíleného obsahu
+     * ({@see \Shipard\Core\Viewer\Detail\DetailContent::SHARED_TYPES} —
+     * věta `hint`, hláška `notice`, tlačítka `actions`, víc bloků
+     * `composite`) pod lištou a záložkami, nad řádky. `null` = nic.
+     *
+     * Controller ho posílá s první stránkou řádků (`header`) a s řádkem
+     * načteným po výběru v buňce — obsah tak sleduje hledání, filtry
+     * i aktivní záložku (`$filters` nesou `bottomTab`, i tu, kterou vybral
+     * server). **Viewer tu jen čte**: co se má stát, je akce v bloku
+     * `actions` — akce záznamu ({@see recordActionsOf()}) nebo navigační —
+     * a provede ji sdílený spouštěč akcí frontendu.
+     *
+     * @param list<array{id: mixed, value: mixed}> $filters
+     * @return array<string, mixed>|null
+     */
+    public function getListHeader(?string $search, array $filters): ?array
+    {
+        return null;
+    }
+
+    /**
+     * Sloupce gridu pro aktuální filtry (#225 D10); `null` = sloupce
+     * z {@see getGridColumns()}. Viewer, jehož sloupce závisejí na filtru
+     * (názvy podle zvolené mapy, sloupec navíc bez ní), je vrací tady
+     * a controller je pošle s první stránkou řádků (`columns`). Id sloupců
+     * musí být podmnožinou těch, které zná {@see renderGridRow()};
+     * řaditelné sloupce se dál berou z getGridColumns().
+     *
+     * @param list<array{id: mixed, value: mixed}> $filters
+     * @return list<array<string, mixed>>|null
+     */
+    public function getGridColumnsFor(array $filters): ?array
     {
         return null;
     }

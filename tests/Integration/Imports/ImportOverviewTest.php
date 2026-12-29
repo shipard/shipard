@@ -304,7 +304,7 @@ class ImportOverviewTest extends ImportMapsTestCase
         $mapFilter = ['map' => (string) (int) $this->map(self::AC)['id']];
         $this->assertSame(
             [
-                ['decideEntries', ['viewerId' => 'imports.core.mapEntries', 'filters' => $mapFilter + ['pending' => '1']]],
+                ['decideEntries', ['viewerId' => 'imports.core.mapEntries', 'filters' => $mapFilter]],
                 ['openEntries', ['viewerId' => 'imports.core.mapEntries', 'filters' => $mapFilter]],
             ],
             array_map(static fn (array $action): array => [$action['id'], $action['target']], $detail['actions']),

@@ -80,6 +80,8 @@ use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
  *   tabulku, není přirozeným klíčem a je nullable (kořen stromu nadřazený
  *   záznam nemá). Je to jediný odkaz do vlastní oblasti — v `references`
  *   oblast sama sebe dál jmenovat nesmí,
+ * - `entryColumns` (#225 D10) — názvy sloupců položek mapy jen u oblasti
+ *   s tabulkou a mapou,
  * - `renameKey: false` (#225 D12) — záznam oblasti nejde při řešení
  *   konfliktu klíče založit pod jiným klíčem: jen oblast s tabulkou
  *   a mapou (jiná pod klíčem nezakládá),
@@ -191,6 +193,9 @@ final class ConversionPlanRules
                 }
                 if ($area->targetChoice !== null && ($area->kind !== PlanArea::KIND_TABLE || !$area->fromSource)) {
                     $violations[] = "Conversion plan: area '{$area->id}' has targetChoice, but only a table area with a map has targets to choose";
+                }
+                if ($area->entryColumns !== null && ($area->kind !== PlanArea::KIND_TABLE || !$area->fromSource)) {
+                    $violations[] = "Conversion plan: area '{$area->id}' has entryColumns, but only a table area with a map has map entries";
                 }
                 if (!$area->renameKey && ($area->kind !== PlanArea::KIND_TABLE || !$area->fromSource)) {
                     $violations[] = "Conversion plan: area '{$area->id}' has renameKey: false, but only a table area with a map creates records under a key";

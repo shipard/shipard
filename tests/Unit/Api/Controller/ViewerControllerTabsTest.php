@@ -77,6 +77,25 @@ class CountedTabsStubViewer extends TableViewer
 		self::$countCalls[] = ['search' => $search, 'filters' => $filters];
 		return self::$counts;
 	}
+
+	/** @var array<string, mixed>|null obsah nad seznamem; `{tab}` v textu nahradí aktivní záložka */
+	public static ?array $header = null;
+	/** @var list<array<string, mixed>>|null sloupce gridu pro filtry */
+	public static ?array $columnsFor = null;
+
+	public function getListHeader(?string $search, array $filters): ?array
+	{
+		if (self::$header === null) {
+			return null;
+		}
+		$tab = array_column($filters, 'value', 'id')[ViewerTabs::FILTER_ID] ?? '-';
+		return json_decode(str_replace('{tab}', (string) $tab, (string) json_encode(self::$header)), true);
+	}
+
+	public function getGridColumnsFor(array $filters): ?array
+	{
+		return self::$columnsFor;
+	}
 }
 
 /**
@@ -146,6 +165,8 @@ class ViewerControllerTabsTest extends TestCase
 		CountedTabsStubViewer::$counts = ['conflicts' => 0, 'proposed' => 0, 'toChoose' => 7];
 		CountedTabsStubViewer::$countCalls = [];
 		CountedTabsStubViewer::$lastFilters = null;
+		CountedTabsStubViewer::$header = null;
+		CountedTabsStubViewer::$columnsFor = null;
 		PlainTabsStubViewer::$tabsCalls = 0;
 	}
 
@@ -280,5 +301,62 @@ class ViewerControllerTabsTest extends TestCase
 			[['search' => 'abc', 'filters' => [['id' => 'map', 'value' => '7']]]],
 			CountedTabsStubViewer::$countCalls,
 		);
+	}
+
+	/**
+	 * Obsah nad seznamem (#225 D10): s první stránkou řádků, pro filtry
+	 * včetně záložky, kterou vybral server; další stránky ho nenesou.
+	 */
+	public function testListHeaderComesWithTheFirstPageForTheActiveTab(): void
+	{
+		$this->assertArrayNotHasKey('header', $this->rows('test.counted'), 'viewer bez obsahu klíč neposílá');
+
+		CountedTabsStubViewer::$header = ['type' => 'composite', 'blocks' => [
+			['type' => 'hint', 'text' => 'Tab {tab}'],
+			['type' => 'actions', 'items' => [['id' => 'x.approve', 'label' => 'Approve', 'kind' => 'record_action', 'target' => ['table' => 't', 'recordId' => 1]]]],
+		]];
+		$data = $this->rows('test.counted', ['filter' => ['map' => '7']]);
+		$this->assertSame('Tab toChoose', $data['header']['blocks'][0]['text']);
+		$this->assertSame('x.approve', $data['header']['blocks'][1]['items'][0]['id']);
+
+		$this->assertArrayNotHasKey('header', $this->rows('test.counted', ['page' => '1', 'filter' => ['bottomTab' => 'toChoose']]));
+	}
+
+	/** Řádek načtený po výběru v buňce nese obsah nad seznamem znovu — mění se s počty. */
+	public function testSingleRowCarriesTheListHeader(): void
+	{
+		CountedTabsStubViewer::$header = ['type' => 'hint', 'text' => 'Tab {tab}'];
+		$data = $this->ctrl->row(
+			'test.counted',
+			5,
+			Request::fromArray('GET', '/_ui/viewer/x/rows/5', ['layout' => 'grid', 'filter' => ['bottomTab' => 'proposed']], '', []),
+			$this->auth(),
+			$this->registry,
+			[],
+			$this->db,
+		)->getPayload()['data'];
+
+		$this->assertSame(['type' => 'hint', 'text' => 'Tab proposed'], $data['header']);
+	}
+
+	/** Obsah nad seznamem smí nést jen sdílené typy obsahu — jiný je chyba vieweru. */
+	public function testListHeaderOutsideSharedContentIsRefused(): void
+	{
+		CountedTabsStubViewer::$header = ['type' => 'attachment-grid', 'items' => []];
+
+		$this->expectException(\UnexpectedValueException::class);
+		$this->expectExceptionMessage("Viewer 'test.counted' list header uses content types that are not shared");
+		$this->rows('test.counted');
+	}
+
+	/** Sloupce gridu podle filtrů (#225 D10): jen grid, jen první stránka, jen když je viewer dává. */
+	public function testGridColumnsForFiltersComeWithTheFirstGridPage(): void
+	{
+		$this->assertArrayNotHasKey('columns', $this->rows('test.counted', ['layout' => 'grid']));
+
+		CountedTabsStubViewer::$columnsFor = [['id' => 'name', 'label' => 'Old account', 'grow' => true]];
+		$this->assertSame('Old account', $this->rows('test.counted', ['layout' => 'grid'])['columns'][0]['label']);
+		$this->assertArrayNotHasKey('columns', $this->rows('test.counted'), 'seznam sloupce nemá');
+		$this->assertArrayNotHasKey('columns', $this->rows('test.counted', ['layout' => 'grid', 'page' => '1', 'filter' => ['bottomTab' => 'toChoose']]));
 	}
 }

@@ -373,7 +373,7 @@ class AreaStateTest extends TestCase
         $this->assertSame(['(e.`present` = 1 AND e.`need` = 2 AND e.`state` <> %s)', ['approved']], [$sql, $params]);
         [$sql, $params] = PendingEntries::condition('e', [7, 9]);
         $this->assertSame(
-            ['(e.`present` = 1 AND e.`need` = 2 AND (e.`state` <> %s OR (e.`action` = %s AND e.`map` IN %in)))', ['approved', 'create', [7, 9]]],
+            ['(e.`present` = 1 AND e.`need` = 2 AND (e.`state` <> %s OR (COALESCE(e.`action`, \'\') = %s AND e.`map` IN %in)))', ['approved', 'create', [7, 9]]],
             [$sql, $params],
         );
 
@@ -382,7 +382,7 @@ class AreaStateTest extends TestCase
         [$sql, $params] = PendingEntries::condition('e', [], [4 => ['currency']]);
         $this->assertSame(
             [
-                '(e.`present` = 1 AND e.`need` = 2 AND (e.`state` <> %s OR (e.`action` = %s AND (e.`map` = %i AND (' . $missing() . ')))))',
+                '(e.`present` = 1 AND e.`need` = 2 AND (e.`state` <> %s OR (COALESCE(e.`action`, \'\') = %s AND (e.`map` = %i AND (' . $missing() . ')))))',
                 ['approved', 'create', 4, '$.currency'],
             ],
             [$sql, $params],
@@ -390,7 +390,7 @@ class AreaStateTest extends TestCase
         [$sql, $params] = PendingEntries::condition('e', [7], [4 => ['currency', 'kind'], 5 => [], 6 => ['unit']]);
         $this->assertSame(
             [
-                '(e.`present` = 1 AND e.`need` = 2 AND (e.`state` <> %s OR (e.`action` = %s AND (e.`map` IN %in'
+                '(e.`present` = 1 AND e.`need` = 2 AND (e.`state` <> %s OR (COALESCE(e.`action`, \'\') = %s AND (e.`map` IN %in'
                 . ' OR (e.`map` = %i AND (' . $missing() . ' OR ' . $missing() . '))'
                 . ' OR (e.`map` = %i AND (' . $missing() . '))))))',
                 ['approved', 'create', [7], 4, '$.currency', '$.kind', 6, '$.unit'],

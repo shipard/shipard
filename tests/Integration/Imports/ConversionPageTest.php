@@ -281,7 +281,7 @@ class ConversionPageTest extends ImportMapsTestCase
             $page['actions'][0]['id'], $page['actions'][0]['label'], $page['actions'][0]['kind'], $page['actions'][0]['variant'],
         ]);
         $this->assertSame(
-            ['viewerId' => 'imports.core.mapEntries', 'filters' => ['map' => (string) $this->map(self::AC)['id'], 'pending' => '1']],
+            ['viewerId' => 'imports.core.mapEntries', 'filters' => ['map' => (string) $this->map(self::AC)['id']]],
             $page['actions'][0]['target'],
         );
         $this->assertSame('Účty: rozhodnout položky (6)', self::cards($page)['chart']['subtitle']);

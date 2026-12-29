@@ -97,7 +97,8 @@ class PageActionsTest extends TestCase
 
         $decide = $actions->forAdvice(AreaAdvice::Decide, $area, self::areaActions());
         $this->assertSame(['decideEntries', 'open_viewer', 'primary'], [$decide['id'], $decide['kind'], $decide['variant']]);
-        $this->assertSame(['map' => '31', 'pending' => '1'], $decide['target']['filters']);
+        // Seznam se otevře na první neprázdné záložce — S návrhem, pak K výběru (#225 D10).
+        $this->assertSame(['viewerId' => 'imports.core.mapEntries', 'filters' => ['map' => '31']], $decide['target']);
 
         // Parametry se rozhodují v Nastavení — rada vede do detailu oblasti.
         $settings = PageFixture::area('parameters', AreaState::ToDecide, AreaMode::Manual, row: ['id' => 3], settings: true);
@@ -209,7 +210,7 @@ class PageActionsTest extends TestCase
 
         $action = $link($status(12));
         $this->assertSame(['Decide accounts (12)', 'open_viewer', 'secondary'], [$action['label'], $action['kind'], $action['variant']]);
-        $this->assertSame(['viewerId' => 'imports.core.mapEntries', 'filters' => ['map' => '31', 'need' => 'toChoose']], $action['target']);
+        $this->assertSame(['viewerId' => 'imports.core.mapEntries', 'filters' => ['map' => '31'], 'tab' => 'toChoose'], $action['target']);
 
         // Čeká-li převod jen na část, odkaz dál počítá všechny nabízené.
         $this->assertSame('Decide accounts (12)', $link($status(12, waiting: 5))['label']);
