@@ -87,6 +87,13 @@
   v seznamu Položky map (Rozhodnout účty) a účetním položkám převedeným
   bez účtu se účet doplní na kartě Doplnit účty položek stránky Převod
   dat nebo v seznamu Položky,
+- **opravy po prokliku rozsahu** (#225 D12, D14, D15) — konflikt klíče má
+  řešení (akce **Vyřešit konflikt**: převést pod jiným kódem, sloučit,
+  nepřevádět) a oblast, které zbyly jen konflikty, vlastní stav
+  **Konflikt**; po přidání Dokladů se rozhodují jen používané hodnoty
+  podkladů a stránka řekne pravý důvod; hotová oblast jde odemknout
+  i s navazujícími; účet doplněný ručně u položek se bere jako návrh pro
+  starý účet,
 - **převodní můstek účtů** (D43) — report nad surovou vrstvou a mapami:
   obraty starých účtů seskupené podle nového účtu.
 
@@ -126,7 +133,9 @@ a položky), `tasks/import-docs-prep.md` (krok Příprava dokladů — číseln�
 řady a registrace DPH se správcem daně), `tasks/import-records.md` (oblast
 záznamů a krok Doklady), `tasks/import-places.md` (krok Místa a oblast se
 stromem), `tasks/import-accounting-rules.md` (oblast Druhy dokladů
-a pravidla účtování jako závislé záznamy druhů).
+a pravidla účtování jako závislé záznamy druhů),
+`tasks/import-scope-fixes.md` (opravy po prokliku rozsahu — řešení
+konfliktu klíče, potřeba s doklady, odemčení s navazujícími).
 Specifikace:
 [docs/raw-layer.md](../../../docs/raw-layer.md) a
 [docs/import-converter.md](../../../docs/import-converter.md). Postup jednoho
@@ -160,10 +169,10 @@ tak je najde `ds-delete` i `ds-list`, i když evidence už neexistuje.
 
 | Tabulka | Popis |
 |---------|-------|
-| `imports_core_sources` | Zdroj převodu — kód `<kind>-<id>`, stav `open` / `locked`, první převáděný rok, rozsah převodu `scope` a začátek používaného období `usage_from` (#225 D6) |
+| `imports_core_sources` | Zdroj převodu — kód `<kind>-<id>`, stav `open` / `locked`, první převáděný rok, rozsah převodu `scope` a začátek používaného období `usage_from` (#225 D6), oblasti přidané změnou rozsahu `scope_added` (D14 — jen pro hlášku stránky) |
 | `imports_core_snapshots` | Snímek — surová databáze, stav, změřené počty řádků, vymazaná tajemství a podezřelé sloupce, stav příloh |
 | `imports_core_maps` | Mapa zdroje — cílová tabulka, politika, výchozí cíl, období statistiky |
-| `imports_core_map_entries` | Položka mapy — hodnota zdroje, statistika, akce, cíl `@klíč`, stav, kdo navrhl, potřeba `need` (odvozená — #225 D4) |
+| `imports_core_map_entries` | Položka mapy — hodnota zdroje, statistika, akce, cíl `@klíč`, stav, kdo navrhl, potřeba `need` (odvozená — #225 D4), klíč od člověka `create_key` (řešení konfliktu, D12) |
 | `imports_core_jobs` | Úloha převodu na pozadí — druh, zdroj, režim, stav, kdo a odkud, fáze, průběh, výsledek |
 | `imports_core_areas` | Oblast plánu převodu — způsob plnění, zámek Hotovo, kdy byla převedená (#185 D67), způsob navržený zdrojem (D82) a nálezy posledního Převést |
 | `imports_core_records` | Výsledek převodu jednoho záznamu oblasti záznamů (dokladu) — klíč ve zdroji, skupina, popis, datum, stav, záznam v cíli, otisk pokynu, nálezy a poznámky, čas kontroly a převodu (#185 D117) |
@@ -301,7 +310,7 @@ doplněk sám; jde jen přes `Core\Database\DatabaseManager`.
 | `Areas\AreaConverter`, `AreaConvertRules`, `AreaConvertResult`, `StatePath`, `ConvertTelling` | **Převést** — jediný zápis převodníku do tabulek nastavení, cestou dokumentu cílové i závislé tabulky, oblast v jedné transakci; výsledek slovy |
 | `Areas\SettingsDiff`, `SettingsDiffRow`, `SettingsDiffReader`, `SettingsRead` | **Plán převodu oblasti `settings`** po parametrech: nastavit, beze změny, konflikt (rozhodnutý parametr se nepřepisuje), chybí, neplatný návrh; ve způsobu „ručně“ k rozhodnutí. Vrací týž `AreaDiff` jako tabulková oblast |
 | `Areas\SetupFromSource`, `SetupFromSourceResult`, `Actions\TakeSetupFromSourceAction` | **Převzít úvodní nastavení ze zdroje**: nerozhodnuté oblasti kroku `setup`, které zdroj umí dodat, dostanou způsob „ze zdroje“, návrhy jejich map se schválí (D81) a krok se převede |
-| `Areas\AreaLocks`, `AreaLockRules` | **Hotovo** a **Odemknout** — zámek oblasti, odemykání odzadu; první převáděný rok nejde změnit, dokud je zamčená oblast, o které rozhoduje |
+| `Areas\AreaLocks`, `AreaLockRules` | **Hotovo** a **Odemknout** — zámek oblasti, odemykání odzadu (akce Odemknout odemkne oblast i s navazujícími v jedné transakci, #225 D14); první převáděný rok nejde změnit, dokud je zamčená oblast, o které rozhoduje |
 | `Command\ImportConvertCommand`, `Actions\ConvertAreaAction`, `ConvertAllAction`, `AreaModeAction`, `LockAreaAction`, `UnlockAreaAction` | Příkaz `import-convert` a akce oblasti a zdroje nad společným `Actions\PlanActionBase` |
 | `Connector\RecordSource`, `RecordDefinition`, `RecordGroup`, `RecordKey`, `SourceRecord`, `RecordFilter`, `RecordSourceRules` | **Záznamy konektoru pro oblast záznamů** (D113): skupiny s počty (i ty, které se nepřevádějí, s důvodem), klíče a záznamy — pokyn formátu s odkazy `{map, key}`, nebo věta blokace; vadný záznam je nález, běh nezastaví |
 | `Areas\Records\RecordReferences`, `RecordResolver`, `ResolvedRecord` | **Vyhodnocení pokynu**: odkazy `{map, key}` na id podle rozhodnutí map (nepřevedená volitelná oblast `null` — s výjimkou oblasti z `requiredReferences`, kde je to nevyřešený odkaz, D144; oblast ze `skipWhenNotConverted` = záznam se nepřevádí), původ, dokončení formátem a otisk |
@@ -320,6 +329,9 @@ doplněk sám; jde jen přes `Core\Database\DatabaseManager`.
 | `Areas\Scope\ScopeWizard`, `ScopeWizardView` | **Průvodce Co chci převést** (#225 D1): z rozepsaných hodnot dialogu volby a doplňky, podklady, období a změna spočítaná `ScopeSetup::plan()`; nic nezapisuje, ze surové vrstvy čte jen roky zdroje |
 | `Actions\ScopeAction` | Akce zdroje `scope` — živý dialog průvodce (pole, souhrn „Co se stane“, potvrzení změny, která něco zahodí); odeslání volá `ScopeSetup::apply()`. Nahradila dialog Úvodní nastavení |
 | `Areas\TargetChoice`, `Maps\TargetChoices`, `Actions\ChooseTargetAction` | **Výběr cíle položky mapy v řádku** (`targetChoice` v plánu, #225 D9): která položka výběr má a jak vypadá jeho lookup; akce `chooseTarget` převede id na `@klíč` a položku schválí jako „zmapovat“ (`EntryDecisions::mapTo()`) |
+| `Maps\KeyConflicts`, `Actions\ResolveConflictAction` | **Řešení konfliktu klíče** (#225 D12): konflikty říká plán převodu mapy (jedno čtení na mapu), návrh a kontrola volného klíče; akce `resolveConflict` na položce — jiný klíč (`EntryDecisions::renameKey()` → `create_key`, jen s `renameKey` oblasti), sloučit (`mapTo()`), nepřevádět (`skip()`) |
+| `Maps\FilledInProposals` | Návrh „zmapovat“ na hodnotu **doplněnou ručně u odkazujících záznamů** (#225 D15 — účet položky jako návrh pro starý účet, jakmile prázdný odkaz přestane platit; navrhovatel `filledIn`, hromadné schválení `Actions\ApproveFilledInAction`) |
+| `Overview\ScopeAdded` | Co **přibylo změnou rozsahu** a ještě není hotové (`scope_added`, #225 D14) — podklad hlášky stránky Převod dat a detailu oblasti |
 | `Overview\NextStep`, `ConversionState` | **Další krok převodu** — první nesplněná podmínka, nakonec oblast plánu, na které převod stojí; čisté rozhodování bez databáze |
 | `Overview\AreaAdvice` | **Rada pro oblast** podle jejího stavu a akce záznamu, která ji provede — jediné místo rozhodnutí pro Další krok, kartu kroku i položku oblasti |
 | `Overview\ConversionStatus`, `MapCounts` | Stav převodu zdroje z evidence: aktivní snímek, mapy, neaktuální mapy a počty položek jedním agregačním dotazem |
@@ -732,7 +744,9 @@ v `config/main.json` zdroje dat (zapisuje jen `shpd-ds raw-source`).
   `import-scope`; `ScopeActionTest` — průvodce Co chci převést;
   `NeededEntriesTest` — potřeba položek; položka bez účtu a karta Doplnit
   účty položek v `ItemsAreaTest`, návrh podle syntetiky a výběr cíle
-  v řádku v `MapDecisionsTest`).
+  v řádku v `MapDecisionsTest`), řešení konfliktu klíče a stav Konflikt
+  (`ItemsAreaTest` — jiný kód, sloučení, nepřevádět; `StandardModeTest` —
+  účet jiný kód nedostane), odemčení s navazujícími (`AreaLocksTest`).
   `RawSourceCommandTest` a `RawFetchCommandTest` běží nad kopií
   konfigurace v dočasném adresáři; `raw-fetch` jde celou cestou bez sshd —
   obal místo `ssh` pouští **skutečnou bránu** se syntetickou databází

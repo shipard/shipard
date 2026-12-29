@@ -1,6 +1,6 @@
 # Task: Převod — opravy po prokliku rozsahu (#225 D12, D14, D15)
 
-**Stav:** naplánováno — zadání 2026-12-29; obrazovky navazují v `tasks/import-decisions-ui.md`
+**Stav:** hotovo — 2026-12-29 (#225 D12, D14, D15); ověřeno integračními testy nad testovacím konektorem, ruční průchod nad zdrojem převodu `8sxn-s…` zatím neproběhl (odchylky od zadání na konci); obrazovky navazují v `tasks/import-decisions-ui.md`
 
 **Issue:** #225 (D4, D7, D9, D12, D14, D15), #185 (D91, D93, D127, D153)
 
@@ -202,3 +202,44 @@ Commit a push dělá člověk.
 - Záložky, tlačítka a texty stránky — `tasks/import-decisions-ui.md`.
 - Telefony osob se zahraniční adresou — soukromý konektor.
 - Převést znovu jen odemčené oblasti — #230.
+
+## Odchylky od zadání
+
+- **`scope_added` se slučuje**, nepřepisuje: druhá změna rozsahu nesmaže
+  oblast, která z první ještě není hotová. Celý seznam nuluje Začít od
+  začátku.
+- **Mapa podkladu bez statistiky použití** (`proposeUnused: false`) a mapa,
+  jejíž definici konektor nedává, zůstává s Doklady potřebná celá — bez
+  statistiky není podle čeho „používané“ poznat.
+- **Odemknout s navazujícími** je potvrzení akce s výčtem oblastí, ne
+  zvláštní dialog; bez navazujících se akce nemění.
+- **Řešení konfliktu** staví dialog ze sdílených polí akce záznamu
+  (volba řešení, pole Nový kód, věta o tom, kdo klíč drží). Podobu
+  záložky Konflikt řeší `tasks/import-decisions-ui.md`. „Sloučit“ se
+  nabízí jen se záznamem, který v cíli už je — drží-li klíč jiná položka
+  téhož běhu, nabídne se až po Převést.
+- **Jiný klíč** zakazují Účty a Fiskální roky (`renameKey: false`); klíč
+  musí být volný i mezi klíči ostatních položek map zdroje nad touž
+  tabulkou.
+- **Stav Konflikt** má jen oblast s mapou; konflikt parametru oblasti
+  `settings` zůstává „K převedení“ (rozhoduje se v Nastavení). Zamčená
+  oblast držená jen konflikty zůstává „Hotovo, k převedení“ s radou
+  Odemknout.
+- **Návrh „doplněno u položek“** čte jen sloupce hlavního řádku
+  odkazujícího záznamu (účet položky). Pravidla účtování druhů položek
+  jsou závislé řádky, které se bez Dokladů nezakládají — ručně přidané
+  pravidlo nemá původ a spárovat ho nejde. Přibyla hromadná akce
+  **Schválit návrhy „doplněno u položek“** podle vzoru ostatních
+  navrhovatelů (jedno Schválit návrhy řeší `import-decisions-ui.md`).
+- **Testy**: řešení konfliktu, stav Konflikt a návrh z ručně doplněného
+  účtu jsou v `ItemsAreaTest` (má připravený převod Položek a fixtura má
+  druhou položku se stejným kódem), ne v `AreaDiffTest` a `MapRefreshTest`;
+  zvláštní varianta testovacího konektoru nebyla potřeba.
+
+Neověřeno: průchod nad zdrojem převodu s reálnými daty (`8sxn-s…`) —
+zdroj dat potřebuje `ds-upgrade` (sloupce `create_key` a `scope_added`,
+nové stavy, texty a akce). Po něm body „Hotovo když“ ručně.
+
+Známé meze: seznam Položky map čte plán převodu mapy pro každou stránku,
+na které je schválené „založit“ (štítek Konflikt) — u map s tisíci
+položek to stojí jedno čtení plánu na požadavek.

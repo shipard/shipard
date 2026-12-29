@@ -449,8 +449,10 @@ pole záznamu v řádku seznamu upravit nejde — otevři záznam.
 který vybereš na kartě **Doplnit účty položek** nebo v seznamu
 **Položky**, je údaj položky ve zdroji dat — přestavba zdroj dat smaže
 a postaví znovu z rozhodnutí map. Přežije jen účet vybraný v mapě účtů
-(**Rozhodnout účty**). Po dokončení převodu (v ostrém provozu) už
-přestavba nejde a účet položky zůstává.
+(**Rozhodnout účty**). Přidáš-li později do převodu doklady, navrhne
+Shipard ručně doplněný účet v mapě účtů sám (**Doplněno u položek**) —
+schválený návrh už přestavbu přežije. Po dokončení převodu (v ostrém
+provozu) už přestavba nejde a účet položky zůstává.
 
 **Rozhodnutý parametr převod nepřepíše.** Když je první měsíc fiskálního
 roku, domácí měna nebo agenda DPH už nastavená jinak, než navrhuje původní
@@ -471,7 +473,9 @@ tam není — záznam založ sám a položku na něj zmapuj. Ve způsobu **Vých
 Shipardu** jde **Založit v cíli** zvolit (vlastní účet navíc k výchozí
 osnově), Shipard ho ale sám nenavrhuje a hromadně ho zvolit nejde —
 položku po položce. Účtu, jehož číslo výchozí osnova má, tak vlastní
-podobu z původního systému nedáš: **Převést** ohlásí konflikt.
+podobu z původního systému nedáš: oblast ohlásí konflikt a akce **Vyřešit
+konflikt** u položky nabídne jen **Sloučit** s účtem osnovy nebo
+**Nepřevádět** — pod jiným číslem účet (ani fiskální rok) založit nejde.
 
 **Saldokonta se z původního systému nepřevádějí.** Oblast **Saldokonta**
 jde naplnit jen výchozími saldokonty Shipardu, nebo ručně.

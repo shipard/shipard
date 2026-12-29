@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 608 tasků: **naplánováno** 7 · **částečně** 38 · **zrušeno** 1 · **hotovo** 562.
+Celkem 608 tasků: **naplánováno** 6 · **částečně** 38 · **zrušeno** 1 · **hotovo** 563.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -30,7 +30,6 @@ nevypisují — níže je jen to, co není dokončené.
 | `backup-data-source.md` | naplánováno | zadání 2026-12-27 (#203 D1–D3, D6, D9) |
 | `dashboard-alert-grouping.md` | naplánováno | design schválen 2026-07-16, neimplementováno |
 | `import-decisions-ui.md` | naplánováno | zadání 2026-12-29; staví na `tasks/import-scope-fixes.md` |
-| `import-scope-fixes.md` | naplánováno | zadání 2026-12-29; obrazovky navazují v `tasks/import-decisions-ui.md` |
 | `migration-check.md` | naplánováno | návrh, čeká na schválení rozhodnutí M1–M7, pak implementace |
 | `accbal-operation-first.md` | částečně | kód, testy a docs hotové 2026-09-22 (5 commitů); ověřeno na `btpg-p` po resetu + reimportu 2026-09-22 (rok 2026: 104 dluhů, přeplatky 0, uzávěrkové řádky 0, nastavení `legacy`; zbývajících 8 párů proti starému = proformy → #69 D21); zbývá `ds-upgrade` + reset/reimport a srovnání `e8w1-i` |
 | `accbal-payment-side.md` | částečně | generátor, viewer, testy a docs hotové 2026-09-22 (3 commity, bez změny schématu); zbývá `btpg-p` po `old_shipard` task 41 + reimportu: `accbal-regenerate --all`, kontrola Přijaté zálohy 2026 (bankovní 324 jako předpisy, `bal_side` 0, +) a Poskytnuté zálohy ≈ starý 17 / 178 078, výsledek do #69 |

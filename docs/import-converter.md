@@ -369,13 +369,14 @@ formulář zapisuje jen `Maps\MapStore`, evidenci oblastí
 | `action` | `map` / `create` / `skip`; `NULL` u nezmapované položky. Schválené „založit“ zůstává `create` (D68) |
 | `target_ref` | cíl akce `map`, reference `@klíč`; u `create` prázdný — záznam se dohledá podle původu |
 | `state` | `unmapped` / `proposed` / `approved` |
-| `proposed_by` | `sameCode` / `samePrefix` (jediný záznam pod předponou klíče, #225 D5) / `unused` / `create` / `ai` / `user` / `firstYear` (rozhodnutí odvozené z prvního převáděného roku, § 5) |
+| `proposed_by` | `sameCode` / `filledIn` (hodnota doplněná u odkazujících záznamů, #225 D15) / `samePrefix` (jediný záznam pod předponou klíče, #225 D5) / `unused` / `create` / `ai` / `user` / `firstYear` (rozhodnutí odvozené z prvního převáděného roku, § 5) |
 | `reason` | volný text důvodu (AI); heuristiky ho nechávají prázdný |
 | `same_code_candidate`, `create_values` | podklady návrhů z poslední obnovy |
 | `create_children` | JSON závislých záznamů z poslední obnovy (`tabulka → [{key, values}]`); jen s `create_values`, tabulka bez řádků se neukládá |
 | `create_blocked` | text konektoru, proč hodnotu založit nejde (do 200 znaků) |
 | `create_archived` | příznak „založit v archivu“ z poslední obnovy (D142, `SourceValue::$createArchived`); výchozí 0 |
 | `create_inputs` | JSON vstupů založení (D127): objekt sloupec → hodnota, jen vyplněné — enum klíčem cfgItem sloupce, odkaz řetězcem `"@klíč"`. **Rozhodnutí člověka**: obnova map sloupec nečte ani nepíše; čte a skládá ho jen `Maps\CreateInputs` |
+| `create_key` | klíč, pod kterým se má záznam založit, když ho člověk při řešení konfliktu změnil (#225 D12, § 6 → Řešení konfliktu klíče); `NULL` = klíč z `create_values`. **Rozhodnutí člověka**: obnova map ho nečte ani nepíše, přežije přestavbu, maže ho každé jiné rozhodnutí položky. Do hodnot pro založení ho dosazuje jen `AreaDiffReader::read()` |
 | `approved_by`, `approved_at` | kdo a kdy schválil |
 
 Na zdroji převodu (`imports_core_sources`) přibyly `first_fiscal_year` (klíč
@@ -385,7 +386,10 @@ plánu; `NULL` = rozsah nikdo nevybral a převádí se celý plán) a
 `usage_from` (začátek roku, od kterého se osoby a položky berou jako
 používané; `NULL` = celá historie). Rozsah a obě data čte jen
 `Areas\Scope\SourceScope`, zapisuje `RawRegistry` a o hodnotách rozhoduje
-jen `Areas\Scope\ScopeSetup` (§ 6a → Rozsah převodu).
+jen `Areas\Scope\ScopeSetup` (§ 6a → Rozsah převodu). Sloupec
+`scope_added` (JSON seznam id oblastí, #225 D14) drží oblasti, které
+změna rozsahu přidala a ještě nejsou hotové — jen pro hlášku stránky
+(§ 6a → Po změně rozsahu), na převod vliv nemá.
 
 Stavy, akce, politiky a navrhovatelé jsou enumy `Maps\MapPolicy`,
 `EntryAction`, `EntryState`, `EntryProposer` s texty v cfgItemech
@@ -614,9 +618,10 @@ obnově znovu a v tomto pořadí:
 |--------|----------|-------|
 | 1 | hodnota není použitá v používaném období (§ 4) a mapa má `proposeUnused` | `skip`, navrhl `unused` |
 | 2 | `sameCodeCandidate` v cílové tabulce existuje | `map` na `@kandidát`, navrhl `sameCode` |
-| 3 | oblast mapy má `proposeByPrefix`, „založit“ se v jejím způsobu nenavrhuje a pod předponou kandidáta je v cílové tabulce **právě jeden** živý záznam (#225 D5, níže) | `map` na `@ten záznam`, navrhl `samePrefix` |
-| 4 | mapa má `proposeCreate`, konektor dodal `createValues` a oblast mapy „založit“ navrhuje (`PlanArea::proposesCreate()` — ne způsob „ručně“ ani „výchozí Shipardu“, § 6a, D86, D91) | `create`, navrhl `create` |
-| 5 | jinak | `unmapped` |
+| 3 | záznamy, které na položku odkazují, mají v cíli vyplněnou **stejnou** hodnotu a prázdný odkaz už neplatí (#225 D15, níže) | `map` na `@tu hodnotu`, navrhl `filledIn` |
+| 4 | oblast mapy má `proposeByPrefix`, „založit“ se v jejím způsobu nenavrhuje a pod předponou kandidáta je v cílové tabulce **právě jeden** živý záznam (#225 D5, níže) | `map` na `@ten záznam`, navrhl `samePrefix` |
+| 5 | mapa má `proposeCreate`, konektor dodal `createValues` a oblast mapy „založit“ navrhuje (`PlanArea::proposesCreate()` — ne způsob „ručně“ ani „výchozí Shipardu“, § 6a, D86, D91) | `create`, navrhl `create` |
+| 6 | jinak | `unmapped` |
 
 **Návrh podle předpony klíče** (#225 D5, `Maps\PrefixProposals`). Oblast
 plánu smí mít pravidlo `proposeByPrefix: {length, where?}`
@@ -635,6 +640,33 @@ nález „cíl neexistuje“ (pravidlo D153 pro „stejný kód“ se na něj
 nevztahuje). Hromadné schválení: akce **Schválit návrhy „jediný účet pod
 syntetikou“** na mapě i na zdroji (`ApproveSamePrefixAction`), filtr
 Navrhl ve vieweru Položky map.
+
+**Návrh z hodnoty doplněné ručně** (#225 D15, `Maps\FilledInProposals`).
+Bez Dokladů smí účet položky zůstat prázdný (`emptyReferences`, § 6a)
+a člověk ho doplní na kartě Doplnit účty položek. Jakmile Doklady
+přibudou, pravidlo přestane platit a rozhodnutí v mapě účtů by ručně
+doplněný účet přepsalo. Obnova map proto u nerozhodnuté položky mapy
+oblasti, na kterou míří `emptyReferences.to` jiné oblasti, zjistí hodnotu,
+kterou mají záznamy odkazující oblasti v cíli:
+
+- bere se jen oblast, jejíž pravidlo prázdného odkazu **už neplatí**
+  (`FilledInProposals::referringAreas()` — `softReferences()` oblast
+  neobsahuje); bez Dokladů se nenavrhuje nic a ruční hodnota zůstává;
+- z položek map odkazující oblasti se vezmou odkazy `{map, key}` na tuto
+  mapu ve sloupcích hlavního řádku (závislé řádky ne) a hodnota téhož
+  sloupce u **živých** řádků cíle s původem položky; id se převede na
+  přirozený klíč (`TargetTables::refOf()`);
+- mají-li ji všechny vyplněné řádky **stejnou**, je to návrh
+  (`targetFor()`); různé hodnoty návrh nedají a viewer řekne důvod
+  „U položek jsou různé účty: …“ (`keysFor()` — počítá viewer, neukládá se);
+- přesná shoda kódu má přednost, odhad z předpony ne — co člověk doplnil,
+  je lepší podklad než jediný účet pod syntetikou.
+
+`filledIn` je heuristika jako ostatní: obnova ho přepočítává, dokud není
+schválený — tedy i po změně rozsahu, která obnovu spouští, ne po každém
+výběru na kartě. Totéž pravidlo používá zrušení rozhodnutí položky.
+Hromadné schválení: akce **Schválit návrhy „doplněno u položek“** na mapě
+i na zdroji (`ApproveFilledInAction`).
 
 Mapa s `proposeUnused: false` (vlastní firma, D78) krok 1 přeskakuje:
 statistika se ukládá dál, jen z ní návrh nevzniká, a kandidát stejného
@@ -659,8 +691,9 @@ Akce záznamu (`recordActions`, `admin: true`), služba `Maps\EntryDecisions`:
 | položka | **Schválit** | návrh → `approved`, `approved_by`, `approved_at`. U `create` jen ověří, že založit půjde (níže) — nic nezakládá |
 | položka | **Nepřevádět** | `action = skip`, `approved`, `proposed_by = user` |
 | položka | **Zrušit rozhodnutí** | položka dostane návrh, jaký by jí dala obnova |
-| mapa | **Schválit návrhy „stejný kód“ / „jediný účet pod syntetikou“ / „nepoužito“ / „založit“** | hromadně; potvrzení ukáže počet. Jedna po druhé, chyba jedné ostatní nezastaví, souhrn chyb je ve výsledku |
-| zdroj | **Schválit návrhy „stejný kód“ / „jediný účet pod syntetikou“ / „nepoužito“ / „založit“** | totéž **napříč všemi mapami zdroje** (D40); potvrzení ukáže počet podle map, chyba nese i název mapy |
+| položka | **Vyřešit konflikt** | jen u schváleného „založit“ s konfliktem klíče: jiný klíč / sloučit / nepřevádět (níže → Řešení konfliktu klíče, #225 D12) |
+| mapa | **Schválit návrhy „stejný kód“ / „jediný účet pod syntetikou“ / „doplněno u položek“ / „nepoužito“ / „založit“** | hromadně; potvrzení ukáže počet. Jedna po druhé, chyba jedné ostatní nezastaví, souhrn chyb je ve výsledku |
+| zdroj | **Schválit návrhy „stejný kód“ / „jediný účet pod syntetikou“ / „doplněno u položek“ / „nepoužito“ / „založit“** | totéž **napříč všemi mapami zdroje** (D40); potvrzení ukáže počet podle map, chyba nese i název mapy |
 | zdroj | **Úvodní nastavení** | první převáděný rok a obnova map (§ 7) |
 | zdroj | **Obnovit mapy** | `MapRefresher`; jen s konektorem a aktivním snímkem |
 | zdroj | **Převést vše** | Převést pro všechny oblasti, které převést jdou (§ 6a) |
@@ -759,8 +792,8 @@ založí až akce **Převést** nad oblastí mapy (§ 6a) a s položkou ho spoju
   (nejvýš 60 znaků, `create.keyTooLong`). Jinak schválení odmítne.
 - Hodnoty původu dává převodník, ne `createValues` konektoru.
 - Záznam, který v cíli už existoval, původ nedostává — patří dál lidem
-  (D71). Schválené „založit“ na jeho klíč je **konflikt** plánu převodu:
-  položku je třeba převést na něj (`map`), nebo záznam smazat.
+  (D71). Schválené „založit“ na jeho klíč je **konflikt** plánu převodu;
+  co s ním, nabídne akce Vyřešit konflikt (níže → Řešení konfliktu klíče).
 - Dokud záznam nevznikl, ukazují ho čtenáři podle hodnot konektoru:
   seznam položek „<klíč> (založí se)“, převodní můstek název z
   `create_values` s dovětkem „(založí se)“. Po Převést berou popisek
@@ -768,6 +801,49 @@ založí až akce **Převést** nad oblastí mapy (§ 6a) a s položkou ho spoju
   stránku).
 - Po přestavbě (§ 8) záznamy zmizí, rozhodnutí zůstanou — Převést je
   založí znovu se stejnými klíči.
+
+### Řešení konfliktu klíče (#225 D12)
+
+Schválené „založit“, jehož klíč už drží jiný záznam cíle — řádek lidí,
+řádek převedený z jiné položky, nebo ho v témže běhu zakládá jiná položka
+mapy (dvě položky zdroje se stejným kódem) —, je konflikt plánu `keyTaken`
+(§ 6a). Řeší ho akce záznamu **Vyřešit konflikt** na položce mapy
+(`Actions\ResolveConflictAction`, id `resolveConflict`):
+
+| Volba | Co udělá | Kdy se nabízí |
+|-------|----------|---------------|
+| Převést pod jiným kódem | uloží položce `create_key`; zůstává schválené „založit“ | oblast to dovoluje (`renameKey`) a klíč cílové tabulky je text |
+| Sloučit s „…“ | `EntryDecisions::mapTo()` na záznam, který klíč drží | záznam v cíli je a jde na něj zmapovat (ne koš, klíč jednoznačný) |
+| Nepřevádět | `EntryDecisions::skip()` | vždy |
+
+- **Co je konflikt, říká plán převodu mapy**, ne vlastní pravidlo:
+  `Maps\KeyConflicts` čte plán (`AreaDiffReader`) jednou na mapu a instanci
+  — `ofMap()` všechny konflikty (filtr a štítek vieweru), `keyTaken()`
+  konflikt klíče položky (dostupnost akce), `creator()` položku téhož
+  běhu, která klíč zakládá (věta dialogu). Plán se čte ve způsobu „ze
+  zdroje“ a „výchozí Shipardu“ bez dat z jiného způsobu.
+- **Klíč od člověka** (`create_key`) dosazuje do hodnot pro založení
+  **jediné místo** — `AreaDiffReader::read()`, hned po ořezu hodnot na
+  sloupce tabulky. Plán, konflikt i zápis (`AreaConverter`) pak vidí nový
+  klíč, takže další Převést nehlásí `keyChanged` a opakovaný běh nic
+  nezapisuje. Odkazy z jiných map na něm nestojí: vedou přes položku na
+  živý řádek s jejím původem (`ValueReferences`), ne přes klíč.
+- `EntryDecisions::renameKey()` klíč přijme jen položce se schváleným
+  „založit“ v nezamčené mapě a jen **volný** (`KeyConflicts::problem()`):
+  neprázdný, bez `@` na začátku, dvojtečky a řídicích znaků, do délky
+  sloupce, v cílové tabulce ho nedrží žádný řádek (ani v koši) a nezakládá
+  ho jiná položka map zdroje nad touž tabulkou (její `create_key`, jinak
+  klíč z `create_values`). Návrh `klíč-2`, `-3`… dává
+  `KeyConflicts::suggest()` (první volný, zkrácený na délku sloupce).
+- **`renameKey: false`** v plánu (`PlanArea::allowsRenameKey()`) jiný klíč
+  zakáže — Účty (číslo je identita v osnově a kandidát „stejný kód“)
+  a Fiskální roky. Akce pak nabízí jen sloučit a nepřevádět.
+- `create_key` maže každé jiné rozhodnutí položky (`mapTo()`, `skip()`,
+  `reset()`, formulář položky s jinou akcí než „založit“) a návrat
+  schválených „založit“ při změně způsobu
+  (`MapStore::revertApprovedCreates()`); obnova map ho nechává.
+- Ostatní konflikty (`keyChanged`, `inputMissing`, `noValues`) akci
+  nemají — řeší je rozhodnutí nebo vstupy položky.
 
 ### Původ v detailu záznamu (D70)
 
@@ -917,6 +993,10 @@ neodkazují.
   nepřevádět a „založit“ podle D91) a „ručně“ (zmapovat, nepřevádět).
   Jediné čtení je `PlanArea::allowsSourceMode()` (`fromSource`
   a `sourceMode` zároveň). Dnes Jednotky.
+- **Jiný klíč při řešení konfliktu** (`renameKey`, výchozí `true`, #225
+  D12): `false` zakáže založit záznam oblasti pod jiným klíčem, než má ve
+  zdroji (§ 6 → Řešení konfliktu klíče). Smí ji mít jen oblast s tabulkou
+  a mapou; čte `PlanArea::allowsRenameKey()`. Dnes Účty a Fiskální roky.
 - **Parametry podle způsobu** (`modeParameters`: `{způsob: {klíč vrstvy C:
   hodnota}}`): co Převést v daném způsobu nastaví cestou Nastavení. Účty:
   „ze zdroje“ `economy.accountChartSeed = false` (výchozí osnova se k
@@ -1025,9 +1105,16 @@ vybrané záznamy odkazují:
 | 0 | výběr ji nepotřebuje | neblokuje, nepočítá se, hromadná schválení ji vynechají |
 
 Zdroj bez vybraného rozsahu má všude 2. Mapa volby, doplňku, oblasti
-`always` a mapa s odvozenými rozhodnutími má 2 celá; mapa podkladu, na
-který odkazuje převáděná oblast **záznamů**, také (odkazy dokladů dopředu
-neznáme). Jinak rozhodují odkazy v uložených hodnotách položek map
+`always` a mapa s odvozenými rozhodnutími má 2 celá. Mapa podkladu, na
+který odkazuje převáděná oblast **záznamů** (odkazy dokladů dopředu
+neznáme), se řídí statistikou (#225 D14): má-li její definice statistiku
+použití (`proposeUnused`), je potřebná jen položka **použitá
+v převáděném období** (`used_in_period`) nebo ta, na kterou vede povinný
+odkaz z jiné převáděné oblasti — po přidání Dokladů se tak nerozhoduje
+celý účtový rozvrh zdroje, jen účty, na které se účtovalo. Mapa bez
+statistiky a mapa, jejíž definici konektor nedává, zůstává potřebná celá.
+`NeededEntries` proto bere konektory povinně — dvě cesty nesmějí dávat
+různou potřebu. Jinak rozhodují odkazy v uložených hodnotách položek map
 převáděných oblastí (`create_values`, `create_children`) — odkazy dává jen
 položka ve snímku, kterou výběr sám potřebuje, s hodnotami pro založení,
 která není „zmapovat“ ani „nepřevádět“. Jeden průchod od konce plánu, mapa
@@ -1035,6 +1122,14 @@ bez odkazů se nečte, zapisují se jen změněné řádky. Přepočet běží n
 obnovy map, po změně způsobu oblasti a po rozhodnutí položky mapy, jejíž
 oblast má odkazy (hromadná schválení jednou na konci —
 `EntryDecisions::deferNeed()`).
+
+**Čeká × nabízí se** (#225 D9). „Čeká na to převod?“ je `need = 2`
+(`PendingEntries::isPending()` / `condition()` — stav oblasti, filtr
+„K rozhodnutí“); „má se to nabídnout?“ je `need > 0`
+(`isOffered()` / `offeredCondition()`, počet `MapCounts::$offeredUnmapped`
+— odkaz Rozhodnout účty a volby filtru Potřeba „K výběru“ a „S návrhem“).
+Bez Dokladů mají účty položek `need = 1`: převod na ně nečeká, ale
+k výběru se nabízejí.
 
 **`need` je odvozená hodnota**: nikdy se podle ní nemaže ani nemění
 rozhodnutí; rozhodnutá položka s `need = 0` se převádí dál podle
@@ -1106,6 +1201,21 @@ která by takovou oblast vyrobila, **odmítne** (`ScopeRefused`
 úloha zdroje, volba mimo plán, chybějící konektor nebo snímek, Doklady
 bez prvního roku, rok, který zdroj nemá, a používané období po prvním
 roce dokladů — věty pro aplikaci skládá `Scope\ScopeTexts`.
+
+**Po změně rozsahu** (`scope_added`, #225 D14). Změna rozsahu zdroje,
+který rozsah už měl, zapíše na zdroj oblasti, které přibyly — sloučené
+s těmi z dřívější změny, které ještě nejsou hotové, bez odebraných
+(`ScopeSetup::apply()`, `RawRegistry::setScopeAdded()`; první nastavení
+rozsahu nezapisuje nic). Oblast ze seznamu vypadne s Hotovo
+(`AreaLocks::lock()`), celý ho nuluje Začít od začátku
+(`RawRegistry::clearScope()` z `ConversionDiscard`). Čte ho jen `Overview\ScopeAdded::of()` → co přibylo, co
+z převedeného zůstává a které hotové oblasti mají kvůli tomu hodnoty
+k rozhodnutí. Dokud je seznam neprázdný, říká stránka Převod dat **jednu**
+hlášku místo hlášek o nových hodnotách snímku — „Přibyly: Doklady.
+Převedené osoby a položky zůstávají. U hotových oblastí je potřeba
+dorozhodnout: Účty (12).“ — a detail hotové oblasti totéž vlastní větou
+(`notice.scopeValues`); bez seznamu platí text o snímku. Na převod,
+potřebu ani rozhodnutí sloupec vliv nemá.
 
 Rozsah se nastavuje v aplikaci průvodcem **Co chci převést** (§ 7 →
 Průvodce Co chci převést, `tasks/import-scope-wizard.md`) a z konzole
@@ -1299,7 +1409,8 @@ doplňují plniče a odkazy řeší převodník (níže „Odkazy v hodnotách�
   Mapa položek (D106): použitá v převáděném období = návrh „založit“,
   ostatní „nepoužito“; kandidáta „stejný kód“ nemá. Dvě hodnoty zdroje se
   stejným kódem, obě „založit“: druhá je konflikt `keyTaken` — člověk ji
-  zmapuje na první. Dokud Jednotky nejsou převedené, je odkaz na jednotku
+  převede pod jiným kódem, sloučí s první, nebo nepřevede (§ 6 → Řešení
+  konfliktu klíče). Dokud Jednotky nejsou převedené, je odkaz na jednotku
   nález `notFound`; vlastní jednotka bez rozhodnutí v mapě jednotek
   `undecided`, se schváleným „založit“ před převodem Jednotek
   `notCreated`; typ bez rozhodnutí `undecided`; účet, který mapa účtů
@@ -1592,7 +1703,8 @@ dotazy na řádky s původem (`AreaDiffReader::lineageRows()`).
 | `stale` | `source` a mapa chybí nebo není aktuální (§ 7) — i u zamčené oblasti. Oblast `settings`: návrhy zdroje nejdou přečíst — konektor nemá `SettingsSource`, zdroj nemá aktivní snímek, konfigurační soubor není platný JSON |
 | `mismatch` | „Data z jiného způsobu“ (D89): oblast ve způsobu `skip`, `manual` nebo `standard` má v cílové tabulce řádky s původem z položek své mapy — ve způsobu `standard` mimo řádky schválených „založit“ (D91) — i zamčená (níže) |
 | `toDecide` | položky mapy čekají na rozhodnutí — ve způsobech `source` a `standard` (po doplnění výchozích řádků), ve způsobu `manual` včetně schválených „založit“, která tam neplatí (D86); **schválené „zmapovat“ na cíl, který v cílové tabulce není** (#195 D152, nález `targetMissing` níže) — ve všech třech způsobech s mapou, ve způsobech `source` a `standard` až když Převést nemá co zapsat; oblast `settings` ve způsobu `manual` s parametrem, který nikdo nerozhodl |
-| `toConvert` | `source`, rozhodnuto, ale cíl rozhodnutím neodpovídá — i nález (konflikt, blokovaný záznam, závislý záznam, který ve zdroji zmizel) — nebo chybí výchozí řádky `ensure` či parametr způsobu; `standard` — chybí výchozí řádky nebo parametr, i nález (plnič doplnit nemůže, parametr je rozhodnutý jinak), nebo rozhodnuto a plán vlastních záznamů má co zapsat či nález (konflikt `keyTaken`, D91) |
+| `conflict` | „Konflikt“ (#225 D12): odemčená oblast s mapou ve způsobu `source` nebo `standard`, kde Převést **nemá co zapsat**, výchozí data jsou doplněná a nálezy plánu jsou **jen konflikty** položek mapy (`AreaDiff::onlyConflicts()`) — Převést je nezmění, řeší se u položek (níže) |
+| `toConvert` | `source`, rozhodnuto, ale cíl rozhodnutím neodpovídá — i nález (konflikt vedle operací nebo jiného nálezu, blokovaný záznam, závislý záznam, který ve zdroji zmizel) — nebo chybí výchozí řádky `ensure` či parametr způsobu; `standard` — chybí výchozí řádky nebo parametr, i nález (plnič doplnit nemůže, parametr je rozhodnutý jinak), nebo rozhodnuto a plán vlastních záznamů má co zapsat či nález (konflikt `keyTaken`, D91) |
 | `lockedToConvert` | zamčená oblast ve způsobu `source` nebo `standard`, jejíž cíl neodpovídá — „Hotovo, k převedení“; i zamčená oblast kteréhokoli způsobu s mapou, jejíž schválené položky míří na cíl, který neexistuje (#195 — Převést ji nezmění, řeší se odemčením a novým rozhodnutím) |
 | `done` | oblast ve způsobu `skip` — **i bez zámku** (#225 D3; nezamčená nedrží zámky dřívějších kroků a Reset oblasti dřívějšího kroku ji nevrací); zamčená oblast (Hotovo): způsob `manual`, u `source` a `standard` cíl odpovídá — u `standard` výchozí data i vlastní záznamy — a žádná schválená položka mapy nemíří na cíl, který neexistuje |
 
@@ -1624,6 +1736,19 @@ z plánu, bez plánu z parametru); čte ho rada (§ 7) a
 nálezem nepočítá — Převést vše by ji neměnilo. Položka mimo snímek
 (`present = 0`) nález nedává.
 
+**Konflikt** (#225 D12). Oblast, které zbyly jen konflikty, dřív hlásila
+„K převedení“ a radila Převést, které nic nezměnilo. Stav `conflict` to
+říká přímo; pravidlo má stejný tvar jako cíl, který neexistuje —
+**nejdřív Převést, pak řešit**: dokud má plán operace, chybí výchozí řádky
+nebo parametr způsobu, nebo má plán i jiný nález (blokováno, nevyřešený
+odkaz), je oblast dál `toConvert`. Konflikt parametru oblasti `settings`
+(`settingDiffers` — rozhoduje se v Nastavení) stav nedává. Zamčená oblast
+držená jen konflikty zůstává `lockedToConvert`; jediné místo pravidla je
+`AreaStatus::conflictsToResolve()` — čte ho rada (§ 7:
+`ResolveConflicts`, u zamčené `ResolveConflictsLocked` → Odemknout)
+a `PlanStatus::lockedToConvert()`, které takovou oblast nepočítá (Převést
+vše by ji neměnilo).
+
 **Hotovo zamyká rozhodnutí, ne převod** (D67, D72). Zamčená oblast ve
 způsobu `source` je `done`, jen dokud plán převodu oblasti nemá co založit,
 aktualizovat, archivovat ani obnovit — u záznamů oblasti ani u závislých —
@@ -1634,8 +1759,8 @@ nevyhodí — o nich se rozhoduje až po odemčení.
 
 Krok (`StepState`) je `locked`, dokud není hotový některý krok z
 `requires`; jinak má **nejhorší** stav svých oblastí v pořadí `undecided` >
-`stale` > `mismatch` > `toDecide` > `toConvert` > `lockedToConvert` >
-`ready` > `done`.
+`stale` > `mismatch` > `toDecide` > `conflict` > `toConvert` >
+`lockedToConvert` > `ready` > `done`.
 Krok je tedy hotový, až jsou jeho oblasti zamčené **a** převedené — po
 přestavbě navazující kroky čekají, dokud předchozí krok není znovu
 převedený. Názvy a styly stavů dávají cfgItemy `imports.core.areaStates`
@@ -1712,7 +1837,10 @@ příznak ve zdroji, další Převést řádek obnoví; přibude-li, archivuje h
 - **Původ se po založení nemění** (D92, `docs/table-definitions.md` § 9):
   řádek, který převod založil, zůstává oblasti, i když ho později
   aktualizuje výměnný formát s jiným druhem zdroje.
-- **Klíč se nikdy nemění.** Řádek s původem a jiným klíčem je konflikt.
+- **Klíč se nikdy nemění.** Řádek s původem a jiným klíčem je konflikt
+  (`keyChanged`). Klíč od člověka (`create_key`, § 6) je součást hodnot
+  pro založení už při čtení plánu, takže řádek založený pod ním konflikt
+  není.
 - Řádek s původem **v koši** se bere jako archivovaný: jeho klíč dál drží
   unikátní index, takže se obnovuje, nezakládá znovu.
 - **Závislé řádky** se srovnávají u nadřazeného záznamu, který se zakládá,
@@ -2089,9 +2217,14 @@ Pravidla `Areas\AreaLockRules`, služba `Areas\AreaLocks`, akce
   (§ 6). Převést ji jde — zámek drží rozhodnutí, ne cíl (výše). Položky,
   jejichž cíl neexistuje, Převést nevyřeší: oblast je `lockedToConvert`
   a rada vede na Odemknout a nové rozhodnutí (§ 7).
-- **Odemknout** jde jen tehdy, když žádná oblast v krocích, které na kroku
-  oblasti přímo nebo nepřímo závisí, není zamčená — jinak chyba s jejich
-  výčtem. Odemyká se tedy odzadu.
+- **Odemknout** oblast, na jejímž kroku přímo nebo nepřímo závisí kroky se
+  zamčenými oblastmi, jde jen **s nimi** (#225 D14):
+  `AreaLocks::unlock(…, withDependents: true)` odemkne v jedné transakci
+  nejdřív navazující oblasti v obráceném pořadí plánu a pak oblast samu —
+  všechno, nebo nic — a vrátí, co odemkl. Bez příznaku platí dřívější
+  odmítnutí s výčtem (`DEPENDENT_LOCKED`). Akce **Odemknout** navazující
+  oblasti v potvrzení vyjmenuje a odemyká je s oblastí; rozhodnutí ani
+  data se odemčením nemění.
 - **Nový snímek u zamčené oblasti:** obnova map smí přinést nové položky.
   Oblast zůstává `done` (`AreaStatus::hasNewValues()`), stránka Převod
   dat i viewer oblastí na ně upozorní: odemknout a rozhodnout.
@@ -2430,7 +2563,7 @@ podrobnosti.
 | `imports.core.sources` Zdroje převodu | detail = snímek, období, mapy a úlohy zdroje (níže) |
 | `imports.core.areas` Oblasti převodu | oblasti plánu v pořadí plánu se způsobem a stavem; detail s plánem převodu oblasti (níže) |
 | `imports.core.maps` Mapy | počty položek podle stavu, barva podle nejhoršího stavu, oblast mapy a její zámek, akce Otevřít položky |
-| `imports.core.mapEntries` Položky map | výchozí layout tabulka: klíč, popis, použití, obrat, poslední použití, **použito v**, akce, cíl (u oblasti s `targetChoice` **výběr v řádku**), stav, navrhl, důvod; filtry mapa / **k rozhodnutí** / stav / akce / použito v období / ve snímku / **potřeba** (níže Výběr cíle v řádku) |
+| `imports.core.mapEntries` Položky map | výchozí layout tabulka: klíč, popis, použití, obrat, poslední použití, **použito v**, akce, cíl (u oblasti s `targetChoice` **výběr v řádku**), stav, navrhl, důvod; filtry mapa / **k rozhodnutí** / stav / akce / použito v období / ve snímku / **potřeba** (níže Výběr cíle v řádku) / **cíl neexistuje** / skrytý **konflikt** (jen z odkazu oblasti, s jednou mapou — položky s konfliktem plánu převodu z `KeyConflicts::ofMap()`; řádek má štítek a detail odznak „Konflikt“ s důvodem) |
 
 Formuláře: zdroj (první převáděný rok), mapa (politika, výchozí cíl),
 položka (akce, cíl a vstupy založení — § 6). Řádky se z formuláře
@@ -2581,6 +2714,13 @@ v `imports.core.viewerLabels`.
   — u zamčené oblasti až když Převést nemá co dělat (nejdřív Převést,
   § 6a). Převést vše má před oběma přednost, oblasti držené jen tímto
   nálezem ale nepočítá (`PlanStatus::lockedToConvert()`).
+  **Konflikty** (#225 D12): stav `conflict` → `ResolveConflicts`
+  („<krok> — <oblast>: vyřešit konflikty (N)“, varování; akce **Konflikty
+  (N)** = `open_viewer` na Položky map s filtry mapy a „konflikt“,
+  `AreaTelling::conflictEntriesAction()`, i v menu a detailu oblasti),
+  zamčená oblast držená jen konflikty (`AreaStatus::conflictsToResolve()`
+  > 0) → `ResolveConflictsLocked` (akce **Odemknout**). Položky bez cíle
+  mají přednost před konflikty.
   **Oblast záznamů** radí podle výsledků (`AreaAdvice::of()` s
   `RecordsRead`, níže → Oblast záznamů na stránce).
   `AreaAdvice::action()` říká akci záznamu, která radu provede (`null` =

@@ -136,6 +136,16 @@ oblasti vrátí mezi nerozhodnutá; záznamy, které už převod založil, ve
 zdroji dat zůstanou a odstraní je až
 [Přestavět z rozhodnutí](prestavet-z-rozhodnuti.md).
 
+**Přidání dokladů později.** Když k osobám a položkám přidáš **Doklady**,
+začne převod čekat i na podklady, které doklady potřebují — ale jen na
+hodnoty, které se v převáděném období používají (účty, na které se
+účtovalo), ne na celý účtový rozvrh původního systému. Stránka **Převod
+dat** to řekne jednou hláškou, například *Přibyly: Doklady. Převedené
+osoby a položky zůstávají. U hotových oblastí je potřeba dorozhodnout:
+Účty (12).* Hotovou oblast **Odemkni** (odemkne se i s navazujícími),
+hodnoty rozhodni a označ ji znovu jako **Hotovo**. Hláška zmizí, až jsou
+přidané oblasti hotové.
+
 **Uložit výběr nejde stisknout.** Není nic zaškrtnuto, nebo výběr nejde
 nastavit — důvod je napsaný v pravé části okna (například *V rozsahu jsou
 doklady — zvol první převáděný rok*, nebo že osoby a položky nejde brát
@@ -416,9 +426,18 @@ U oblasti **Účty** se rozhoduješ, jaký rozvrh ve zdroji dat bude:
   míst a číselníků — všude, kde se mapuje na záznam, který jde vyhledat.
 - **Účty jen pro položky.** Převádíš-li položky bez dokladů, jsou účty
   položek **nabízené** — oblast **Účty** jde označit jako **Hotovo**,
-  i když některé zbývají k výběru (viz [Položky](#položky)). Po **Hotovo**
+  i když některé zbývají k výběru (viz [Položky](#položky)). **Rozhodnout
+  účty** i filtr **Potřeba** (**K výběru**, **S návrhem**) je ukazují,
+  i když na ně převod nečeká. Po **Hotovo**
   jdou položky mapy jen číst; chceš-li je rozhodnout později, oblast
   **Odemkni**.
+- **Účet, který jsi doplnil u položek.** Když později přidáš do převodu
+  doklady, dostane starý účet v mapě návrh na účet, který mají jeho
+  položky ve zdroji dat vyplněný — navrhl **Doplněno u položek**. Schválením
+  (jednotlivě, nebo akcí **Schválit návrhy „doplněno u položek“**)
+  zůstane položkám účet, který jsi vybral. Mají-li položky jednoho starého
+  účtu různé účty, návrh nevznikne, důvod říká **U položek jsou různé
+  účty** a cíl vybereš sám.
 - **Systémové účty** — účty, bez kterých Shipard neúčtuje (převody
   peněz, podrozvaha, zúčtování úhrad) — doplní **Převést** ve způsobu
   **Ze zdroje** i **Výchozí Shipardu**. Účet, který už existuje, nechá
@@ -698,7 +717,10 @@ katalogu; když některá účetní položka nemá účet, řekne i kolik jich j
 - **Dvě položky se stejným kódem.** Kód položky je v katalogu jedinečný.
   Mají-li ho v původním systému dvě položky a obě chceš založit,
   **Převést** založí první a druhou ohlásí jako konflikt (klíč drží jiný
-  záznam). Druhou položku převeď na první, nebo jí dej **Nepřevádět**.
+  záznam). U druhé položky mapy spusť **Vyřešit konflikt**: **Převést pod
+  jiným kódem** ji založí pod novým kódem, **Sloučit s „…“** ji převede na
+  první a **Nepřevádět** ji vynechá (viz
+  [Na co narazíš](#na-co-narazíš) → Konflikty).
 - **Položka se stejným kódem už v katalogu je.** Převod podle kódu
   položky nepáruje. Položku, kterou jsi založil ty, nepřepíše a ohlásí
   konflikt; je-li to tatáž položka, převeď na ni položku mapy.
@@ -1005,8 +1027,9 @@ nedodává, má obě oblasti prázdné.
 | **Neaktuální mapa** | Spusť **Obnovit mapy** — tlačítko stránky **Převod dat**, nebo v detailu zdroje. U oblasti **Parametry zdroje dat** to znamená, že návrhy původního systému nejdou přečíst — detail oblasti napíše proč |
 | **Data z jiného způsobu** | Oblast má záznamy převedené z původního systému, ale teď se plní jinak. Spusť **Přestavět z rozhodnutí** (nabídka stránky **Převod dat**), nebo oblasti vrať způsob **Ze zdroje** (viz [Na co narazíš](#na-co-narazíš)) |
 | **K rozhodnutí** | Rozhodni položky mapy — tlačítko **Rozhodnout položky (N)** je ukáže; položky, které míří na záznam, který ve zdroji dat už není, ukáže tlačítko **Položky bez cíle (N)** (viz [Na co narazíš](#na-co-narazíš)); u oblasti **Parametry zdroje dat** plněné **Ručně** nastav chybějící parametry v **Nastavení zdroje dat** |
+| **Konflikt** | **Převést** už nemá co zapsat a zbývají položky, které převést nejde. Tlačítko **Konflikty (N)** je ukáže; položka, jejíž kód už drží jiný záznam, má akci **Vyřešit konflikt** (viz [Na co narazíš](#na-co-narazíš)) |
 | **K převedení** | Spusť **Převést** — založí záznamy podle mapy, nebo doplní výchozí data a vlastní záznamy k nim |
-| **Hotovo, k převedení** | Oblast je hotová, ale její záznamy ve zdroji dat chybí nebo neodpovídají rozhodnutím — spusť **Převést**, nebo **Převést vše** pro všechny takové oblasti. Hlásí-li oblast položky, které míří na záznam, který už není, **Převést** je nevyřeší — oblast **Odemkni** a rozhodni je znovu |
+| **Hotovo, k převedení** | Oblast je hotová, ale její záznamy ve zdroji dat chybí nebo neodpovídají rozhodnutím — spusť **Převést**, nebo **Převést vše** pro všechny takové oblasti. Hlásí-li oblast položky, které míří na záznam, který už není, nebo konflikty, **Převést** je nevyřeší — oblast **Odemkni** a rozhodni je znovu |
 | **Připraveno** | Označ jako **Hotovo** |
 | **Hotovo** | Nic — rozhodnutí jsou zamčená a záznamy jim odpovídají. **Hotovo** je bez označování i oblast se způsobem **Nepřevádí se** |
 
@@ -1049,10 +1072,31 @@ a když ho chce zpátky, **obnoví**. Záznamů, které jsi založil sám, se
 převod nedotkne.
 
 **Konflikty.** Skupina **Konflikty** v záložce **Plán převodu** jsou
-položky, které převést nejde, a u každé je napsáno proč. Nejčastěji klíč
-(číslo účtu, kód střediska) už ve zdroji dat drží záznam, který převod
-nezaložil: položku převeď na něj, nebo ten záznam smaž. Oblast zůstává
-**K převedení**, dokud konflikty nevyřešíš.
+položky, které převést nejde, a u každé je napsáno proč. Dokud má
+**Převést** co zapsat, je oblast **K převedení**; jakmile zbývají jen
+konflikty, má stav **Konflikt**, **Další krok** píše **vyřešit konflikty
+(N)** a tlačítko **Konflikty (N)** otevře agendu **Položky map** jen
+s nimi (v seznamu mají štítek **Konflikt**, v detailu odznak a důvod).
+
+Nejčastěji kód (kód položky, kód střediska) už ve zdroji dat drží jiný
+záznam, nebo ho mají v původním systému dvě položky. Taková položka mapy
+má v detailu akci **Vyřešit konflikt**. Okno řekne, kdo kód drží, a nabídne
+**Řešení**:
+
+- **Převést pod jiným kódem** — záznam vznikne pod kódem z pole **Nový
+  kód** (okno navrhne první volný, například `KONZ-2`; obsazený kód
+  odmítne). Nový kód je tvoje rozhodnutí: přežije **Obnovit mapy**
+  i **Přestavět z rozhodnutí** a doklady, které na položku odkazují, míří
+  na záznam pod novým kódem.
+- **Sloučit s „…“** — položka se převede na záznam, který kód drží, a nový
+  nevznikne. Nabízí se, jen když takový záznam ve zdroji dat už je.
+- **Nepřevádět** — položka se nepřevede.
+
+Pak spusť **Převést**. **Účty** a **Fiskální roky** jiný kód nenabízejí —
+číslo účtu a název roku jsou to, podle čeho se na ně odkazuje; tam zbývá
+sloučit, nebo nepřevádět. Ostatní konflikty (chybí povinný údaj pro
+založení, původní systém nedal hodnoty) akci nemají — řeší se rozhodnutím
+položky, důvod je u ní napsaný.
 
 **Nálezy.** Počet **nálezy** u oblasti na stránce **Převod dat** počítá
 vedle konfliktů i to, co **Převést** samo nevyřeší, a co nezapsal poslední
@@ -1216,9 +1260,10 @@ jednu po druhé, krok za krokem. Navazující kroky do té
 doby čekají.
 
 **Hotová oblast má konflikt.** Převést ho nevyřeší a oblast zůstane
-**Hotovo, k převedení**. Oblast **Odemkni**, položce změň rozhodnutí (nebo
-smaž záznam, který klíč drží), spusť **Převést** a označ ji znovu jako
-hotovou.
+**Hotovo, k převedení**; **Další krok** radí **vyřešit konflikty (N)**
+a jeho tlačítkem je **Odemknout**. Oblast odemkni, konflikt vyřeš u položky
+(akce **Vyřešit konflikt**, nebo jiné rozhodnutí), spusť **Převést**
+a označ ji znovu jako hotovou.
 
 **Tlačítko Hotovo není vidět.** Oblast není ve stavu **Připraveno** —
 nejdřív zvol způsob, rozhodni položky a převeď ji.
@@ -1243,9 +1288,12 @@ Po přestavbě platí: nejdřív **Převést**, pak rozhodovat — dokud oblasti
 chybí výchozí data, hlásí **K převedení**, a položky, jejichž cíl výchozí
 data založí znovu, se nevracejí.
 
-**Odemknout nejde.** Odemyká se odzadu: oblast nejde odemknout, dokud jsou
-hotové oblasti navazujících kroků. Hláška je vyjmenuje — odemkni nejdřív
-je.
+**Odemknout hotovou oblast, na kterou navazují další.** Oblast jde
+odemknout jen s hotovými oblastmi navazujících kroků — **Odemknout** je
+v potvrzení vyjmenuje a odemkne je spolu s ní, od poslední k první.
+Odemčením se nezmění žádné rozhodnutí ani data: oblasti se vrátí do stavu
+**Připraveno** (nebo **K rozhodnutí**, mají-li co rozhodnout) a po úpravě
+je znovu označíš jako **Hotovo**.
 
 **Snímek přinesl nové hodnoty do hotové oblasti.** Oblast zůstává
 **Hotovo**, ale stránka **Převod dat** i seznam oblastí na nové hodnoty upozorní.
