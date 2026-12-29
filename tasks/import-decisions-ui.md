@@ -1,6 +1,6 @@
 # Task: Převod — rozhodování se záložkami a srozumitelnější Převod dat (#225 D10, D11, D13, D16–D18)
 
-**Stav:** částečně — krok 1 z 8 hotový 2026-12-29 (U1, záložky vieweru nad seznamem s počty), kroky 2–8 zbývají; staví na `tasks/import-scope-fixes.md`
+**Stav:** částečně — kroky 1 a 2 z 8 hotové 2026-12-29 (U1 záložky vieweru nad seznamem s počty, U8 psaní do výběru v buňce), kroky 3–8 zbývají; staví na `tasks/import-scope-fixes.md`
 
 **Issue:** #225 (D10, D11, D13, D16–D18), #185 (D91, D97, D98), #153
 
@@ -264,3 +264,25 @@ rámec U1 přibylo v jádru to, co záložky s počty potřebují v kroku 3:
   i číslo). Odkaz určuje záložku klíčem `target.tab`.
 - Dokumentace kontraktu (`docs/frontend.md` § Spodní lišta) jde podle
   zadání až s krokem 8; do té doby v ní stojí, že počty nejsou.
+
+**Krok 2 (U8), 2026-12-29.** Pravidlo klávesy je čistá `cellKeyIntent()`
+v `ui/choiceCell.js`.
+
+- **Znak nezapisuje komponenta.** Buňka při stisku vykreslí nabídku
+  synchronně a dá fokus do pole hledání; znak do něj vloží prohlížeč. Tím
+  se nemůže zdvojit. Totéž platí pro mrtvou klávesu (háček, čárka): buňka
+  reaguje už na ni, písmeno se složí v poli. Kde prohlížeč rozepsané
+  skládání při přechodu fokusu zahodí, zůstane písmeno bez háčku — hledání
+  diakritiku nerozlišuje, výsledky jsou stejné.
+- **Buňka pod jinou vrstvou klávesy nebere** (dialog otevřený výsledkem
+  akce nechává fokus na buňce pod sebou — `Modal` fokus nedrží).
+- **Lomítko na buňce píše do buňky**, ne do hledání vieweru (#215 D215) —
+  jako u pole formuláře.
+- **Oprava mimo zadání:** Esc nabídku zavíral, ale fokus na buňku nevracel
+  (pravidlo design systému říkalo opak) — po Esc nešlo pokračovat
+  klávesnicí. Klik mimo fokus buňce dál nevrací.
+- Dokumentace psaní do buňky (`docs/frontend.md`, `docs/design-system.md`
+  §8) je už v tomto kroku, krok 8 ji nemění.
+- Skutečnou mrtvou klávesu automat neumí stisknout — ověřeno jen
+  simulací skládání v Chromiu. Zbývá ruční zkouška na české klávesnici
+  (ň, ť, ď, ó) v Chromu a Firefoxu.

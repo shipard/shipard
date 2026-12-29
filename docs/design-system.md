@@ -1301,10 +1301,15 @@ detailu (`ui/ChoiceCell.svelte`, #225 D9 — grid vieweru a blok `table`).
   chyba má červený rámeček a text pod buňkou a buňka se vrátí na původní
   hodnotu. Úspěch je tichý — řádek se překreslí na místě a **nezmizí**,
   ani když už filtru neodpovídá.
-- **Klávesnice:** Tab mezi výběry, Enter nebo mezerník otevře nabídku
-  s fokusem v hledání, šipky vybírají, Enter potvrdí, Esc zavře a vrátí
-  fokus na buňku. Po úspěchu jde fokus na další nevyřízený výběr — celý
-  seznam jde projít bez myši.
+- **Klávesnice:** Tab mezi výběry, Enter, mezerník nebo šipka dolů otevře
+  nabídku s fokusem v hledání, šipky vybírají, Enter potvrdí, Esc zavře
+  a vrátí fokus na buňku. Po úspěchu jde fokus na další nevyřízený výběr —
+  celý seznam jde projít bez myši.
+- **Psaní rovnou do buňky:** znak napsaný na buňce s fokusem nabídku
+  otevře a je začátkem hledání — účet jde vybrat jako „Tab, 518, Enter“.
+  Písmena s háčkem a čárkou složená mrtvou klávesou se skládají až v poli
+  hledání. Zkratky s Ctrl, Alt a Cmd buňka nebere a pod otevřeným dialogem
+  nepíše.
 - **Dotyk:** klepnutí otevře nabídku s polem hledání (písmo pole 16 px,
   iOS stránku nepřibližuje); klepnutí do výběru řádek neoznačí a neotevře
   detail. Tabulka s výběrem se na telefonu roluje vodorovně, nabídka je

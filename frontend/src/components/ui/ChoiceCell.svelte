@@ -15,10 +15,15 @@
   // zavolá `onDone(data)` (hostitel řádek překreslí) a fokus přejde na další
   // nevyřízený výběr ve stejné tabulce (`[data-choice-scope]`).
   //
-  // Klávesnice: Tab mezi výběry, Enter / mezerník otevře nabídku, šipky
-  // vybírají, Enter potvrdí, Esc zavře a vrátí fokus na buňku.
+  // Klávesnice: Tab mezi výběry, Enter / mezerník / šipka dolů otevře
+  // nabídku, šipky vybírají, Enter potvrdí, Esc zavře a vrátí fokus na
+  // buňku. Znak napsaný na buňce s fokusem nabídku otevře a je začátkem
+  // hledání (`cellKeyIntent()`): fokus přejde do pole hledání ještě během
+  // stisku a znak tam vloží prohlížeč — komponenta ho nepíše, takže se
+  // nezdvojí a háček s písmenem se složí až v poli. Klávesy bere jen
+  // tlačítko buňky, které má fokus — ne dokument.
   // Čisté funkce: choiceCell.js. Pravidla: docs/design-system.md §8.
-  import { tick } from 'svelte';
+  import { flushSync, tick } from 'svelte';
   import Popover from './Popover.svelte';
   import Icon from './Icon.svelte';
   import { iconChevronDown } from '../../icons.js';
@@ -27,9 +32,10 @@
   import { runRecordAction } from '../../api/recordActions.js';
   import { noticeStore } from '../../stores/notice.svelte.js';
   import { createLookupSearch } from '../../utils/lookupSearch.js';
+  import { hasBlockingLayer, hasTransientLayer } from '../../utils/layerStack.js';
   import {
-    choiceBody, choiceErrorText, choiceLookup, donePhase, failedPhase, idlePhase, isPending, nextPendingIndex,
-    runningPhase, shownChoice,
+    CELL_KEY_OPEN, cellKeyIntent, choiceBody, choiceErrorText, choiceLookup, donePhase, failedPhase, idlePhase,
+    isPending, nextPendingIndex, runningPhase, shownChoice,
   } from './choiceCell.js';
 
   let {
@@ -82,12 +88,56 @@
     },
   });
 
-  function openMenu() {
+  /**
+   * Otevře nabídku. Bez psaní hledá hned (zúžená nabídka `prefer`).
+   * S psaním (`typing`) čeká na znak: první hledání je odložené jako při
+   * psaní do pole a znak ho nahradí hledáním textu — nabídka neproblikne
+   * zúženým seznamem. Když znak nepřijde (mrtvá klávesa bez písmene),
+   * odložené hledání ukáže zúženou nabídku.
+   */
+  function openMenu({ typing = false } = {}) {
     if (running) return;
     open = true;
     term = '';
     results = [];
-    search.run('');
+    if (typing) {
+      loading = true;
+      searchError = null;
+      search.schedule('');
+    } else {
+      search.run('');
+    }
+  }
+
+  /**
+   * Leží nad buňkou jiná vrstva — dialog, paleta, bublina? Fokus pod ní
+   * zůstat může (dialog otevřený výsledkem akce), psát se pod ní nemá.
+   * Jediná vrstva, pod kterou buňka neleží, je dialog, ve kterém sama je,
+   * a jen když je nahoře.
+   */
+  function coveredByLayer() {
+    if (!hasBlockingLayer()) return false;
+    const modals = document.querySelectorAll('.shpd-modal');
+    const top = modals.length > 0 ? modals[modals.length - 1] : null;
+    return !(top !== null && top.contains(rootEl) && !hasTransientLayer());
+  }
+
+  /** Klávesa na buňce s fokusem: šipka dolů otevře, znak začne hledání. */
+  function handleButtonKeydown(event) {
+    if (running || event.target !== event.currentTarget) return;
+    if (!open && coveredByLayer()) return;
+    const intent = cellKeyIntent(event);
+    if (intent === null) return;
+    if (intent === CELL_KEY_OPEN) {
+      event.preventDefault();
+      if (!open) openMenu();
+      return;
+    }
+    // Psaní: bez `preventDefault`. Pole hledání musí mít fokus dřív, než
+    // obsluha stisku skončí — proto synchronní vykreslení nabídky.
+    if (!open) openMenu({ typing: true });
+    flushSync();
+    inputEl?.focus();
   }
 
   function close({ refocus = true } = {}) {
@@ -95,6 +145,15 @@
     open = false;
     search.cancel();
     if (refocus) buttonEl?.focus();
+  }
+
+  /**
+   * Zavření z vrstvy — Esc, nebo klik mimo. Fokus se vrací na buňku, jen
+   * když je ještě ve výběru: to je Esc. Klik mimo ho už přenesl jinam
+   * a buňka mu ho nebere.
+   */
+  function closeFromLayer() {
+    close({ refocus: rootEl?.contains(document.activeElement) === true });
   }
 
   $effect(() => {
@@ -188,6 +247,7 @@
     aria-busy={running}
     disabled={running}
     onclick={() => (open ? close() : openMenu())}
+    onkeydown={handleButtonKeydown}
   >
     <span class="shpd-choice__value">
       {#if shown.resolved}
@@ -207,7 +267,7 @@
     <span class="shpd-choice__error" role="alert" data-testid="choice-cell-error">{phase.error}</span>
   {/if}
 
-  <Popover {open} anchor={buttonEl} placement="bottom" width="22.5rem" flush onClose={() => close({ refocus: false })} testid="choice-cell-menu">
+  <Popover {open} anchor={buttonEl} placement="bottom" width="22.5rem" flush onClose={closeFromLayer} testid="choice-cell-menu">
     <div class="shpd-choice__panel">
       <input
         class="shpd-choice__search"

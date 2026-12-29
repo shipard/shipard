@@ -2550,11 +2550,24 @@ v buňce, `docs/viewer-grid.md` § 3.3). Kreslí ji
   `replaceRowById()`) — bez nového dotazu na seznam, takže řádek, který
   po výběru filtru neodpovídá, nezmizí pod rukama; blok `table` drží
   novou podobu buňky sám (`cellWithOverride()`).
-- **Klávesnice:** Tab mezi výběry, Enter / mezerník otevře nabídku, šipky
-  vybírají, Enter potvrdí, Esc zavře a vrátí fokus na buňku. Po úspěchu
-  jde fokus na další nevyřízený výběr téže tabulky
-  (`nextPendingIndex()`, `[data-choice-scope]`). Klik do výběru řádek
-  neoznačí.
+- **Klávesnice:** Tab mezi výběry, Enter / mezerník / šipka dolů otevře
+  nabídku, šipky vybírají, Enter potvrdí, Esc zavře a vrátí fokus na buňku
+  (klik mimo zavře a fokus buňce nevrací). Po úspěchu jde fokus na další
+  nevyřízený výběr téže tabulky (`nextPendingIndex()`,
+  `[data-choice-scope]`). Klik do výběru řádek neoznačí.
+- **Psaní rovnou do buňky** (#225 D9, U8): znak napsaný na buňce s fokusem
+  otevře nabídku a je začátkem hledání. Co klávesa znamená, říká čistá
+  `cellKeyIntent()` — znak, mrtvá klávesa (háček, čárka) a vstup přes IME
+  = psaní, šipka dolů = otevřít bez textu, zkratka s Ctrl, Alt nebo Cmd
+  a pojmenované klávesy = nic; AltGr píše. **Znak komponenta nezapisuje**:
+  nabídku vykreslí synchronně (`flushSync()`) a pole hledání dostane fokus
+  ještě během stisku, takže znak do něj vloží prohlížeč — nemůže se
+  zdvojit a skládaný znak se složí až v poli. První hledání je při psaní
+  odložené jako u pole (`search.schedule('')`) a znak ho nahradí hledáním
+  textu; zúžená nabídka `prefer` se ukáže, jen když znak nepřijde. Klávesy
+  bere tlačítko buňky, ne dokument, a buňka pod jinou vrstvou (dialog,
+  paleta, bublina) je nebere vůbec (`coveredByLayer()`). Lomítko na buňce
+  píše do buňky, ne do hledání vieweru — jako u pole formuláře.
 - Popisek pro čtečky = název sloupce a řádku (`choiceAriaLabel()`,
   `rowLabelOf()`).
 

@@ -108,6 +108,47 @@ export function nextPendingIndex(pending, current) {
   return -1;
 }
 
+/** Klávesa na buňce otevře nabídku bez textu. */
+export const CELL_KEY_OPEN = 'open';
+/** Klávesa na buňce začíná psaní — nabídka se otevře a znak dopadne do hledání. */
+export const CELL_KEY_TYPE = 'type';
+
+/**
+ * Co znamená klávesa stisknutá na buňce s fokusem (zavřená nabídka):
+ *
+ *  - `CELL_KEY_OPEN` — šipka dolů otevře nabídku bez textu. Enter a mezerník
+ *    tu nejsou: tlačítko je otevírá samo svým kliknutím.
+ *  - `CELL_KEY_TYPE` — znak, mrtvá klávesa (háček, čárka) nebo vstup přes
+ *    IME: buňka otevře nabídku a **fokus dá do hledání ještě během stisku**.
+ *    Znak nezapisuje komponenta — vloží ho prohlížeč do pole, které má
+ *    fokus, takže se nemůže zdvojit a skládaný znak se složí až v poli.
+ *  - `null` — klávesa buňce nepatří (zkratka s Ctrl, Alt nebo Cmd, Tab,
+ *    Esc, funkční klávesy, už zpracovaná událost).
+ *
+ * AltGr se počítá jako psaní: Windows ho hlásí jako Ctrl + Alt, znak
+ * (`@`, `\`) ale píše.
+ *
+ * @param {{key?: string, ctrlKey?: boolean, altKey?: boolean, metaKey?: boolean, isComposing?: boolean,
+ *          defaultPrevented?: boolean, keyCode?: number, getModifierState?: (name: string) => boolean}} event
+ * @returns {'open'|'type'|null}
+ */
+export function cellKeyIntent(event) {
+  if (!event || event.defaultPrevented === true) return null;
+  const key = typeof event.key === 'string' ? event.key : '';
+  if (event.metaKey === true) return null;
+  if (key === 'ArrowDown') return event.ctrlKey === true ? null : CELL_KEY_OPEN;
+
+  const altGraph = typeof event.getModifierState === 'function' && event.getModifierState('AltGraph') === true;
+  if ((event.ctrlKey === true || event.altKey === true) && !altGraph) return null;
+
+  // Mrtvá klávesa a IME: znak ještě není, vznikne skládáním.
+  if (key === 'Dead' || key === 'Process' || event.isComposing === true || event.keyCode === 229) return CELL_KEY_TYPE;
+  // Mezerník a Enter otevírají tlačítko samy; pojmenované klávesy (`Tab`,
+  // `Home`, `F2`) mají víc znaků, znak je právě jeden.
+  if (key === ' ' || [...key].length !== 1) return null;
+  return CELL_KEY_TYPE;
+}
+
 /** Popisek výběru pro čtečky: název sloupce a řádku. */
 export function choiceAriaLabel(columnLabel, rowLabel) {
   return [columnLabel, rowLabel].filter((part) => typeof part === 'string' && part.trim() !== '').join(' — ');

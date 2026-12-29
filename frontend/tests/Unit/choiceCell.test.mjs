@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  cellWithOverride, choiceAriaLabel, choiceBody, choiceErrorText, choiceLookup, donePhase, failedPhase, idlePhase,
+  CELL_KEY_OPEN, CELL_KEY_TYPE, cellKeyIntent, cellWithOverride, choiceAriaLabel, choiceBody, choiceErrorText, choiceLookup, donePhase, failedPhase, idlePhase,
   isChoiceCell, isPending, nextPendingIndex, replaceRowById, rowLabelOf, runningPhase, shownChoice,
 } from '../../src/components/ui/choiceCell.js';
 import { initialValues, requestValues } from '../../src/components/viewer/recordActionRequest.js';
@@ -127,4 +127,55 @@ test('pole lookup v dialogu akce: výchozí id a hodnota pro server', () => {
   const values = initialValues(fields);
   assert.deepEqual(values, { account: 7, other: null });
   assert.deepEqual(requestValues(fields, values), { account: 7, other: null });
+});
+
+// Psaní rovnou do buňky (#225 D9, U8).
+const key = (k, extra = {}) => ({ key: k, ...extra });
+
+test('cellKeyIntent: znak začíná psaní', () => {
+  for (const k of ['5', 'a', 'Z', 'č', 'ř', 'Ň', '/', '-', '.', '€', '😀']) {
+    assert.equal(cellKeyIntent(key(k)), CELL_KEY_TYPE, k);
+  }
+  assert.equal(cellKeyIntent(key('A', { shiftKey: true })), CELL_KEY_TYPE);
+});
+
+test('cellKeyIntent: mrtvá klávesa a IME začínají psaní — znak se složí až v poli', () => {
+  assert.equal(cellKeyIntent(key('Dead')), CELL_KEY_TYPE);
+  assert.equal(cellKeyIntent(key('Dead', { shiftKey: true })), CELL_KEY_TYPE);
+  assert.equal(cellKeyIntent(key('Process')), CELL_KEY_TYPE);
+  assert.equal(cellKeyIntent(key('Unidentified', { keyCode: 229 })), CELL_KEY_TYPE);
+  assert.equal(cellKeyIntent(key('a', { isComposing: true })), CELL_KEY_TYPE);
+});
+
+test('cellKeyIntent: šipka dolů otevře bez textu, Enter a mezerník nechává tlačítku', () => {
+  assert.equal(cellKeyIntent(key('ArrowDown')), CELL_KEY_OPEN);
+  assert.equal(cellKeyIntent(key('ArrowDown', { altKey: true })), CELL_KEY_OPEN);
+  assert.equal(cellKeyIntent(key('Enter')), null);
+  assert.equal(cellKeyIntent(key(' ')), null);
+});
+
+test('cellKeyIntent: zkratky s Ctrl, Alt a Cmd se neberou', () => {
+  assert.equal(cellKeyIntent(key('c', { ctrlKey: true })), null);
+  assert.equal(cellKeyIntent(key('v', { metaKey: true })), null);
+  assert.equal(cellKeyIntent(key('d', { altKey: true })), null);
+  assert.equal(cellKeyIntent(key('b', { ctrlKey: true, shiftKey: true })), null);
+  assert.equal(cellKeyIntent(key('ArrowDown', { ctrlKey: true })), null);
+  assert.equal(cellKeyIntent(key('ArrowDown', { metaKey: true })), null);
+  assert.equal(cellKeyIntent(key('Dead', { altKey: true })), null);
+});
+
+test('cellKeyIntent: AltGr píše znak, i když ho Windows hlásí jako Ctrl + Alt', () => {
+  const altGraph = { getModifierState: (name) => name === 'AltGraph' };
+  assert.equal(cellKeyIntent(key('@', { ctrlKey: true, altKey: true, ...altGraph })), CELL_KEY_TYPE);
+  assert.equal(cellKeyIntent(key('\\', { ...altGraph })), CELL_KEY_TYPE);
+  assert.equal(cellKeyIntent(key('@', { ctrlKey: true, altKey: true, getModifierState: () => false })), null);
+});
+
+test('cellKeyIntent: ostatní klávesy buňce nepatří', () => {
+  for (const k of ['Tab', 'Escape', 'ArrowUp', 'ArrowLeft', 'Backspace', 'Delete', 'F2', 'Shift', 'Control', 'Home', 'Unidentified', '']) {
+    assert.equal(cellKeyIntent(key(k)), null, k);
+  }
+  assert.equal(cellKeyIntent(key('a', { defaultPrevented: true })), null);
+  assert.equal(cellKeyIntent(null), null);
+  assert.equal(cellKeyIntent({}), null);
 });
