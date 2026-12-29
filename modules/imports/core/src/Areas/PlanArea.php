@@ -128,6 +128,8 @@ final readonly class PlanArea
      *        konfliktu klíče založit pod jiným klíčem (`renameKey`, #225
      *        D12) — klíč má vlastní tvar (číslo účtu, název roku); jediné
      *        čtení {@see allowsRenameKey()}
+     * @param MergeWarning|null $warnMerge seznam Položky map upozorní na
+     *        položky, které míří na jeden cíl (`warnMerge`, #225 D13)
      */
     public function __construct(
         public string $id,
@@ -158,6 +160,7 @@ final readonly class PlanArea
         public ?TargetChoice $targetChoice = null,
         public bool $renameKey = true,
         public ?EntryColumns $entryColumns = null,
+        public ?MergeWarning $warnMerge = null,
     ) {
     }
 

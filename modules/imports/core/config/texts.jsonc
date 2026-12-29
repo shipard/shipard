@@ -1097,6 +1097,47 @@
         "name:cs": "Podle návrhu: {count}.",
         "name:en": "As proposed: {count}."
     },
+    // --- Položky mířící na jeden cíl (`Actions\\SplitMergedAction`, `KeepMergedAction`, #225 D13) ---
+    "splitMerged.label": {
+        "name": "Create them separately",
+        "name:cs": "Založit je zvlášť",
+        "name:en": "Create them separately"
+    },
+    "splitMerged.confirm": {
+        "name": "The entries that point to {target} ({count}) will not be mapped to it — each will be created as a record of its own. Convert creates the records. Continue?",
+        "name:cs": "Položky, které míří na {target} ({count}), se na něj nezmapují — každá se založí jako vlastní záznam. Záznamy vzniknou akcí Převést. Pokračovat?",
+        "name:en": "The entries that point to {target} ({count}) will not be mapped to it — each will be created as a record of its own. Convert creates the records. Continue?"
+    },
+    "splitMerged.done": {
+        "name": "Entries to be created separately: {count}. Convert creates the records.",
+        "name:cs": "Zvlášť se založí položek: {count}. Záznamy vzniknou akcí Převést.",
+        "name:en": "Entries to be created separately: {count}. Convert creates the records."
+    },
+    "splitMerged.kept": {
+        "name": "Stays as it is — it is the target itself: {entries}.",
+        "name:cs": "Beze změny zůstává, protože je cílem sama: {entries}.",
+        "name:en": "Stays as it is — it is the target itself: {entries}."
+    },
+    "splitMerged.refused": {
+        "name": "Cannot be created ({count}): {entries}",
+        "name:cs": "Založit nejde ({count}): {entries}",
+        "name:en": "Cannot be created ({count}): {entries}"
+    },
+    "keepMerged.label": {
+        "name": "Leave them merged",
+        "name:cs": "Nechat sloučené",
+        "name:en": "Leave them merged"
+    },
+    "keepMerged.done": {
+        "name": "The entries stay merged into {target}. The notice comes back when another entry joins them.",
+        "name:cs": "Položky zůstávají sloučené do {target}. Upozornění se ukáže znovu, až k nim přibude další.",
+        "name:en": "The entries stay merged into {target}. The notice comes back when another entry joins them."
+    },
+    "merged.gone": {
+        "name": "The entries no longer point to one target.",
+        "name:cs": "Položky už na jeden cíl nemíří.",
+        "name:en": "The entries no longer point to one target."
+    },
     "bulk.done": {
         "name": "Approved entries: {count}.",
         "name:cs": "Schváleno položek: {count}.",

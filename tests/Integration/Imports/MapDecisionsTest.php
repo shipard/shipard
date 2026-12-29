@@ -27,9 +27,11 @@ use Shipard\Module\Imports\Core\Actions\ApproveSameCodeAction;
 use Shipard\Module\Imports\Core\Actions\ApproveSamePrefixAction;
 use Shipard\Module\Imports\Core\Actions\ApproveUnusedAction;
 use Shipard\Module\Imports\Core\Actions\ChooseTargetAction;
+use Shipard\Module\Imports\Core\Actions\KeepMergedAction;
 use Shipard\Module\Imports\Core\Actions\RefreshMapsAction;
 use Shipard\Module\Imports\Core\Actions\ResetEntryAction;
 use Shipard\Module\Imports\Core\Actions\SkipEntryAction;
+use Shipard\Module\Imports\Core\Actions\SplitMergedAction;
 use Shipard\Module\Imports\Core\Areas\AreaMode;
 use Shipard\Module\Imports\Core\Areas\AreaStore;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
@@ -52,6 +54,7 @@ class MapDecisionsTest extends ImportMapsTestCase
 {
     private const CC = 'costCenters';
     private const BA = 'bankAccounts';
+    private const AC = 'accounts';
     private const USER = 7;
 
     private ConfigRuntime $config;
@@ -1083,5 +1086,124 @@ class MapDecisionsTest extends ImportMapsTestCase
             );
         }
         $this->assertNull($this->store->findMap($sourceId, 'persons'));
+    }
+
+    // ── Položky mířící na jeden cíl (#225 D13) ─────────────────────────────
+
+    /** Položky mapy účtů zmapované na jeden účet: `number` → stav, potřeba. */
+    private function mergeAccounts(string $target, array $entries): void
+    {
+        foreach ($entries as $number => [$state, $need]) {
+            $this->store->updateEntry((int) $this->entries(self::AC)[$number]['id'], [
+                'state' => $state,
+                'action' => 'map',
+                'target_ref' => '@' . $this->account($target),
+                'proposed_by' => $state === 'approved' ? 'user' : 'sameCode',
+                'need' => $need,
+            ]);
+        }
+    }
+
+    /** @return list<array<string, mixed>> bloky obsahu nad seznamem */
+    private function headerBlocks(int $mapId, string $tab): array
+    {
+        $header = $this->entriesViewer()->getListHeader('', self::tabFilters($mapId, $tab));
+        return ($header['type'] ?? null) === 'composite' ? $header['blocks'] : [$header];
+    }
+
+    /**
+     * Víc starých účtů na jednom účtu: upozornění nad seznamem v záložkách
+     * „S návrhem“ a „Vybrané“, Nechat sloučené ho skryje do další položky,
+     * Založit je zvlášť dá položkám schválené „založit“.
+     */
+    public function testMergedAccountsAreWarnedAboutAndCanBeSplitOrLeft(): void
+    {
+        $this->targetAccount($this->account('501'), 'Spotřeba');
+        $this->loadSnapshot();
+        $this->refresher()->refresh($this->code);
+        $mapId = (int) $this->map(self::AC)['id'];
+        // Tři vybrané a jedna nabízená s návrhem míří na 501; položka, kterou výběr nepotřebuje, se nepočítá.
+        $this->mergeAccounts('501', ['501' => ['approved', 2], '518' => ['approved', 2], '321' => ['approved', 1], '221' => ['proposed', 1], '395' => ['proposed', 0]]);
+
+        foreach ([EntryTabs::PROPOSED, EntryTabs::CHOSEN] as $tab) {
+            $blocks = $this->headerBlocks($mapId, $tab);
+            $notices = array_values(array_filter($blocks, static fn (array $block): bool => $block['type'] === 'notice'));
+            $this->assertCount(1, $notices, $tab);
+            $this->assertSame('warning', $notices[0]['tone']);
+            $this->assertMatchesRegularExpression('/^4 účty se sloučí do 501\S* Spotřeba\. V účetnictví je pak nerozlišíš\.$/u', $notices[0]['text']);
+        }
+        // Tlačítka jsou akce záznamu první položky skupiny.
+        $blocks = $this->headerBlocks($mapId, EntryTabs::CHOSEN);
+        $actions = end($blocks);
+        $this->assertSame('actions', $actions['type']);
+        $this->assertSame(['imports.core.splitMerged', 'imports.core.keepMerged'], array_column($actions['items'], 'id'));
+        $this->assertSame(['Založit je zvlášť', 'Nechat sloučené'], array_column($actions['items'], 'label'));
+        $first = $this->entryId(self::AC, '221');
+        $this->assertSame(['table' => MapStore::ENTRIES, 'recordId' => $first], $actions['items'][0]['target']);
+        $this->assertStringContainsString('(4)', (string) $actions['items'][0]['confirm']);
+        // Jinde, bez zvolené mapy a v mapě bez `warnMerge` upozornění není.
+        $noticeTypes = static fn (array $blocks): array => array_values(array_filter(array_column($blocks, 'type'), static fn (string $type): bool => $type === 'notice'));
+        $this->assertSame([], $noticeTypes($this->headerBlocks($mapId, EntryTabs::TO_CHOOSE)));
+        $this->assertSame('hint', $this->entriesViewer()->getListHeader('', [['id' => 'bottomTab', 'value' => EntryTabs::CHOSEN]])['type']);
+
+        // Nechat sloučené: upozornění zmizí pro všechny, rozhodnutí se nemění.
+        $before = $this->decisions(self::AC);
+        $result = $this->runAction(KeepMergedAction::class, MapStore::ENTRIES, $this->entryId(self::AC, '518'));
+        $this->assertSame(RecordActionResult::SUCCESS, $result->level);
+        $this->assertSame($before, $this->decisions(self::AC));
+        $this->assertSame([], $noticeTypes($this->headerBlocks($mapId, EntryTabs::CHOSEN)));
+        $this->assertFalse($this->isAvailable(KeepMergedAction::class, MapStore::ENTRIES, $first));
+        $this->assertFalse($this->isAvailable(SplitMergedAction::class, MapStore::ENTRIES, $first));
+        // Do skupiny přibude položka — upozornění je zpátky.
+        $this->mergeAccounts('501', ['395' => ['approved', 2]]);
+        $blocks = $this->headerBlocks($mapId, EntryTabs::CHOSEN);
+        $this->assertStringStartsWith('5 účtů se sloučí do 501', $blocks[1]['text']);
+
+        // Založit je zvlášť: položka, která je cílem sama, zůstává; co založit nejde, výsledek jmenuje.
+        $this->db->updateWhere(MapStore::ENTRIES, ['create_values' => null], '[id] = %i', $this->entryId(self::AC, '395'));
+        $result = $this->runAction(SplitMergedAction::class, MapStore::ENTRIES, $first);
+        $this->assertSame(RecordActionResult::WARNING, $result->level);
+        $this->assertStringContainsString('Zvlášť se založí položek: 3.', $result->message);
+        $this->assertStringContainsString('Beze změny zůstává, protože je cílem sama: ' . $this->account('501') . '.', $result->message);
+        $this->assertStringContainsString('Založit nejde (1): ' . $this->account('395'), $result->message);
+        $decisions = $this->decisions(self::AC);
+        $this->assertSame('approved/map/@501/user', $decisions['501']);
+        $this->assertSame('approved/map/@501/user', $decisions['395']);
+        foreach (['221', '321', '518'] as $number) {
+            $this->assertSame('approved/create/-/user', $decisions[$number], $number);
+        }
+        // Rozhodnutí do cíle nezapisuje (D68).
+        $this->assertSame(0, (int) $this->db->fetchSingle('SELECT COUNT(*) FROM %n WHERE [number] = %s', self::ACCOUNTS, $this->account('518')));
+
+        // Zamčená oblast: položky jdou jen číst, upozornění ani akce nejsou.
+        (new AreaStore($this->db))->setLocked(self::AC, true, self::USER);
+        $this->assertSame([], $noticeTypes($this->headerBlocks($mapId, EntryTabs::CHOSEN)));
+        $this->assertFalse($this->isAvailable(KeepMergedAction::class, MapStore::ENTRIES, $this->entryId(self::AC, '501')));
+    }
+
+    /** Nejvýš tři největší skupiny, zbytek počtem. */
+    public function testOnlyTheThreeBiggestMergedGroupsAreListed(): void
+    {
+        $this->loadSnapshot();
+        $this->refresher()->refresh($this->code);
+        $mapId = (int) $this->map(self::AC)['id'];
+        $entries = array_keys($this->entries(self::AC));
+        $this->assertGreaterThanOrEqual(6, count($entries));
+        // Čtyři cíle: tři po dvou položkách… a čtvrtý se nevejde, proto dvě položky na cíl nestačí — položky se opakují po dvojicích.
+        $pairs = array_chunk(array_slice($entries, 0, 6), 2);
+        foreach ($pairs as $index => $pair) {
+            $this->targetAccount($this->account('60' . $index), 'Cíl ' . $index);
+            $this->mergeAccounts('60' . $index, [$pair[0] => ['approved', 2], $pair[1] => ['approved', 2]]);
+        }
+        $blocks = $this->headerBlocks($mapId, EntryTabs::CHOSEN);
+        $this->assertSame(['hint', 'notice', 'actions', 'notice', 'actions', 'notice', 'actions'], array_column($blocks, 'type'));
+
+        // Čtvrtá skupina: upozornění vypíše tři a zbytek počtem.
+        $this->db->insertRow(MapStore::ENTRIES, ['map' => $mapId, 'source_key' => $this->account('901'), 'source_label' => 'x', 'present' => 1, 'need' => 2, 'state' => 'approved', 'action' => 'map', 'target_ref' => '@' . $this->account('603'), 'created' => new \DateTimeImmutable(), 'updated' => new \DateTimeImmutable()]);
+        $this->db->insertRow(MapStore::ENTRIES, ['map' => $mapId, 'source_key' => $this->account('902'), 'source_label' => 'y', 'present' => 1, 'need' => 2, 'state' => 'approved', 'action' => 'map', 'target_ref' => '@' . $this->account('603'), 'created' => new \DateTimeImmutable(), 'updated' => new \DateTimeImmutable()]);
+        $blocks = $this->headerBlocks($mapId, EntryTabs::CHOSEN);
+        $last = end($blocks);
+        $this->assertSame(['hint', 'Dalších cílů se sloučenými položkami: 1.'], [$last['type'], $last['text']]);
+        $this->assertCount(3, array_filter($blocks, static fn (array $block): bool => $block['type'] === 'notice'));
     }
 }

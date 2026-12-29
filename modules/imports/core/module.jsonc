@@ -291,6 +291,9 @@
         // Vybrat cíl (#225 D9) — volá ji výběr ve sloupci Cíl seznamu Položky map.
         { "id": "chooseTarget", "table": "imports_core_map_entries", "class": "Shipard\\Module\\Imports\\Core\\Actions\\ChooseTargetAction", "admin": true, "order": 130 },
         // Vyřešit konflikt (#225 D12) — jen položka, které plán převodu hlásí konflikt klíče.
+        // Položky mířící na jeden cíl (#225 D13) — akce položky platí pro celou její skupinu.
+        { "id": "splitMerged", "table": "imports_core_map_entries", "class": "Shipard\\Module\\Imports\\Core\\Actions\\SplitMergedAction", "admin": true, "order": 140 },
+        { "id": "keepMerged", "table": "imports_core_map_entries", "class": "Shipard\\Module\\Imports\\Core\\Actions\\KeepMergedAction", "admin": true, "order": 145 },
         { "id": "resolveConflict", "table": "imports_core_map_entries", "class": "Shipard\\Module\\Imports\\Core\\Actions\\ResolveConflictAction", "admin": true, "order": 90 }
     ],
 

@@ -114,6 +114,19 @@
             "system": true
         },
         {
+            // Skupiny položek mířících na jeden cíl, které někdo nechal
+            // sloučené (#225 D13): `{cíl: [klíč zdroje, …]}`. Upozornění na
+            // skupinu se ukáže znovu, až do ní přibude položka. Je to
+            // rozhodnutí člověka — obnova map sloupec nemění.
+            "id": "merge_ok",
+            "name": "Merges left as they are",
+            "name:cs": "Ponechaná sloučení",
+            "name:en": "Merges left as they are",
+            "type": "json",
+            "nullable": true,
+            "system": true
+        },
+        {
             "id": "refreshed_at",
             "name": "Refreshed at",
             "name:cs": "Obnoveno",

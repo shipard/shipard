@@ -151,6 +151,8 @@
     "target.skip": { "name": "Not converted", "name:cs": "Nepřevádí se", "name:en": "Not converted" },
     "entry.chooseTarget": { "name": "Choose the target", "name:cs": "Vyber cíl", "name:en": "Choose the target" },
     "action.backToPage": { "name": "Data conversion", "name:cs": "Převod dat", "name:en": "Data conversion" },
+    "merge.notice": { "name": "Entries that merge into {target}: {count}. You will not tell them apart after the conversion.", "name:cs": "Položek, které se sloučí do {target}: {count}. Po převodu je nerozlišíš.", "name:en": "Entries that merge into {target}: {count}. You will not tell them apart after the conversion." },
+    "merge.more": { "name": "Other targets with merged entries: {count}.", "name:cs": "Dalších cílů se sloučenými položkami: {count}.", "name:en": "Other targets with merged entries: {count}." },
     "action.choose": { "name": "Decide", "name:cs": "Rozhodnout", "name:en": "Decide" },
     "action.chooseTargets": { "name": "{label} ({count})", "name:cs": "{label} ({count})", "name:en": "{label} ({count})" },
     "reason.choosePrefix": { "name": "Choose from {count} accounts under {prefix}", "name:cs": "Vyber z {count} účtů pod {prefix}", "name:en": "Choose from {count} accounts under {prefix}" },

@@ -972,6 +972,32 @@ class ConversionPlanTest extends TestCase
         $this->assertGreaterThanOrEqual(8, $checked);
     }
 
+    /** Upozornění na sloučení (#225 D13): vlastnost oblasti s mapou; skutečný plán ji má u Účtů. */
+    public function testMergeWarningBelongsToAnAreaWithAMap(): void
+    {
+        $planOf = static fn (array $area): ConversionPlan => ConversionPlan::fromArray(['steps' => [self::step('chart', [], [$area])]]);
+        $accounts = static fn (mixed $warn, array $extra = []): array => self::area('accounts', 'economy_accounting_accounts', ['warnMerge' => $warn] + $extra);
+
+        $this->assertNull($planOf(self::area('accounts', 'economy_accounting_accounts'))->area('accounts')?->warnMerge);
+        $plan = $planOf($accounts(true));
+        $this->assertNotNull($plan->area('accounts')?->warnMerge);
+        $this->assertSame([], ConversionPlanRules::violations($plan, self::tables()));
+        // Filtr modulů staví oblast znovu — vlastnost s ní zůstává.
+        $this->assertNotNull($plan->visibleFor([])->area('accounts')?->warnMerge);
+        $this->assertContains(
+            "Conversion plan: area 'accounts' has warnMerge, but only a table area with a map has map entries",
+            ConversionPlanRules::structure($planOf($accounts(true, ['fromSource' => false, 'standard' => 'accountChart']))),
+        );
+
+        $real = ConversionPlan::fromArray(ConfigLocalizer::localize(JsoncParser::parseFile(self::PLAN_FILE), 'cs'));
+        $warned = array_values(array_filter($real->areas(), static fn (PlanArea $area): bool => $area->warnMerge !== null));
+        $this->assertSame(['accounts'], array_map(static fn (PlanArea $area): string => $area->id, $warned));
+        $this->assertSame(
+            '14 účtů se sloučí do 602100 Tržby z prodeje služeb. V účetnictví je pak nerozlišíš.',
+            $warned[0]->warnMerge?->sentence(14, '602100 Tržby z prodeje služeb', 'cs', ''),
+        );
+    }
+
     /** Odkaz, který smí zůstat prázdný (#225 D7): tvar pravidla, kdy platí a co hlídá plán. */
     public function testEmptyReferencesAreReadAndApplyOnlyWithoutTheOtherArea(): void
     {

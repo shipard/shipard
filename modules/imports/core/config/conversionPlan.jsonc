@@ -284,6 +284,12 @@
                     // analytický účet pod stejnou syntetikou (#225 D5).
                     "proposeByPrefix": { "length": 3, "where": { "account_level": 4 } },
                     "targetChoice": { "label": "Decide accounts", "label:cs": "Rozhodnout účty", "label:en": "Decide accounts" },
+                    // Víc starých účtů na jednom účtu v Shipardu v účetnictví nerozlišíš (#225 D13).
+                    "warnMerge": {
+                        "notice": "{count, plural, one {# account merges} other {# accounts merge}} into {target}. You will not tell them apart in the accounting.",
+                        "notice:cs": "{count, plural, one {# účet se sloučí} few {# účty se sloučí} other {# účtů se sloučí}} do {target}. V účetnictví je pak nerozlišíš.",
+                        "notice:en": "{count, plural, one {# account merges} other {# accounts merge}} into {target}. You will not tell them apart in the accounting."
+                    },
                     "entryColumns": {
                         "source": "Old account", "source:cs": "Starý účet", "source:en": "Old account",
                         "target": "Account in Shipard", "target:cs": "Účet v Shipardu", "target:en": "Account in Shipard"

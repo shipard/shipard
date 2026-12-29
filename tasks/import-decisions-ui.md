@@ -1,6 +1,6 @@
 # Task: Převod — rozhodování se záložkami a srozumitelnější Převod dat (#225 D10, D11, D13, D16–D18)
 
-**Stav:** částečně — kroky 1–4 z 8 hotové 2026-12-29 (U1 záložky vieweru nad seznamem s počty, U8 psaní do výběru v buňce, U2 položky map se záložkami, U3 Schválit návrhy), kroky 5–8 zbývají; staví na `tasks/import-scope-fixes.md`
+**Stav:** částečně — kroky 1–5 z 8 hotové 2026-12-29 (U1 záložky vieweru nad seznamem s počty, U8 psaní do výběru v buňce, U2 položky map se záložkami, U3 Schválit návrhy, U4 upozornění na sloučené účty), kroky 6–8 zbývají; staví na `tasks/import-scope-fixes.md`
 
 **Issue:** #225 (D10, D11, D13, D16–D18), #185 (D91, D97, D98), #153
 
@@ -357,3 +357,27 @@ schvalovací smyčku sdílí s akcemi podle druhu návrhu (`ApprovesEntries`).
   odkaz na záložku K výběru s popiskem z plánu, jinak obecným.
 - **Tlačítko nad seznamem** je akce záznamu mapy v bloku `actions` obsahu
   nad seznamem — jen se zvolenou mapou a jen pro toho, kdo akci smí.
+
+**Krok 5 (U4), 2026-12-29.** Která položka patří do skupiny, říká jen
+`Maps\MergedTargets`; čte ho upozornění i obě akce.
+
+- **`warnMerge` nese i větu**: `true`, nebo `{notice}` s větou ve tvaru
+  ICU (`{count}`, `{target}`). Věta „… účtů se sloučí do … V účetnictví je
+  pak nerozlišíš.“ je tak v plánu u Účtů; doplněk má jen obecnou větu
+  o položkách. Jinak by text o účtech byl v kódu doplňku.
+- **Do skupiny patří** položka ve snímku zmapovaná na cíl: schválená, nebo
+  navržená a nabízená (`need > 0`) — tedy přesně to, co je v záložkách
+  S návrhem a Vybrané. Upozornění je v obou záložkách stejné a jen se
+  zvolenou mapou; zamčená oblast ho nemá.
+- **Akce jsou akce záznamu položky** (`splitMerged`, `keepMerged`) a platí
+  pro celou její skupinu. Nad seznamem jsou to akce první položky skupiny;
+  totéž nabízí detail kterékoli položky skupiny.
+- **`merge_ok`** na mapě je `{cíl: [klíče položek]}`, ne jen seznam cílů:
+  podle klíčů se pozná, že do skupiny přibyla položka. Sloupec je
+  rozhodnutí — obnova map ho nemění, Začít od začátku ho smaže s mapou.
+- **Založit je zvlášť** píše rozhodnutí novou cestou
+  `EntryDecisions::create()` (schválené „založit“ od člověka, kontroly jako
+  schválení návrhu). Nabízí se jen tam, kde se z mapy smí zakládat — ve
+  způsobu „ručně“ zůstává jen Nechat sloučené.
+- Cíl ve větě je „číslo název“ (`MergedTargets::targetTexts()`), ne
+  popisek „číslo — název“ ze seznamu.

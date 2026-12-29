@@ -319,6 +319,41 @@ final class EntryDecisions
     }
 
     /**
+     * „Založit“, které vybral člověk (#225 D13) — rozhodnutí bez ohledu na
+     * návrh, rovnou schválené: položka se v cíli založí jako vlastní
+     * záznam místo zmapování na existující. Záznam vznikne až akcí Převést
+     * (D68).
+     *
+     * @param array<string, mixed> $entry položka z {@see MapStore::entry()}
+     * @param array<string, mixed> $map řádek mapy
+     * @throws DecisionRefused oblast je jen ke čtení, v oblasti se z mapy
+     *         nezakládá, nebo položku založit nejde (konektor nedal hodnoty,
+     *         založení blokuje, chybí povinný vstup)
+     */
+    public function create(array $entry, array $map, ?int $userId): void
+    {
+        $this->refuseLocked($entry);
+        if (!$this->store->allowsCreate((int) ($entry['map'] ?? 0), $this->plan)) {
+            throw new DecisionRefused(self::notBuiltText($this->config));
+        }
+        $problem = self::createProblem($entry);
+        if ($problem !== null) {
+            throw new DecisionRefused(Texts::t($this->config, ...$problem));
+        }
+        $this->refuseInputs($entry, $map);
+        // „Založit“, které návrh dal, je schválení návrhu — navrhovatel zůstává.
+        $proposed = (string) ($entry['action'] ?? '') === EntryAction::Create->value;
+        $this->store->updateEntry((int) $entry['id'], [
+            'action' => EntryAction::Create->value,
+            'target_ref' => null,
+            'state' => EntryState::Approved->value,
+            'approved_by' => $userId,
+            'approved_at' => new \DateTimeImmutable(),
+        ] + ($proposed ? [] : ['proposed_by' => EntryProposer::User->value, 'reason' => null]));
+        $this->decided($entry);
+    }
+
+    /**
      * Záznam schváleného „založit“ se založí **pod jiným klíčem** (#225
      * D12) — řešení konfliktu klíče. Klíč je rozhodnutí člověka: uloží se
      * k položce, obnova map ho nemění a přestavba ho zachová. Položka

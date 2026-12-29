@@ -131,6 +131,7 @@ final readonly class ConversionPlan
                 emptyReferences: isset($area['emptyReferences']) ? EmptyReferences::fromArray($area['emptyReferences'], $areaId) : null,
                 renameKey: ($area['renameKey'] ?? true) !== false,
                 entryColumns: EntryColumns::fromArray($area['entryColumns'] ?? null, $areaId),
+                warnMerge: MergeWarning::fromArray($area['warnMerge'] ?? null, $areaId),
             );
         }
         return new PlanStep(

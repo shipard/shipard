@@ -26,6 +26,8 @@ use Shipard\Module\Imports\Core\Maps\EntryProposer;
 use Shipard\Module\Imports\Core\Maps\EntryState;
 use Shipard\Module\Imports\Core\Maps\EntryTabs;
 use Shipard\Module\Imports\Core\Maps\MapStore;
+use Shipard\Module\Imports\Core\Maps\MergedGroup;
+use Shipard\Module\Imports\Core\Maps\MergedTargets;
 use Shipard\Module\Imports\Core\Maps\NeededEntries;
 use Shipard\Module\Imports\Core\Maps\PendingEntries;
 use Shipard\Module\Imports\Core\Maps\PrefixProposals;
@@ -67,6 +69,10 @@ class MapEntriesViewer extends ImportsViewerBase
     private const string PROPOSERS = 'imports.core.entryProposers';
     /** Akce záznamu mapy Schválit návrhy (#225 D11) — tlačítko nad seznamem. */
     private const string ACTION_APPROVE_PROPOSED = 'imports.core.approveMapProposed';
+    /** Akce záznamu položky nad skupinou položek mířících na jeden cíl (#225 D13). */
+    private const array MERGE_ACTIONS = ['imports.core.splitMerged', 'imports.core.keepMerged'];
+    /** Kolik skupin sloučených položek upozornění vypíše. */
+    private const int MERGES_SHOWN = 3;
 
     /** @var array<int, PrefixProposals> id mapy → kandidáti podle předpony (jedno čtení na mapu a odpověď) */
     private array $prefixes = [];
@@ -273,9 +279,74 @@ class MapEntriesViewer extends ImportsViewerBase
         if ($text === null) {
             return null;
         }
-        $hint = ['type' => 'hint', 'text' => $text];
+        $blocks = [['type' => 'hint', 'text' => $text]];
         $actions = $tab === EntryTabs::PROPOSED ? $this->headerActions($values) : [];
-        return $actions === [] ? $hint : ['type' => 'composite', 'blocks' => [$hint, ActionsContent::block($actions)]];
+        if ($actions !== []) {
+            $blocks[] = ActionsContent::block($actions);
+        }
+        if (in_array($tab, [EntryTabs::PROPOSED, EntryTabs::CHOSEN], true)) {
+            $blocks = [...$blocks, ...$this->mergeBlocks($values)];
+        }
+        return count($blocks) === 1 ? $blocks[0] : ['type' => 'composite', 'blocks' => $blocks];
+    }
+
+    /**
+     * Upozornění na položky, které míří na jeden cíl (#225 D13) — nad
+     * seznamem v záložkách „S návrhem“ a „Vybrané“, jen se zvolenou mapou
+     * oblasti s `warnMerge`, jejíž položky jde měnit. Nejvýš
+     * {@see MERGES_SHOWN} největší skupiny, zbytek počtem. Tlačítka jsou
+     * akce záznamu první položky skupiny — platí pro celou skupinu.
+     *
+     * @param array<string, mixed> $values hodnoty filtrů
+     * @return list<array<string, mixed>>
+     */
+    private function mergeBlocks(array $values): array
+    {
+        $mapId = isset($values['map']) ? (int) $values['map'] : 0;
+        $map = $mapId > 0 ? (new MapStore($this->db))->map($mapId) : null;
+        $warning = $map === null ? null : $this->plan()->area((string) ($map['area'] ?? ''))?->warnMerge;
+        if ($map === null || $warning === null || $this->readOnlyReason($mapId) !== null) {
+            return [];
+        }
+        $groups = (new MergedTargets($this->db))->groups($map);
+        $shown = array_slice($groups, 0, self::MERGES_SHOWN);
+        if ($shown === []) {
+            return [];
+        }
+        $language = $this->language ?? 'en';
+        $labels = MergedTargets::targetTexts(
+            $this->targets(),
+            (string) $map['target_table'],
+            array_map(static fn (MergedGroup $group): string => $group->targetRef, $shown),
+            $language,
+        );
+        $blocks = [];
+        foreach ($shown as $group) {
+            $blocks[] = ['type' => 'notice', 'tone' => 'warning', 'text' => $warning->sentence(
+                $group->count(),
+                $labels[$group->targetRef],
+                $language,
+                $this->text('merge.notice', 'Entries that merge into {target}: {count}. You will not tell them apart after the conversion.'),
+            )];
+            $actions = [];
+            $first = $group->entries[0];
+            foreach ($this->recordActionsOf(MapStore::ENTRIES, $first, (int) $first['id']) as $action) {
+                if (in_array($action['id'] ?? null, self::MERGE_ACTIONS, true)) {
+                    $actions[] = $action;
+                }
+            }
+            if ($actions !== []) {
+                $blocks[] = ActionsContent::block($actions);
+            }
+        }
+        if (count($groups) > count($shown)) {
+            $blocks[] = ['type' => 'hint', 'text' => $this->text(
+                'merge.more',
+                'Other targets with merged entries: {count}.',
+                ['count' => $this->count(count($groups) - count($shown))],
+            )];
+        }
+        return $blocks;
     }
 
     /**
