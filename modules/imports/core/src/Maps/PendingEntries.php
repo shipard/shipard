@@ -21,6 +21,12 @@ namespace Shipard\Module\Imports\Core\Maps;
  * Podle predikátu počítá stav oblasti ({@see \Shipard\Module\Imports\Core\Overview\MapCounts},
  * `Areas\AreaDiff`), podle podmínky filtruje agenda Položky map — shodu
  * hlídá integrační test.
+ *
+ * Vedle toho je tu druhá otázka: která položka se má **nabídnout**
+ * ({@see isOffered()}, {@see offeredCondition()}, #225 D9) — ve snímku,
+ * bez platného rozhodnutí a rozsah ji aspoň nabízí (`need > 0`). Stav
+ * oblasti čte první otázku, tlačítka a seznamy druhou: bez Dokladů mají
+ * účty `need = 1`, převod na ně nečeká, a přesto se vybírají.
  */
 final class PendingEntries
 {
@@ -36,6 +42,18 @@ final class PendingEntries
     public static function isPending(array $row, bool $allowsCreate): bool
     {
         return NeededEntries::of($row) === NeededEntries::NEEDED && self::isOpen($row, $allowsCreate);
+    }
+
+    /**
+     * Položka, která se nabízí k rozhodnutí: ve snímku, bez platného
+     * rozhodnutí a rozsah ji potřebuje nebo aspoň nabízí (`need > 0`).
+     * Každá čekající položka je i nabízená.
+     *
+     * @param array<string, mixed> $row
+     */
+    public static function isOffered(array $row, bool $allowsCreate): bool
+    {
+        return NeededEntries::of($row) > NeededEntries::NONE && self::isOpen($row, $allowsCreate);
     }
 
     /**
@@ -69,7 +87,32 @@ final class PendingEntries
      */
     public static function condition(string $alias, array $mapsWithoutCreate, array $requiredInputs = []): array
     {
-        $present = $alias . '.`present` = 1 AND ' . $alias . '.`' . NeededEntries::COLUMN . '` = ' . NeededEntries::NEEDED;
+        return self::open($alias, '= ' . NeededEntries::NEEDED, $mapsWithoutCreate, $requiredInputs);
+    }
+
+    /**
+     * {@see isOffered()} jako podmínka dotazu — parametry jako {@see condition()}.
+     *
+     * @param list<int> $mapsWithoutCreate
+     * @param array<int, list<string>> $requiredInputs
+     * @return array{0: string, 1: list<mixed>}
+     */
+    public static function offeredCondition(string $alias, array $mapsWithoutCreate, array $requiredInputs = []): array
+    {
+        return self::open($alias, '> ' . NeededEntries::NONE, $mapsWithoutCreate, $requiredInputs);
+    }
+
+    /**
+     * {@see isOpen()} jako podmínka dotazu, zúžená potřebou.
+     *
+     * @param string $need porovnání sloupce potřeby (`= 2`, `> 0`)
+     * @param list<int> $mapsWithoutCreate
+     * @param array<int, list<string>> $requiredInputs
+     * @return array{0: string, 1: list<mixed>}
+     */
+    private static function open(string $alias, string $need, array $mapsWithoutCreate, array $requiredInputs): array
+    {
+        $present = $alias . '.`present` = 1 AND ' . $alias . '.`' . NeededEntries::COLUMN . '` ' . $need;
         $undecided = $alias . '.`state` <> %s';
 
         // Schválené „založit“, které čeká dál: mapa, kde se nezakládá,

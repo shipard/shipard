@@ -192,18 +192,20 @@ final class AreaTelling
     }
 
     /**
-     * Odkaz **Rozhodnout účty** (#225 D9): položky mapy oblasti, které
-     * čekají na rozhodnutí a návrh nemají — agenda Položky map s filtrem
-     * Potřeba „K výběru“, kde jde cíl vybrat v řádku. Popisek dává plán
-     * (`targetChoice.label`); `null`, když ho oblast nemá, položky jdou jen
-     * číst, nebo žádná položka bez návrhu nečeká.
+     * Odkaz **Rozhodnout účty** (#225 D9): položky mapy oblasti, které se
+     * nabízejí a návrh nemají — agenda Položky map s filtrem Potřeba
+     * „K výběru“, kde jde cíl vybrat v řádku. Počet i filtr berou nabízené
+     * položky (`need > 0`), ne jen ty, na které převod čeká. Popisek dává
+     * plán (`targetChoice.label`); `null`, když ho oblast nemá, položky jdou
+     * jen číst, nebo se žádná položka bez návrhu nenabízí.
      *
      * @return array<string, mixed>|null
      */
     public function chooseTargetsAction(?AreaStatus $status): ?array
     {
         $label = $status?->area->targetChoice?->label;
-        $count = $status?->counts?->pendingUnmapped ?? 0;
+        // Nabízené, ne čekající (#225 D9): bez Dokladů převod na účty nečeká, a přesto se vybírají.
+        $count = $status?->counts?->offeredUnmapped ?? 0;
         if ($status === null || $label === null || $status->map === null || $status->locked || $count === 0) {
             return null;
         }

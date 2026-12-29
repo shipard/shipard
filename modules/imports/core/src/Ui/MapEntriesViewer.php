@@ -129,9 +129,12 @@ class MapEntriesViewer extends ImportsViewerBase
     public const string NEED_OTHER = 'other';
 
     /**
-     * Podmínka filtru Potřeba: potřebné položky, z nich ty, které čekají
-     * na rozhodnutí a návrh mají („S návrhem“) nebo nemají („K výběru“),
-     * a položky, které rozsah převodu nepotřebuje („Ostatní“). Neznámá
+     * Podmínka filtru Potřeba (#225 D9): položky, které rozsah převodu
+     * potřebuje nebo aspoň nabízí („Potřebné“, `need > 0`), z nich ty bez
+     * platného rozhodnutí, které návrh mají („S návrhem“) nebo nemají
+     * („K výběru“ — {@see PendingEntries::offeredCondition()}), a položky,
+     * které rozsah nepotřebuje („Ostatní“). Ptá se „má se to nabídnout?“,
+     * ne „čeká na to převod?“ — to je filtr „K rozhodnutí“. Neznámá
      * hodnota nefiltruje.
      *
      * @return array{0: string, 1: list<mixed>}
@@ -140,7 +143,7 @@ class MapEntriesViewer extends ImportsViewerBase
     {
         $need = 'e.`' . NeededEntries::COLUMN . '`';
         if ($value === self::NEED_NEEDED) {
-            return [$need . ' = %i', [NeededEntries::NEEDED]];
+            return [$need . ' > %i', [NeededEntries::NONE]];
         }
         if ($value === self::NEED_OTHER) {
             return [$need . ' = %i', [NeededEntries::NONE]];
@@ -148,10 +151,15 @@ class MapEntriesViewer extends ImportsViewerBase
         if ($value !== self::NEED_PROPOSED && $value !== self::NEED_TO_CHOOSE) {
             return ['', []];
         }
-        [$pendingSql, $pendingParams] = $this->pendingCondition();
+        $store = new MapStore($this->db);
+        [$offeredSql, $offeredParams] = PendingEntries::offeredCondition(
+            'e',
+            $store->mapsWithoutCreate($this->plan()),
+            $store->requiredCreateInputs($this->connectors()),
+        );
         return [
-            '(' . $pendingSql . ' AND e.`state` = %s)',
-            [...$pendingParams, $value === self::NEED_PROPOSED ? EntryState::Proposed->value : EntryState::Unmapped->value],
+            '(' . $offeredSql . ' AND e.`state` = %s)',
+            [...$offeredParams, $value === self::NEED_PROPOSED ? EntryState::Proposed->value : EntryState::Unmapped->value],
         ];
     }
 

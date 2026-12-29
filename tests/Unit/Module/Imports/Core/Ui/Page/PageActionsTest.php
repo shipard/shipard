@@ -179,12 +179,14 @@ class PageActionsTest extends TestCase
 
     /**
      * Rozhodnout účty (#225 D9): oblast s výběrem cíle v řádku má v menu
-     * odkaz na položky, které čekají a návrh nemají — s popiskem z plánu.
+     * odkaz na položky, které se nabízejí a návrh nemají — s popiskem
+     * z plánu. Počet bere nabízené (`need > 0`), ne jen čekající: bez
+     * Dokladů převod na účty nečeká, a přesto se vybírají.
      */
     public function testAreaWithATargetChoiceLinksToTheEntriesWithoutAProposal(): void
     {
         $actions = self::actions();
-        $status = static fn (int $unmapped, bool $locked = false, ?TargetChoice $choice = new TargetChoice('Decide accounts')): AreaStatus => new AreaStatus(
+        $status = static fn (int $unmapped, bool $locked = false, ?TargetChoice $choice = new TargetChoice('Decide accounts'), int $waiting = 0): AreaStatus => new AreaStatus(
             area: new PlanArea('accounts', 'Accounts', 'economy_accounting_accounts', 'chart', targetChoice: $choice),
             row: ['id' => 5],
             mode: AreaMode::Standard,
@@ -193,8 +195,8 @@ class PageActionsTest extends TestCase
             hasDefinition: true,
             stale: false,
             diff: null,
-            state: $locked ? AreaState::Done : AreaState::ToDecide,
-            counts: new MapCounts(pendingUnmapped: $unmapped, pending: $unmapped),
+            state: $locked ? AreaState::Done : ($waiting > 0 ? AreaState::ToDecide : AreaState::Ready),
+            counts: new MapCounts(pendingUnmapped: $waiting, pending: $waiting, offeredUnmapped: $unmapped),
         );
         $link = static function (AreaStatus $area) use ($actions): ?array {
             foreach ($actions->areaMenu($area, [], null) as $action) {
@@ -209,7 +211,10 @@ class PageActionsTest extends TestCase
         $this->assertSame(['Decide accounts (12)', 'open_viewer', 'secondary'], [$action['label'], $action['kind'], $action['variant']]);
         $this->assertSame(['viewerId' => 'imports.core.mapEntries', 'filters' => ['map' => '31', 'need' => 'toChoose']], $action['target']);
 
-        // Nic nečeká, oblast je hotová, nebo plán popisek nedává — odkaz není.
+        // Čeká-li převod jen na část, odkaz dál počítá všechny nabízené.
+        $this->assertSame('Decide accounts (12)', $link($status(12, waiting: 5))['label']);
+
+        // Nic se nenabízí, oblast je hotová, nebo plán popisek nedává — odkaz není.
         $this->assertNull($link($status(0)));
         $this->assertNull($link($status(12, locked: true)));
         $this->assertNull($link($status(12, choice: new TargetChoice())));

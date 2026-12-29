@@ -35,6 +35,9 @@ final readonly class MapCounts
      * @param int $pending potřebné položky ve snímku bez schváleného rozhodnutí
      * @param array<string, int> $offeredProposed druh návrhu → navržené položky
      *        ve snímku, které se nabízejí k hromadnému schválení (`need > 0`)
+     * @param int $offeredUnmapped položky ve snímku bez návrhu, které se
+     *        nabízejí k výběru cíle (`need > 0`, #225 D9) — počet tlačítka
+     *        a filtru „K výběru“
      * @param int $optional položky ve snímku bez schváleného rozhodnutí, na
      *        které převod nečeká, ale nabízejí se (`need = 1`)
      * @param int $unneeded položky ve snímku bez schváleného rozhodnutí,
@@ -54,6 +57,7 @@ final readonly class MapCounts
         public array $offeredProposed = [],
         public int $optional = 0,
         public int $unneeded = 0,
+        public int $offeredUnmapped = 0,
     ) {
     }
 
@@ -64,7 +68,7 @@ final readonly class MapCounts
      */
     public static function fromRows(array $rows): self
     {
-        $total = $unmapped = $approved = $skipped = $absent = $pendingUnmapped = $pendingCreate = $pending = $optional = $unneeded = 0;
+        $total = $unmapped = $approved = $skipped = $absent = $pendingUnmapped = $pendingCreate = $pending = $optional = $unneeded = $offeredUnmapped = 0;
         $proposed = [];
         $pendingProposed = [];
         $offeredProposed = [];
@@ -108,6 +112,9 @@ final readonly class MapCounts
                     if ($needed) {
                         $pendingUnmapped += $count;
                     }
+                    if ($present && $need > NeededEntries::NONE) {
+                        $offeredUnmapped += $count;
+                    }
             }
         }
         return new self(
@@ -124,6 +131,7 @@ final readonly class MapCounts
             $offeredProposed,
             $optional,
             $unneeded,
+            $offeredUnmapped,
         );
     }
 

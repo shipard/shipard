@@ -664,6 +664,22 @@ class MapDecisionsTest extends ImportMapsTestCase
         // Kdo akci dostat nesmí, má v buňce text.
         $this->assertArrayNotHasKey('choice', (array) $cells(false)['target']);
 
+        // Počet tlačítka a řádky filtru se shodují při každé potřebě (#225 D9):
+        // nabízená položka (`need = 1`) se vybírá, i když na ni převod nečeká.
+        $sourceId = (int) $this->sourceRow($this->code)['id'];
+        $needed = [['id' => 'map', 'value' => (string) $mapId], ['id' => 'need', 'value' => MapEntriesViewer::NEED_NEEDED]];
+        $pending = [['id' => 'map', 'value' => (string) $mapId], ['id' => 'pending', 'value' => '1']];
+        $others = array_values(array_diff($keys($toChoose), [$source]));
+        foreach ([0 => [false, false], 1 => [true, false], 2 => [true, true]] as $need => [$offered, $waits]) {
+            $this->db->updateWhere(MapStore::ENTRIES, ['need' => $need], '[id] = %i', $entryId);
+            $counts = $this->store->entryCounts($sourceId)[$mapId];
+            $this->assertSame($offered, in_array($source, $keys($toChoose), true), "need {$need}: K výběru");
+            $this->assertSame($offered, in_array($source, $keys($needed), true), "need {$need}: Potřebné");
+            $this->assertSame($waits, in_array($source, $keys($pending), true), "need {$need}: K rozhodnutí");
+            $this->assertSame(count($keys($toChoose)), $counts->offeredUnmapped, "need {$need}: počet tlačítka");
+            $this->assertSame(count($others) + ($offered ? 1 : 0), $counts->offeredUnmapped, "need {$need}");
+        }
+
         // Dialog akce z detailu má týž lookup.
         $action = new ChooseTargetAction();
         $record = $this->row(MapStore::ENTRIES, $entryId);
