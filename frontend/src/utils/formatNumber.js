@@ -34,6 +34,18 @@ export function formatAmount(value, { thousands = false } = {}) {
 }
 
 /**
+ * Počet kusů — celé číslo s oddělovačem tisíců („2 991" / „2,991"); počty
+ * na záložkách vieweru (#225 D10).
+ *
+ * @param {number} value
+ * @returns {string}
+ */
+export function formatCount(value) {
+  const locale = language.current === 'en' ? 'en-US' : 'cs-CZ';
+  return formatter(locale, 0).format(Math.trunc(Number(value ?? 0)));
+}
+
+/**
  * Částka s kódem měny — „1 234,56 CZK" (cs) / „1,234.56 CZK" (en). Jedno
  * místo pro feed i Přehled firmy (#120); měny se nikdy nesčítají, jen
  * vypisují vedle sebe.

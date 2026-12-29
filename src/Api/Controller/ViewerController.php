@@ -25,6 +25,7 @@ use Shipard\Core\Viewer\TableViewer;
 use Shipard\Core\Viewer\TreeRowsBuilder;
 use Shipard\Core\Viewer\ViewerFilter;
 use Shipard\Core\Viewer\ViewerRegistry;
+use Shipard\Core\Viewer\ViewerTabs;
 use Shipard\Module\Core\Mail\Sent\SentMessageStore;
 use Shipard\Module\Core\Mail\Sent\SentMessageTransportInfo;
 use Shipard\Core\Viewer\ChoiceCell;
@@ -83,8 +84,12 @@ class ViewerController
 			'viewGroups'         => $viewer->getViewGroups(),
 			'defaultViewGroup'   => $viewer->getDefaultViewGroup(),
 			'bottomTabs'         => [
-				'tabs'    => $viewer->getBottomTabs(),
-				'default' => $viewer->getDefaultBottomTab(),
+				'tabs'      => $viewer->getBottomTabs(),
+				'default'   => $viewer->getDefaultBottomTab(),
+				// Umístění lišty a způsob otevření (#225 D10); počty jdou
+				// s řádky, ne s meta.
+				'placement' => ViewerTabs::placement($viewer->getBottomTabsPlacement()),
+				'open'      => $viewer->opensOnFirstNonEmptyTab() ? ViewerTabs::OPEN_FIRST_NON_EMPTY : ViewerTabs::OPEN_DEFAULT,
 			],
 			'newRecordDefaults'  => $viewer->getNewRecordDefaults(),
 			'layouts'            => $layouts,
@@ -161,12 +166,12 @@ class ViewerController
 			}
 		}
 
-		$filters = [];
-		if (isset($params['filter']) && is_array($params['filter'])) {
-			foreach ($params['filter'] as $filterId => $value) {
-				$filters[] = ['id' => $filterId, 'value' => $value];
-			}
-		}
+		$filters = self::filtersOf($params);
+
+		// Záložky s počty (#225 D10): počty jen s první stránkou; požadavek
+		// bez záložky u vieweru, který otevírá na první neprázdné, ji tady
+		// dostane — řádky i počty jsou pak z jedné odpovědi.
+		[$filters, $tabState] = self::tabState($viewer, $search, $filters, $page === 0 || $layout === 'tree');
 
 		// Štítky řádku z modulů (rowDecorators, #172 D18, #187): kontext
 		// poskytovatelů pro seznam i strom; viewer bez tabulky štítky nemá.
@@ -188,6 +193,9 @@ class ViewerController
 			);
 			if ($filterLabels !== []) {
 				$tree['filterLabels'] = $filterLabels;
+			}
+			if ($tabState !== null) {
+				$tree['bottomTabs'] = $tabState;
 			}
 			return Response::success($tree);
 		}
@@ -233,6 +241,10 @@ class ViewerController
 			$result['filterLabels'] = $filterLabels;
 		}
 
+		if ($tabState !== null) {
+			$result['bottomTabs'] = $tabState;
+		}
+
 		// Součtový footer jen na první stránce — frontend si ho drží
 		// z page 0, další stránky klíč neposílají (D7).
 		if ($layout === 'grid' && $page === 0) {
@@ -250,6 +262,10 @@ class ViewerController
 	 * (#225 D9): po výběru v buňce se řádek překreslí na místě. Vrací ho
 	 * bez ohledu na filtry a hledání seznamu; viewer ho dává metodou
 	 * `gridRecord()`, bez ní je odpověď 404. Odpověď `{row}`.
+	 *
+	 * Hledání a filtry seznamu (`search`, `filter[…]`) se čtou jen kvůli
+	 * počtům záložek (#225 D10): řádek zůstává na místě, počty se změní —
+	 * `{row, bottomTabs: {counts}}` u vieweru, který počty dává.
 	 */
 	public function row(string $viewerId, int $recordId, Request $request, AuthContext $auth, ViewerRegistry $registry, array $tables, DataSourceConnection $db, ?ConfigRuntime $config = null, ?string $language = null, bool $readOnly = false): Response
 	{
@@ -282,7 +298,84 @@ class ViewerController
 			return Response::error('RECORD_NOT_FOUND', "Record {$recordId} not found", 404);
 		}
 
-		return Response::success(['row' => self::checkedGridRow($viewerId, $viewer->renderGridRow($record))]);
+		$result = ['row' => self::checkedGridRow($viewerId, $viewer->renderGridRow($record))];
+
+		$params = $request->getQueryParams();
+		$search = isset($params['search']) && is_string($params['search']) ? $params['search'] : null;
+		$counts = self::tabCounts($viewer, $search, self::filtersOf($params));
+		if ($counts !== null) {
+			$result['bottomTabs'] = ['counts' => $counts['list']];
+		}
+
+		return Response::success($result);
+	}
+
+	/**
+	 * Filtry požadavku `filter[<id>]=<hodnota>` jako seznam pro viewer.
+	 *
+	 * @param array<string, mixed> $params
+	 * @return list<array{id: int|string, value: mixed}>
+	 */
+	private static function filtersOf(array $params): array
+	{
+		$filters = [];
+		if (isset($params['filter']) && is_array($params['filter'])) {
+			foreach ($params['filter'] as $filterId => $value) {
+				$filters[] = ['id' => $filterId, 'value' => $value];
+			}
+		}
+		return $filters;
+	}
+
+	/**
+	 * Počty záložek pro hledání a filtry (#225 D10): `raw` id → počet, jak
+	 * je dal viewer, a `list` pro odpověď. `null` = viewer počty nedává;
+	 * záložky se pak vůbec nečtou (dosavadní viewery beze změny).
+	 *
+	 * @param list<array{id: mixed, value: mixed}> $filters
+	 * @return array{tabs: list<array<string, mixed>>, raw: array<string|int, mixed>, list: list<array{id: string|int, count: int}>}|null
+	 */
+	private static function tabCounts(TableViewer $viewer, ?string $search, array $filters): ?array
+	{
+		$raw = $viewer->getBottomTabCounts($search, ViewerTabs::withoutTab($filters));
+		if ($raw === null) {
+			return null;
+		}
+		$tabs = $viewer->getBottomTabs();
+		return ['tabs' => $tabs, 'raw' => $raw, 'list' => ViewerTabs::counts($tabs, $raw)];
+	}
+
+	/**
+	 * Stav záložek pro odpověď `rows` (#225 D10) a filtry, se kterými se
+	 * řádky vyberou. Požadavek bez záložky u vieweru, který otevírá na
+	 * první neprázdné, záložku dostane tady (`active` v odpovědi); počty
+	 * jdou jen s první stránkou. `null` = odpověď o záložkách nic neříká.
+	 *
+	 * @param list<array{id: mixed, value: mixed}> $filters
+	 * @return array{0: list<array{id: mixed, value: mixed}>, 1: array{counts: list<array{id: string|int, count: int}>, active?: string|int}|null}
+	 */
+	private static function tabState(TableViewer $viewer, ?string $search, array $filters, bool $firstPage): array
+	{
+		$pick = !ViewerTabs::requested($filters) && $viewer->opensOnFirstNonEmptyTab();
+		if (!$firstPage && !$pick) {
+			return [$filters, null];
+		}
+
+		$counts = self::tabCounts($viewer, $search, $filters);
+		if ($counts === null) {
+			return [$filters, null];
+		}
+
+		$state = ['counts' => $counts['list']];
+		if ($pick) {
+			$active = ViewerTabs::firstNonEmpty($counts['tabs'], $counts['raw']);
+			if ($active !== null) {
+				$filters = ViewerTabs::withTab($filters, $active);
+				$state['active'] = $active;
+			}
+		}
+
+		return [$filters, $state];
 	}
 
 	/**

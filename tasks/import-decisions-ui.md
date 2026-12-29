@@ -1,6 +1,6 @@
 # Task: Převod — rozhodování se záložkami a srozumitelnější Převod dat (#225 D10, D11, D13, D16–D18)
 
-**Stav:** naplánováno — zadání 2026-12-29; staví na `tasks/import-scope-fixes.md`
+**Stav:** částečně — krok 1 z 8 hotový 2026-12-29 (U1, záložky vieweru nad seznamem s počty), kroky 2–8 zbývají; staví na `tasks/import-scope-fixes.md`
 
 **Issue:** #225 (D10, D11, D13, D16–D18), #185 (D91, D97, D98), #153
 
@@ -141,6 +141,21 @@ V účetnictví je pak nerozlišíš.“ Nejvýš tři největší skupiny, zbyt
 - U Položek bez účtu, když se nepřevádějí Doklady: „Účetních položek bez
   účtu je 38, účet jim můžeš doplnit později.“
 
+### U6a — Řešení konfliktu (obrazovka 9)
+
+`ResolveConflictAction` z prvního tasku má volby jako přepínač a pole Nový
+kód vidět vždy. Podle mockupu:
+
+- Akce je **živý dialog**: Nový kód se ukáže jen s volbou „Převést pod jiným
+  kódem“ a tlačítko říká, co se stane („Převést pod kódem 1310-2“,
+  „Sloučit“, „Nepřevádět“).
+- Volby jsou pod sebou, každá s jednou větou, co znamená. `select` dostane
+  `display: "radio"` a volba nepovinný `description` (obecné, v jádru).
+- Úvod řekne, kdo kód drží, s odkazem na ten záznam. Uživatel čte „kód“, ne
+  „klíč“.
+- V záložce Konflikty je akce přímo v řádku a důvod ve sloupci Proč. Je-li
+  konflikt jediný, vede na něj tlačítko z Převodu dat rovnou.
+
 ### U7 — Průvodce
 
 - Živý dialog velikosti `wide` má pevnou výšku jako formuláře
@@ -179,6 +194,8 @@ PHPUnit jen s úzkým `--filter`. Integrační testy jen na zdroji dat třídy
 - **`ProposalRulesTest`**, **`MapRefreshTest`**: `sameType`, dva druhy téhož typu.
 - **`ConversionPageTest`**, **`StepCardsTest`**: hlavní tlačítko v každém stavu,
   Druh osnovy s hodnotou, věta o změnách, Nové, Bylo hotovo.
+- **`ItemsAreaTest`**, **`RecordActionFieldTest`**: živý dialog konfliktu, pole Nový kód jen
+  u přejmenování, `radio` s popisem.
 - **Frontend**: záložky nahoře s počty, psaní do buňky včetně skládaných
   znaků, stálá výška průvodce při změně obsahu.
 - **Ručně v prohlížeči** na zdroji dat třídy `free`: celý modelový převod
@@ -192,7 +209,7 @@ PHPUnit jen s úzkým `--filter`. Integrační testy jen na zdroji dat třídy
 4. `feat(imports): schválit návrhy jedním tlačítkem (#225 D11)` — U3.
 5. `feat(imports): upozornění na sloučené účty (#225 D13)` — U4.
 6. `feat(imports): návrh druhu položky podle typu (#225 D18)` — U5.
-7. `feat(imports): Převod dat říká, co se změní (#225 D16, D17)` — U6, U7.
+7. `feat(imports): Převod dat říká, co se změní (#225 D12, D16, D17)` — U6, U6a, U7.
 8. `docs(imports): rozhodování se záložkami, nápověda (#225)` — U9, hlavička
    tasku.
 
@@ -227,3 +244,23 @@ Commit a push dělá člověk.
 - Nabídnout založení tržbových účtů automaticky (D13 je jen upozornění).
 - Hromadný výběr jednoho cíle pro víc řádků.
 - Převést znovu jen odemčené oblasti — #230. Úvodní nastavení — #226.
+
+## Průběh a odchylky od zadání
+
+**Krok 1 (U1), 2026-12-29.** Kontrakt drží `Core\Viewer\ViewerTabs`. Nad
+rámec U1 přibylo v jádru to, co záložky s počty potřebují v kroku 3:
+
+- **Otevření na první neprázdné záložce vybírá server.** Viewer s
+  `opensOnFirstNonEmptyTab()` dostane první dotaz na řádky bez
+  `filter[bottomTab]`; controller podle počtů vybere záložku, řádky vybere
+  z ní a v odpovědi ji řekne (`bottomTabs.active`). Meta filtry nezná,
+  proto výchozí záložku určit nemůže.
+- **Záložka s `hideEmpty`** se bez záznamů neukazuje (Konflikty). Aktivní
+  zůstává vidět i prázdná.
+- **Počty jdou i s řádkem načteným po výběru v buňce**
+  (`GET …/rows/{id}?layout=grid` čte hledání a filtry seznamu) — řádek
+  zůstává na místě a mění se jen počty.
+- Počty jsou v odpovědi seznam `{id, count}`, ne mapa (id záložky je text
+  i číslo). Odkaz určuje záložku klíčem `target.tab`.
+- Dokumentace kontraktu (`docs/frontend.md` § Spodní lišta) jde podle
+  zadání až s krokem 8; do té doby v ní stojí, že počty nejsou.

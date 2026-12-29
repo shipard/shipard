@@ -267,3 +267,31 @@ export function initialFilterValues(filterDefs, pending) {
   }
   return values;
 }
+
+/**
+ * Stav seznamu jako část adresy dotazu na řádky: hledání, skupina stavů,
+ * aktivní záložka a hodnoty filtrů (`&search=…&filter[…]=…`). Sdílí ho
+ * dotaz na stránku řádků a dotaz na jeden řádek po výběru v buňce — ten
+ * podle něj vrací počty záložek (#225 D10). Prázdné hodnoty se neposílají;
+ * záložka `null` = viewer žádnou nemá, nebo ji vybere server.
+ *
+ * @param {{search?: string|null, viewGroup?: string|null, bottomTab?: string|number|null, filters?: Record<string, unknown>|null}} state
+ * @returns {string} prázdný text, nebo části začínající `&`
+ */
+export function listStateQuery({ search = null, viewGroup = null, bottomTab = null, filters = null } = {}) {
+  let query = '';
+  if (search) {
+    query += `&search=${encodeURIComponent(search)}`;
+  }
+  if (viewGroup) {
+    query += `&filter[viewGroup]=${encodeURIComponent(viewGroup)}`;
+  }
+  if (bottomTab !== null && bottomTab !== undefined) {
+    query += `&filter[bottomTab]=${encodeURIComponent(bottomTab)}`;
+  }
+  for (const [id, value] of Object.entries(filters ?? {})) {
+    if (value === '' || value === null || value === undefined) continue;
+    query += `&filter[${encodeURIComponent(id)}]=${encodeURIComponent(value)}`;
+  }
+  return query;
+}

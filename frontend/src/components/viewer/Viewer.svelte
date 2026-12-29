@@ -54,10 +54,11 @@
     withExpanded,
   } from '../../utils/viewerTree.js';
   import { panelLayout, pxToRem } from '../../utils/panelWidth.js';
-  import { supportedFilters, initialFilterValues, changedValues, defaultValues } from '../../utils/viewerFilters.js';
+  import { supportedFilters, initialFilterValues, changedValues, defaultValues, listStateQuery } from '../../utils/viewerFilters.js';
   import { listToolbarActions, recordToolbarActions } from '../../utils/viewerToolbar.js';
   import { iconTable, iconList, iconTree } from '../../icons.js';
-  import { formatAmount } from '../../utils/formatNumber.js';
+  import { formatAmount, formatCount } from '../../utils/formatNumber.js';
+  import { TABS_TOP, tabsPlacement, initialTab, activeTabAfter, countsById, tabCount, shownTabs } from '../../utils/viewerTabs.js';
   import { untrack, tick } from 'svelte';
   import { hasBlockingLayer } from '../../utils/layerStack.js';
   import { isSearchShortcut, isTouchOnly, shouldAutoFocusSearch } from '../../utils/viewerSearchFocus.js';
@@ -82,8 +83,13 @@
   // `null` = viewer nemá záložky (prázdné meta.bottomTabs.tabs). Jinak id
   // jedné z nich — pro frontend neprůhledné (string i int), význam zná jen
   // viewer na serveru (číselná řada, šanon…). Posílá se zpět nezměněné
-  // jako filter[bottomTab].
+  // jako filter[bottomTab]. U vieweru, který otevírá na první neprázdné
+  // záložce (#225 D10), je `null` i do první odpovědi řádků — záložku
+  // vybere server a řekne ji v `bottomTabs.active`.
   let activeBottomTab = $state(null);
+  // Počty na záložkách (mapa text id → počet) z první stránky řádků;
+  // `null` = viewer počty nedává.
+  let tabCounts = $state(null);
 
   const VIEW_GROUP_LABEL_KEYS = {
     active:  'viewer.tab.active',
@@ -115,8 +121,20 @@
   // --- Bottom tabs ---
   // Lišta se ukáže jen když je víc než 1 záložka; při jedné se filter stejně
   // aplikuje (přes activeBottomTab), ale single-tab by vizuálně nedával smysl.
+  // Záložka s `hideEmpty` se bez záznamů neukazuje; lišta leží pod seznamem,
+  // nebo nad ním (`meta.bottomTabs.placement`, #225 D10).
   let bottomTabs = $derived(meta?.bottomTabs?.tabs ?? []);
-  let hasBottomTabs = $derived(bottomTabs.length > 1);
+  let visibleTabs = $derived(shownTabs(bottomTabs, tabCounts, activeBottomTab));
+  let hasBottomTabs = $derived(visibleTabs.length > 1);
+  let tabsOnTop = $derived(tabsPlacement(meta?.bottomTabs) === TABS_TOP);
+  // Úzká lišta roluje do strany (telefon, seznam vedle detailu): aktivní
+  // záložka — i ta, kterou vybral server nebo odkaz — musí být vidět celá.
+  let tabStripEl = $state(null);
+  $effect(() => {
+    void activeBottomTab;
+    void visibleTabs;
+    tabStripEl?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  });
 
   // --- Row list state ---
   let rows = $state([]);
@@ -302,19 +320,16 @@
 
   // --- Data fetching ---
 
-  async function fetchMeta(viewerId) {
+  async function fetchMeta(viewerId, pendingTab = null) {
     loadingMeta = true;
     const result = await get(`/_ui/viewer/${viewerId}/meta`);
     if (result?.success) {
       meta = result.data;
-      // Výchozí záložka: meta.bottomTabs.default (musí být v seznamu),
-      // jinak první záložka. Viewer bez záložek → null a filter[bottomTab]
-      // se neposílá.
-      const tabs = meta.bottomTabs?.tabs ?? [];
-      const defaultTab = meta.bottomTabs?.default ?? null;
-      activeBottomTab = defaultTab != null && tabs.some(bt => bt.id === defaultTab)
-        ? defaultTab
-        : (tabs.length > 0 ? tabs[0].id : null);
+      // Výchozí záložka: záložka z odkazu, jinak meta.bottomTabs.default
+      // (musí být v seznamu), jinak první. Viewer bez záložek a viewer,
+      // který otevírá na první neprázdné → null a filter[bottomTab] se
+      // neposílá (utils/viewerTabs.js).
+      activeBottomTab = initialTab(meta.bottomTabs, pendingTab);
     }
     loadingMeta = false;
   }
@@ -343,27 +358,11 @@
     } else if (layout === 'tree') {
       path += '&layout=tree';
     }
-    if (search) {
-      path += `&search=${encodeURIComponent(search)}`;
-    }
-    // Send viewGroup filter. Posilame i 'all' explicitne — backend ho
-    // rozpozna a preskoci docState filtr. Kdyz se 'all' neposlal vubec,
-    // backend spadl na default 'active' a zalozka Vse ukazovala jen
-    // aktivni zaznamy (archiv/kos chybely i pri hledani).
-    if (viewGroup) {
-      path += `&filter[viewGroup]=${encodeURIComponent(viewGroup)}`;
-    }
-    // Spodní záložka — id je pro frontend neprůhledné, interpretuje ho
-    // viewer v selectRows().
-    if (bottomTab != null) {
-      path += `&filter[bottomTab]=${encodeURIComponent(bottomTab)}`;
-    }
-    // Filtry vieweru (lišta, ViewerBar) — backend je parsuje genericky
-    // jako filter[id]=value (ViewerController::rows).
-    for (const [id, value] of Object.entries(filterValues ?? {})) {
-      if (value === '' || value == null) continue;
-      path += `&filter[${encodeURIComponent(id)}]=${encodeURIComponent(value)}`;
-    }
+    // Stav seznamu (utils/viewerFilters.js): hledání, viewGroup — posílá se
+    // i 'all', jinak by backend spadl na výchozí 'active' —, záložka (id je
+    // pro frontend neprůhledné, interpretuje ho viewer v selectRows())
+    // a filtry lišty, které backend parsuje genericky jako filter[id]=value.
+    path += listStateQuery({ search, viewGroup, bottomTab, filters: filterValues });
 
     const result = await get(path);
 
@@ -378,6 +377,13 @@
         treeTooMany = result.data.tooMany === true;
         // Popisky aktivních filtrů přicházejí jen s první stránkou.
         serverFilterLabels = result.data.filterLabels ?? {};
+        // Počty záložek také (#225 D10). Dotaz bez záložky dostal aktivní
+        // od serveru — první neprázdnou; kdo mezitím záložku vybral sám,
+        // toho odpověď nepřepíše.
+        tabCounts = countsById(result.data.bottomTabs?.counts);
+        if (bottomTab == null && activeBottomTab == null) {
+          activeBottomTab = activeTabAfter(bottomTabs, activeBottomTab, result.data.bottomTabs);
+        }
       }
       hasMore = result.data.hasMore;
     }
@@ -539,12 +545,19 @@
    * Po výběru v buňce gridu (#225 D9): řádek se načte znovu a nahradí na
    * místě — zůstává, i když už filtru neodpovídá; seznam se načte až
    * změnou filtru, hledání nebo obnovou. Otevřený detail téhož záznamu se
-   * obnoví, pokud v něm není rozepsaný text.
+   * obnoví, pokud v něm není rozepsaný text. Se stavem seznamu v dotazu
+   * vrátí server i nové počty záložek (#225 D10) — mění se jen ty.
    */
   async function handleChoiceDone(row) {
-    const result = await get(`/_ui/viewer/${tab.viewerId}/rows/${encodeURIComponent(row.id)}?layout=grid`);
+    const listState = listStateQuery({
+      search: activeSearch, viewGroup: activeViewGroup, bottomTab: activeBottomTab, filters: activeFilters,
+    });
+    const result = await get(`/_ui/viewer/${tab.viewerId}/rows/${encodeURIComponent(row.id)}?layout=grid${listState}`);
     if (result?.success && result.data?.row) {
       rows = replaceRowById(rows, result.data.row);
+      if (result.data.bottomTabs?.counts) {
+        tabCounts = countsById(result.data.bottomTabs.counts);
+      }
     }
     if (row.id === selectedRowId && !detailDirty) {
       fetchDetail(row.id, { silent: true });
@@ -1351,6 +1364,7 @@
     // default (meta.defaultViewGroup) se nastaví po fetchMeta() níže.
     activeViewGroup = 'active';
     activeBottomTab = null;
+    tabCounts = null;
     activeFilters = {};
     serverFilterLabels = {};
     knownFilterLabels = {};
@@ -1396,6 +1410,10 @@
     // se otevře v daném layoutu; uložená volba uživatele se nemění.
     const pendingLayout = untrack(() => navigationStore.consumePendingLayout());
 
+    // Pending záložka (akce open_viewer s `target.tab`, #225 D10) — stejný
+    // jednorázový kontrakt; záložku, kterou viewer nemá, ignoruje.
+    const pendingTab = untrack(() => navigationStore.consumePendingTab());
+
     // Hint focusu do hledání (#215) — nastaví ho jen navigace (sidebar,
     // paleta, menu Nastavení, záložka wild shellu), ne proklik ani návrat;
     // stejný jednorázový kontrakt a untrack() důvody jako pendingRecord.
@@ -1404,7 +1422,7 @@
 
     // Sequence: meta first (sets activeBottomTab from bottomTabs), then rows
     // with that filter, then optional pending-record detail.
-    fetchMeta(viewerId).then(() => {
+    fetchMeta(viewerId, pendingTab).then(() => {
       if (pendingSearchFocus) focusSearchAfterOpen(seq);
       // Efektivní layout pro initial fetch. Čtení meta/isMobile tady už
       // netrackuje ($effect trackuje jen synchronní čtení), ale isMobile
@@ -1611,6 +1629,38 @@
   onSaved={handleRegistryWizardSaved}
 />
 
+<!-- Lišta záložek vieweru: pod seznamem (číselné řady, šanony), nebo nad
+     ním s počty (#225 D10). Jedna podoba pro obě umístění — liší se jen
+     hrana a strana podtržení. Úzká lišta roluje do strany. -->
+{#snippet tabStrip(top)}
+  <div
+    class="shpd-viewer__bottom-tabs"
+    class:shpd-viewer__bottom-tabs--top={top}
+    role="tablist"
+    data-testid="viewer-tabs"
+    bind:this={tabStripEl}
+  >
+    {#each visibleTabs as bt (bt.id)}
+      {@const count = tabCount(tabCounts, bt.id)}
+      <button
+        class="shpd-viewer__bottom-tab"
+        class:shpd-viewer__bottom-tab--active={activeBottomTab === bt.id}
+        onclick={() => handleBottomTabClick(bt.id)}
+        type="button"
+        role="tab"
+        aria-selected={activeBottomTab === bt.id}
+        data-testid="viewer-tab"
+        data-tab-id={bt.id}
+      >
+        {bt.label}
+        {#if count !== null}
+          <span class="shpd-viewer__tab-count" class:shpd-viewer__tab-count--empty={count === 0}>{formatCount(count)}</span>
+        {/if}
+      </button>
+    {/each}
+  </div>
+{/snippet}
+
 <div class="shpd-viewer">
   <!-- Skrytý file input pro import bankovního výpisu (akce import_statement) -->
   <input
@@ -1670,6 +1720,11 @@
       id={listPanelId}
       style:width={listBesideDetail ? `${listWidth}rem` : null}
     >
+
+      <!-- Záložky nad seznamem (#225 D10), pod lištou vieweru. -->
+      {#if hasBottomTabs && tabsOnTop}
+        {@render tabStrip(true)}
+      {/if}
 
       <!-- Row list / grid -->
       {#if isGrid}
@@ -1752,19 +1807,8 @@
       {/if}
 
       <!-- Bottom bar: viewer-defined tabs (shown only when >1 tab) -->
-      {#if hasBottomTabs}
-        <div class="shpd-viewer__bottom-tabs">
-          {#each bottomTabs as bt (bt.id)}
-            <button
-              class="shpd-viewer__bottom-tab"
-              class:shpd-viewer__bottom-tab--active={activeBottomTab === bt.id}
-              onclick={() => handleBottomTabClick(bt.id)}
-              type="button"
-            >
-              {bt.label}
-            </button>
-          {/each}
-        </div>
+      {#if hasBottomTabs && !tabsOnTop}
+        {@render tabStrip(false)}
       {/if}
     </div>
 
@@ -2075,6 +2119,40 @@
     color: var(--shpd-color-primary-text);
     border-top-color: var(--shpd-color-primary);
     font-weight: 600;
+  }
+
+  /* Záložky nad seznamem (#225 D10): hrana i podtržení dole, výška jako
+     taby detailu. Na telefonu se nezalamují — lišta roluje do strany. */
+  .shpd-viewer__bottom-tabs--top {
+    border-top: none;
+    border-bottom: 1px solid var(--shpd-color-border);
+  }
+
+  .shpd-viewer__bottom-tabs--top .shpd-viewer__bottom-tab {
+    padding: var(--shpd-space-sm) var(--shpd-space-md);
+    border-top: none;
+    border-bottom: 2px solid transparent;
+    font-size: var(--shpd-font-size-body);
+  }
+
+  .shpd-viewer__bottom-tabs--top .shpd-viewer__bottom-tab--active {
+    border-bottom-color: var(--shpd-color-primary);
+  }
+
+  /* Počet záznamů na záložce; nula je tlumená, ať je vidět, kde je co dělat. */
+  .shpd-viewer__tab-count {
+    margin-left: var(--shpd-space-xs);
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+    color: var(--shpd-color-text-secondary);
+  }
+
+  .shpd-viewer__bottom-tab--active .shpd-viewer__tab-count {
+    color: inherit;
+  }
+
+  .shpd-viewer__tab-count--empty {
+    opacity: 0.6;
   }
 
   /* Spinner */

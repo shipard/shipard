@@ -33,6 +33,9 @@ let pendingFilters     = $state(null);
 // s `target.layout` otevře seznam jako tabulku, i když výchozí je seznam.
 // Uloženou volbu uživatele nemění.
 let pendingLayout      = $state(null);
+// Jednorázový hint pro záložku vieweru (#225 D10) — akce `open_viewer`
+// s `target.tab` otevře seznam na dané záložce (id z `meta.bottomTabs`).
+let pendingTab         = $state(null);
 // Jednorázový hint pro ReportsPage — parametry z deep-link URL
 // (?report=…&fy=…). Konzumuje se po resolvu katalogu, manuální navigace
 // ho vyprazdňuje jako ostatní pendingy.
@@ -118,6 +121,7 @@ function navigate(item, { focusSearch = true } = {}) {
   pendingViewGroup = null;
   pendingFilters = null;
   pendingLayout = null;
+  pendingTab = null;
   pendingReportParams = null;
   pendingSearchFocus = wantsSearchFocus(normalized, focusSearch);
   if (mode === 'settings') {
@@ -149,12 +153,14 @@ function navigate(item, { focusSearch = true } = {}) {
  * activeItem se přesto nastaví — Viewer si table načte sám podle viewerId.
  * `recordId` se uloží do pendingRecordId, Viewer.svelte ho po mountu
  * vyzvedne a předvybere řádek; `viewGroup` a `filters` ({filterId: value})
- * stejně jednorázově nastaví chip a custom filtry cílového vieweru.
+ * stejně jednorázově nastaví chip a custom filtry cílového vieweru,
+ * `layout` jeho layout a `tab` záložku.
  */
-function navigateToViewer(viewerId, recordId = null, viewGroup = null, filters = null, layout = null) {
+function navigateToViewer(viewerId, recordId = null, viewGroup = null, filters = null, layout = null, tab = null) {
   pendingRecordId = recordId;
   pendingViewGroup = viewGroup;
   pendingLayout = layout;
+  pendingTab = tab;
   // Proklik z jiného záznamu — focus do hledání ne (#215 D211).
   pendingSearchFocus = false;
   pendingFilters = filters != null && typeof filters === 'object' && Object.keys(filters).length > 0
@@ -242,6 +248,16 @@ function consumePendingLayout() {
   const layout = pendingLayout;
   pendingLayout = null;
   return layout;
+}
+
+/**
+ * Viewer.svelte při navigaci vyzvedne pendingTab (záložka, na které se má
+ * otevřít, #225 D10) a vynuluje ho — stejný jednorázový kontrakt.
+ */
+function consumePendingTab() {
+  const tab = pendingTab;
+  pendingTab = null;
+  return tab;
 }
 
 /**
@@ -564,6 +580,7 @@ export const navigationStore = {
   consumePendingViewGroup,
   consumePendingFilters,
   consumePendingLayout,
+  consumePendingTab,
   consumePendingSearchFocus,
   requestSearchFocus,
   setPendingReportDeepLink,

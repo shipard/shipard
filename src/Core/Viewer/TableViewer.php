@@ -1018,18 +1018,21 @@ abstract class TableViewer
     }
 
     /**
-     * Bottom tab bar of the row list. Empty list = no bar.
+     * Tab bar of the row list. Empty list = no bar. Where the bar sits
+     * says getBottomTabsPlacement() — below the list by default.
      *
      * Each tab: `id` (string|int, opaque to the frontend — sent back
      * unchanged as `filter[bottomTab]` and interpreted only by selectRows()),
      * `label` (localized), optional `newRecordDefaults` merged over
      * getNewRecordDefaults() when a record is created while the tab is
-     * active. The meta endpoint exposes the result as `bottomTabs.tabs`.
+     * active, optional `hideEmpty` (true = the tab is shown only while it
+     * has records — needs getBottomTabCounts()). The meta endpoint exposes
+     * the result as `bottomTabs.tabs`.
      *
      * Consumers: DocsHeadsViewer (number series of the scoped doc_type),
      * RegistryDocumentsViewer (binders).
      *
-     * @return list<array{id: string|int, label: string, newRecordDefaults?: array<string, mixed>}>
+     * @return list<array{id: string|int, label: string, newRecordDefaults?: array<string, mixed>, hideEmpty?: bool}>
      */
     public function getBottomTabs(): array
     {
@@ -1043,6 +1046,45 @@ abstract class TableViewer
     public function getDefaultBottomTab(): string|int|null
     {
         return null;
+    }
+
+    /**
+     * Kde lišta záložek leží (`bottomTabs.placement` v meta, #225 D10):
+     * {@see ViewerTabs::PLACEMENT_BOTTOM} pod seznamem (výchozí), nebo
+     * {@see ViewerTabs::PLACEMENT_TOP} nad seznamem pod lištou vieweru.
+     */
+    public function getBottomTabsPlacement(): string
+    {
+        return ViewerTabs::PLACEMENT_BOTTOM;
+    }
+
+    /**
+     * Počty záznamů na záložkách pro aktuální hledání a filtry (#225 D10):
+     * id záložky → počet, `null` = viewer počty nedává. Jedním dotazem pro
+     * všechny záložky; `$filters` přicházejí bez `bottomTab`. Controller je
+     * posílá s první stránkou řádků (`bottomTabs.counts`) a s řádkem
+     * načteným po výběru v buňce.
+     *
+     * Podmínku záložky má viewer na jednom místě — počet a řádky záložky
+     * se nesmějí rozejít.
+     *
+     * @param list<array{id: string, value: mixed}> $filters
+     * @return array<string|int, int>|null
+     */
+    public function getBottomTabCounts(?string $search, array $filters): ?array
+    {
+        return null;
+    }
+
+    /**
+     * Otevřít seznam na první záložce zleva, která má záznamy (#225 D10)?
+     * Viewer s `true` musí dávat počty: požadavek bez `filter[bottomTab]`
+     * pak záložku dostane od controlleru ({@see ViewerTabs::firstNonEmpty()})
+     * a getDefaultBottomTab() se nepoužije.
+     */
+    public function opensOnFirstNonEmptyTab(): bool
+    {
+        return false;
     }
 
     /**
