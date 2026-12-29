@@ -189,7 +189,10 @@ class NextStepTest extends TestCase
     {
         $this->assertSame(
             [
-                'info', 'warning', 'warning', 'warning', 'info', 'warning', 'warning', 'warning', 'info', 'info', 'info', 'info', 'warning', 'info',
+                'info', 'warning', 'warning', 'warning', 'info', 'warning', 'warning', 'warning', 'info', 'info', 'info', 'info', 'warning',
+                // Schválit návrhy a položky bez návrhu (#225 D11).
+                'info', 'info',
+                'info',
                 // Položky bez cíle (#195 D152): Převést je nevyřeší.
                 'warning', 'warning',
                 // Konflikty položek mapy (#225 D12): Převést je nevyřeší.

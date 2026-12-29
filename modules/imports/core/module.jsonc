@@ -268,6 +268,11 @@
         { "id": "approveAllFilledIn", "table": "imports_core_sources", "class": "Shipard\\Module\\Imports\\Core\\Actions\\ApproveFilledInAction", "admin": true, "order": 117 },
         { "id": "approveAllUnused", "table": "imports_core_sources", "class": "Shipard\\Module\\Imports\\Core\\Actions\\ApproveUnusedAction", "admin": true, "order": 120 },
         { "id": "approveAllCreate", "table": "imports_core_sources", "class": "Shipard\\Module\\Imports\\Core\\Actions\\ApproveCreateAction", "admin": true, "order": 130 },
+        // Schválit návrhy (#225 D11) — všechny nabízené návrhy najednou: na oblasti, mapě i zdroji.
+        // Id akce je v modulu jedinečné, proto tři id nad jednou třídou.
+        { "id": "approveProposed", "table": "imports_core_areas", "class": "Shipard\\Module\\Imports\\Core\\Actions\\ApproveProposedAction", "admin": true, "order": 92 },
+        { "id": "approveMapProposed", "table": "imports_core_maps", "class": "Shipard\\Module\\Imports\\Core\\Actions\\ApproveProposedAction", "admin": true, "order": 95 },
+        { "id": "approveAllProposed", "table": "imports_core_sources", "class": "Shipard\\Module\\Imports\\Core\\Actions\\ApproveProposedAction", "admin": true, "order": 107 },
         { "id": "approveSameCode", "table": "imports_core_maps", "class": "Shipard\\Module\\Imports\\Core\\Actions\\ApproveSameCodeAction", "admin": true, "order": 100 },
         { "id": "approveSamePrefix", "table": "imports_core_maps", "class": "Shipard\\Module\\Imports\\Core\\Actions\\ApproveSamePrefixAction", "admin": true, "order": 105 },
         { "id": "approveFilledIn", "table": "imports_core_maps", "class": "Shipard\\Module\\Imports\\Core\\Actions\\ApproveFilledInAction", "admin": true, "order": 107 },

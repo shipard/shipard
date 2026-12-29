@@ -13,7 +13,7 @@ namespace Shipard\Core\Page;
  *  "link": {"id": "open", "kind": "open_viewer", "target": {"viewerId": "…"}},
  *  "meta": "128 položek, 3 k rozhodnutí",
  *  "badges": [{"label": "K rozhodnutí", "style": "warning"}],
- *  "action": {…}, "actions": [{…}],
+ *  "action": {…}, "secondary": {…}, "actions": [{…}],
  *  "content": {"type": "notice", "tone": "warning", "text": "…"}}
  * ```
  */
@@ -28,6 +28,8 @@ final readonly class PageItem
      * @param ?array<string, mixed> $action hlavní akce položky (tlačítko)
      * @param list<array<string, mixed>> $actions další akce položky (menu)
      * @param ?array<string, mixed> $content blok obsahu pod řádkem
+     * @param ?array<string, mixed> $secondary vedlejší akce položky — druhé
+     *        viditelné tlačítko vedle hlavního (#225 D11); jen s hlavní akcí
      */
     public function __construct(
         public string $id,
@@ -38,6 +40,7 @@ final readonly class PageItem
         public ?array $action = null,
         public array $actions = [],
         public ?array $content = null,
+        public ?array $secondary = null,
     ) {
     }
 
@@ -51,6 +54,7 @@ final readonly class PageItem
             'meta'    => $this->meta,
             'badges'  => $this->badges,
             'action'  => $this->action,
+            'secondary' => $this->secondary,
             'actions' => $this->actions,
             'content' => $this->content,
         ];

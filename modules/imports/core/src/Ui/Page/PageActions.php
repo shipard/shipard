@@ -128,10 +128,32 @@ final class PageActions
             $advice === AreaAdvice::ResolveRecords => $this->telling->recordFindingsAction($area) ?? $this->openArea($area),
             $advice === AreaAdvice::TargetMissing => $this->telling->targetMissingEntriesAction($area) ?? $this->openArea($area),
             $advice === AreaAdvice::ResolveConflicts => $this->telling->conflictEntriesAction($area) ?? $this->openArea($area),
+            // Položky bez návrhu (#225 D11): záložka „K výběru“.
+            $advice === AreaAdvice::Choose => $this->telling->chooseTargetsAction($area) ?? $this->openArea($area),
             $id === null => $this->telling->decideEntriesAction($area) ?? $this->openArea($area),
             $advice->onSource() => self::find($this->sourceActions, $id),
             default => self::find($areaActions, $id),
         });
+    }
+
+    /**
+     * Vedlejší tlačítko oblasti (#225 D11): dokud hlavní radí rozhodovat
+     * položky, na které převod nečeká, jde oblast převést — nebo označit
+     * „Hotovo i bez nich“.
+     *
+     * @param list<array<string, mixed>> $areaActions akce záznamu oblasti dostupné uživateli
+     * @return array<string, mixed>|null
+     */
+    public function besides(?AreaAdvice $advice, AreaStatus $area, array $areaActions): ?array
+    {
+        $besides = $advice?->besides($area->state);
+        $action = $besides === null ? null : self::find($areaActions, (string) $besides->action());
+        if ($action === null) {
+            return null;
+        }
+        return self::plain($besides === AreaAdvice::Lock
+            ? ['label' => $this->texts->t('action.lockWithout', 'Done even without them')] + $action
+            : $action);
     }
 
     /**
@@ -141,9 +163,10 @@ final class PageActions
      *
      * @param list<array<string, mixed>> $areaActions
      * @param array<string, mixed>|null $main
+     * @param array<string, mixed>|null $besides vedlejší tlačítko — v menu se neopakuje
      * @return list<array<string, mixed>>
      */
-    public function areaMenu(AreaStatus $area, array $areaActions, ?array $main): array
+    public function areaMenu(AreaStatus $area, array $areaActions, ?array $main, ?array $besides = null): array
     {
         $menu = [
             ...$areaActions,
@@ -156,7 +179,7 @@ final class PageActions
             $this->telling->openRecordsAction($area),
             $this->openArea($area),
         ];
-        $seen = [(string) ($main['id'] ?? '') => true];
+        $seen = [(string) ($main['id'] ?? '') => true, (string) ($besides['id'] ?? '') => true];
         $out = [];
         foreach ($menu as $action) {
             if ($action === null) {

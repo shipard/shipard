@@ -148,6 +148,9 @@ class AreaAdviceTest extends TestCase
                 'chooseMode'  => [AreaAdvice::ACTION_MODE, false],
                 'refreshMaps' => [AreaAdvice::ACTION_REFRESH_MAPS, true],
                 'rebuild'     => [AreaAdvice::ACTION_REBUILD, true],
+                // Nabízené návrhy schválí akce oblasti; položky bez návrhu se vybírají v položkách mapy (#225 D11).
+                'approveProposals' => [AreaAdvice::ACTION_APPROVE_PROPOSED, false],
+                'choose'           => [null, false],
                 // Rozhoduje se v položkách mapy, ne akcí záznamu.
                 'decide'      => [null, false],
                 // Položky bez cíle (#195 D152): rozhodnout znovu, u hotové oblasti nejdřív odemknout.
@@ -195,6 +198,48 @@ class AreaAdviceTest extends TestCase
         $this->assertSame('warning', NextStep::ResolveConflicts->tone());
     }
 
+    /**
+     * Pořadí u oblasti s mapou (#225 D11): Schválit návrhy → Rozhodnout
+     * (K výběru) → Převést → Hotovo. Vedle rozhodování položek, na které
+     * převod nečeká, jde oblast převést nebo označit Hotovo.
+     */
+    public function testOfferedEntriesComeBeforeConvertAndDone(): void
+    {
+        foreach ([AreaState::ToDecide, AreaState::ToConvert, AreaState::Ready] as $state) {
+            $this->assertSame(AreaAdvice::ApproveProposals, AreaAdvice::of($state, proposals: 5, toChoose: 2), $state->value);
+            $this->assertSame(AreaAdvice::Choose, AreaAdvice::of($state, toChoose: 2), $state->value);
+        }
+        $this->assertSame(AreaAdvice::Decide, AreaAdvice::of(AreaState::ToDecide));
+        $this->assertSame(AreaAdvice::Convert, AreaAdvice::of(AreaState::ToConvert));
+        $this->assertSame(AreaAdvice::Lock, AreaAdvice::of(AreaState::Ready));
+
+        // Jiné stavy počty nabízených položek nečtou — zamčená oblast, konflikty, nerozhodnutý způsob.
+        $this->assertSame(AreaAdvice::Convert, AreaAdvice::of(AreaState::LockedToConvert, proposals: 5));
+        $this->assertSame(AreaAdvice::ResolveConflicts, AreaAdvice::of(AreaState::Conflict, proposals: 5));
+        $this->assertSame(AreaAdvice::ChooseMode, AreaAdvice::of(AreaState::Undecided, proposals: 5));
+        $this->assertSame(AreaAdvice::RefreshMaps, AreaAdvice::of(AreaState::Stale, toChoose: 5));
+        $this->assertNull(AreaAdvice::of(AreaState::Done, proposals: 5));
+        // Položky bez cíle se rozhodují dřív.
+        $this->assertSame(AreaAdvice::TargetMissing, AreaAdvice::of(AreaState::ToDecide, targetMissing: 1, proposals: 5));
+
+        // Vedlejší rada: Převést, nebo Hotovo; kde oblast na rozhodnutí čeká, není.
+        foreach ([AreaAdvice::ApproveProposals, AreaAdvice::Choose] as $advice) {
+            $this->assertSame(AreaAdvice::Convert, $advice->besides(AreaState::ToConvert));
+            $this->assertSame(AreaAdvice::Lock, $advice->besides(AreaState::Ready));
+            $this->assertNull($advice->besides(AreaState::ToDecide));
+        }
+        $this->assertNull(AreaAdvice::Lock->besides(AreaState::Ready));
+        $this->assertNull(AreaAdvice::Convert->besides(AreaState::ToConvert));
+
+        // Další krok oblasti, na které převod stojí, je táž rada.
+        $state = new ConversionState(hasSnapshot: true, hasConnector: true, redacted: true, yearChosen: true, mapsCurrent: true);
+        $focus = static fn (int $proposals, int $toChoose): AreaFocus
+            => new AreaFocus('Chart', 'accounts', 'Accounts', AreaState::Ready, 7, proposals: $proposals, toChoose: $toChoose);
+        $this->assertSame(NextStep::ApproveProposals, $state->withFocus($focus(5, 2))->nextStep());
+        $this->assertSame(NextStep::ChooseEntries, $state->withFocus($focus(0, 2))->nextStep());
+        $this->assertSame(NextStep::LockArea, $state->withFocus($focus(0, 0))->nextStep());
+    }
+
     public function testActionsAreDeclaredOnTheTableWhereTheAdviceRuns(): void
     {
         $declared = [];
@@ -227,7 +272,8 @@ class AreaAdviceTest extends TestCase
         // Rady oblastí pokrývají právě kroky plánu mimo Převést vše a hotový plán.
         $this->assertSame(
             [
-                NextStep::TakeSetup, NextStep::ChooseMode, NextStep::RefreshMaps, NextStep::RebuildForMode, NextStep::DecideArea,
+                NextStep::TakeSetup, NextStep::ChooseMode, NextStep::RefreshMaps, NextStep::RebuildForMode,
+                NextStep::ApproveProposals, NextStep::ChooseEntries, NextStep::DecideArea,
                 NextStep::TargetMissing, NextStep::TargetMissingLocked, NextStep::ResolveConflicts, NextStep::ResolveConflictsLocked,
                 NextStep::ConvertArea, NextStep::LockArea,
                 NextStep::CheckRecords, NextStep::ConvertRecords, NextStep::ResolveRecords,

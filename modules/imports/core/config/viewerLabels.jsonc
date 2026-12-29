@@ -151,6 +151,7 @@
     "target.skip": { "name": "Not converted", "name:cs": "Nepřevádí se", "name:en": "Not converted" },
     "entry.chooseTarget": { "name": "Choose the target", "name:cs": "Vyber cíl", "name:en": "Choose the target" },
     "action.backToPage": { "name": "Data conversion", "name:cs": "Převod dat", "name:en": "Data conversion" },
+    "action.choose": { "name": "Decide", "name:cs": "Rozhodnout", "name:en": "Decide" },
     "action.chooseTargets": { "name": "{label} ({count})", "name:cs": "{label} ({count})", "name:en": "{label} ({count})" },
     "reason.choosePrefix": { "name": "Choose from {count} accounts under {prefix}", "name:cs": "Vyber z {count} účtů pod {prefix}", "name:en": "Choose from {count} accounts under {prefix}" },
     "entry.needOptional": { "name": "the conversion does not wait for it", "name:cs": "nemusíš rozhodovat", "name:en": "the conversion does not wait for it" },

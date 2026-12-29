@@ -121,6 +121,17 @@ final class NextStepNotice
                 'title' => $t->t('next.rebuildForMode.title', 'Next step: {step} — {area}: Rebuild from decisions', $area),
                 'text'  => $t->t('next.rebuildForMode.text', 'The area holds records converted from the source, but it is filled another way now. The change of the mode reaches the data only with the action Rebuild from decisions — or return the mode of the area to From the source.'),
             ],
+            // Nabízené návrhy a položky bez návrhu jdou před Převést i Hotovo (#225 D11).
+            NextStep::ApproveProposals => [
+                'title' => $t->t('next.approveProposals.title', 'Next step: {step} — {area}: approve the proposals ({count, number})', $area + ['count' => (int) $focus?->proposals]),
+                'text'  => $t->t('next.approveProposals.text', 'Shipard proposed what to do with entries of the map of the area. The button Approve proposals approves them at once and says first what happens; the tab With a proposal lets you change them one by one.')
+                    . $this->notWaitedFor($focus),
+            ],
+            NextStep::ChooseEntries => [
+                'title' => $t->t('next.chooseEntries.title', 'Next step: {step} — {area}: decide the entries without a proposal ({count, number})', $area + ['count' => (int) $focus?->toChoose]),
+                'text'  => $t->t('next.chooseEntries.text', 'These entries of the map have no proposal. The button shows them — choose the target of each, or say it is not converted.')
+                    . $this->notWaitedFor($focus),
+            ],
             NextStep::DecideArea => $settingsArea ? [
                 'title' => $t->t('next.decideSettings.title', 'Next step: {step} — {area}: decide the parameters ({count, number})', $area + ['count' => (int) $focus?->toDecide]),
                 'text'  => $t->t('next.decideSettings.text', 'Parameters of the data source wait for a decision. Set them in Settings → Data source setup.'),
@@ -194,6 +205,16 @@ final class NextStepNotice
                         )
                         : ''),
             ],
+        };
+    }
+
+    /** Dovětek rady rozhodovat položky, na které převod nečeká: oblast jde dokončit i bez nich. */
+    private function notWaitedFor(?AreaFocus $focus): string
+    {
+        return match ($focus?->toDecide === 0 ? $focus->state : null) {
+            AreaState::ToConvert => ' ' . $this->texts->t('next.notWaitedFor.convert', 'The conversion does not wait for them — the area can be converted without them.'),
+            AreaState::Ready => ' ' . $this->texts->t('next.notWaitedFor.lock', 'The conversion does not wait for them — the area can be marked as done without them.'),
+            default => '',
         };
     }
 

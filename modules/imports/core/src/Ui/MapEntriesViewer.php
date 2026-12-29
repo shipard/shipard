@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Shipard\Module\Imports\Core\Ui;
 
 use Shipard\Core\Database\SearchCondition;
+use Shipard\Core\Viewer\Detail\ActionsContent;
 use Shipard\Core\Viewer\Detail\DetailHeader;
 use Shipard\Core\Viewer\ViewerFilter;
 use Shipard\Core\Viewer\ViewerTabs;
@@ -64,6 +65,8 @@ class MapEntriesViewer extends ImportsViewerBase
     private const string STATES = 'imports.core.entryStates';
     private const string ACTIONS = 'imports.core.entryActions';
     private const string PROPOSERS = 'imports.core.entryProposers';
+    /** Akce záznamu mapy Schválit návrhy (#225 D11) — tlačítko nad seznamem. */
+    private const string ACTION_APPROVE_PROPOSED = 'imports.core.approveMapProposed';
 
     /** @var array<int, PrefixProposals> id mapy → kandidáti podle předpony (jedno čtení na mapu a odpověď) */
     private array $prefixes = [];
@@ -256,7 +259,9 @@ class MapEntriesViewer extends ImportsViewerBase
     /** Věta pod záložkami: co v otevřené záložce je a co s tím. */
     public function getListHeader(?string $search, array $filters): ?array
     {
-        $text = match (self::filterValues($filters)[ViewerTabs::FILTER_ID] ?? null) {
+        $values = self::filterValues($filters);
+        $tab = $values[ViewerTabs::FILTER_ID] ?? null;
+        $text = match ($tab) {
             EntryTabs::CONFLICTS => $this->text('tab.conflicts.hint', 'These entries are to be created, but their code is already taken in Shipard. Choose what to do with each of them.'),
             EntryTabs::PROPOSED => $this->text('tab.proposed.hint', 'Shipard has proposed what to do with these. Approve the proposals, or choose something else in the row.'),
             EntryTabs::TO_CHOOSE => $this->text('tab.toChoose.hint', 'There is no proposal for these. Choose the target of each, or say it is not converted.'),
@@ -265,7 +270,35 @@ class MapEntriesViewer extends ImportsViewerBase
             EntryTabs::OTHER => $this->text('tab.other.hint', 'The conversion does not need these, or they are no longer in the old system. You do not have to do anything with them.'),
             default => null,
         };
-        return $text === null ? null : ['type' => 'hint', 'text' => $text];
+        if ($text === null) {
+            return null;
+        }
+        $hint = ['type' => 'hint', 'text' => $text];
+        $actions = $tab === EntryTabs::PROPOSED ? $this->headerActions($values) : [];
+        return $actions === [] ? $hint : ['type' => 'composite', 'blocks' => [$hint, ActionsContent::block($actions)]];
+    }
+
+    /**
+     * Tlačítka nad seznamem v záložce „S návrhem“ (#225 D11): Schválit
+     * návrhy zvolené mapy — akce záznamu mapy, kterou provede sdílený
+     * spouštěč akcí. Bez mapy zvolené filtrem tlačítko není.
+     *
+     * @param array<string, mixed> $values hodnoty filtrů
+     * @return list<array<string, mixed>>
+     */
+    private function headerActions(array $values): array
+    {
+        $mapId = isset($values['map']) ? (int) $values['map'] : 0;
+        $map = $mapId > 0 ? (new MapStore($this->db))->map($mapId) : null;
+        if ($map === null) {
+            return [];
+        }
+        foreach ($this->recordActionsOf(MapStore::MAPS, $map, $mapId) as $action) {
+            if (($action['id'] ?? null) === self::ACTION_APPROVE_PROPOSED) {
+                return [['variant' => 'primary'] + $action];
+            }
+        }
+        return [];
     }
 
     /**

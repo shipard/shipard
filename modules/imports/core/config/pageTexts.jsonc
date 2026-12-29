@@ -423,6 +423,36 @@
         "text:cs": "Parametry zdroje dat čekají na rozhodnutí. Nastav je v Nastavení → Nastavení zdroje dat.",
         "text:en": "Parameters of the data source wait for a decision. Set them in Settings → Data source setup."
     },
+    "next.approveProposals.title": {
+        "text": "Next step: {step} — {area}: approve the proposals ({count, number})",
+        "text:cs": "Další krok: {step} — {area}: schválit návrhy ({count, number})",
+        "text:en": "Next step: {step} — {area}: approve the proposals ({count, number})"
+    },
+    "next.approveProposals.text": {
+        "text": "Shipard proposed what to do with entries of the map of the area. The button Approve proposals approves them at once and says first what happens; the tab With a proposal lets you change them one by one.",
+        "text:cs": "Shipard navrhl, co s položkami mapy oblasti. Tlačítko Schválit návrhy je schválí najednou a předem řekne, co se stane; jednotlivě je změníš v záložce S návrhem.",
+        "text:en": "Shipard proposed what to do with entries of the map of the area. The button Approve proposals approves them at once and says first what happens; the tab With a proposal lets you change them one by one."
+    },
+    "next.chooseEntries.title": {
+        "text": "Next step: {step} — {area}: decide the entries without a proposal ({count, number})",
+        "text:cs": "Další krok: {step} — {area}: rozhodnout položky bez návrhu ({count, number})",
+        "text:en": "Next step: {step} — {area}: decide the entries without a proposal ({count, number})"
+    },
+    "next.chooseEntries.text": {
+        "text": "These entries of the map have no proposal. The button shows them — choose the target of each, or say it is not converted.",
+        "text:cs": "K těmto položkám mapy návrh není. Tlačítko je ukáže — u každé vyber cíl, nebo řekni, že se nepřevádí.",
+        "text:en": "These entries of the map have no proposal. The button shows them — choose the target of each, or say it is not converted."
+    },
+    "next.notWaitedFor.convert": {
+        "text": "The conversion does not wait for them — the area can be converted without them.",
+        "text:cs": "Převod na ně nečeká — oblast jde převést i bez nich.",
+        "text:en": "The conversion does not wait for them — the area can be converted without them."
+    },
+    "next.notWaitedFor.lock": {
+        "text": "The conversion does not wait for them — the area can be marked as done without them.",
+        "text:cs": "Převod na ně nečeká — oblast jde označit Hotovo i bez nich.",
+        "text:en": "The conversion does not wait for them — the area can be marked as done without them."
+    },
     "next.decideArea.title": {
         "text": "Next step: {step} — {area}: decide the entries ({count, number})",
         "text:cs": "Další krok: {step} — {area}: rozhodnout položky ({count, number})",
@@ -704,6 +734,32 @@
         "text": "{area}: decide the parameters ({count, number})",
         "text:cs": "{area}: rozhodnout parametry ({count, number})",
         "text:en": "{area}: decide the parameters ({count, number})"
+    },
+    // Nabízené návrhy a položky bez návrhu jdou před Převést i Hotovo (#225 D11).
+    "advice.approveProposals": {
+        "text": "{area}: approve the proposals ({count, number})",
+        "text:cs": "{area}: schválit návrhy ({count, number})",
+        "text:en": "{area}: approve the proposals ({count, number})"
+    },
+    "advice.approveProposalsOptional": {
+        "text": "{area}: approve the proposals ({count, number}) — the conversion does not wait for them",
+        "text:cs": "{area}: schválit návrhy ({count, number}) — nemusíš, převod na ně nečeká",
+        "text:en": "{area}: approve the proposals ({count, number}) — the conversion does not wait for them"
+    },
+    "advice.choose": {
+        "text": "{area}: entries without a proposal ({count, number}) — choose the target",
+        "text:cs": "{area}: položky bez návrhu ({count, number}) — vyber cíl",
+        "text:en": "{area}: entries without a proposal ({count, number}) — choose the target"
+    },
+    "advice.chooseOptional": {
+        "text": "{area}: entries without a proposal ({count, number}) — the conversion does not wait for them",
+        "text:cs": "{area}: položky bez návrhu ({count, number}) — nemusíš, převod na ně nečeká",
+        "text:en": "{area}: entries without a proposal ({count, number}) — the conversion does not wait for them"
+    },
+    "action.lockWithout": {
+        "text": "Done even without them",
+        "text:cs": "Hotovo i bez nich",
+        "text:en": "Done even without them"
     },
     "advice.decide": {
         "text": "{area}: decide the entries ({count, number})",

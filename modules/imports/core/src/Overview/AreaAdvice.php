@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Shipard\Module\Imports\Core\Overview;
 
 use Shipard\Module\Imports\Core\Areas\AreaState;
+use Shipard\Module\Imports\Core\Areas\AreaStatus;
 use Shipard\Module\Imports\Core\Areas\Records\RecordsRead;
 
 /**
@@ -13,6 +14,11 @@ use Shipard\Module\Imports\Core\Areas\Records\RecordsRead;
  * krok“ ({@see ConversionState::nextStep()}) pro oblast, na které převod
  * stojí, i karta kroku na stránce Převod dat pro první nedokončenou oblast
  * každého kroku.
+ *
+ * Pořadí u oblasti s mapou (#225 D11): Schválit návrhy → Rozhodnout
+ * (K výběru) → Převést → Hotovo. Oblast, jejíž výchozí data ještě nejsou
+ * doplněná, má první Převést — počty nabízených položek pro ni dává
+ * {@see AreaStatus} nulové.
  *
  * Rada je vlastnost jedné oblasti. Co plyne z celého plánu — víc hotových
  * oblastí k převedení radí Převést vše (D72) — přidává volající.
@@ -32,6 +38,10 @@ enum AreaAdvice: string
     case RefreshMaps = 'refreshMaps';
     /** Data z jiného způsobu (D89) — změnu způsobu promítne do dat jen Přestavět z rozhodnutí. */
     case Rebuild = 'rebuild';
+    /** Mapa oblasti má nabízené návrhy — schválit je jedním tlačítkem (#225 D11). */
+    case ApproveProposals = 'approveProposals';
+    /** Nabízené položky mapy nemají návrh — vybrat cíl na záložce „K výběru“ (#225 D11). */
+    case Choose = 'choose';
     /** Položky mapy nebo parametry oblasti čekají na rozhodnutí. */
     case Decide = 'decide';
     /** Schválené položky mapy míří na cíl, který neexistuje (#195 D152) — rozhodnout je znovu. */
@@ -63,6 +73,7 @@ enum AreaAdvice: string
     public const string ACTION_LOCK = 'imports.core.lock';
     public const string ACTION_UNLOCK = 'imports.core.unlock';
     public const string ACTION_CHECK_RECORDS = 'imports.core.checkRecords';
+    public const string ACTION_APPROVE_PROPOSED = 'imports.core.approveProposed';
 
     /**
      * @param int $takeSetup kolik nerozhodnutých oblastí kroku Úvodní
@@ -74,10 +85,21 @@ enum AreaAdvice: string
      *        — volající je dává, až když Převést nemá co dělat
      * @param int $conflicts konflikty položek mapy, které drží oblast mimo
      *        vyrovnání samy (#225 D12, {@see \Shipard\Module\Imports\Core\Areas\AreaStatus::conflictsToResolve()})
+     * @param int $proposals nabízené návrhy mapy ke schválení (#225 D11,
+     *        {@see \Shipard\Module\Imports\Core\Areas\AreaStatus::proposalsToApprove()})
+     * @param int $toChoose nabízené položky mapy bez návrhu
+     *        ({@see \Shipard\Module\Imports\Core\Areas\AreaStatus::offeredToChoose()})
      * @return self|null `null` = oblast je hotová, radit není co
      */
-    public static function of(AreaState $state, int $takeSetup = 0, ?RecordsRead $records = null, int $targetMissing = 0, int $conflicts = 0): ?self
-    {
+    public static function of(
+        AreaState $state,
+        int $takeSetup = 0,
+        ?RecordsRead $records = null,
+        int $targetMissing = 0,
+        int $conflicts = 0,
+        int $proposals = 0,
+        int $toChoose = 0,
+    ): ?self {
         if ($records !== null && in_array($state, [AreaState::ToConvert, AreaState::LockedToConvert], true)) {
             return self::ofRecords($records, $state === AreaState::LockedToConvert);
         }
@@ -93,6 +115,15 @@ enum AreaAdvice: string
         if ($conflicts > 0 && $state === AreaState::LockedToConvert) {
             return self::ResolveConflictsLocked;
         }
+        // Co zbývá rozhodnout, jde před Převést i Hotovo (#225 D11): nejdřív návrhy, pak položky bez návrhu.
+        if (in_array($state, [AreaState::ToDecide, AreaState::ToConvert, AreaState::Ready], true)) {
+            if ($proposals > 0) {
+                return self::ApproveProposals;
+            }
+            if ($toChoose > 0) {
+                return self::Choose;
+            }
+        }
         return match ($state) {
             // Úvodní nastavení, které zdroj umí dodat, jde převzít jednou akcí (D73).
             AreaState::Undecided => $takeSetup > 0 ? self::TakeSetup : self::ChooseMode,
@@ -104,6 +135,43 @@ enum AreaAdvice: string
             AreaState::ToConvert, AreaState::LockedToConvert => self::Convert,
             AreaState::Ready => self::Lock,
             AreaState::Done => null,
+        };
+    }
+
+    /**
+     * Rada pro oblast ze stavu plánu — totéž co {@see of()} s tím, co oblast o sobě ví.
+     *
+     * @param int $takeSetup kolik nerozhodnutých oblastí kroku Úvodní nastavení umí zdroj dodat
+     */
+    public static function ofArea(AreaStatus $area, int $takeSetup = 0): ?self
+    {
+        return self::of(
+            $area->state,
+            $takeSetup,
+            $area->records,
+            $area->targetMissingToDecide(),
+            $area->conflictsToResolve(),
+            $area->proposalsToApprove(),
+            $area->offeredToChoose(),
+        );
+    }
+
+    /**
+     * Vedlejší rada vedle hlavní (#225 D11): dokud se radí rozhodovat
+     * položky, na které převod nečeká, jde oblast převést nebo označit
+     * Hotovo i bez nich.
+     *
+     * @return self|null {@see Convert} nebo {@see Lock}; `null` = vedlejší rada není
+     */
+    public function besides(AreaState $state): ?self
+    {
+        if (!in_array($this, [self::ApproveProposals, self::Choose], true)) {
+            return null;
+        }
+        return match ($state) {
+            AreaState::ToConvert => self::Convert,
+            AreaState::Ready => self::Lock,
+            default => null,
         };
     }
 
@@ -132,6 +200,8 @@ enum AreaAdvice: string
             self::ChooseMode => NextStep::ChooseMode,
             self::RefreshMaps => NextStep::RefreshMaps,
             self::Rebuild => NextStep::RebuildForMode,
+            self::ApproveProposals => NextStep::ApproveProposals,
+            self::Choose => NextStep::ChooseEntries,
             self::Decide => NextStep::DecideArea,
             self::TargetMissing => NextStep::TargetMissing,
             self::TargetMissingLocked => NextStep::TargetMissingLocked,
@@ -158,7 +228,8 @@ enum AreaAdvice: string
             self::ChooseMode => self::ACTION_MODE,
             self::RefreshMaps => self::ACTION_REFRESH_MAPS,
             self::Rebuild => self::ACTION_REBUILD,
-            self::Decide, self::TargetMissing, self::ResolveConflicts => null,
+            self::ApproveProposals => self::ACTION_APPROVE_PROPOSED,
+            self::Choose, self::Decide, self::TargetMissing, self::ResolveConflicts => null,
             self::TargetMissingLocked, self::ResolveConflictsLocked => self::ACTION_UNLOCK,
             self::Convert => self::ACTION_CONVERT,
             self::Lock => self::ACTION_LOCK,

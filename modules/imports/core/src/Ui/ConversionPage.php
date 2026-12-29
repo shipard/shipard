@@ -82,6 +82,8 @@ class ConversionPage implements ContentPage
         NextStep::TakeSetup,
         NextStep::ChooseMode,
         NextStep::RebuildForMode,
+        NextStep::ApproveProposals,
+        NextStep::ChooseEntries,
         NextStep::DecideArea,
         NextStep::TargetMissing,
         NextStep::TargetMissingLocked,
@@ -263,17 +265,19 @@ class ConversionPage implements ContentPage
             // Běžící úloha převodu záznamů oblasti: místo akce je vidět její průběh.
             $job = $running?->isRecordsOf($area->area->id) === true ? $running : null;
             // U oblasti se radí akce nad ní samotnou — převzetí celého kroku ze zdroje nabízí karta.
-            $main = $waiting || $job !== null
-                ? null
-                : $actions->forAdvice(AreaAdvice::of($area->state, 0, $area->records, $area->targetMissingToDecide(), $area->conflictsToResolve()), $area, $areaActions);
+            $advice = $waiting || $job !== null ? null : AreaAdvice::ofArea($area);
+            $main = $actions->forAdvice($advice, $area, $areaActions);
+            // Vedle rozhodování položek, na které převod nečeká, jde oblast převést nebo označit Hotovo (#225 D11).
+            $besides = $main === null ? null : $actions->besides($advice, $area, $areaActions);
             $link = $actions->openArea($area);
             $items[] = $cards->item(
                 $area,
                 $link === null ? null : ['id' => $link['id'], 'kind' => $link['kind'], 'target' => $link['target']],
                 $main,
-                $waiting ? [] : $actions->areaMenu($area, $areaActions, $main),
+                $waiting ? [] : $actions->areaMenu($area, $areaActions, $main, $besides),
                 $previews->blocks($area),
                 $job,
+                $besides,
             );
         }
         return new PageCardBody(items: $items);
@@ -465,7 +469,8 @@ class ConversionPage implements ContentPage
             NextStep::Setup => $actions->source(PageActions::SCOPE),
             NextStep::RefreshMaps => $actions->source(AreaAdvice::ACTION_REFRESH_MAPS),
             NextStep::ConvertAll => $actions->source(PageActions::CONVERT_ALL),
-            NextStep::TakeSetup, NextStep::ChooseMode, NextStep::RebuildForMode, NextStep::DecideArea, NextStep::TargetMissing, NextStep::TargetMissingLocked,
+            NextStep::TakeSetup, NextStep::ChooseMode, NextStep::RebuildForMode, NextStep::ApproveProposals, NextStep::ChooseEntries,
+            NextStep::DecideArea, NextStep::TargetMissing, NextStep::TargetMissingLocked,
             NextStep::ResolveConflicts, NextStep::ResolveConflictsLocked,
             NextStep::ConvertArea, NextStep::LockArea, NextStep::CheckRecords, NextStep::ConvertRecords, NextStep::ResolveRecords
                 => $current === null ? null : $this->named($this->stepAction($ctx, $current, $stepTakeSetup, $actions), $current, $stepTakeSetup),

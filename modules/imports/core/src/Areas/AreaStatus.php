@@ -74,6 +74,36 @@ final readonly class AreaStatus
         return $this->counts?->optional ?? 0;
     }
 
+    /**
+     * Nabízené návrhy mapy, které jde schválit jedním tlačítkem (#225 D11)
+     * — záložka „S návrhem“. Jdou před Převést i Hotovo, i když na ně
+     * převod nečeká.
+     */
+    public function proposalsToApprove(): int
+    {
+        return $this->entriesOffered() ? array_sum($this->counts->offeredProposed ?? []) : 0;
+    }
+
+    /** Nabízené položky mapy bez návrhu (#225 D9, D11) — záložka „K výběru“. */
+    public function offeredToChoose(): int
+    {
+        return $this->entriesOffered() ? (int) $this->counts?->offeredUnmapped : 0;
+    }
+
+    /**
+     * Nabízí oblast položky své mapy k rozhodnutí dřív než Převést a Hotovo?
+     * Jen odemčená oblast, o jejíchž položkách rozhoduje člověk, ve stavu,
+     * kdy rozhodovat jde — a s doplněnými výchozími daty: do té doby má
+     * první Převést (návrh „stejný kód“ potřebuje doplněné řádky).
+     */
+    private function entriesOffered(): bool
+    {
+        return $this->counts !== null && $this->map !== null && !$this->locked
+            && !$this->area->hasDerivedDecisions()
+            && in_array($this->state, [AreaState::ToDecide, AreaState::ToConvert, AreaState::Ready], true)
+            && ($this->standard === null || $this->standard->isSettled());
+    }
+
     /** Položky mapy ve snímku bez rozhodnutí, které vybraný rozsah převodu nepotřebuje (#225 D4). */
     public function unneeded(): int
     {

@@ -138,6 +138,12 @@ final class PageContract
             if ($item->action !== null) {
                 self::action($item->action, "{$itemWhere}.action");
             }
+            if ($item->secondary !== null) {
+                if ($item->action === null) {
+                    throw new \UnexpectedValueException("{$itemWhere}.secondary needs the main action of the item");
+                }
+                self::action($item->secondary, "{$itemWhere}.secondary");
+            }
             self::actions($item->actions, "{$itemWhere}.actions");
             if ($item->content !== null) {
                 self::content($item->content, "{$itemWhere}.content");

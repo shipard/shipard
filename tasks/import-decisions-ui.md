@@ -1,6 +1,6 @@
 # Task: Převod — rozhodování se záložkami a srozumitelnější Převod dat (#225 D10, D11, D13, D16–D18)
 
-**Stav:** částečně — kroky 1–3 z 8 hotové 2026-12-29 (U1 záložky vieweru nad seznamem s počty, U8 psaní do výběru v buňce, U2 položky map se záložkami), kroky 4–8 zbývají; staví na `tasks/import-scope-fixes.md`
+**Stav:** částečně — kroky 1–4 z 8 hotové 2026-12-29 (U1 záložky vieweru nad seznamem s počty, U8 psaní do výběru v buňce, U2 položky map se záložkami, U3 Schválit návrhy), kroky 5–8 zbývají; staví na `tasks/import-scope-fixes.md`
 
 **Issue:** #225 (D10, D11, D13, D16–D18), #185 (D91, D97, D98), #153
 
@@ -326,3 +326,34 @@ v `ui/choiceCell.js`.
   (`tab.*.hint` ve `viewerLabels.jsonc`).
 - Znění: v češtině „Bez rozhodnutí“, „nemusíš rozhodovat“, „převod ji
   nepotřebuje“ — i v převodním můstku účtů. Anglické texty zůstaly.
+
+**Krok 4 (U3), 2026-12-29.** Akce je `Actions\ApproveProposedAction`;
+schvalovací smyčku sdílí s akcemi podle druhu návrhu (`ApprovesEntries`).
+
+- **Tři id nad jednou třídou**: `approveProposed` (oblast),
+  `approveMapProposed` (mapa), `approveAllProposed` (zdroj) — id akce
+  záznamu musí být v modulu jedinečné.
+- **Schvaluje přesně záložku „S návrhem“**: položky ve snímku s návrhem
+  a `need > 0`. Počet tlačítka je počet záložky.
+- **Potvrzení** jmenuje druhy obecně: „Převést na záznam se stejným kódem“,
+  ne „na účet se stejným číslem“ — text o účtech má jen návrh podle
+  syntetiky, který jinde než u účtů není. Rok ve větě o nepoužitých je rok,
+  od kterého mapa měří použití (`period_from`); bez něj věta rok nemá.
+  Na zdroji je každá mapa na svém řádku: „Střediska (4) — …“.
+- **Rada pro oblast** má dva nové případy (`AreaAdvice::ApproveProposals`,
+  `Choose`) a Další krok dva nové kroky (`NextStep::ApproveProposals`,
+  `ChooseEntries`). Počty dává `AreaStatus::proposalsToApprove()`
+  a `offeredToChoose()` — nulové u zamčené oblasti, u odvozených rozhodnutí
+  a dokud výchozí data nejsou doplněná (tam je první Převést).
+- **Vedlejší tlačítko je i Převést**, nejen „Hotovo i bez nich“: oblast
+  k převedení, které zbývají jen položky, na které převod nečeká, má vedle
+  Schválit návrhy / Rozhodnout obyčejné Převést. Jinak by Převést zůstalo
+  jen v menu, dokud člověk nerozhodne i to, co rozhodovat nemusí.
+- **Nový mechanismus jádra: vedlejší tlačítko položky stránky** —
+  `PageItem::$secondary` (druhé viditelné tlačítko před hlavním; bez hlavní
+  akce je porušení kontraktu), kreslí ho `PageItemRow.svelte`. Karta kroku
+  a hlavička stránky vedlejší tlačítko nemají — je jen v řádku oblasti.
+- **„Rozhodnout“ má každá oblast s mapou**, ne jen ta s `targetChoice`:
+  odkaz na záložku K výběru s popiskem z plánu, jinak obecným.
+- **Tlačítko nad seznamem** je akce záznamu mapy v bloku `actions` obsahu
+  nad seznamem — jen se zvolenou mapou a jen pro toho, kdo akci smí.

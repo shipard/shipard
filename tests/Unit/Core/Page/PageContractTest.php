@@ -60,6 +60,7 @@ final class PageContractTest extends TestCase
                             action: self::OPEN_DETAIL,
                             actions: [self::OPEN_PAGE],
                             content: ['type' => 'hint', 'text' => 'Derived from the first year.'],
+                            secondary: self::OPEN_VIEWER,
                         )],
                         content: ['type' => 'composite', 'blocks' => [['type' => 'text', 'text' => 'Done.']]],
                     ),
@@ -85,7 +86,7 @@ final class PageContractTest extends TestCase
                 'action' => self::RECORD_ACTION, 'actions' => [self::OPEN_VIEWER], 'lazy' => false,
                 'items' => [[
                     'id' => 'years', 'title' => 'Fiscal years', 'link' => self::LINK, 'meta' => '3 rows',
-                    'badges' => [self::BADGE], 'action' => self::OPEN_DETAIL, 'actions' => [self::OPEN_PAGE],
+                    'badges' => [self::BADGE], 'action' => self::OPEN_DETAIL, 'secondary' => self::OPEN_VIEWER, 'actions' => [self::OPEN_PAGE],
                     'content' => ['type' => 'hint', 'text' => 'Derived from the first year.'],
                 ]],
                 'content' => ['type' => 'composite', 'blocks' => [['type' => 'text', 'text' => 'Done.']]],
@@ -128,13 +129,21 @@ final class PageContractTest extends TestCase
             [
                 'items' => [[
                     'id' => 'a', 'title' => 'A', 'link' => null, 'meta' => null,
-                    'badges' => [], 'action' => null, 'actions' => [], 'content' => null,
+                    'badges' => [], 'action' => null, 'secondary' => null, 'actions' => [], 'content' => null,
                 ]],
                 'content' => ['type' => 'tree', 'columns' => [], 'rows' => [], 'expandDepth' => 1],
             ],
             $body,
         );
         $this->assertSame(['items' => [], 'content' => null], PageContract::cardBody(new PageCardBody()));
+    }
+
+    public function testSecondaryActionOfAnItemNeedsTheMainOne(): void
+    {
+        // Vedlejší tlačítko položky (#225 D11) je akce jako hlavní — a bez hlavní nedává smysl.
+        $this->expectException(\UnexpectedValueException::class);
+        $this->expectExceptionMessage('secondary needs the main action');
+        PageContract::cardBody(new PageCardBody(items: [new PageItem(id: 'a', title: 'A', secondary: self::OPEN_VIEWER)]));
     }
 
     public function testEverySharedContentTypeIsAllowed(): void

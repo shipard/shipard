@@ -48,7 +48,7 @@ final class StepCards
     public static function advice(StepStatus $step, int $takeSetup = 0): ?AreaAdvice
     {
         $area = $step->firstOpenArea();
-        return $area === null ? null : AreaAdvice::of($area->state, $takeSetup, $area->records, $area->targetMissingToDecide(), $area->conflictsToResolve());
+        return $area === null ? null : AreaAdvice::ofArea($area, $takeSetup);
     }
 
     /**
@@ -155,8 +155,9 @@ final class StepCards
      * @param list<array<string, mixed>> $preview bloky náhledu oblasti
      * @param Job|null $job běžící úloha převodu záznamů této oblasti — řádek
      *        pod názvem ukáže její průběh (akci oblast po tu dobu nemá)
+     * @param array<string, mixed>|null $besides vedlejší tlačítko vedle hlavní akce (#225 D11)
      */
-    public function item(AreaStatus $area, ?array $link, ?array $action, array $menu, array $preview, ?Job $job = null): PageItem
+    public function item(AreaStatus $area, ?array $link, ?array $action, array $menu, array $preview, ?Job $job = null, ?array $besides = null): PageItem
     {
         $badges = [$this->areaBadge($area)];
         $newValues = $this->telling->newValues($area);
@@ -173,6 +174,7 @@ final class StepCards
             action: $action,
             actions: $menu,
             content: $preview === [] ? null : ['type' => 'composite', 'blocks' => $preview],
+            secondary: $besides,
         );
     }
 
@@ -302,6 +304,21 @@ final class StepCards
                 ]),
             AreaAdvice::RefreshMaps => $t->t('advice.refreshMaps', '{area}: the map is not current — refresh the maps', $name),
             AreaAdvice::Rebuild => $t->t('advice.rebuild', '{area}: data from another mode — Rebuild from decisions', $name),
+            // Co zbývá rozhodnout, jde před Převést i Hotovo (#225 D11); na co převod nečeká, rada řekne.
+            AreaAdvice::ApproveProposals => $area->toDecide() + $area->mapPending > 0
+                ? $t->t('advice.approveProposals', '{area}: approve the proposals ({count, number})', $name + ['count' => $area->proposalsToApprove()])
+                : $t->t(
+                    'advice.approveProposalsOptional',
+                    '{area}: approve the proposals ({count, number}) — the conversion does not wait for them',
+                    $name + ['count' => $area->proposalsToApprove()],
+                ),
+            AreaAdvice::Choose => $area->toDecide() + $area->mapPending > 0
+                ? $t->t('advice.choose', '{area}: entries without a proposal ({count, number}) — choose the target', $name + ['count' => $area->offeredToChoose()])
+                : $t->t(
+                    'advice.chooseOptional',
+                    '{area}: entries without a proposal ({count, number}) — the conversion does not wait for them',
+                    $name + ['count' => $area->offeredToChoose()],
+                ),
             AreaAdvice::Decide => $area->area->isSettings()
                 ? $t->t('advice.decideSettings', '{area}: decide the parameters ({count, number})', $name + ['count' => $area->toDecide()])
                 : $t->t('advice.decide', '{area}: decide the entries ({count, number})', $name + ['count' => $area->toDecide() + $area->mapPending]),

@@ -35,6 +35,10 @@ final readonly class AreaFocus
      * @param int $conflicts konflikty položek mapy, které drží oblast mimo
      *        vyrovnání samy (#225 D12, {@see AreaStatus::conflictsToResolve()})
      *        — rada vyřešit je u položek, u hotové oblasti odemknout
+     * @param int $proposals nabízené návrhy mapy ke schválení jedním
+     *        tlačítkem (#225 D11, {@see AreaStatus::proposalsToApprove()})
+     * @param int $toChoose nabízené položky mapy bez návrhu
+     *        ({@see AreaStatus::offeredToChoose()})
      */
     public function __construct(
         public string $stepName,
@@ -50,6 +54,8 @@ final readonly class AreaFocus
         public ?RecordsRead $records = null,
         public int $targetMissing = 0,
         public int $conflicts = 0,
+        public int $proposals = 0,
+        public int $toChoose = 0,
     ) {
     }
 }

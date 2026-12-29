@@ -479,34 +479,34 @@ final class MapStore
     }
 
     /**
-     * Položky mapy s návrhem daného druhu, které čekají na schválení.
-     * Položku, kterou výběr nepotřebuje (`need = 0`, #225 D4), hromadné
-     * schválení nebere — schválit ji jde jen jednotlivě.
+     * Položky mapy s návrhem, které se nabízejí ke schválení (`need > 0`).
      *
+     * @param EntryProposer|null $proposer druh návrhu; `null` = všechny druhy
+     *        najednou (#225 D11) — pak jen položky ve snímku, tedy přesně
+     *        záložka „S návrhem“ ({@see EntryTabs::PROPOSED})
      * @return list<array<string, mixed>>
      */
-    public function proposedBy(int $mapId, EntryProposer $proposer): array
+    public function proposedBy(int $mapId, ?EntryProposer $proposer): array
     {
         $rows = $this->db->fetchAll(
-            'SELECT * FROM [' . self::ENTRIES . '] WHERE [map] = %i AND [state] = %s AND [proposed_by] = %s'
+            'SELECT * FROM [' . self::ENTRIES . '] WHERE [map] = %i AND [state] = %s'
+            . ($proposer === null ? ' AND [present] = 1' : ' AND [proposed_by] = %s')
             . ' AND [' . NeededEntries::COLUMN . '] > ' . NeededEntries::NONE . ' ORDER BY [source_key]',
-            $mapId,
-            EntryState::Proposed->value,
-            $proposer->value,
+            ...[$mapId, EntryState::Proposed->value, ...($proposer === null ? [] : [$proposer->value])],
         );
         return array_map(self::decode(...), $rows);
     }
 
     /**
-     * Položky zdroje s návrhem daného druhu napříč mapami — pro hromadná
-     * schválení na zdroji. Vynechá mapy s politikou `skip`, mapy, jejichž
+     * Položky zdroje s návrhem daného druhu (`null` = všech druhů, #225 D11)
+     * napříč mapami — pro hromadná schválení na zdroji. Vynechá mapy s politikou `skip`, mapy, jejichž
      * položky jdou jen číst ({@see readOnlyMaps()}), položky, které
      * v aktivním snímku chybí (nepřevádějí se, rozhodnutí nepotřebují),
      * a položky, které výběr nepotřebuje (`need = 0`, #225 D4).
      *
      * @return list<array{map: array<string, mixed>, entries: list<array<string, mixed>>}> jen mapy s položkami
      */
-    public function pendingBySource(int $sourceId, EntryProposer $proposer, ConversionPlan $plan): array
+    public function pendingBySource(int $sourceId, ?EntryProposer $proposer, ConversionPlan $plan): array
     {
         $maps = [];
         $readOnly = $this->readOnlyMaps($plan, $sourceId);
@@ -520,12 +520,11 @@ final class MapStore
             return [];
         }
         foreach ($this->db->fetchAll(
-            'SELECT * FROM [' . self::ENTRIES . '] WHERE [map] IN %in AND [state] = %s AND [proposed_by] = %s AND [present] = 1'
+            'SELECT * FROM [' . self::ENTRIES . '] WHERE [map] IN %in AND [state] = %s'
+            . ($proposer === null ? '' : ' AND [proposed_by] = %s') . ' AND [present] = 1'
             . ' AND [' . NeededEntries::COLUMN . '] > ' . NeededEntries::NONE
             . ' ORDER BY [map], [source_key]',
-            array_keys($maps),
-            EntryState::Proposed->value,
-            $proposer->value,
+            ...[array_keys($maps), EntryState::Proposed->value, ...($proposer === null ? [] : [$proposer->value])],
         ) as $row) {
             $maps[(int) $row['map']]['entries'][] = self::decode($row);
         }

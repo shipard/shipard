@@ -52,6 +52,10 @@ enum NextStep: string
      * řádky převedené z mapy — Přestavět z rozhodnutí.
      */
     case RebuildForMode = 'rebuildForMode';
+    /** Mapa oblasti má nabízené návrhy — Schválit návrhy (#225 D11). */
+    case ApproveProposals = 'approveProposals';
+    /** Nabízené položky mapy oblasti nemají návrh — vybrat cíl (#225 D11). */
+    case ChooseEntries = 'chooseEntries';
     /** Položky mapy oblasti čekají na rozhodnutí. */
     case DecideArea = 'decideArea';
     /** Schválené položky mapy oblasti míří na cíl, který neexistuje (#195 D152) — rozhodnout je znovu. */

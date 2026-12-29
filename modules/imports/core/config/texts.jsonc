@@ -1051,6 +1051,52 @@
         "name:cs": "Položek, které v cíli chybí: {count} ({maps}). Schválí se k založení — záznamy vzniknou akcí Převést. Pokračovat?",
         "name:en": "Entries missing in the target: {count} ({maps}). They will be approved to be created — Convert creates the records. Continue?"
     },
+    // --- Schválit návrhy — všechny druhy najednou (`Actions\\ApproveProposedAction`, #225 D11) ---
+    "approveProposed.label": {
+        "name": "Approve proposals ({count})",
+        "name:cs": "Schválit návrhy ({count})",
+        "name:en": "Approve proposals ({count})"
+    },
+    "approveProposed.map": {
+        "name": "{map} ({count}) — {kinds}",
+        "name:cs": "{map} ({count}) — {kinds}",
+        "name:en": "{map} ({count}) — {kinds}"
+    },
+    "approveProposed.sameCode": {
+        "name": "Map to the record with the same code: {count}.",
+        "name:cs": "Převést na záznam se stejným kódem: {count}.",
+        "name:en": "Map to the record with the same code: {count}."
+    },
+    "approveProposed.samePrefix": {
+        "name": "To the only account under the same synthetic account: {count}.",
+        "name:cs": "Na jediný účet pod stejnou syntetikou: {count}.",
+        "name:en": "To the only account under the same synthetic account: {count}."
+    },
+    "approveProposed.filledIn": {
+        "name": "To the value filled in at the items: {count}.",
+        "name:cs": "Na hodnotu doplněnou u položek: {count}.",
+        "name:en": "To the value filled in at the items: {count}."
+    },
+    "approveProposed.create": {
+        "name": "Create: {count}.",
+        "name:cs": "Založit: {count}.",
+        "name:en": "Create: {count}."
+    },
+    "approveProposed.unused": {
+        "name": "Do not convert, because they were not used: {count}.",
+        "name:cs": "Nepřevádět, protože se nepoužily: {count}.",
+        "name:en": "Do not convert, because they were not used: {count}."
+    },
+    "approveProposed.unusedSince": {
+        "name": "Do not convert, because they were not used since {year}: {count}.",
+        "name:cs": "Nepřevádět, protože se od roku {year} nepoužily: {count}.",
+        "name:en": "Do not convert, because they were not used since {year}: {count}."
+    },
+    "approveProposed.other": {
+        "name": "As proposed: {count}.",
+        "name:cs": "Podle návrhu: {count}.",
+        "name:en": "As proposed: {count}."
+    },
     "bulk.done": {
         "name": "Approved entries: {count}.",
         "name:cs": "Schváleno položek: {count}.",

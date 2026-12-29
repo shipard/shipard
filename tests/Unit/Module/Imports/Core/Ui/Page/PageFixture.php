@@ -12,6 +12,7 @@ use Shipard\Module\Imports\Core\Areas\AreaMode;
 use Shipard\Module\Imports\Core\Areas\AreaState;
 use Shipard\Module\Imports\Core\Areas\AreaStatus;
 use Shipard\Module\Imports\Core\Areas\PlanArea;
+use Shipard\Module\Imports\Core\Overview\MapCounts;
 use Shipard\Module\Imports\Core\Areas\PlanStep;
 use Shipard\Module\Imports\Core\Areas\Records\RecordCounts;
 use Shipard\Module\Imports\Core\Areas\Records\RecordsRead;
@@ -70,6 +71,7 @@ final class PageFixture
         bool $map = true,
         bool $settings = false,
         int $mapPending = 0,
+        ?MapCounts $counts = null,
     ): AreaStatus {
         $items = [];
         foreach ($groups as $group => $count) {
@@ -90,6 +92,7 @@ final class PageFixture
             diff: $groups === [] ? null : new AreaDiff($items),
             state: $state,
             mapPending: $mapPending,
+            counts: $counts,
         );
     }
 

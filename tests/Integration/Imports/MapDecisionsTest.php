@@ -22,6 +22,7 @@ use Shipard\Core\RecordAction\RecordActionValidationException;
 use Shipard\Core\Viewer\Detail\DetailContent;
 use Shipard\Module\Imports\Core\Actions\ApproveCreateAction;
 use Shipard\Module\Imports\Core\Actions\ApproveEntryAction;
+use Shipard\Module\Imports\Core\Actions\ApproveProposedAction;
 use Shipard\Module\Imports\Core\Actions\ApproveSameCodeAction;
 use Shipard\Module\Imports\Core\Actions\ApproveSamePrefixAction;
 use Shipard\Module\Imports\Core\Actions\ApproveUnusedAction;
@@ -55,6 +56,8 @@ class MapDecisionsTest extends ImportMapsTestCase
 
     private ConfigRuntime $config;
     private DocumentRegistry $documents;
+    /** @var array<string, mixed>|null resolvované moduly zdroje dat (jedno čtení na test) */
+    private ?array $modules = null;
 
     protected function setUp(): void
     {
@@ -149,6 +152,31 @@ class MapDecisionsTest extends ImportMapsTestCase
     private function isAvailable(string $class, string $table, int $id): bool
     {
         return $this->action($class)->available($table, $this->row($table, $id), $this->detailContext($table));
+    }
+
+    /** Agenda Položky map s akcemi záznamu, jak ji staví API. */
+    private function entriesViewer(bool $admin = true): MapEntriesViewer
+    {
+        $errors = [];
+        $this->modules ??= ModuleResolver::resolve(
+            ModuleLoader::loadAllModules(new ModulePathResolver([dirname(__DIR__, 3) . '/modules'])),
+            $this->dsConfig->getModules(),
+            $errors,
+        );
+        $viewer = new MapEntriesViewer($this->db, MapStore::ENTRIES);
+        $viewer->setConfig($this->config);
+        $viewer->setDsConfig($this->dsConfig);
+        $viewer->setLanguage('cs');
+        $viewer->setTables($this->tables);
+        $viewer->setUiExtensions(ModuleUiExtensions::fromModules($this->modules));
+        $viewer->setRecordActionUser(self::USER, $admin);
+        return $viewer;
+    }
+
+    /** Filtry seznamu: mapa a záložka. */
+    private static function tabFilters(int $mapId, string $tab): array
+    {
+        return [['id' => 'map', 'value' => (string) $mapId], ['id' => 'bottomTab', 'value' => $tab]];
     }
 
     private function entryId(string $mapId, string $letter): int
@@ -629,22 +657,7 @@ class MapDecisionsTest extends ImportMapsTestCase
 
         $mapId = (int) $this->map(TestSystemConnector::MAP_ACCOUNTS)['id'];
         $entryId = $this->entryId(TestSystemConnector::MAP_ACCOUNTS, '9Z1');
-        $errors = [];
-        $modules = ModuleResolver::resolve(
-            ModuleLoader::loadAllModules(new ModulePathResolver([dirname(__DIR__, 3) . '/modules'])),
-            $this->dsConfig->getModules(),
-            $errors,
-        );
-        $viewer = function (bool $admin = true) use ($modules): MapEntriesViewer {
-            $viewer = new MapEntriesViewer($this->db, MapStore::ENTRIES);
-            $viewer->setConfig($this->config);
-            $viewer->setDsConfig($this->dsConfig);
-            $viewer->setLanguage('cs');
-            $viewer->setTables($this->tables);
-            $viewer->setUiExtensions(ModuleUiExtensions::fromModules($modules));
-            $viewer->setRecordActionUser(self::USER, $admin);
-            return $viewer;
-        };
+        $viewer = fn (bool $admin = true): MapEntriesViewer => $this->entriesViewer($admin);
         $cells = fn (bool $admin = true): array => $viewer($admin)->renderGridRow($viewer($admin)->gridRecord($entryId) ?? [])['cells'];
         $toChoose = [['id' => 'map', 'value' => (string) $mapId], ['id' => 'bottomTab', 'value' => EntryTabs::TO_CHOOSE]];
         $proposed = [['id' => 'map', 'value' => (string) $mapId], ['id' => 'bottomTab', 'value' => EntryTabs::PROPOSED]];
@@ -846,6 +859,110 @@ class MapDecisionsTest extends ImportMapsTestCase
         $this->assertFalse($this->isAvailable(ApproveSameCodeAction::class, RawRegistry::SOURCES, $sourceId));
         $this->assertFalse($this->isAvailable(ApproveUnusedAction::class, RawRegistry::SOURCES, $sourceId));
         $this->assertTrue($this->isAvailable(ApproveCreateAction::class, RawRegistry::SOURCES, $sourceId));
+    }
+
+    /**
+     * Schválit návrhy (#225 D11): jedno tlačítko schválí všechny nabízené
+     * návrhy mapy bez ohledu na druh — přesně záložku „S návrhem“. Popisek
+     * nese počet, potvrzení rozepíše, co se stane.
+     */
+    public function testApproveProposedApprovesEveryKindOnAMapAtOnce(): void
+    {
+        $this->prepare();
+        $mapId = (int) $this->map(self::CC)['id'];
+        $context = $this->detailContext(MapStore::MAPS);
+        $record = $this->row(MapStore::MAPS, $mapId);
+
+        $descriptor = (new ApproveProposedAction())->describe(MapStore::MAPS, $record, $context);
+        $this->assertSame('Schválit návrhy (4)', $descriptor->label);
+        // Nejdřív co se zmapuje, pak co se založí, nakonec co se nepřevádí.
+        $this->assertMatchesRegularExpression(
+            '/^Převést na záznam se stejným kódem: 1\. Založit: 2\. Nepřevádět, protože se (od roku \d{4} )?nepoužily: 1\.$/u',
+            (string) $descriptor->confirm,
+        );
+        // Počet tlačítka je počet záložky „S návrhem“.
+        $this->assertSame(4, $this->entriesViewer()->getBottomTabCounts('', [['id' => 'map', 'value' => (string) $mapId]])[EntryTabs::PROPOSED]);
+        // Nad seznamem v záložce „S návrhem“ je totéž tlačítko — akce záznamu mapy.
+        $header = $this->entriesViewer()->getListHeader('', self::tabFilters($mapId, EntryTabs::PROPOSED));
+        $this->assertSame('composite', $header['type']);
+        $this->assertSame(['hint', 'actions'], array_column($header['blocks'], 'type'));
+        $button = $header['blocks'][1]['items'][0];
+        $this->assertSame(
+            ['imports.core.approveMapProposed', 'Schválit návrhy (4)', 'record_action', 'primary', ['table' => MapStore::MAPS, 'recordId' => $mapId]],
+            [$button['id'], $button['label'], $button['kind'], $button['variant'], $button['target']],
+        );
+        $this->assertSame((string) $descriptor->confirm, $button['confirm']);
+        // Jinde ani bez zvolené mapy tlačítko není; kdo akci dostat nesmí, vidí jen větu.
+        $this->assertSame('hint', $this->entriesViewer()->getListHeader('', self::tabFilters($mapId, EntryTabs::TO_CHOOSE))['type']);
+        $this->assertSame('hint', $this->entriesViewer()->getListHeader('', [['id' => 'bottomTab', 'value' => EntryTabs::PROPOSED]])['type']);
+        $this->assertSame('hint', $this->entriesViewer(false)->getListHeader('', self::tabFilters($mapId, EntryTabs::PROPOSED))['type']);
+
+        // Položka, kterou výběr nepotřebuje, se neschvaluje — a v počtu není.
+        $this->db->updateWhere(MapStore::ENTRIES, ['need' => 0], '[id] = %i', $this->entryId(self::CC, 'D'));
+        $this->assertSame('Schválit návrhy (3)', (new ApproveProposedAction())->describe(MapStore::MAPS, $record, $context)->label);
+
+        // Jedné položce konektor nedal hodnoty — chyba ostatní nezastaví a výsledek ji jmenuje.
+        $this->db->updateWhere(MapStore::ENTRIES, ['create_values' => null], '[id] = %i', $this->entryId(self::CC, 'C'));
+        $result = $this->runAction(ApproveProposedAction::class, MapStore::MAPS, $mapId);
+        $this->assertSame(RecordActionResult::WARNING, $result->level);
+        $this->assertStringContainsString('Schváleno položek: 2, selhalo: 1.', $result->message);
+        $this->assertStringContainsString($this->prefix . 'C', $result->message);
+        $this->assertSame([
+            'A' => 'approved/map/@A/sameCode',
+            'B' => 'approved/create/-/create',
+            'C' => 'proposed/create/-/create',
+            'D' => 'proposed/skip/-/unused',
+        ], $this->decisions(self::CC));
+        // Schválení do cíle nezapisuje (D68).
+        $this->assertSame(0, $this->countTargets(self::COST_CENTERS, 'B'));
+
+        // Zbývá položka, kterou schválit nejde — tlačítko ji dál nabízí; dosavadní akce podle druhu zůstaly.
+        $this->assertSame('Schválit návrhy (1)', (new ApproveProposedAction())->describe(MapStore::MAPS, $this->row(MapStore::MAPS, $mapId), $context)->label);
+        $this->assertTrue($this->isAvailable(ApproveCreateAction::class, MapStore::MAPS, $mapId));
+        $this->db->updateWhere(MapStore::ENTRIES, ['state' => 'unmapped', 'action' => null, 'proposed_by' => null], '[id] = %i', $this->entryId(self::CC, 'C'));
+        $this->assertFalse($this->isAvailable(ApproveProposedAction::class, MapStore::MAPS, $mapId));
+    }
+
+    /** Na zdroji akce nejdřív vyjmenuje mapy a vynechá ty, jejichž položky jdou jen číst. */
+    public function testApproveProposedOnASourceListsItsMapsAndSkipsTheLockedOnes(): void
+    {
+        $this->targetCostCenter('A');
+        $this->targetBankAccount('X');
+        $this->loadSnapshot();
+        $this->refresher()->refresh($this->code);
+        $sourceId = (int) $this->sourceRow($this->code)['id'];
+        $context = $this->detailContext(RawRegistry::SOURCES);
+        $describe = fn (): \Shipard\Core\RecordAction\RecordActionDescriptor
+            => (new ApproveProposedAction())->describe(RawRegistry::SOURCES, $this->row(RawRegistry::SOURCES, $sourceId), $context);
+
+        $confirm = (string) $describe()->confirm;
+        // Každá mapa na svém řádku: název, počet a co se stane.
+        $lines = explode("\n", $confirm);
+        $this->assertGreaterThan(1, count($lines));
+        $this->assertContains('Střediska (4) — Převést na záznam se stejným kódem: 1. Založit: 2. Nepřevádět, protože se nepoužily: 1.', $lines, $confirm);
+        // Měří-li mapa použití od určitého roku, potvrzení ho řekne.
+        $this->db->updateWhere(MapStore::MAPS, ['period_from' => '2024-01-01'], '[id] = %i', (int) $this->map(self::CC)['id']);
+        $this->assertStringContainsString('Nepřevádět, protože se od roku 2024 nepoužily: 1.', (string) $describe()->confirm);
+        $total = 0;
+        foreach ($lines as $line) {
+            $this->assertSame(1, preg_match('/^.+ \((\d+)\) — .+\.$/u', $line, $m), $line);
+            $total += (int) $m[1];
+        }
+        $this->assertSame('Schválit návrhy (' . $total . ')', $describe()->label);
+
+        // Mapa s politikou „nepoužívat“ a mapa zamčené oblasti se vynechají.
+        $bankMap = (int) $this->map(self::BA)['id'];
+        $this->db->updateWhere(MapStore::MAPS, ['policy' => 'skip'], '[id] = %i', $bankMap);
+        $this->assertStringNotContainsString('Bankovní účty', (string) $describe()->confirm);
+        $this->db->updateWhere(MapStore::MAPS, ['policy' => 'block'], '[id] = %i', $bankMap);
+        (new AreaStore($this->db))->setLocked(self::CC, true, self::USER);
+        $this->assertStringNotContainsString('Střediska', (string) $describe()->confirm);
+        $this->assertStringContainsString('Bankovní účty', (string) $describe()->confirm);
+
+        $this->runAction(ApproveProposedAction::class, RawRegistry::SOURCES, $sourceId);
+        // Zamčená oblast zůstala, jak byla; ostatní mapy jsou schválené.
+        $this->assertSame('proposed/map/@A/sameCode', $this->decisions(self::CC)['A']);
+        $this->assertSame('approved/map/@X/sameCode', $this->decisions(self::BA)['X']);
     }
 
     // ── Formulář ───────────────────────────────────────────────────────────

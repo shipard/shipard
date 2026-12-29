@@ -8,9 +8,6 @@ use Shipard\Core\RecordAction\RecordActionContext;
 use Shipard\Core\RecordAction\RecordActionDescriptor;
 use Shipard\Core\RecordAction\RecordActionInput;
 use Shipard\Core\RecordAction\RecordActionResult;
-use Shipard\Module\Imports\Core\Maps\DecisionRefused;
-use Shipard\Module\Imports\Core\Maps\InputsMissing;
-use Shipard\Module\Imports\Core\Maps\SkippedInputs;
 use Shipard\Module\Imports\Core\Maps\EntryProposer;
 use Shipard\Module\Imports\Core\Maps\MapPolicy;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
@@ -29,7 +26,7 @@ use Shipard\Module\Imports\Core\Raw\RawRegistry;
  */
 abstract class ApproveProposalsAction extends ImportActionBase
 {
-    private const ERRORS_SHOWN = 5;
+    use ApprovesEntries;
 
     /** @var array<string, array<string, int>> záznam → popisek mapy → počet (jedno čtení na vykreslení detailu) */
     private array $pendingMemo = [];
@@ -78,43 +75,7 @@ abstract class ApproveProposalsAction extends ImportActionBase
         RecordActionInput $input,
         RecordActionContext $context,
     ): RecordActionResult {
-        $decisions = $this->decisions($context);
-        $approved = 0;
-        $errors = [];
-        $skipped = new SkippedInputs();
-        $groups = $this->groups($table, $record, $context);
-        // Potřeba položek se přepočítá jednou za celé hromadné schválení (#225 D4).
-        $decisions->deferNeed(function () use ($groups, $decisions, $context, $skipped, &$approved, &$errors): void {
-            foreach ($groups as ['map' => $map, 'entries' => $entries, 'prefix' => $prefix]) {
-                foreach ($entries as $entry) {
-                    try {
-                        $decisions->approve($entry, $map, $context->userId);
-                        $approved++;
-                    } catch (InputsMissing $e) {
-                        // Položka bez povinného vstupu založení se přeskočí (D127).
-                        $skipped->add($decisions, $map, $e);
-                    } catch (DecisionRefused $e) {
-                        $errors[] = $prefix . $entry['source_key'] . ': ' . $e->getMessage();
-                    }
-                }
-            }
-        });
-
-        $skippedText = $skipped->sentence($context->config);
-        if ($errors === []) {
-            $done = self::text($context, 'bulk.done', 'Approved entries: {count}.', ['count' => $approved]);
-            return $skippedText === '' ? RecordActionResult::success($done) : RecordActionResult::warning($done . ' ' . $skippedText);
-        }
-        $shown = array_slice($errors, 0, self::ERRORS_SHOWN);
-        if (count($errors) > self::ERRORS_SHOWN) {
-            $shown[] = '…';
-        }
-        return RecordActionResult::warning(rtrim(self::text(
-            $context,
-            'bulk.partial',
-            'Approved entries: {count}, failed: {failed}. {errors}',
-            ['count' => $approved, 'failed' => count($errors), 'errors' => implode(' | ', $shown)],
-        ) . ' ' . $skippedText));
+        return $this->approveGroups($this->groups($table, $record, $context), $context);
     }
 
     private static function onSource(string $table): bool

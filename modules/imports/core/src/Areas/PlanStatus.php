@@ -315,6 +315,8 @@ final readonly class PlanStatus
             records: $area->records,
             targetMissing: $area->targetMissingToDecide(),
             conflicts: $area->conflictsToResolve(),
+            proposals: $area->proposalsToApprove(),
+            toChoose: $area->offeredToChoose(),
         );
     }
 

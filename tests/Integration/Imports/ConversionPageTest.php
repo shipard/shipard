@@ -273,18 +273,28 @@ class ConversionPageTest extends ImportMapsTestCase
         $this->assertSame('Účty: zvolit způsob', $cards['chart']['subtitle']);
         $this->assertSame('Čeká na: Účetní rozvrh', $cards['codebooks']['badges'][0]['label']);
 
-        // Účty ze zdroje: položky mapy čekají — hlavní akce je ukáže.
+        // Účty ze zdroje: položky mapy mají návrhy — hlavní akce je schválí jedním tlačítkem (#225 D11).
         $this->setMode(self::AC, AreaMode::Source);
         $page = $this->build();
-        $this->assertSame('Další krok: Účetní rozvrh — Účty: rozhodnout položky (6)', $page['notices'][0]['title']);
-        $this->assertSame(['decideEntries', 'Účty: Rozhodnout položky (6)', 'open_viewer', 'primary'], [
+        $this->assertSame('Další krok: Účetní rozvrh — Účty: schválit návrhy (6)', $page['notices'][0]['title']);
+        $this->assertSame(['imports.core.approveProposed', 'Účty: Schválit návrhy (6)', 'record_action', 'primary'], [
             $page['actions'][0]['id'], $page['actions'][0]['label'], $page['actions'][0]['kind'], $page['actions'][0]['variant'],
         ]);
+        // Potvrzení rozepíše, co se stane.
+        $this->assertSame('Založit: 4. Nepřevádět, protože se od roku 2023 nepoužily: 2.', $page['actions'][0]['confirm']);
+        $this->assertSame('Účty: schválit návrhy (6)', self::cards($page)['chart']['subtitle']);
+        $this->assertSame(AreaStore::TABLE, $page['actions'][0]['target']['table']);
+
+        // Bez návrhu zbývají položky k výběru — hlavní akce je ukáže na záložce „K výběru“.
+        $this->updateEntries(self::AC, ['state' => 'unmapped', 'action' => null, 'proposed_by' => null, 'target_ref' => null]);
+        $page = $this->build();
+        $this->assertSame('Další krok: Účetní rozvrh — Účty: rozhodnout položky bez návrhu (6)', $page['notices'][0]['title']);
+        $this->assertSame(['chooseTargets', 'open_viewer', 'primary'], [$page['actions'][0]['id'], $page['actions'][0]['kind'], $page['actions'][0]['variant']]);
         $this->assertSame(
-            ['viewerId' => 'imports.core.mapEntries', 'filters' => ['map' => (string) $this->map(self::AC)['id']]],
+            ['viewerId' => 'imports.core.mapEntries', 'filters' => ['map' => (string) $this->map(self::AC)['id']], 'tab' => 'toChoose'],
             $page['actions'][0]['target'],
         );
-        $this->assertSame('Účty: rozhodnout položky (6)', self::cards($page)['chart']['subtitle']);
+        $this->assertSame('Účty: položky bez návrhu (6) — vyber cíl', self::cards($page)['chart']['subtitle']);
 
         // Nic k zápisu = připraveno; hotové kroky otevřou Číselníky a Osoby souběžně.
         $this->updateEntries(self::AC, ['state' => 'approved', 'action' => 'skip', 'proposed_by' => 'user']);
@@ -473,10 +483,17 @@ class ConversionPageTest extends ImportMapsTestCase
         $this->lockArea(self::FY);
         $this->setMode(self::AC, AreaMode::Source);
         $accounts = self::byId($this->items('chart'))[self::AC];
-        $this->assertSame(['decideEntries', 'primary'], [$accounts['action']['id'], $accounts['action']['variant']]);
+        $this->assertSame(
+            ['imports.core.approveProposed', 'Schválit návrhy (6)', 'primary'],
+            [$accounts['action']['id'], $accounts['action']['label'], $accounts['action']['variant']],
+        );
+        // Oblast na rozhodnutí čeká — vedlejší tlačítko „i bez nich“ nemá.
+        $this->assertEmpty($accounts['secondary'] ?? null);
         $this->assertSame('Ze zdroje · K rozhodnutí: 6 • k zápisu: 0 • nálezy: 0', $accounts['meta']);
         $this->assertContains('imports.core.mode', array_column($accounts['actions'], 'id'));
-        $this->assertNotContains('decideEntries', array_column($accounts['actions'], 'id'));
+        // Položky jdou dál otevřít z menu; hlavní akce se v něm neopakuje.
+        $this->assertContains('decideEntries', array_column($accounts['actions'], 'id'));
+        $this->assertNotContains('imports.core.approveProposed', array_column($accounts['actions'], 'id'));
     }
 
     // ── Hotové oblasti k převedení (D72) ───────────────────────────────────

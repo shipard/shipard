@@ -6,7 +6,8 @@
   //
   // Props:
   //   item          položka ze serveru `{id, title, link, meta, badges,
-  //                 action, actions, content}`
+  //                 action, secondary, actions, content}` — `secondary`
+  //                 je druhé viditelné tlačítko před hlavním (#225 D11)
   //   busyKey       klíč právě běžící akce (`actionKey`) — její tlačítko
   //                 je zablokované
   //   onAction      (action) => void — provede akci (sdílený spouštěč)
@@ -49,6 +50,15 @@
     </div>
     {#if item.action || menuItems.length > 0}
       <div class="shpd-pitem__actions">
+        {#if item.action && item.secondary}
+          <Button
+            label={item.secondary.label}
+            variant={item.secondary.variant ?? 'secondary'}
+            size="sm"
+            disabled={busyKey !== null && busyKey === actionKey(item.secondary)}
+            onclick={() => onAction(item.secondary)}
+          />
+        {/if}
         {#if item.action}
           <Button
             label={item.action.label}

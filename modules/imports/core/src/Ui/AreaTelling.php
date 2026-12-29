@@ -198,19 +198,20 @@ final class AreaTelling
      * nabízejí a návrh nemají — agenda Položky map na záložce „K výběru“
      * (#225 D10), kde jde cíl vybrat v řádku. Počet i záložka berou nabízené
      * položky (`need > 0`), ne jen ty, na které převod čeká. Popisek dává
-     * plán (`targetChoice.label`); `null`, když ho oblast nemá, položky jdou
-     * jen číst, nebo se žádná položka bez návrhu nenabízí.
+     * plán (`targetChoice.label`), oblast bez něj má obecné „Rozhodnout“
+     * (#225 D11); `null`, když položky jdou jen číst, nebo se žádná položka
+     * bez návrhu nenabízí.
      *
      * @return array<string, mixed>|null
      */
     public function chooseTargetsAction(?AreaStatus $status): ?array
     {
-        $label = $status?->area->targetChoice?->label;
         // Nabízené, ne čekající (#225 D9): bez Dokladů převod na účty nečeká, a přesto se vybírají.
         $count = $status?->counts?->offeredUnmapped ?? 0;
-        if ($status === null || $label === null || $status->map === null || $status->locked || $count === 0) {
+        if ($status === null || $status->map === null || $status->locked || $status->area->hasDerivedDecisions() || $count === 0) {
             return null;
         }
+        $label = $status->area->targetChoice?->label ?? $this->text('action.choose', 'Decide');
         return [
             'id'      => 'chooseTargets',
             'label'   => $this->text('action.chooseTargets', '{label} ({count})', ['label' => $label, 'count' => $this->count($count)]),

@@ -90,6 +90,62 @@ class PageActionsTest extends TestCase
         $this->assertNull($actions->forAdvice(null, $area, self::areaActions()));
     }
 
+    /**
+     * Schválit návrhy a položky bez návrhu (#225 D11): hlavní tlačítko jde
+     * před Převést i Hotovo; dokud jde o položky, na které převod nečeká,
+     * je vedle vedlejší Převést nebo „Hotovo i bez nich“.
+     */
+    public function testOfferedEntriesComeFirstAndTheAreaCanGoOnWithoutThem(): void
+    {
+        $actions = self::actions();
+        $areaActions = [
+            ...self::areaActions(),
+            PageFixture::recordAction(AreaAdvice::ACTION_APPROVE_PROPOSED, 'Approve proposals (5)'),
+        ];
+        $area = static fn (AreaState $state, array $proposed, int $unmapped): AreaStatus => PageFixture::area(
+            'centers',
+            $state,
+            row: ['id' => 7],
+            counts: new MapCounts(offeredProposed: $proposed, offeredUnmapped: $unmapped),
+        );
+
+        // Hotová k označení, ale s nabízenými návrhy: nejdřív Schválit návrhy, vedle Hotovo i bez nich.
+        $ready = $area(AreaState::Ready, ['create' => 3, 'unused' => 2], 4);
+        $advice = AreaAdvice::ofArea($ready);
+        $this->assertSame(AreaAdvice::ApproveProposals, $advice);
+        $main = $actions->forAdvice($advice, $ready, $areaActions);
+        $this->assertSame([AreaAdvice::ACTION_APPROVE_PROPOSED, 'primary'], [$main['id'], $main['variant']]);
+        $besides = $actions->besides($advice, $ready, $areaActions);
+        $this->assertSame([AreaAdvice::ACTION_LOCK, 'Done even without them', 'secondary'], [$besides['id'], $besides['label'], $besides['variant']]);
+        // Vedlejší tlačítko se v menu neopakuje, hlavní také ne.
+        $menu = array_column($actions->areaMenu($ready, $areaActions, $main, $besides), 'id');
+        $this->assertNotContains(AreaAdvice::ACTION_LOCK, $menu);
+        $this->assertNotContains(AreaAdvice::ACTION_APPROVE_PROPOSED, $menu);
+        $this->assertContains(AreaAdvice::ACTION_CONVERT, $menu);
+
+        // Po návrzích položky bez návrhu: odkaz na záložku K výběru.
+        $toChoose = $area(AreaState::Ready, [], 4);
+        $advice = AreaAdvice::ofArea($toChoose);
+        $this->assertSame(AreaAdvice::Choose, $advice);
+        $main = $actions->forAdvice($advice, $toChoose, $areaActions);
+        $this->assertSame(['chooseTargets', 'Decide (4)', 'primary'], [$main['id'], $main['label'], $main['variant']]);
+        $this->assertSame('toChoose', $main['target']['tab']);
+        $this->assertSame(AreaAdvice::ACTION_LOCK, $actions->besides($advice, $toChoose, $areaActions)['id']);
+
+        // Oblast k převedení: vedle je Převést pod svým jménem.
+        $toConvert = $area(AreaState::ToConvert, ['create' => 3], 0);
+        $besides = $actions->besides(AreaAdvice::ofArea($toConvert), $toConvert, $areaActions);
+        $this->assertSame([AreaAdvice::ACTION_CONVERT, 'Convert'], [$besides['id'], $besides['label']]);
+
+        // Oblast, která na rozhodnutí čeká, vedlejší tlačítko nemá; bez nabízených položek je rada jako dřív.
+        $toDecide = $area(AreaState::ToDecide, ['create' => 3], 0);
+        $this->assertNull($actions->besides(AreaAdvice::ofArea($toDecide), $toDecide, $areaActions));
+        $this->assertSame(AreaAdvice::Lock, AreaAdvice::ofArea($area(AreaState::Ready, [], 0)));
+        $this->assertNull($actions->besides(AreaAdvice::Lock, $ready, $areaActions));
+        // Zamčená oblast nabízené položky nečte.
+        $this->assertNull(AreaAdvice::ofArea($area(AreaState::Done, ['create' => 3], 4)));
+    }
+
     public function testDecidingOpensTheEntriesThatWaitAndSettingsOpenTheArea(): void
     {
         $actions = self::actions();
@@ -215,11 +271,12 @@ class PageActionsTest extends TestCase
         // Čeká-li převod jen na část, odkaz dál počítá všechny nabízené.
         $this->assertSame('Decide accounts (12)', $link($status(12, waiting: 5))['label']);
 
-        // Nic se nenabízí, oblast je hotová, nebo plán popisek nedává — odkaz není.
+        // Nic se nenabízí, nebo je oblast hotová — odkaz není.
         $this->assertNull($link($status(0)));
         $this->assertNull($link($status(12, locked: true)));
-        $this->assertNull($link($status(12, choice: new TargetChoice())));
-        $this->assertNull($link($status(12, choice: null)));
+        // Plán popisek nedává: obecné „Rozhodnout“ (#225 D11).
+        $this->assertSame('Decide (12)', $link($status(12, choice: new TargetChoice()))['label']);
+        $this->assertSame('Decide (12)', $link($status(12, choice: null))['label']);
     }
 
     public function testAreaMenuHoldsTheOtherActionsOnce(): void
