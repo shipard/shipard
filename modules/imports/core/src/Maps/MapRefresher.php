@@ -388,6 +388,12 @@ final class MapRefresher
         $prefixes = $policy->proposes() && $area !== null
             ? self::prefixes($this->targets, $area, $this->areas->mode($area->id), $definition->targetTable, $kind, $this->runtime(...))
             : PrefixProposals::none();
+        // Hodnoty doplněné ručně u odkazujících záznamů (#225 D15) — jen kde
+        // prázdný odkaz přestal platit; jedno načtení na mapu.
+        $filledIn = $policy->proposes() && $area !== null
+            && FilledInProposals::referringAreas($this->plan, $this->areas->mode(...), $area->id) !== []
+            ? FilledInProposals::load($this->db, $this->targets, $this->plan, $this->areas->mode(...), $map, $kind, $this->runtime())
+            : FilledInProposals::none();
         // O položkách oblasti rozhoduje první převáděný rok (etapa 3b):
         // obnova rozhodnutí zapisuje místo návrhu; zamčené oblasti je nechá.
         $derived = $area !== null && $area->decisions === PlanArea::DECISIONS_FIRST_YEAR;
@@ -451,7 +457,7 @@ final class MapRefresher
                 $values += $decide !== null ? $decide($value->key) : ($entry === null ? Proposal::unmapped()->columns() : []);
             } elseif ($entry === null || !ProposalRules::isDecided($entry) || ProposalRules::isStaleSameCode($entry, isset($stale[(int) $entry['id']]))) {
                 // Návrh maže i stopy schválení (`approved_by`, `approved_at`).
-                $values += $this->proposal($kind, $definition, $policy, $value, $values['create_values'] !== null, $proposeCreate, $prefixes)->columns();
+                $values += $this->proposal($kind, $definition, $policy, $value, $values['create_values'] !== null, $proposeCreate, $prefixes, $filledIn)->columns();
                 if ($entry !== null && isset($stale[(int) $entry['id']])) {
                     $reverted++;
                 }
@@ -641,6 +647,7 @@ final class MapRefresher
         bool $hasCreateValues,
         bool $proposeCreate,
         PrefixProposals $prefixes,
+        FilledInProposals $filledIn,
     ): Proposal
     {
         $used = $value->stats->usedInPeriod();
@@ -661,6 +668,7 @@ final class MapRefresher
             $definition->proposeUnused,
             // Předpona až po „stejný kód“: přesná shoda má přednost.
             $exists ? null : $prefixes->targetFor($candidate, $value->key),
+            $filledIn->targetFor($value->key),
         );
     }
 

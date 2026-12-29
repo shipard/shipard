@@ -9,6 +9,8 @@
     "unused":   { "name": "Unused in the period", "name:cs": "Nepoužito v období", "name:en": "Unused in the period" },
     "create":   { "name": "Missing in the target", "name:cs": "V cíli chybí",      "name:en": "Missing in the target" },
     "samePrefix": { "name": "Only account under the synthetic account", "name:cs": "Jediný účet pod syntetikou", "name:en": "Only account under the synthetic account" },
+    // Hodnota doplněná ručně u odkazujících záznamů (`Maps\FilledInProposals`, #225 D15) — heuristika obnovy map.
+    "filledIn": { "name": "Filled in at the items", "name:cs": "Doplněno u položek", "name:en": "Filled in at the items" },
     "ai":       { "name": "AI",                 "name:cs": "AI",                  "name:en": "AI" },
     "user":     { "name": "User",               "name:cs": "Uživatel",            "name:en": "User" },
     "firstYear": { "name": "First converted year", "name:cs": "První převáděný rok", "name:en": "First converted year" }

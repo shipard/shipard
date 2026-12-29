@@ -437,6 +437,16 @@ final class EntryDecisions
             is_array($entry['create_values'] ?? null) && $entry['create_values'] !== [],
             $proposeUnused,
             $prefixTarget,
+            // Hodnota doplněná u odkazujících záznamů (#225 D15) — totéž pravidlo jako obnova map.
+            !$policy->proposes() || $area === null || $exists ? null : FilledInProposals::load(
+                $this->db,
+                $this->targets,
+                $this->plan,
+                (new AreaStore($this->db))->mode(...),
+                $map,
+                (string) $this->store->sourceKindOf((int) $map['id']),
+                $this->config,
+            )->targetFor((string) ($entry['source_key'] ?? '')),
         );
         // Vstupy založení i klíč od člověka patřily ke zrušenému rozhodnutí (D127, #225 D12).
         $this->store->updateEntry((int) $entry['id'], $proposal->columns() + [CreateInputs::COLUMN => null, MapStore::CREATE_KEY => null]);

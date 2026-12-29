@@ -51,8 +51,9 @@ final class ProposalRules
 
     /**
      * Návrh pro položku bez rozhodnutí, v pořadí U6: nepoužito v období →
-     * stejný kód v cíli → jediný záznam pod předponou klíče (#225 D5) →
-     * založit v cíli → nezmapováno. U nepřeváděné mapy
+     * stejný kód v cíli → hodnota doplněná u odkazujících záznamů (#225
+     * D15) → jediný záznam pod předponou klíče (#225 D5) → založit v cíli →
+     * nezmapováno. U nepřeváděné mapy
      * se nenavrhuje nic — statistika zůstává podkladem pro rozhodnutí.
      * Mapa bez návrhu „nepoužito“ ({@see \Shipard\Module\Imports\Core\Connector\MapDefinition::$proposeUnused})
      * první krok přeskočí.
@@ -65,6 +66,10 @@ final class ProposalRules
      * @param string|null $prefixTarget klíč jediného živého záznamu cíle pod
      *        předponou kandidáta ({@see PrefixProposals::targetFor()});
      *        `null` = mapa pravidlo nemá, nebo takový záznam není
+     * @param string|null $filledInTarget klíč záznamu cíle, který mají
+     *        vyplněný odkazující záznamy položky
+     *        ({@see FilledInProposals::targetFor()}); `null` = nemají ho,
+     *        nebo se liší
      */
     public static function propose(
         MapPolicy $policy,
@@ -75,6 +80,7 @@ final class ProposalRules
         bool $hasCreateValues,
         bool $proposeUnused = true,
         ?string $prefixTarget = null,
+        ?string $filledInTarget = null,
     ): Proposal {
         if (!$policy->proposes()) {
             return Proposal::unmapped();
@@ -84,6 +90,10 @@ final class ProposalRules
         }
         if ($candidate !== null && $candidate !== '' && $candidateExists) {
             return new Proposal(EntryState::Proposed, EntryAction::Map, '@' . $candidate, EntryProposer::SameCode);
+        }
+        // Co člověk doplnil ručně, má přednost před odhadem z předpony.
+        if ($filledInTarget !== null && $filledInTarget !== '') {
+            return new Proposal(EntryState::Proposed, EntryAction::Map, '@' . $filledInTarget, EntryProposer::FilledIn);
         }
         if ($prefixTarget !== null && $prefixTarget !== '') {
             return new Proposal(EntryState::Proposed, EntryAction::Map, '@' . $prefixTarget, EntryProposer::SamePrefix);

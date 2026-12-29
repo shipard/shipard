@@ -7,6 +7,7 @@ namespace Shipard\Module\Imports\Core\Ui;
 use Shipard\Core\Database\SearchCondition;
 use Shipard\Core\Viewer\Detail\DetailHeader;
 use Shipard\Core\Viewer\ViewerFilter;
+use Shipard\Module\Imports\Core\Maps\FilledInProposals;
 use Shipard\Module\Imports\Core\Maps\KeyConflicts;
 use Shipard\Module\Imports\Core\Areas\AreaDiffItem;
 use Shipard\Module\Imports\Core\Actions\ChooseTargetAction;
@@ -61,6 +62,8 @@ class MapEntriesViewer extends ImportsViewerBase
     /** @var array<string, AreaMode>|null způsoby oblastí */
     private ?array $areaModes = null;
     private ?KeyConflicts $keyConflicts = null;
+    /** @var array<int, FilledInProposals> id mapy → hodnoty doplněné u odkazujících záznamů */
+    private array $filledIn = [];
 
     private const string SELECT = 'SELECT e.*, m.`map_id`, m.`target_table`, m.`area`, m.`source` AS `source_id`,'
         . ' s.`code` AS `source_code`, s.`source_kind`, u.`full_name` AS `approver_name`, u.`login` AS `approver_login`'
@@ -972,7 +975,7 @@ class MapEntriesViewer extends ImportsViewerBase
     private function reason(array $row, SourceStats $stats): string
     {
         if ((string) ($row['state'] ?? '') === EntryState::Unmapped->value) {
-            $choice = $this->prefixChoiceReason($row);
+            $choice = $this->filledInDiffersReason($row) ?? $this->prefixChoiceReason($row);
             if ($choice !== null) {
                 return $choice;
             }
@@ -983,6 +986,7 @@ class MapEntriesViewer extends ImportsViewerBase
                 : $this->text('reason.neverUsed', 'Never used in the source'),
             EntryProposer::SameCode => $this->text('reason.sameCode', 'Same code in the target'),
             EntryProposer::SamePrefix => $this->samePrefixReason($row),
+            EntryProposer::FilledIn => $this->text('reason.filledIn', 'Filled in at the items that refer to it'),
             EntryProposer::Create => $this->text('reason.create', 'Missing in the target — to be created from the source'),
             default => trim((string) ($row['reason'] ?? '')),
         };
@@ -1001,6 +1005,39 @@ class MapEntriesViewer extends ImportsViewerBase
         return $length === null || $candidate === ''
             ? $this->text('reason.samePrefixPlain', 'The only account under the same synthetic account')
             : $this->text('reason.samePrefix', 'The only account under {prefix}', ['prefix' => mb_substr($candidate, 0, $length)]);
+    }
+
+    /**
+     * Důvod u položky bez návrhu, jejíž odkazující záznamy mají vyplněné
+     * **různé** hodnoty (#225 D15) — návrh „doplněno u položek“ proto
+     * nevznikl. `null` = mapa pravidlo nemá, ještě platí, nebo se hodnoty
+     * neliší. Počítá viewer jedním načtením na mapu; do `reason` se neukládá.
+     *
+     * @param array<string, mixed> $row
+     */
+    private function filledInDiffersReason(array $row): ?string
+    {
+        if ((int) ($row['present'] ?? 1) !== 1 || trim((string) ($row['area'] ?? '')) === '') {
+            return null;
+        }
+        $mapId = (int) $row['map'];
+        if (!isset($this->filledIn[$mapId])) {
+            $this->areaModes ??= AreaStore::modesOf((new AreaStore($this->db))->rows());
+            $modes = $this->areaModes;
+            $this->filledIn[$mapId] = FilledInProposals::load(
+                $this->db,
+                $this->targets(),
+                $this->plan(),
+                static fn (string $areaId): AreaMode => $modes[$areaId] ?? AreaMode::Undecided,
+                ['id' => $mapId, 'source' => (int) $row['source_id'], 'map_id' => (string) $row['map_id'], 'area' => (string) $row['area'], 'target_table' => (string) $row['target_table']],
+                (string) $row['source_kind'],
+                $this->config,
+            );
+        }
+        $keys = $this->filledIn[$mapId]->keysFor((string) $row['source_key']);
+        return count($keys) < 2
+            ? null
+            : $this->text('reason.filledInDiffers', 'The items have different accounts: {keys}', ['keys' => implode(', ', $keys)]);
     }
 
     /**

@@ -15,6 +15,8 @@ enum EntryProposer: string
     case Create = 'create';
     /** Jediný živý záznam cíle pod předponou klíče ({@see PrefixProposals}, #225 D5). */
     case SamePrefix = 'samePrefix';
+    /** Hodnota doplněná ručně u odkazujících záznamů ({@see FilledInProposals}, #225 D15). */
+    case FilledIn = 'filledIn';
     case Ai = 'ai';
     case User = 'user';
     /** Rozhodnutí odvozené z prvního převáděného roku ({@see FirstYearDecisions}). */
@@ -27,6 +29,6 @@ enum EntryProposer: string
      */
     public function isHeuristic(): bool
     {
-        return in_array($this, [self::SameCode, self::Unused, self::Create, self::SamePrefix], true);
+        return in_array($this, [self::SameCode, self::Unused, self::Create, self::SamePrefix, self::FilledIn], true);
     }
 }

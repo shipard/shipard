@@ -51,6 +51,7 @@ use Shipard\Module\Imports\Core\Areas\Standard\VatGroupsFill;
 use Shipard\Module\Imports\Core\Areas\StepState;
 use Shipard\Module\Imports\Core\Areas\UnresolvedReference;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
+use Shipard\Module\Imports\Core\Maps\FilledInProposals;
 use Shipard\Module\Imports\Core\Maps\EntryDecisions;
 use Shipard\Module\Imports\Core\Maps\MapStore;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
@@ -1207,6 +1208,90 @@ class ItemsAreaTest extends ImportMapsTestCase
             ['I2' => $this->accountId('501'), 'I4' => $this->accountId('518')],
             array_intersect_key($this->itemAccounts(), ['I2' => 1, 'I4' => 1]),
         );
+    }
+
+    /** @return array<string, mixed> buňky řádku položky mapy účtů v seznamu Položky map */
+    private function accountEntryCells(string $synthetic): array
+    {
+        $viewer = $this->viewer(MapEntriesViewer::class, MapStore::ENTRIES);
+        return $viewer->renderGridRow($viewer->gridRecord((int) $this->entries(self::ACC)[$synthetic]['id']) ?? [])['cells'];
+    }
+
+    /**
+     * Účet doplněný ručně u položky je po přidání Dokladů **návrh** pro
+     * starý účet (#225 D15) — rozhodnutí v mapě ho pak nepřepíše naslepo.
+     * Bez Dokladů se nenavrhuje nic (odkaz smí být prázdný), rozhodnutá
+     * položka se nemění a různé účty u položek návrh nedají.
+     */
+    public function testAccountFilledInByHandIsProposedOnceDocumentsAreConverted(): void
+    {
+        $this->prepareItems();
+        $this->withoutDocuments();
+        $this->undecideAccount('518');
+        // Účet se stejným číslem v cíli není — přesná shoda kódu má před doplněnou hodnotou přednost.
+        $this->db->deleteWhere(self::ACCOUNTS, '[number] = %s', $this->account('518'));
+        $this->assertTrue($this->convert()->isClean());
+
+        $manual = $this->prefix . 'M';
+        $this->targetAccount($manual);
+        $manualId = (int) $this->db->fetchSingle('SELECT [id] FROM %n WHERE [number] = %s', self::ACCOUNTS, $manual);
+        // I4 odkazuje na starý účet 518 (bez rozhodnutí), I2 na 501 (rozhodnutý).
+        $this->db->updateWhere(self::ITEMS, ['accounting_account' => $manualId], '[id] IN %in', [(int) $this->items()['I4']['id'], (int) $this->items()['I2']['id']]);
+
+        // Bez Dokladů pravidlo prázdného odkazu platí — obnova nic nenavrhne.
+        $this->refresher()->refresh($this->code);
+        $this->assertNotSame('filledIn', $this->entries(self::ACC)['518']['proposed_by']);
+
+        // Doklady přibyly: starý účet dostane návrh na účet doplněný u položky.
+        (new AreaStore($this->db))->setMode(self::AREA_DOCUMENTS, AreaMode::Undecided, self::USER);
+        $this->refresher()->refresh($this->code);
+        $entry = $this->entries(self::ACC)['518'];
+        $this->assertSame(['proposed', 'map', '@' . $manual, 'filledIn'], [$entry['state'], $entry['action'], $entry['target_ref'], $entry['proposed_by']]);
+        $cells = $this->accountEntryCells('518');
+        $this->assertSame(['Doplněno u položek', 'Doplněno u položek, které na něj odkazují'], [$cells['proposer'], $cells['reason']]);
+        // Rozhodnutá položka (501 → účet testu) se nemění, i když má položka jiný účet.
+        $decided = $this->entries(self::ACC)['501'];
+        $this->assertSame(['approved', '@' . $this->account('501')], [$decided['state'], $decided['target_ref']]);
+
+        // Druhá obnova nic nemění; zrušené rozhodnutí se vrátí k témuž návrhu.
+        $this->refresher()->refresh($this->code);
+        $this->assertSame('filledIn', $this->entries(self::ACC)['518']['proposed_by']);
+        (new AreaStore($this->db))->setLocked(self::ACC, false, self::USER);
+        (new EntryDecisions($this->db, $this->targets(), $this->config, $this->plan(), $this->connectors()))
+            ->reset($this->entries(self::ACC)['518'], $this->map(self::ACC), $this->connectors()->map(TestSystemConnector::KIND, self::ACC));
+        $entry = $this->entries(self::ACC)['518'];
+        $this->assertSame(['proposed', '@' . $manual, 'filledIn'], [$entry['state'], $entry['target_ref'], $entry['proposed_by']]);
+
+        // Schválený návrh je rozhodnutí: Převést účet položky nechá, plán je vyrovnaný.
+        $this->store->updateEntry((int) $entry['id'], ['state' => 'approved']);
+        $this->convert();
+        $this->assertSame($manualId, $this->itemAccounts()['I4']);
+        $this->assertSame([], $this->unresolved());
+
+        // Různé účty u položek téhož starého účtu návrh nedají — řekne to důvod.
+        $this->store->updateEntry((int) $entry['id'], ['state' => 'unmapped', 'action' => null, 'target_ref' => null, 'proposed_by' => null]);
+        $i2 = $this->entries(self::AREA)['I2'];
+        $values = is_string($i2['create_values']) ? json_decode($i2['create_values'], true) : $i2['create_values'];
+        $values['accounting_account'] = ['map' => self::ACC, 'key' => $this->entries(self::ACC)['518']['source_key']];
+        $this->store->updateEntry((int) $i2['id'], ['create_values' => $values]);
+        $this->db->updateWhere(self::ITEMS, ['accounting_account' => $this->accountId('501')], '[id] = %i', (int) $this->items()['I2']['id']);
+        $proposals = FilledInProposals::load(
+            $this->db,
+            $this->targets(),
+            $this->plan(),
+            (new AreaStore($this->db))->mode(...),
+            $this->map(self::ACC),
+            TestSystemConnector::KIND,
+            $this->config,
+        );
+        $key = (string) $this->entries(self::ACC)['518']['source_key'];
+        $this->assertNull($proposals->targetFor($key));
+        $this->assertTrue($proposals->differs($key));
+        $this->assertSame(
+            'U položek jsou různé účty: ' . implode(', ', $proposals->keysFor($key)),
+            $this->accountEntryCells('518')['reason'],
+        );
+        $this->assertEqualsCanonicalizing([$manual, $this->account('501')], $proposals->keysFor($key));
     }
 
     // ── Doplnit účty položek (#225 D9) ─────────────────────────────────────

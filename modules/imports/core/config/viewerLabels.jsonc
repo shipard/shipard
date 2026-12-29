@@ -167,6 +167,8 @@
     "reason.sameCode": { "name": "Same code in the target", "name:cs": "Stejný kód v cíli", "name:en": "Same code in the target" },
     "reason.samePrefix": { "name": "The only account under {prefix}", "name:cs": "Jediný účet pod {prefix}", "name:en": "The only account under {prefix}" },
     "reason.samePrefixPlain": { "name": "The only account under the same synthetic account", "name:cs": "Jediný účet pod stejnou syntetikou", "name:en": "The only account under the same synthetic account" },
+    "reason.filledIn": { "name": "Filled in at the items that refer to it", "name:cs": "Doplněno u položek, které na něj odkazují", "name:en": "Filled in at the items that refer to it" },
+    "reason.filledInDiffers": { "name": "The items have different accounts: {keys}", "name:cs": "U položek jsou různé účty: {keys}", "name:en": "The items have different accounts: {keys}" },
     "reason.create": { "name": "Missing in the target — to be created from the source", "name:cs": "V cíli neexistuje — založit podle zdroje", "name:en": "Missing in the target — to be created from the source" },
 
     // --- oblasti převodu (AreasViewer, #185 D67) ---

@@ -1026,6 +1026,21 @@
         "name:cs": "Položek s jediným účtem pod svou syntetikou v cíli: {count} ({maps}). Schválí se podle návrhu. Pokračovat?",
         "name:en": "Entries with the only account under their synthetic account in the target: {count} ({maps}). They will be approved as proposed. Continue?"
     },
+    "bulkFilledIn.label": {
+        "name": "Approve “filled in at the items” proposals",
+        "name:cs": "Schválit návrhy „doplněno u položek“",
+        "name:en": "Approve “filled in at the items” proposals"
+    },
+    "bulkFilledIn.confirm": {
+        "name": "Entries with the target filled in at the items that refer to them: {count}. They will be approved as proposed. Continue?",
+        "name:cs": "Položek s cílem doplněným u položek, které na ně odkazují: {count}. Schválí se podle návrhu. Pokračovat?",
+        "name:en": "Entries with the target filled in at the items that refer to them: {count}. They will be approved as proposed. Continue?"
+    },
+    "bulkAllFilledIn.confirm": {
+        "name": "Entries with the target filled in at the items that refer to them: {count} ({maps}). They will be approved as proposed. Continue?",
+        "name:cs": "Položek s cílem doplněným u položek, které na ně odkazují: {count} ({maps}). Schválí se podle návrhu. Pokračovat?",
+        "name:en": "Entries with the target filled in at the items that refer to them: {count} ({maps}). They will be approved as proposed. Continue?"
+    },
     "bulkAllUnused.confirm": {
         "name": "Entries unused in the converted period: {count} ({maps}). They will be approved as not converted. Continue?",
         "name:cs": "Položek nepoužitých v převáděném období: {count} ({maps}). Schválí se jako „nepřevádět“. Pokračovat?",
