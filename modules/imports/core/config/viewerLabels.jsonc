@@ -79,6 +79,7 @@
 
     // Zamčená oblast s novými hodnotami snímku — detail oblasti (AreasViewer).
     "notice.newValues": { "name": "The snapshot brought new values to the area {area}, which is marked as done ({count}) — unlock the area and decide them.", "name:cs": "Snímek přinesl do oblasti {area}, která je označená jako hotová, nové hodnoty ({count}) — odemkni oblast a rozhodni je.", "name:en": "The snapshot brought new values to the area {area}, which is marked as done ({count}) — unlock the area and decide them." },
+    "notice.scopeValues": { "name": "The scope of the conversion grew ({added}), so the area {area}, which is marked as done, has values to decide ({count}) — unlock the area and decide them.", "name:cs": "Rozsah převodu se rozšířil ({added}), proto má oblast {area}, která je označená jako hotová, hodnoty k rozhodnutí ({count}) — odemkni oblast a rozhodni je.", "name:en": "The scope of the conversion grew ({added}), so the area {area}, which is marked as done, has values to decide ({count}) — unlock the area and decide them." },
 
     // Skupiny plánu převodu v detailu oblasti (AreasViewer::groupLabel()).
     "steps.toDecide": { "name": "To decide", "name:cs": "K rozhodnutí", "name:en": "To decide" },

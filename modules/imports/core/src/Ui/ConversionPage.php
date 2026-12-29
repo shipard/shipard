@@ -31,6 +31,7 @@ use Shipard\Module\Imports\Core\Jobs\JobLog;
 use Shipard\Module\Imports\Core\Overview\AreaAdvice;
 use Shipard\Module\Imports\Core\Overview\ConversionStatus;
 use Shipard\Module\Imports\Core\Overview\NextStep;
+use Shipard\Module\Imports\Core\Overview\ScopeAdded;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Raw\SourceState;
 use Shipard\Module\Imports\Core\Status\ConversionStatusProvider;
@@ -194,7 +195,7 @@ class ConversionPage implements ContentPage
                     (string) $source['source_kind'],
                     (int) $withoutAccount,
                 ),
-                ...$this->planNotices($plan, $next, $texts),
+                ...$this->planNotices($plan, $next, $texts, $source, $telling),
             ],
             cards: $stepCards,
             refreshSeconds: $status->runningJob !== null ? self::REFRESH_SECONDS : null,
@@ -534,12 +535,14 @@ class ConversionPage implements ContentPage
     /**
      * Hlášky za Dalším krokem: hotové oblasti, jejichž cíl neodpovídá
      * rozhodnutím (po přestavbě, D72), oblasti s daty z jiného způsobu
-     * (D89) a nové hodnoty v hotových oblastech. Co už říká Další krok, se
-     * neopakuje.
+     * (D89) a nové hodnoty v hotových oblastech — ty po změně výběru
+     * jednou hláškou s pravým důvodem ({@see ScopeAdded}, #225 D14). Co už
+     * říká Další krok, se neopakuje.
      *
+     * @param array<string, mixed> $source řádek zdroje převodu
      * @return list<array<string, mixed>>
      */
-    private function planNotices(PlanStatus $plan, NextStep $next, FeedTexts $texts): array
+    private function planNotices(PlanStatus $plan, NextStep $next, FeedTexts $texts, array $source, AreaTelling $telling): array
     {
         $names = static fn (array $areas): string => implode(', ', array_map(static fn (AreaStatus $area): string => $area->area->name, $areas));
         $notices = [];
@@ -563,6 +566,13 @@ class ConversionPage implements ContentPage
                 ['areas' => $names($mismatch)],
             )];
         }
+        // Hotové oblasti otevřela změna výběru (#225 D14): jedna hláška s pravým
+        // důvodem místo hlášek o snímku — dokud něco přibylého není hotové.
+        $added = ScopeAdded::of($source, $plan);
+        if ($added !== null) {
+            $notices[] = ['type' => 'notice', 'tone' => 'info', 'text' => self::scopeAddedText($added, $texts, $telling)];
+            return $notices;
+        }
         foreach ($plan->areas() as $area) {
             if ($area->hasNewValues()) {
                 $notices[] = ['type' => 'notice', 'tone' => 'warning', 'text' => $texts->t(
@@ -573,6 +583,32 @@ class ConversionPage implements ContentPage
             }
         }
         return $notices;
+    }
+
+    /**
+     * Věty hlášky po změně výběru: co přibylo, co převedené zůstává a co
+     * je u hotových oblastí potřeba dorozhodnout — část bez obsahu chybí.
+     */
+    private static function scopeAddedText(ScopeAdded $added, FeedTexts $texts, AreaTelling $telling): string
+    {
+        $parts = [$texts->t('notice.scopeAdded.added', 'Added: {areas}.', ['areas' => implode(', ', ScopeAdded::names($added->added))])];
+        if ($added->kept !== []) {
+            // Uprostřed věty malým písmenem a se spojkou: „osoby a položky“.
+            $names = array_map(mb_lcfirst(...), ScopeAdded::names($added->kept));
+            $last = array_pop($names);
+            $parts[] = $texts->t('notice.scopeAdded.kept', 'The converted {areas} stay.', ['areas' => $names === [] ? $last : $texts->t(
+                'notice.scopeAdded.and',
+                '{head} and {last}',
+                ['head' => implode(', ', $names), 'last' => $last],
+            )]);
+        }
+        if ($added->toDecide !== []) {
+            $parts[] = $texts->t('notice.scopeAdded.toDecide', 'Areas marked as done need more decisions: {areas}.', ['areas' => implode(', ', array_map(
+                static fn (AreaStatus $area): string => $area->area->name . ' (' . $telling->count($area->toDecide()) . ')',
+                $added->toDecide,
+            ))]);
+        }
+        return implode(' ', $parts);
     }
 
     /**

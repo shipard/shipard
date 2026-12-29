@@ -186,7 +186,7 @@ class MapEntryDocument extends MapsDocument
         if ($area === null || ($area->references === [] && $area->treeColumn === null)) {
             return;
         }
-        (new NeededEntries($db, $plan))->recompute((int) $map['source']);
+        (new NeededEntries($db, $plan, ImportConnectors::fromConfig($this->config)))->recompute((int) $map['source']);
     }
 
     /** Smí položka mapy dostat schválené „založit“ ({@see MapStore::allowsCreate()})? */

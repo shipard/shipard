@@ -22,6 +22,7 @@ use Shipard\Module\Imports\Core\Actions\ApproveEntryAction;
 use Shipard\Module\Imports\Core\Actions\AreaModeAction;
 use Shipard\Module\Imports\Core\Actions\ConvertAreaAction;
 use Shipard\Module\Imports\Core\Actions\LockAreaAction;
+use Shipard\Module\Imports\Core\Areas\Scope\SourceScope;
 use Shipard\Module\Imports\Core\Actions\ResetAreaAction;
 use Shipard\Module\Imports\Core\Actions\ResetEntryAction;
 use Shipard\Module\Imports\Core\Actions\SkipEntryAction;
@@ -280,8 +281,13 @@ class AreaLocksTest extends ImportMapsTestCase
 
         // Krok účetního rozvrhu čeká na úvodní nastavení.
         $this->assertFalse($this->offered(LockAreaAction::class, $areas, self::ACC));
+        // Oblast přibylá změnou rozsahu (#225 D14) z přibylých vypadne, jakmile je hotová.
+        $sourceId = (int) $this->sourceRow($this->code)['id'];
+        $this->registry->setScopeAdded($sourceId, [self::FY, self::AREA_DOCUMENTS]);
         $this->assertSame('Oblast Fiskální roky je hotová.', $this->perform(LockAreaAction::class, $areas, self::FY)->message);
         $this->assertSame([1, self::USER], [(int) $this->area(self::FY)['locked'], (int) $this->area(self::FY)['locked_by']]);
+        $this->assertSame([self::AREA_DOCUMENTS], SourceScope::ofSource($this->db->fetchRow('SELECT * FROM %n WHERE [id] = %i', RawRegistry::SOURCES, $sourceId))->added);
+        $this->registry->setScopeAdded($sourceId, []);
         $this->assertSame(['setup' => 'done', 'chart' => 'undecided', 'codebooks' => 'locked', 'persons' => 'done', 'items' => 'locked', 'places' => 'done', 'docsPrep' => 'locked', 'documents' => 'locked'], $this->stepStates());
         // Zamčená oblast způsob nemění.
         $this->assertFalse($this->offered(AreaModeAction::class, $areas, self::FY));

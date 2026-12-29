@@ -238,7 +238,7 @@ final class AreaModes
             // Způsob oblasti mění, co se převádí — a tím které položky map
             // převod potřebuje (#225 D4). Obnova mapy je už přepočítala.
             if ($refreshed === [] && $refreshMaps) {
-                (new NeededEntries($this->db, $this->plan))->recomputeAll();
+                (new NeededEntries($this->db, $this->plan, $this->connectors))->recomputeAll();
             }
             return new AreaModeChange($areaId, AreaStore::modeOf($row), $mode, $refreshed);
         });

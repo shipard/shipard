@@ -11,6 +11,7 @@ use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Areas\PlanArea;
 use Shipard\Module\Imports\Core\Areas\Scope\SourceScope;
 use Shipard\Module\Imports\Core\Areas\ValueReferences;
+use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 
 /**
@@ -29,9 +30,15 @@ use Shipard\Module\Imports\Core\Raw\RawRegistry;
  * - mapa oblasti, která je volba, doplněk nebo je v rozsahu vždy, a mapa
  *   s odvozenými rozhodnutími → 2,
  * - mapa **podkladu**, na jehož oblast odkazuje převáděná oblast záznamů
- *   → 2: odkazy záznamů dopředu neznáme,
+ *   (#225 D14): odkazy záznamů dopředu neznáme, ale známe statistiku
+ *   použití — 2 dostane položka **použitá v období** (`used_in_period`),
+ *   ostatní se řídí odkazy jako níže. Platí jen pro mapu, která statistiku
+ *   použití má (`MapDefinition::$proposeUnused`); mapa bez ní je celá 2,
  * - jinak podle odkazů v uložených hodnotách položek map převáděných
  *   oblastí ({@see givesReferences()}): nejvyšší potřeba ze všech odkazů.
+ *
+ * Záznam, který na nepoužitou hodnotu přesto odkáže, zůstává nálezem
+ * oblasti záznamů — hodnotu jde v mapě rozhodnout kdykoli.
  *
  * Odkaz vždy míří do dřívější oblasti plánu (nebo do vlastní mapy oblasti
  * se stromem), takže stačí jeden průchod od konce plánu. Mapa oblasti,
@@ -64,9 +71,15 @@ final class NeededEntries
     /** @var array<string, list<string>> oblast → oblasti, do kterých smí její odkaz teď zůstat prázdný (na jeden přepočet) */
     private array $soft = [];
 
+    /**
+     * @param ImportConnectors $connectors definice map — která mapa má
+     *        statistiku použití. Povinné: dvě cesty přepočtu s různou
+     *        znalostí konektorů by si potřebu přepisovaly.
+     */
     public function __construct(
         private readonly DataSourceConnection $db,
         private readonly ConversionPlan $plan,
+        private readonly ImportConnectors $connectors,
     ) {
         $this->maps = new MapStore($db);
         $this->areas = new AreaStore($db);
@@ -140,17 +153,29 @@ final class NeededEntries
         $areaOfMap = [];
         $forced = [];
         $computed = [];
+        // Oblasti, kde je základem potřeby použití v období (D14).
+        $byUsage = [];
+        $kind = (string) ($source['source_kind'] ?? '');
         foreach ($maps as $map) {
             $area = $this->plan->area((string) ($map['area'] ?? ''));
-            if ($area === null || !$area->scope->isUnderlay() || $area->hasDerivedDecisions() || $this->recordsNeed($area->id, $mode)) {
+            if ($area === null) {
                 // Mapa mimo plán zdroje dat se neposuzuje — zůstává potřebná.
                 $forced[] = (int) $map['id'];
-            } else {
-                $computed[$area->id] = true;
+                continue;
             }
-            if ($area !== null) {
-                $byArea[$area->id][] = $map;
-                $areaOfMap[(string) $map['map_id']] = $area->id;
+            $byArea[$area->id][] = $map;
+            $areaOfMap[(string) $map['map_id']] = $area->id;
+        }
+        foreach ($byArea as $areaId => $areaMaps) {
+            $area = $this->plan->area((string) $areaId);
+            $records = $this->recordsNeed($area->id, $mode);
+            if (!$area->scope->isUnderlay() || $area->hasDerivedDecisions() || ($records && !$this->hasUsage($kind, $areaMaps))) {
+                array_push($forced, ...array_map(static fn (array $map): int => (int) $map['id'], $areaMaps));
+                continue;
+            }
+            $computed[$area->id] = true;
+            if ($records) {
+                $byUsage[$area->id] = true;
             }
         }
         $changed = $this->force($forced);
@@ -177,9 +202,15 @@ final class NeededEntries
             }
             foreach ($byArea[$area->id] ?? [] as $map) {
                 $rows = $this->entries((int) $map['id'], $gives);
+                $usage = isset($byUsage[$area->id]);
                 $need = [];
                 foreach ($rows as $key => $row) {
-                    $need[$key] = $isComputed ? ($wanted[$area->id][$key] ?? self::NONE) : self::NEEDED;
+                    $need[$key] = match (true) {
+                        !$isComputed => self::NEEDED,
+                        // Záznamy oblasti záznamů berou hodnoty použité v období.
+                        $usage && (int) $row['used_in_period'] === 1 => self::NEEDED,
+                        default => $wanted[$area->id][$key] ?? self::NONE,
+                    };
                 }
                 if ($gives) {
                     // Fronta: položka se čte znovu, když jí potřebu zvedl odkaz z vlastní mapy (strom).
@@ -256,7 +287,8 @@ final class NeededEntries
 
     /**
      * Odkazuje na oblast převáděná oblast záznamů? Co její záznamy
-     * potřebují, se dopředu neví — celý podklad je potřebný.
+     * potřebují, se dopředu neví — potřebné jsou hodnoty použité v období,
+     * u mapy bez statistiky použití celý podklad ({@see hasUsage()}).
      *
      * @param \Closure(string): AreaMode $mode
      */
@@ -268,6 +300,22 @@ final class NeededEntries
             }
         }
         return false;
+    }
+
+    /**
+     * Mají všechny mapy oblasti statistiku použití? Mapa, jejíž definici
+     * konektor nedává (vypnutý konektor), ji nemá — zůstává celá potřebná.
+     *
+     * @param list<array<string, mixed>> $maps řádky map jedné oblasti
+     */
+    private function hasUsage(string $sourceKind, array $maps): bool
+    {
+        foreach ($maps as $map) {
+            if ($this->connectors->map($sourceKind, (string) $map['map_id'])?->proposeUnused !== true) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -310,7 +358,7 @@ final class NeededEntries
     {
         $entries = [];
         foreach ($this->db->fetchAll(
-            'SELECT [id], [source_key], [' . self::COLUMN . '], [' . self::COUNT_COLUMN . ']'
+            'SELECT [id], [source_key], [used_in_period], [' . self::COLUMN . '], [' . self::COUNT_COLUMN . ']'
             . ($withValues ? ', [present], [action], [create_values], [create_children]' : '')
             . ' FROM [' . MapStore::ENTRIES . '] WHERE [map] = %i ORDER BY [id]',
             $mapId,

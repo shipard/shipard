@@ -22,6 +22,7 @@ use Shipard\Module\Imports\Core\Areas\SettingsRead;
 use Shipard\Module\Imports\Core\Areas\StepState;
 use Shipard\Module\Imports\Core\Areas\StepStatus;
 use Shipard\Module\Imports\Core\Maps\EntryDecisions;
+use Shipard\Module\Imports\Core\Overview\ScopeAdded;
 
 /**
  * Oblasti převodu (#185 D67, task U9) — viewer nad `imports_core_areas`:
@@ -411,11 +412,21 @@ class AreasViewer extends ImportsViewerBase
             )];
         }
         if ($status->hasNewValues()) {
-            $notices[] = ['type' => 'notice', 'tone' => 'warning', 'text' => $this->text(
-                'notice.newValues',
-                'The snapshot brought new values to the area {area}, which is marked as done ({count}) — unlock the area and decide them.',
-                ['area' => $status->area->name, 'count' => $this->count($status->toDecide())],
-            )];
+            // Po změně výběru říká pravý důvod (#225 D14), jinak platí text o snímku.
+            $source = $this->openSource();
+            $plan = $this->planStatusOfOpenSource();
+            $added = $source === null || $plan === null ? null : ScopeAdded::of($source, $plan);
+            $notices[] = $added === null
+                ? ['type' => 'notice', 'tone' => 'warning', 'text' => $this->text(
+                    'notice.newValues',
+                    'The snapshot brought new values to the area {area}, which is marked as done ({count}) — unlock the area and decide them.',
+                    ['area' => $status->area->name, 'count' => $this->count($status->toDecide())],
+                )]
+                : ['type' => 'notice', 'tone' => 'info', 'text' => $this->text(
+                    'notice.scopeValues',
+                    'The scope of the conversion grew ({added}), so the area {area}, which is marked as done, has values to decide ({count}) — unlock the area and decide them.',
+                    ['added' => implode(', ', ScopeAdded::names($added->added)), 'area' => $status->area->name, 'count' => $this->count($status->toDecide())],
+                )];
         }
         if ($status->state === AreaState::LockedToConvert) {
             $conflicts = $status->diff?->count(AreaDiffGroup::Conflict) ?? 0;

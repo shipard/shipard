@@ -372,6 +372,57 @@ class ImportOverviewTest extends ImportMapsTestCase
         $this->assertContains($text, array_column($this->blocks($this->tab($area, 'overview'), 'notice'), 'text'));
     }
 
+    /**
+     * Hotovou oblast otevřela změna výběru (#225 D14): dokud není hotové, co
+     * přibylo, říká stránka pravý důvod jednou hláškou — ne „snímek přinesl“.
+     */
+    public function testValuesToDecideAfterAScopeChangeAreNotBlamedOnTheSnapshot(): void
+    {
+        $this->loadSnapshot();
+        $this->chooseYear('2023', '2023-01-01');
+        $this->refresher()->refresh($this->code);
+        $this->ensureAreas();
+        $this->setMode(self::FY, AreaMode::Manual);
+        $this->lockArea(self::FY);
+        $this->setMode(self::AC, AreaMode::Source);
+        $this->updateEntries(self::AC, ['state' => 'approved', 'action' => 'skip', 'proposed_by' => 'user']);
+        $this->lockArea(self::AC);
+        $this->store->updateEntry((int) $this->entries(self::AC)['501']['id'], ['state' => 'proposed', 'action' => 'create', 'proposed_by' => 'create']);
+        $snapshot = 'Snímek přinesl do oblasti Účty, která je označená jako hotová, nové hodnoty (1) — odemkni oblast a rozhodni je.';
+        $sourceId = (int) $this->sourceRow($this->code)['id'];
+        $notices = fn (): array => array_column(array_slice($this->buildPage()['notices'], 1), 'tone', 'text');
+        $detail = fn (): array => array_column($this->blocks($this->tab($this->areasViewer()->renderDetail((int) $this->area(self::AC)['id']), 'overview'), 'notice'), 'text');
+
+        // Přibyly Doklady a s nimi fiskální roky (podklad, už hotový): jmenují se jen volby a doplňky.
+        $this->registry->setScopeAdded($sourceId, ['documents', self::FY]);
+        $added = 'Přibyly: Doklady. U hotových oblastí je potřeba dorozhodnout: Účty (1).';
+        $this->assertSame('info', $notices()[$added] ?? null);
+        $this->assertArrayNotHasKey($snapshot, $notices());
+        $this->assertContains(
+            'Rozsah převodu se rozšířil (Doklady), proto má oblast Účty, která je označená jako hotová, hodnoty k rozhodnutí (1) — odemkni oblast a rozhodni je.',
+            $detail(),
+        );
+        $this->assertNotContains($snapshot, $detail());
+
+        // Co bylo převedené před změnou, zůstává — stránka to řekne.
+        $this->db->updateWhere(AreaStore::TABLE, ['mode' => 'source', 'converted_at' => new \DateTimeImmutable('2026-01-01 10:00:00')], '[area] IN %in', ['persons', 'items']);
+        // (Sdílený zdroj dat může mít Osoby a Položky hotové — pak se k dorozhodnutí řadí za Účty.)
+        $this->assertStringStartsWith(
+            'Přibyly: Doklady. Převedené osoby a položky zůstávají. U hotových oblastí je potřeba dorozhodnout: Účty (1)',
+            (string) array_key_first($notices()),
+        );
+        $this->assertCount(1, $notices());
+
+        // Hotová oblast ze seznamu vypadne; zbyde-li jen hotový podklad, platí zase text o snímku.
+        $this->registry->dropScopeAdded('documents');
+        $this->assertSame('warning', $notices()[$snapshot] ?? null);
+        $this->assertContains($snapshot, $detail());
+        // Nový snímek bez změny výběru má dál svůj text.
+        $this->registry->setScopeAdded($sourceId, []);
+        $this->assertNull($this->sourceRow($this->code)['scope_added'] ?? null);
+        $this->assertArrayHasKey($snapshot, $notices());
+    }
+
     public function testDoneAreasToConvertAreAdvised(): void
     {
         // Po Přestavět z rozhodnutí: rozhodnutí oblastí zůstala zamčená, cíl je prázdný (#185 D72).

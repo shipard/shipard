@@ -20,6 +20,7 @@ use Shipard\Module\Imports\Core\Areas\Scope\ScopeChange;
 use Shipard\Module\Imports\Core\Areas\Scope\ScopeInput;
 use Shipard\Module\Imports\Core\Areas\Scope\ScopeRefused;
 use Shipard\Module\Imports\Core\Areas\Scope\ScopeSetup;
+use Shipard\Module\Imports\Core\Areas\Scope\SourceScope;
 use Shipard\Module\Imports\Core\Command\ImportScopeCommand;
 use Shipard\Module\Imports\Core\Maps\EntryDecisions;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
@@ -292,6 +293,9 @@ class ScopeSetupTest extends ImportMapsTestCase
             $this->assertSame(ScopeRefused::USAGE_TOO_LATE, $e->reason);
         }
         $this->assertSame([[self::P, self::I], null, null, '2023-01-01'], $this->stored());
+        // První výběr nic „nepřidal“ (#225 D14).
+        $added = fn (): array => SourceScope::ofSource($this->source())->added;
+        $this->assertNull($this->source()['scope_added']);
 
         $change = $this->scopeSetup()->apply($this->source(), new ScopeInput([self::P, self::I, self::D], documentsYear: '2023', usageYear: '2022'), self::USER);
         $this->assertSame([[self::P, self::I, self::D], '2023', '2023-01-01', '2022-01-01'], $this->stored());
@@ -311,6 +315,9 @@ class ScopeSetupTest extends ImportMapsTestCase
         );
         $this->assertSame([], $change->unlocked);
         $this->assertTrue($this->locked(self::P));
+        // Co změna výběru přidala, si zdroj pamatuje — stránka podle toho říká pravý důvod.
+        $this->assertSame($change->added, $added());
+        $this->assertNotContains(self::P, $added());
         // S Doklady je účet položky povinný jako dřív.
         $needs = array_map(static fn (array $entry): int => (int) $entry['need'], $this->entries(self::ACC));
         $this->assertSame(['501' => 2, '518' => 2], array_intersect_key($needs, ['501' => 1, '518' => 1]));
@@ -319,6 +326,10 @@ class ScopeSetupTest extends ImportMapsTestCase
         $withExtra = $this->scopeSetup()->apply($this->source(), new ScopeInput([self::P, self::I, self::D, self::CC]), self::USER);
         $this->assertSame([self::CC], $withExtra->added);
         $this->assertSame('source', $this->modes()[self::CC]);
+        // Další změna dřívější přibylé nezahodí; hotová oblast ze seznamu vypadne.
+        $this->assertSame([...$change->added, self::CC], $added());
+        $this->registry->dropScopeAdded(self::FY);
+        $this->assertSame(array_values(array_diff([...$change->added, self::CC], [self::FY])), $added());
         try {
             $this->scopeSetup()->plan($this->source(), new ScopeInput([self::P, self::CC]));
             $this->fail('Doplněk bez volby');
@@ -333,6 +344,10 @@ class ScopeSetupTest extends ImportMapsTestCase
             $this->assertContains($area, $back->removed, $area);
         }
         $this->assertSame([], $back->mismatched);
+        // Co z rozsahu zase vypadlo, přibylé není.
+        $this->assertSame([], array_intersect($added(), $back->removed));
+        $this->assertSame([], $added());
+        $this->assertNull($this->source()['scope_added']);
     }
 
     public function testRemovedAreaWithConvertedDataWaitsForTheRebuild(): void

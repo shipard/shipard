@@ -31,11 +31,14 @@ final readonly class SourceScope
      * @param list<string>|null $choices vybrané volby a doplňky; `null` = rozsah nikdo nevybral
      * @param string|null $convertFrom začátek prvního převáděného roku `YYYY-MM-DD`
      * @param string|null $usageFrom začátek používaného období `YYYY-MM-DD`; čte se jen s vybraným rozsahem
+     * @param list<string> $added oblasti, které přibyly poslední změnou
+     *        rozsahu a ještě nejsou hotové (`scope_added`, #225 D14)
      */
     private function __construct(
         public ?array $choices,
         public ?string $convertFrom,
         public ?string $usageFrom,
+        public array $added = [],
     ) {
     }
 
@@ -46,6 +49,7 @@ final readonly class SourceScope
             self::decode($source['scope'] ?? null),
             self::day($source['convert_from'] ?? null),
             self::day($source['usage_from'] ?? null),
+            self::decode($source['scope_added'] ?? null) ?? [],
         );
     }
 

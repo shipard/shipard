@@ -54,7 +54,7 @@ final class EntryDecisions
         // Pravidlu „jen ke čtení“ stačí oblasti plánu podle id.
         $this->plan = $plan ?? ConversionPlan::fromConfig($config);
         $this->connectors = $connectors ?? ImportConnectors::fromConfig($config);
-        $this->needs = new NeededEntries($db, $this->plan);
+        $this->needs = new NeededEntries($db, $this->plan, $this->connectors);
     }
 
     /**

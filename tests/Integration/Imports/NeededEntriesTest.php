@@ -7,11 +7,16 @@ namespace Shipard\Tests\Integration\Imports;
 use Shipard\Module\Imports\Core\Areas\AreaMode;
 use Shipard\Module\Imports\Core\Areas\AreaStore;
 use Shipard\Module\Imports\Core\Areas\ConversionPlan;
+use Shipard\Module\Imports\Core\Connector\ImportConnector;
+use Shipard\Module\Imports\Core\Connector\ImportConnectors;
+use Shipard\Module\Imports\Core\Connector\ImportPeriod;
+use Shipard\Module\Imports\Core\Connector\MapDefinition;
 use Shipard\Module\Imports\Core\Maps\EntryDecisions;
 use Shipard\Module\Imports\Core\Maps\MapStore;
 use Shipard\Module\Imports\Core\Maps\NeededEntries;
 use Shipard\Module\Imports\Core\Maps\PendingEntries;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
+use Shipard\Module\Imports\Core\Raw\RawSnapshotReader;
 use Shipard\Module\Imports\Core\Maps\EntryProposer;
 use Shipard\Module\Test\ImportConnector\TestSystemConnector;
 
@@ -54,7 +59,7 @@ class NeededEntriesTest extends ImportMapsTestCase
 
     private function needs(): NeededEntries
     {
-        return new NeededEntries($this->db, $this->plan());
+        return new NeededEntries($this->db, $this->plan(), $this->connectors());
     }
 
     /**
@@ -209,15 +214,86 @@ class NeededEntriesTest extends ImportMapsTestCase
         $this->assertSame(['501' => 1, '518' => 1], array_intersect_key($this->need(self::ACC), ['501' => 1, '518' => 1]));
     }
 
-    public function testConvertedRecordsNeedTheirWholeUnderlay(): void
+    /**
+     * S převáděnými Doklady se rozhodují jen používané hodnoty (#225 D14):
+     * podklad se statistikou použití dostane `2` u položek použitých
+     * v období, ostatní se řídí odkazy — bez odkazu mají `0`.
+     */
+    public function testConvertedRecordsNeedTheUsedValuesOfTheirUnderlay(): void
     {
         $this->prepare([self::AREA_ITEMS, self::AREA_DOCUMENTS]);
         $this->assertSame([0], array_values(array_unique($this->need(self::BA))));
 
-        // Doklady se převádějí: co jejich záznamy potřebují, se dopředu neví.
+        // Doklady se převádějí: co jejich záznamy potřebují, říká statistika použití.
         (new AreaStore($this->db))->setMode(self::AREA_DOCUMENTS, AreaMode::Source, self::USER);
         $this->assertGreaterThan(0, $this->needs()->recompute($this->sourceId));
-        foreach ([self::ACC, self::KINDS_MAP, self::BA, self::ITEMS_MAP] as $map) {
+        $this->assertSame(['221' => 2, '321' => 2, '395' => 0, '501' => 2, '518' => 2, '799' => 0], $this->need(self::ACC));
+        $this->assertSame(['X' => 2, 'Y' => 2, 'Z' => 0], $this->need(self::BA));
+        // Volba (Položky) a oblast mimo odkazy záznamů se nemění.
+        $this->assertSame([2], array_values(array_unique($this->need(self::ITEMS_MAP))));
+        $this->assertSame(['A' => 2, 'S' => 2, 'X' => 2], $this->need(self::KINDS_MAP));
+        // „Použito v“ se u podkladu záznamů počítá z odkazů položek map, doklady v něm nejsou.
+        $this->assertSame(['321' => 0, '501' => 1, '799' => 0], array_intersect_key($this->usedBy(self::ACC), ['321' => 1, '501' => 1, '799' => 1]));
+
+        // Nepoužitá hodnota, na kterou odkazuje převáděná položka, je potřebná dál.
+        $unused = fn (string $key): int => (int) $this->entries(self::ACC)[$key]['id'];
+        $this->db->updateWhere(MapStore::ENTRIES, ['used_in_period' => 0], '[id] IN %in', [$unused('501'), $unused('321')]);
+        $this->needs()->recompute($this->sourceId);
+        $this->assertSame(['321' => 0, '501' => 2], array_intersect_key($this->need(self::ACC), ['321' => 1, '501' => 1]));
+        // Položka, která se nepřevádí, odkaz nedává.
+        $this->skip(self::ITEMS_MAP, 'I2');
+        $this->assertSame(0, $this->need(self::ACC)['501']);
+        // Druhý přepočet nic nemění.
+        $this->assertSame(0, $this->needs()->recompute($this->sourceId));
+    }
+
+    /**
+     * Mapa bez statistiky použití (`proposeUnused: false`) i mapa, jejíž
+     * definici konektor nedává, zůstává s Doklady celá potřebná.
+     */
+    public function testUnderlayWithoutUsageStatisticsIsNeededWhole(): void
+    {
+        $this->prepare([self::AREA_ITEMS, self::AREA_DOCUMENTS]);
+        (new AreaStore($this->db))->setMode(self::AREA_DOCUMENTS, AreaMode::Source, self::USER);
+
+        $inner = new TestSystemConnector();
+        $withoutStatistics = new class ($inner) implements ImportConnector {
+            public function __construct(private readonly TestSystemConnector $inner)
+            {
+            }
+
+            public function fiscalYears(RawSnapshotReader $raw): array
+            {
+                return $this->inner->fiscalYears($raw);
+            }
+
+            public function maps(): array
+            {
+                return array_map(static fn (MapDefinition $map): MapDefinition => $map->id !== 'accounts' ? $map : new MapDefinition(
+                    id: $map->id,
+                    name: $map->name,
+                    targetTable: $map->targetTable,
+                    canCreate: $map->canCreate,
+                    proposeCreate: $map->proposeCreate,
+                    area: $map->area,
+                    proposeUnused: false,
+                ), $this->inner->maps());
+            }
+
+            public function sourceValues(string $mapId, RawSnapshotReader $raw, ImportPeriod $period): iterable
+            {
+                return $this->inner->sourceValues($mapId, $raw, $period);
+            }
+        };
+        (new NeededEntries($this->db, $this->plan(), new ImportConnectors([TestSystemConnector::KIND => $withoutStatistics])))->recompute($this->sourceId);
+        $this->assertSame([2], array_values(array_unique($this->need(self::ACC))));
+        $this->assertNull($this->usedBy(self::ACC)['799']);
+        // Ostatní mapy statistiku mají.
+        $this->assertSame(['X' => 2, 'Y' => 2, 'Z' => 0], $this->need(self::BA));
+
+        // Bez konektoru se statistika nepředpokládá.
+        (new NeededEntries($this->db, $this->plan(), new ImportConnectors([])))->recompute($this->sourceId);
+        foreach ([self::ACC, self::BA] as $map) {
             $this->assertSame([2], array_values(array_unique($this->need($map))), $map);
         }
     }

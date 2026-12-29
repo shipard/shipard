@@ -155,6 +155,37 @@ final class RawRegistry
     }
 
     /**
+     * Oblasti, které přibyly změnou rozsahu a ještě nejsou hotové (#225
+     * D14); prázdný seznam sloupec vynuluje.
+     *
+     * @param list<string> $areas
+     */
+    public function setScopeAdded(int $sourceId, array $areas): void
+    {
+        $this->db->updateWhere(
+            self::SOURCES,
+            ['scope_added' => $areas === [] ? null : SourceScope::encode($areas), 'updated' => new \DateTimeImmutable()],
+            '[id] = %i',
+            $sourceId,
+        );
+    }
+
+    /**
+     * Oblast je hotová — z přibylých změnou rozsahu vypadne. Zdroj dat má
+     * nejvýš jeden otevřený zdroj převodu (D75), seznam se proto hledá
+     * u všech, které ho mají.
+     */
+    public function dropScopeAdded(string $areaId): void
+    {
+        foreach ($this->db->fetchAll('SELECT [id], [scope_added] FROM [' . self::SOURCES . '] WHERE [scope_added] IS NOT NULL') as $source) {
+            $added = SourceScope::ofSource($source)->added;
+            if (in_array($areaId, $added, true)) {
+                $this->setScopeAdded((int) $source['id'], array_values(array_diff($added, [$areaId])));
+            }
+        }
+    }
+
+    /**
      * Zruší rozsah převodu i používané období (Začít od začátku) — zdroj je
      * zase ve stavu „rozsah nikdo nevybral“.
      */
@@ -162,7 +193,7 @@ final class RawRegistry
     {
         $this->db->updateWhere(
             self::SOURCES,
-            ['scope' => null, 'usage_from' => null, 'updated' => new \DateTimeImmutable()],
+            ['scope' => null, 'usage_from' => null, 'scope_added' => null, 'updated' => new \DateTimeImmutable()],
             '[id] = %i',
             $sourceId,
         );

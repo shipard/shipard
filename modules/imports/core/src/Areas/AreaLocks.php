@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Shipard\Module\Imports\Core\Areas;
 
 use Shipard\Core\Database\DataSourceConnection;
+use Shipard\Module\Imports\Core\Raw\RawRegistry;
 
 /**
  * Zámek oblasti převodu (#185 D67, task U7): **Hotovo** a **Odemknout**.
@@ -18,10 +19,12 @@ use Shipard\Core\Database\DataSourceConnection;
 final class AreaLocks
 {
     private readonly AreaStore $areas;
+    private readonly RawRegistry $registry;
 
     public function __construct(DataSourceConnection $db, private readonly ConversionPlan $plan)
     {
         $this->areas = new AreaStore($db);
+        $this->registry = new RawRegistry($db);
     }
 
     /**
@@ -42,6 +45,8 @@ final class AreaLocks
             throw new AreaRuleException($rule, "Area '{$areaId}' cannot be marked as done ({$rule}).", ['area' => $area->area->name]);
         }
         $this->areas->setLocked($areaId, true, $userId);
+        // Hotová oblast už není „přibylá změnou rozsahu“ (#225 D14).
+        $this->registry->dropScopeAdded($areaId);
     }
 
     /**

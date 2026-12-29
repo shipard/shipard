@@ -161,6 +161,21 @@
             "system": true
         },
         {
+            // Oblasti, které přibyly poslední změnou rozsahu a ještě nejsou
+            // hotové (#225 D14) — JSON seznam id oblastí. Zapisuje
+            // `ScopeSetup::apply()` u zdroje, který rozsah už měl, oblast
+            // z něj odebere Hotovo, celý ho maže Začít od začátku. Dokud
+            // není prázdný, stránka Převod dat říká, že hotové oblasti
+            // otevřela změna výběru, ne snímek. Rozhodnutí nemění.
+            "id": "scope_added",
+            "name": "Added by the scope change",
+            "name:cs": "Přibylo změnou rozsahu",
+            "name:en": "Added by the scope change",
+            "type": "json",
+            "nullable": true,
+            "system": true
+        },
+        {
             "id": "created",
             "name": "Created",
             "name:cs": "Založeno",

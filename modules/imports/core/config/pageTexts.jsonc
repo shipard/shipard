@@ -241,6 +241,27 @@
         "text:cs": "Snímek přinesl do oblasti {area}, která je označená jako hotová, nové hodnoty ({count, number}) — odemkni oblast a rozhodni je.",
         "text:en": "The snapshot brought new values to the area {area}, which is marked as done ({count, number}) — unlock the area and decide them."
     },
+    // Po změně výběru (#225 D14): hotové oblasti neotevřel snímek, ale to, co přibylo.
+    "notice.scopeAdded.added": {
+        "text": "Added: {areas}.",
+        "text:cs": "Přibyly: {areas}.",
+        "text:en": "Added: {areas}."
+    },
+    "notice.scopeAdded.kept": {
+        "text": "The converted {areas} stay.",
+        "text:cs": "Převedené {areas} zůstávají.",
+        "text:en": "The converted {areas} stay."
+    },
+    "notice.scopeAdded.and": {
+        "text": "{head} and {last}",
+        "text:cs": "{head} a {last}",
+        "text:en": "{head} and {last}"
+    },
+    "notice.scopeAdded.toDecide": {
+        "text": "Areas marked as done need more decisions: {areas}.",
+        "text:cs": "U hotových oblastí je potřeba dorozhodnout: {areas}.",
+        "text:en": "Areas marked as done need more decisions: {areas}."
+    },
     "next.jobRunning.title": {
         "text": "A job is running: {kind}",
         "text:cs": "Běží úloha: {kind}",

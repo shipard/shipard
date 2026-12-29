@@ -133,6 +133,15 @@ final class ScopeSetup
         return NestedTransaction::run($this->db->getDibiConnection(), function () use ($change, $source, $sourceId, $userId, $refresher): ScopeChange {
             $this->registry->setScope($sourceId, $change->scope->choices);
             $this->registry->setUsageFrom($sourceId, $change->usageFrom);
+            // Co změna výběru přidala (#225 D14) — jen u zdroje, který rozsah už měl:
+            // první výběr nic „nepřidává“. Co z dřívější změny ještě není hotové, zůstává.
+            $current = SourceScope::ofSource($source);
+            if ($current->isChosen()) {
+                $this->registry->setScopeAdded($sourceId, array_values(array_unique(array_diff(
+                    [...$current->added, ...$change->added],
+                    $change->removed,
+                ))));
+            }
             if ($change->firstYear === null) {
                 $this->registry->clearFirstYear($sourceId);
             } else {
