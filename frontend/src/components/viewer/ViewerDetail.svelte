@@ -29,6 +29,7 @@
   import { API_BASE_URL } from '../../api/config.js';
   import { nativeStore } from '../../stores/native.svelte.js';
   import { canPrintPos, visibleDetailActions } from '../../native/printJobs.js';
+  import { isNavAction } from '../../utils/navActionCall.js';
 
   // hideSingleTabBar: opt-in pro hostitele s jediným tabem (ViewerDetailModal) —
   // skryje tab lištu, když není mezi čím přepínat. Default false, aby se
@@ -43,6 +44,11 @@
     // vyprázdnění panelu (časová osa úkolu po odeslání komentáře).
     onRefresh,
     onAction = null,
+    // Nepovinné, jen pro hostitele bez `onAction` (náhled jen ke čtení,
+    // #225 D24): navigační odkazy z obsahu (`open_viewer`, `open_page`,
+    // `open_panel`, `open_report`) předá hostiteli. Akce záznamu, úpravy
+    // ani další náhled se tím nezapínají — ty se v obsahu dál nekreslí.
+    onNavigate = null,
     hideSingleTabBar = false,
     busyActionId = null,
     // Nepovinné: obsah detailu hlásí rozepsaný text (komentář úkolu) —
@@ -83,6 +89,15 @@
     const confirmsItself = action.kind === 'dropdown' || action.kind === 'record_action';
     if (!confirmsItself && action.confirm && !window.confirm(action.confirm)) return;
     onAction?.(action.id, action, value);
+  }
+
+  // Akce z obsahu tabu: hostitel s `onAction` dostává všechny, hostitel jen
+  // s `onNavigate` navigační — a jen ty mu obsah nakreslí (`contentAccepts`).
+  const contentAction = $derived(onAction ? handleAction : (onNavigate ? navigateFromContent : null));
+  const contentAccepts = $derived(onAction || !onNavigate ? null : isNavAction);
+
+  function navigateFromContent(action) {
+    if (isNavAction(action)) onNavigate?.(action);
   }
 
   function handleDropdownPick(action, item) {
@@ -566,7 +581,8 @@
         <div class="shpd-detail__content">
           <ContentBlock
             block={activeContent}
-            onAction={onAction ? handleAction : null}
+            onAction={contentAction}
+            accepts={contentAccepts}
             isBusy={(action) => busyActionId !== null && busyActionId === action.id}
             other={viewerBlock}
           />

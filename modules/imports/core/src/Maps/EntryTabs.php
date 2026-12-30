@@ -8,7 +8,8 @@ namespace Shipard\Module\Imports\Core\Maps;
  * Záložky seznamu Položky map (#225 D10) — **jediné místo**, které říká,
  * do které záložky položka patří. Jednou jako predikát nad řádkem
  * ({@see of()}) a jednou jako podmínka dotazu ({@see condition()}), ze
- * které seznam bere řádky záložky i její počet ({@see countsSql()}).
+ * které seznam bere řádky záložky i její počet ({@see countsSql()})
+ * a odkaz odjinud záložku položky ({@see tabSql()}).
  * Každá položka je právě v jedné záložce:
  *
  * | Záložka | Co v ní je |
@@ -120,6 +121,30 @@ final class EntryTabs
             ],
         };
         return ['(' . $notConflict . $sql . ')', [...$notConflictParams, ...$params]];
+    }
+
+    /**
+     * Výraz dotazu se záložkou položky — `CASE` nad týmiž podmínkami jako
+     * {@see condition()}, v pořadí {@see ORDER}. Je pro toho, kdo na položku
+     * odkazuje odjinud a chce seznam otevřít na její záložce (#225 D24) —
+     * jeden dotaz pro všechny odkazované položky, žádné druhé pravidlo.
+     *
+     * @param list<int> $conflictIds
+     * @param list<int> $mapsWithoutCreate
+     * @param array<int, list<string>> $requiredInputs
+     * @return array{0: string, 1: list<mixed>} výraz pro Dibi a jeho parametry
+     */
+    public static function tabSql(string $alias, array $conflictIds, array $mapsWithoutCreate, array $requiredInputs = []): array
+    {
+        $cases = [];
+        $params = [];
+        foreach (self::ORDER as $tab) {
+            [$sql, $args] = self::condition($tab, $alias, $conflictIds, $mapsWithoutCreate, $requiredInputs);
+            $cases[] = 'WHEN ' . $sql . ' THEN %s';
+            $params = [...$params, ...$args, $tab];
+        }
+        // Každá položka je právě v jedné záložce — `ELSE` je jen pojistka výrazu.
+        return ['CASE ' . implode(' ', $cases) . ' ELSE %s END', [...$params, self::OTHER]];
     }
 
     /**

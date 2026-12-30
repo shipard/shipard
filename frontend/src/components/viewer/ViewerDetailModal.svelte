@@ -7,6 +7,11 @@
   // z odpovědi se ignoruje celý a `onAction`/`onRefresh` se do ViewerDetail
   // nepředávají — modal je čistě čtecí (D3). Volitelný `tabId` ořeže detail
   // na jediný tab (D2); hlavička (title/subtitle/badges/icon) zůstává vždy.
+  //
+  // Nepovinné `onNavigate(action)` (#225 D24): navigační odkaz z obsahu
+  // (`open_viewer`, `open_page`, `open_panel`, `open_report`) modal zavře
+  // a akci předá hostiteli. Čtecí zůstává — akce záznamu, úpravy ani další
+  // náhled dál nenabízí. Bez něj jsou odkazy obsahu prostý text jako dřív.
 
   import Modal from '../ui/Modal.svelte';
   import Notice from '../ui/Notice.svelte';
@@ -24,7 +29,15 @@
     recordId = null,
     tabId = null,
     onClose = () => {},
+    onNavigate = null,
   } = $props();
+
+  // Odchod z náhledu: nejdřív zavřít, pak navigovat — hostitel tak nemá
+  // otevřený modal nad jiným pohledem.
+  function navigate(action) {
+    onClose();
+    onNavigate?.(action);
+  }
 
   let loading = $state(false);
   let error = $state(null);
@@ -113,7 +126,7 @@
     <div class="shpd-detail-modal__notice"><Notice tone="danger">{error}</Notice></div>
   {:else}
     <div class="shpd-detail-modal__body">
-      <ViewerDetail {detail} {loading} hideSingleTabBar />
+      <ViewerDetail {detail} {loading} hideSingleTabBar onNavigate={onNavigate ? navigate : null} />
     </div>
   {/if}
 </Modal>

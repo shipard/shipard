@@ -73,6 +73,16 @@ export function detailTarget(target) {
 }
 
 /**
+ * Smí náhled záznamu spouštět navigační odkazy ze svého obsahu (#225 D24)?
+ * Ne nad otevřeným dialogem akce — odchod by zahodil rozepsané hodnoty.
+ *
+ * @param {boolean} dialogOpen je otevřený dialog akce záznamu
+ */
+export function detailNavigates(dialogOpen) {
+  return dialogOpen !== true;
+}
+
+/**
  * Co s neúspěšnou akcí záznamu mimo chyby polí dialogu: `messages` = texty
  * k ukázání (prázdné = použít text chyby odpovědi), `stale` = akce pro
  * záznam už neplatí. `null` = bez odpovědi (401, klient už odhlásil).

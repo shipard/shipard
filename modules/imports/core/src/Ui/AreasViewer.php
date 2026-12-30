@@ -22,6 +22,8 @@ use Shipard\Module\Imports\Core\Areas\SettingsRead;
 use Shipard\Module\Imports\Core\Areas\StepState;
 use Shipard\Module\Imports\Core\Areas\StepStatus;
 use Shipard\Module\Imports\Core\Maps\EntryDecisions;
+use Shipard\Module\Imports\Core\Maps\EntryTabs;
+use Shipard\Module\Imports\Core\Maps\MapStore;
 use Shipard\Module\Imports\Core\Overview\ScopeAdded;
 
 /**
@@ -709,9 +711,18 @@ class AreasViewer extends ImportsViewerBase
         }
         $blocks = [['type' => 'properties', 'groups' => $groups]];
 
+        // Zobrazené řádky skupin — a odkazy nálezů mezi nimi, jedním dotazem.
+        $shown = [];
+        foreach (AreaDiffGroup::cases() as $group) {
+            // Řádky beze změny se nevypisují — jejich počet je v souhrnu.
+            if ($group !== AreaDiffGroup::Unchanged) {
+                $shown[$group->value] = array_slice($diff->items($group), 0, self::ROWS_SHOWN);
+            }
+        }
+        $links = $this->entryLinks($diff, array_merge(...array_values($shown)));
+
         foreach (AreaDiffGroup::cases() as $group) {
             $items = $diff->items($group);
-            // Řádky beze změny se nevypisují — jejich počet je v souhrnu.
             if ($items === [] || $group === AreaDiffGroup::Unchanged) {
                 continue;
             }
@@ -731,7 +742,9 @@ class AreasViewer extends ImportsViewerBase
                     'key'   => $item->sourceKey,
                     'label' => $item->label,
                     'note'  => $this->note($item, (string) $area?->table),
-                ] + $this->entryLink($item), array_slice($items, 0, self::ROWS_SHOWN)),
+                ] + ($item->entryId !== null && isset($links[$item->entryId]) && in_array($group, AreaDiffGroup::findings(), true)
+                    ? ['_action' => $links[$item->entryId]]
+                    : []), $shown[$group->value]),
             ];
             if (count($items) > self::ROWS_SHOWN) {
                 $blocks[] = ['type' => 'hint', 'text' => $this->text('plan.more', 'and {count} more', ['count' => $this->count(count($items) - self::ROWS_SHOWN)])];
@@ -760,23 +773,60 @@ class AreasViewer extends ImportsViewerBase
         };
     }
 
-    /** Poznámka řádku plánu: důvod konfliktu, blokace, nevyřešeného odkazu nebo chybějícího cíle, měněné sloupce, klíč v cíli, závislý řádek. */
     /**
-     * Řádek nálezu vede na položku mapy (#225 D19) — tam jde vybrat jiný
-     * cíl nebo Nepřevádět. Jen nálezy; řádek bez položky (zmizelá ze
-     * snímku, parametr) odkaz nemá.
+     * Odkazy řádků nálezů na položku mapy (#225 D19, D24) — tam jde vybrat
+     * jiný cíl nebo Nepřevádět. Odkaz **otevírá Položky map** (ne čtecí
+     * náhled bez tlačítek): mapa položky ve filtru, záznam otevřený a seznam
+     * na záložce, kde položka je. Záložku říká {@see EntryTabs} — jedním
+     * dotazem pro všechny zobrazené nálezy, s konflikty klíče z téhož plánu.
+     * Jen nálezy; řádek bez položky (zmizelá ze snímku, parametr) odkaz nemá.
      *
-     * @return array{_action?: array<string, mixed>}
+     * @param list<AreaDiffItem> $items zobrazené řádky plánu
+     * @return array<int, array<string, mixed>> id položky → akce `open_viewer`
      */
-    private function entryLink(AreaDiffItem $item): array
+    private function entryLinks(AreaDiff $diff, array $items): array
     {
-        if ($item->entryId === null || !in_array($item->group, AreaDiffGroup::findings(), true)) {
+        $ids = [];
+        foreach ($items as $item) {
+            if ($item->entryId !== null && in_array($item->group, AreaDiffGroup::findings(), true)) {
+                $ids[$item->entryId] = true;
+            }
+        }
+        if ($ids === []) {
             return [];
         }
-        return ['_action' => [
-            'kind'   => 'open_detail',
-            'target' => ['viewerId' => AreaTelling::ENTRIES_VIEWER, 'recordId' => $item->entryId],
-        ]];
+        // Konflikt klíče je záložka Konflikty — říká ho tenhle plán, jako seznamu.
+        $conflicts = [];
+        foreach ($diff->items(AreaDiffGroup::Conflict) as $item) {
+            if ($item->entryId !== null && $item->reason === AreaDiffItem::REASON_KEY_TAKEN) {
+                $conflicts[] = $item->entryId;
+            }
+        }
+        $store = new MapStore($this->db);
+        [$tabSql, $tabParams] = EntryTabs::tabSql(
+            'e',
+            $conflicts,
+            $store->mapsWithoutCreate($this->plan()),
+            $store->requiredCreateInputs($this->connectors()),
+        );
+        $rows = $this->db->fetchAll(
+            'SELECT e.`id`, e.`map`, ' . $tabSql . ' AS `tab` FROM `' . MapStore::ENTRIES . '` e WHERE e.`id` IN %in',
+            ...[...$tabParams, array_keys($ids)],
+        );
+
+        $links = [];
+        foreach ($rows as $row) {
+            $links[(int) $row['id']] = [
+                'kind'   => 'open_viewer',
+                'target' => [
+                    'viewerId' => AreaTelling::ENTRIES_VIEWER,
+                    'recordId' => (int) $row['id'],
+                    'filters'  => ['map' => (string) (int) $row['map']],
+                    'tab'      => (string) $row['tab'],
+                ],
+            ];
+        }
+        return $links;
     }
 
     /** @return list<string> id oblastí označených Hotovo — text nálezu k nim radí „nejdřív odemknout“ */
@@ -791,6 +841,7 @@ class AreasViewer extends ImportsViewerBase
         return $done;
     }
 
+    /** Poznámka řádku plánu: důvod konfliktu, blokace, nevyřešeného odkazu nebo chybějícího cíle, měněné sloupce, klíč v cíli, závislý řádek. */
     private function note(AreaDiffItem $item, string $areaTable = ''): string
     {
         $child = ['table' => $this->tableName((string) $item->childTable), 'key' => (string) $item->childKey];

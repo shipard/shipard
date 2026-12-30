@@ -6,9 +6,9 @@ import assert from 'node:assert/strict';
 
 import {
   HANDLER_CONFIRM, HANDLER_DETAIL, HANDLER_DIALOG, HANDLER_NAVIGATE, HANDLER_RUN,
-  STALE_ERROR_CODES, actionFailure, actionHandler, actionKey, detailTarget,
+  STALE_ERROR_CODES, actionFailure, actionHandler, actionKey, detailNavigates, detailTarget,
 } from '../../src/components/actions/actionDispatch.js';
-import { NAV_ACTION_KINDS, navCall } from '../../src/utils/navActionCall.js';
+import { NAV_ACTION_KINDS, isNavAction, navCall } from '../../src/utils/navActionCall.js';
 
 const recordTarget = { table: 'test_uihost_records', recordId: 7 };
 
@@ -174,4 +174,26 @@ test('actionFailure: akce, která pro záznam už neplatí, chce nové načtení
     actionFailure({ success: false, status: 500, error: null }, translateCode),
     { messages: [], stale: false },
   );
+});
+
+// Odkaz z náhledu detailu (#225 D24).
+test('isNavAction: jen druhy, které nikam nic neukládají a neotevírají dialog', () => {
+  for (const kind of NAV_ACTION_KINDS) assert.equal(isNavAction({ kind }), true, kind);
+  for (const kind of ['open_detail', 'record_action', 'open_form', 'select_row', undefined]) {
+    assert.equal(isNavAction({ kind }), false, String(kind));
+  }
+  assert.equal(isNavAction(null), false);
+});
+
+test('detailNavigates: náhled nad dialogem akce nikam neodchází', () => {
+  assert.equal(detailNavigates(false), true);
+  assert.equal(detailNavigates(true), false, 'odchod by zahodil rozepsané hodnoty');
+});
+
+test('navCall: odkaz nálezu otevře Položky map na záznamu, mapě a záložce', () => {
+  const action = { kind: 'open_viewer', target: { viewerId: 'imports.core.mapEntries', recordId: 41, filters: { map: '3' }, tab: 'chosen' } };
+  assert.deepEqual(navCall(action), {
+    method: 'navigateToViewer',
+    args: ['imports.core.mapEntries', 41, null, { map: '3' }, null, 'chosen'],
+  });
 });

@@ -18,6 +18,9 @@
   // (formulář, read-only náhled) odkaz je prostý text a blok `actions` se
   // nevykreslí. Potvrzení, běh a chyby řeší hostitel jako u tlačítek
   // hlavičky detailu; `isBusy(action)` = tlačítko běžící akce je neaktivní.
+  // Nepovinné `accepts(action)` akce hostitele zúží (#225 D24): co hostitel
+  // spustit neumí, se nekreslí jako odkaz ani tlačítko — náhled záznamu jen
+  // ke čtení tak pouští jen navigační odkazy.
   import ContentBlock from './ContentBlock.svelte';
   import ContentTree from './ContentTree.svelte';
   import SectionHeading from '../ui/SectionHeading.svelte';
@@ -31,12 +34,13 @@
   import { cellWithOverride, choiceAriaLabel, isChoiceCell, rowLabelOf } from '../ui/choiceCell.js';
   import { resolveIcon, iconCopy, iconConfirm } from '../../icons.js';
   import { t } from '../../i18n/index.js';
-  import { contentActionButtons } from './contentActions.js';
+  import { contentActionAllowed, contentActionButtons } from './contentActions.js';
   import { canCopyCode, copyCode } from './codeCopy.js';
 
-  let { block = null, onAction = null, isBusy = null, other = undefined } = $props();
+  let { block = null, onAction = null, accepts = null, isBusy = null, other = undefined } = $props();
 
-  const actionButtons = $derived(contentActionButtons(block, typeof onAction === 'function'));
+  const hasHost = $derived(typeof onAction === 'function');
+  const actionButtons = $derived(contentActionButtons(block, hasHost, accepts));
 
   // Výběr v buňce tabulky (#225 D9): akce vrací novou podobu buňky
   // (`choice` výsledku) a řádek se překreslí na místě — zůstává, dokud
@@ -119,7 +123,7 @@
                       label={choiceAriaLabel(col.label, rowLabelOf(row, block.columns))}
                       onDone={(data) => choiceDone(rowIndex, col.id, data)}
                     />
-                  {:else if col.link && row._action && onAction}
+                  {:else if col.link && contentActionAllowed(row._action, hasHost, accepts)}
                     <button type="button" class="shpd-content__cell-link" onclick={() => onAction(row._action)}>
                       {row[col.id] ?? '—'}
                     </button>
@@ -216,7 +220,7 @@
        bloku pod ním. -->
   {#each block.blocks ?? [] as inner}
     <div class="shpd-content__block" class:shpd-content__block--heading={inner?.type === 'heading'}>
-      <ContentBlock block={inner} {onAction} {isBusy} {other} />
+      <ContentBlock block={inner} {onAction} {accepts} {isBusy} {other} />
     </div>
   {/each}
 

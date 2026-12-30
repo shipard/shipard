@@ -55,6 +55,7 @@ use Shipard\Module\Imports\Core\Areas\UnresolvedReference;
 use Shipard\Module\Imports\Core\Connector\ImportConnectors;
 use Shipard\Module\Imports\Core\Maps\FilledInProposals;
 use Shipard\Module\Imports\Core\Maps\EntryDecisions;
+use Shipard\Module\Imports\Core\Maps\EntryTabs;
 use Shipard\Module\Imports\Core\Maps\MapStore;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Test\ImportConnector\TestSystemConnector;
@@ -1247,10 +1248,24 @@ class ItemsAreaTest extends ImportMapsTestCase
         $walk($plan);
         $this->assertNotNull($found, 'nález v plánu převodu oblasti');
         [$planRow, $columns] = $found;
+        // Odkaz otevírá Položky map (#225 D24): mapa oblasti ve filtru, záznam otevřený
+        // a seznam na záložce, kde položka je — schválené „založit“ je mezi Vybranými.
+        $entry = $this->entries(self::AREA)['I4'];
         $this->assertSame(
-            ['kind' => 'open_detail', 'target' => ['viewerId' => 'imports.core.mapEntries', 'recordId' => (int) $this->entries(self::AREA)['I4']['id']]],
+            ['kind' => 'open_viewer', 'target' => [
+                'viewerId' => 'imports.core.mapEntries',
+                'recordId' => (int) $entry['id'],
+                'filters' => ['map' => (string) (int) $entry['map']],
+                'tab' => EntryTabs::CHOSEN,
+            ]],
             $planRow['_action'],
         );
+        // Seznam položku na té záložce opravdu má — odkaz i seznam se ptají téhož pravidla.
+        $listed = $this->viewer(MapEntriesViewer::class, MapStore::ENTRIES)->selectRows(null, [
+            ['id' => 'map', 'value' => (string) (int) $entry['map']],
+            ['id' => 'bottomTab', 'value' => $planRow['_action']['target']['tab']],
+        ], 0);
+        $this->assertContains((int) $entry['id'], array_map('intval', array_column($listed, 'id')));
         $this->assertTrue(array_column($columns, 'link', 'id')['label'] ?? false);
         $this->assertSame(
             'Záznam nejde zapsat — ' . $reason . ' Rozhodni jinak tuhle položku, nebo v oblasti Účty rozhodni jinak hodnotu '

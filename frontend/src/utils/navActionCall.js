@@ -6,6 +6,15 @@
 export const NAV_ACTION_KINDS = ['open_viewer', 'open_panel', 'open_report', 'open_page'];
 
 /**
+ * Je akce navigační? Náhled záznamu jen ke čtení pouští ze svého obsahu
+ * jen takové (#225 D24) — akce záznamu ani další náhled ne.
+ * @param {{kind?: string}|null|undefined} action
+ */
+export function isNavAction(action) {
+  return NAV_ACTION_KINDS.includes(action?.kind);
+}
+
+/**
  * Volání `navigationStore` pro navigační akci: `{method, args}`, nebo `null`
  * pro jiný druh a pro akci bez cíle.
  *

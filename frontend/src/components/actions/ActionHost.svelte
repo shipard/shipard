@@ -2,7 +2,8 @@
   // Sdílený spouštěč akcí ze serveru (#194 D4, U5) — jedna obsluha pro
   // detail záznamu (`Viewer.svelte`) i stránku modulu (`ContentPage.svelte`):
   //   - navigace (`open_viewer`, `open_panel`, `open_report`, `open_page`),
-  //   - read-only náhled záznamu v modalu (`open_detail`),
+  //   - read-only náhled záznamu v modalu (`open_detail`) — navigační
+  //     odkazy z jeho obsahu provede týž spouštěč (#225 D24),
   //   - akce záznamu s obsluhou v modulu (`record_action`, #172 D12–D14):
   //     s dialogem obecný RecordActionDialog, s potvrzením ConfirmDialog,
   //     jinak rovnou volání; výsledek s obsahem ukáže okno výsledku
@@ -34,7 +35,7 @@
   import { translateError } from '../../i18n/errors.js';
   import {
     HANDLER_CONFIRM, HANDLER_DETAIL, HANDLER_DIALOG, HANDLER_NAVIGATE, HANDLER_RUN,
-    actionFailure, actionHandler, detailTarget,
+    actionFailure, actionHandler, detailNavigates, detailTarget,
   } from './actionDispatch.js';
 
   let {
@@ -147,13 +148,16 @@
   onClose={() => { dialog = null; }}
   onPeek={(linked) => openDetail(linked.target)}
 />
-<!-- Náhled záznamu za dialogem akce: otevírá se i z jeho obsahu, nad ním. -->
+<!-- Náhled záznamu za dialogem akce: otevírá se i z jeho obsahu, nad ním.
+     Navigační odkazy z obsahu náhledu fungují (#225 D24) — ne však nad
+     otevřeným dialogem akce: odchod by zahodil rozepsané hodnoty. -->
 <ViewerDetailModal
   open={detailModal !== null}
   viewerId={detailModal?.viewerId ?? ''}
   recordId={detailModal?.recordId ?? null}
   tabId={detailModal?.tabId ?? null}
   onClose={() => { detailModal = null; }}
+  onNavigate={detailNavigates(dialog !== null) ? runNavAction : null}
 />
 <ConfirmDialog
   open={pendingConfirm !== null}

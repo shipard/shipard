@@ -89,4 +89,24 @@ final class EntryTabsTest extends TestCase
         $this->assertSame(count(EntryTabs::ORDER), substr_count($sql, 'COALESCE(SUM(CASE WHEN'));
         $this->assertSame(preg_match_all('/%(in|i|s)\b/', $sql), count($params));
     }
+
+    /** Výraz se záložkou položky (#225 D24) — tytéž podmínky v pořadí záložek. */
+    public function testTabSqlIsACaseOverTheConditionsOfTheTabs(): void
+    {
+        [$sql, $params] = EntryTabs::tabSql('e', [7], [3], [5 => ['currency']]);
+
+        $this->assertStringStartsWith('CASE WHEN (e.`id` IN %in) THEN %s WHEN ', $sql);
+        $this->assertStringEndsWith(' ELSE %s END', $sql);
+        $this->assertSame(count(EntryTabs::ORDER), substr_count($sql, ' THEN %s'));
+        $this->assertSame(preg_match_all('/%(in|i|s)\b/', $sql), count($params));
+
+        // Každá větev nese podmínku své záložky a hned za ní její id.
+        $expected = [];
+        foreach (EntryTabs::ORDER as $tab) {
+            [$condition, $args] = EntryTabs::condition($tab, 'e', [7], [3], [5 => ['currency']]);
+            $this->assertStringContainsString('WHEN ' . $condition . ' THEN %s', $sql, $tab);
+            $expected = [...$expected, ...$args, $tab];
+        }
+        $this->assertSame([...$expected, EntryTabs::OTHER], $params);
+    }
 }
