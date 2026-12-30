@@ -149,6 +149,7 @@
     // Sloupce tabulky (#225 D10); se zvolenou mapou je pojmenuje plán (`entryColumns`).
     "column.source": { "name": "Old value", "name:cs": "Starý údaj", "name:en": "Old value" },
     "column.usedBy": { "name": "Used by", "name:cs": "Použito u", "name:en": "Used by" },
+    "usedBy.records": { "name": "documents {count}×", "name:cs": "doklady {count}×", "name:en": "documents {count}×" },
     "column.reason": { "name": "Why", "name:cs": "Proč", "name:en": "Why" },
     "target.skip": { "name": "Not converted", "name:cs": "Nepřevádí se", "name:en": "Not converted" },
     "entry.chooseTarget": { "name": "Choose the target", "name:cs": "Vyber cíl", "name:en": "Choose the target" },

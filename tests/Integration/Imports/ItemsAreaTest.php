@@ -1852,6 +1852,23 @@ class ItemsAreaTest extends ImportMapsTestCase
         $resolution = $live['fields'][0];
         $this->assertSame([ResolveConflictAction::FIELD_RESOLUTION, 'radio', ResolveConflictAction::RENAME], [$resolution['id'], $resolution['display'], $resolution['default']]);
         $this->assertNotContains('', array_map(static fn (array $option): string => (string) ($option['description'] ?? ''), $resolution['options']));
+        // Volby říkají, co se stane se záznamy (#225 D21) …
+        $descriptions = array_column($resolution['options'], 'description', 'value');
+        $this->assertSame("Zůstanou oba záznamy. Kód {$this->prefix}I1 si nechá ten, který ho už má.", $descriptions[ResolveConflictAction::RENAME]);
+        $this->assertStringStartsWith('Nový záznam nevznikne. Co na starý odkazovalo, povede na ', $descriptions[ResolveConflictAction::MERGE]);
+        $this->assertStringStartsWith('Záznam v Shipardu nebude.', $descriptions[ResolveConflictAction::SKIP]);
+        // … a Nepřevádět u hodnoty, kterou něco používá, řekne kdo (#225 D22).
+        $conflictEntry = $this->entries(self::AREA)['I6'];
+        $this->db->updateWhere(MapStore::ENTRIES, ['need' => 2, 'need_count' => 3, 'stats' => '{"count":0}'], '[id] = %i', (int) $conflictEntry['id']);
+        $this->assertSame(
+            "Záznam v Shipardu nebude. Hodnotu {$conflictEntry['source_label']} používají jiné převáděné záznamy (3). Bez ní se nepřevedou.",
+            array_column($this->liveConflictDialog('I6')['fields'][0]['options'], 'description', 'value')[ResolveConflictAction::SKIP],
+        );
+        $this->db->updateWhere(MapStore::ENTRIES, [
+            'need' => $conflictEntry['need'],
+            'need_count' => $conflictEntry['need_count'],
+            'stats' => json_encode($conflictEntry['stats'] ?? [], JSON_THROW_ON_ERROR),
+        ], '[id] = %i', (int) $conflictEntry['id']);
         $this->assertSame([ResolveConflictAction::FIELD_RESOLUTION, ResolveConflictAction::FIELD_KEY], array_column($live['fields'], 'id'));
         $this->assertSame('Převést pod kódem ' . $this->prefix . 'I1-2', $live['submitLabel']);
         $typed = $this->liveConflictDialog('I6', [ResolveConflictAction::FIELD_RESOLUTION => ResolveConflictAction::RENAME, ResolveConflictAction::FIELD_KEY => ' X9 ']);

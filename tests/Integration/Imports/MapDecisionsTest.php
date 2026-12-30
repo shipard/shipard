@@ -227,6 +227,60 @@ class MapDecisionsTest extends ImportMapsTestCase
 
     // ── Položka ────────────────────────────────────────────────────────────
 
+    /**
+     * Nepřevádět u použité hodnoty (#225 D22): akce nejdřív řekne, kolik
+     * převáděných záznamů hodnotu používá a kolikrát je v dokladech, co se
+     * s nimi stane, a zeptá se. Doklady se počítají, jen když se převádějí;
+     * hodnota, kterou nikdo nepoužívá, se neptá.
+     */
+    public function testSkipAsksWhenTheValueIsUsed(): void
+    {
+        $this->prepare();
+        $entryId = $this->entryId(self::CC, 'C');
+        $name = (string) $this->entries(self::CC)['C']['source_label'];
+        $this->assertNotSame('', $name);
+        $set = fn (array $change): bool => $this->db->updateWhere(MapStore::ENTRIES, $change, '[id] = %i', $entryId) >= 0;
+        $confirm = fn (): ?string => (new SkipEntryAction())
+            ->describe(MapStore::ENTRIES, $this->row(MapStore::ENTRIES, $entryId), $this->detailContext(MapStore::ENTRIES))
+            ->confirm;
+        $areas = new AreaStore($this->db);
+        $documents = $areas->mode('documents');
+
+        try {
+            // Nikdo ji nepoužívá — bez potvrzení.
+            $areas->setMode('documents', AreaMode::Skip, self::USER);
+            $set(['need' => 2, 'need_count' => 0, 'stats' => '{"count":7,"countTotal":9}']);
+            $this->assertNull($confirm());
+            // Odkazují na ni převáděné záznamy.
+            $set(['need_count' => 3]);
+            $this->assertSame("Hodnotu {$name} používají jiné převáděné záznamy (3). Bez ní se nepřevedou. Opravdu nepřevádět?", $confirm());
+            // Odkaz, který smí zůstat prázdný: převedou se bez ní.
+            $set(['need' => 1]);
+            $this->assertSame("Hodnotu {$name} používají jiné převáděné záznamy (3). Převedou se bez ní. Opravdu nepřevádět?", $confirm());
+            // S Doklady se počítá i použití v dokladech; nulová část se vynechá.
+            $areas->setMode('documents', AreaMode::Source, self::USER);
+            $set(['need' => 2]);
+            $this->assertSame(
+                "Hodnotu {$name} používají jiné převáděné záznamy (3) a doklady (7×). Bez ní se nepřevedou. Opravdu nepřevádět?",
+                $confirm(),
+            );
+            $set(['need_count' => null]);
+            $this->assertSame("Hodnotu {$name} používají doklady (7×). Bez ní se nepřevedou. Opravdu nepřevádět?", $confirm());
+            // Sloupec „Použito u“ ukáže i použití v dokladech — hodnota používaná jen doklady nemá nulu.
+            $viewer = $this->entriesViewer();
+            $usedBy = fn (): mixed => $this->entriesViewer()->renderGridRow($viewer->gridRecord($entryId) ?? [])['cells']['used_by'];
+            $this->assertSame('doklady 7×', $usedBy());
+            $set(['need_count' => 0]);
+            $this->assertSame('doklady 7×', $usedBy());
+            $set(['need_count' => 3]);
+            $this->assertSame('3 · doklady 7×', $usedBy());
+            $areas->setMode('documents', AreaMode::Skip, self::USER);
+            $this->assertSame('3', $usedBy());
+        } finally {
+            $areas->setMode('documents', $documents, self::USER);
+        }
+    }
+
     public function testApproveSkipAndResetOnAnEntry(): void
     {
         $this->prepare();

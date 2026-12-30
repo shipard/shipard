@@ -667,6 +667,37 @@
         "name:cs": "Co s položkou udělat",
         "name:en": "What to do with the entry"
     },
+    // --- Kdo hodnotu používá (`Maps\EntryUsage`, #225 D22) — potvrzení Nepřevádět a okno konfliktu ---
+    "usage.both": {
+        "name": "The value {name} is used by other converted records ({items}) and by documents ({records}×).",
+        "name:cs": "Hodnotu {name} používají jiné převáděné záznamy ({items}) a doklady ({records}×).",
+        "name:en": "The value {name} is used by other converted records ({items}) and by documents ({records}×)."
+    },
+    "usage.items": {
+        "name": "The value {name} is used by other converted records ({items}).",
+        "name:cs": "Hodnotu {name} používají jiné převáděné záznamy ({items}).",
+        "name:en": "The value {name} is used by other converted records ({items})."
+    },
+    "usage.records": {
+        "name": "The value {name} is used by documents ({records}×).",
+        "name:cs": "Hodnotu {name} používají doklady ({records}×).",
+        "name:en": "The value {name} is used by documents ({records}×)."
+    },
+    "usage.hard": {
+        "name": "They are not converted without it.",
+        "name:cs": "Bez ní se nepřevedou.",
+        "name:en": "They are not converted without it."
+    },
+    "usage.soft": {
+        "name": "They are converted without it.",
+        "name:cs": "Převedou se bez ní.",
+        "name:en": "They are converted without it."
+    },
+    "usage.ask": {
+        "name": "Really not convert it?",
+        "name:cs": "Opravdu nepřevádět?",
+        "name:en": "Really not convert it?"
+    },
     "conflict.rename": {
         "name": "Convert under another key",
         "name:cs": "Převést pod jiným kódem",

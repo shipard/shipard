@@ -26,6 +26,7 @@ use Shipard\Module\Imports\Core\Maps\EntryAction;
 use Shipard\Module\Imports\Core\Maps\EntryProposer;
 use Shipard\Module\Imports\Core\Maps\EntryState;
 use Shipard\Module\Imports\Core\Maps\EntryTabs;
+use Shipard\Module\Imports\Core\Maps\EntryUsage;
 use Shipard\Module\Imports\Core\Maps\MapStore;
 use Shipard\Module\Imports\Core\Maps\MergedGroup;
 use Shipard\Module\Imports\Core\Maps\MergedTargets;
@@ -514,7 +515,7 @@ class MapEntriesViewer extends ImportsViewerBase
         }
         return [
             ...$columns,
-            ['id' => 'used_by', 'label' => $this->text('column.usedBy', 'Used by'), 'width' => 90, 'align' => 'right'],
+            ['id' => 'used_by', 'label' => $this->text('column.usedBy', 'Used by'), 'width' => 140, 'align' => 'right'],
             ['id' => 'target', 'label' => $names->target ?? $this->columnLabel('target_ref', 'Target'), 'grow' => true],
             ['id' => 'reason', 'label' => $this->text('column.reason', 'Why'), 'grow' => true],
         ];
@@ -523,6 +524,28 @@ class MapEntriesViewer extends ImportsViewerBase
     public function getDefaultLayout(): string
     {
         return 'grid';
+    }
+
+    /**
+     * Buňka „Použito u“ (#225 D9, D22): kolik převáděných záznamů na
+     * hodnotu odkazuje a kolikrát je v dokladech, na které převod čeká —
+     * hodnota používaná jen doklady tak nemá nulu. Co se počítá, říká jen
+     * {@see EntryUsage}.
+     *
+     * @param array<string, mixed> $row
+     */
+    private function usedBy(array $row): ?string
+    {
+        $this->areaModes ??= AreaStore::modesOf((new AreaStore($this->db))->rows());
+        $usage = EntryUsage::of($row, $this->plan()->area((string) ($row['area'] ?? '')), $this->plan(), $this->areaModes);
+        $records = $usage->records > 0
+            ? $this->text('usedBy.records', 'documents {count}×', ['count' => $this->count($usage->records)])
+            : null;
+        if (!isset($row[NeededEntries::COUNT_COLUMN])) {
+            return $records;
+        }
+        $items = $this->count((int) $row[NeededEntries::COUNT_COLUMN]);
+        return $records === null || $usage->items === 0 ? ($records ?? $items) : $items . ' · ' . $records;
     }
 
     public function renderGridRow(array $rowData): array
@@ -576,7 +599,7 @@ class MapEntriesViewer extends ImportsViewerBase
             'cells'      => [
                 'source'  => $source,
                 'map'     => $this->mapName((string) $rowData['source_kind'], (string) $rowData['map_id']),
-                'used_by' => isset($rowData[NeededEntries::COUNT_COLUMN]) ? $this->count((int) $rowData[NeededEntries::COUNT_COLUMN]) : null,
+                'used_by' => $this->usedBy($rowData),
                 'target'  => $this->targetChoice($rowData) ?? $target,
                 // Bez nálezu holý důvod návrhu, s nálezem nález červeně před ním.
                 'reason'  => $why !== [] ? $why : ($reason !== '' ? $reason : null),

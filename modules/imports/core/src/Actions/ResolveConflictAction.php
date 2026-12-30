@@ -13,9 +13,11 @@ use Shipard\Core\RecordAction\RecordActionInput;
 use Shipard\Core\RecordAction\RecordActionResult;
 use Shipard\Core\RecordAction\RecordActionValidationException;
 use Shipard\Module\Imports\Core\Areas\AreaDiffItem;
+use Shipard\Module\Imports\Core\Areas\AreaStore;
 use Shipard\Module\Imports\Core\Maps\DecisionRefused;
 use Shipard\Module\Imports\Core\Maps\EntryAction;
 use Shipard\Module\Imports\Core\Maps\EntryState;
+use Shipard\Module\Imports\Core\Maps\EntryUsage;
 use Shipard\Module\Imports\Core\Maps\KeyConflicts;
 
 /**
@@ -103,10 +105,18 @@ class ResolveConflictAction extends ImportActionBase implements LiveRecordAction
                 'description' => self::text($context, 'conflict.merge.hint', 'No new record is created. What referred to the old one will lead to {record}.', ['record' => $merge['label']]),
             ];
         }
+        // Nepřevádět použitou hodnotu: volba řekne, kdo ji používá a co se s ním stane (#225 D22).
+        $usage = EntryUsage::of(
+            $record,
+            $this->plan($context)->area((string) ($map['area'] ?? '')),
+            $this->plan($context),
+            EntryUsage::modes(new AreaStore($context->db)),
+        )->sentence($context->config, SkipEntryAction::entryName($record));
         $options[] = [
             'value' => self::SKIP,
             'label' => self::text($context, 'skip.label', 'Do not convert'),
-            'description' => self::text($context, 'conflict.skip.hint', 'The record will not be in Shipard.'),
+            'description' => self::text($context, 'conflict.skip.hint', 'The record will not be in Shipard.')
+                . ($usage === null ? '' : ' ' . $usage),
         ];
 
         $chosen = $values[self::FIELD_RESOLUTION] ?? null;
