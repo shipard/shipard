@@ -288,13 +288,13 @@ class ConversionPageTest extends ImportMapsTestCase
         // Bez návrhu zbývají položky k výběru — hlavní akce je ukáže na záložce „K výběru“.
         $this->updateEntries(self::AC, ['state' => 'unmapped', 'action' => null, 'proposed_by' => null, 'target_ref' => null]);
         $page = $this->build();
-        $this->assertSame('Další krok: Účetní rozvrh — Účty: rozhodnout položky bez návrhu (6)', $page['notices'][0]['title']);
+        $this->assertSame('Další krok: Účetní rozvrh — Účty: 6 účtů bez návrhu', $page['notices'][0]['title']);
         $this->assertSame(['chooseTargets', 'open_viewer', 'primary'], [$page['actions'][0]['id'], $page['actions'][0]['kind'], $page['actions'][0]['variant']]);
         $this->assertSame(
             ['viewerId' => 'imports.core.mapEntries', 'filters' => ['map' => (string) $this->map(self::AC)['id']], 'tab' => 'toChoose'],
             $page['actions'][0]['target'],
         );
-        $this->assertSame('Účty: položky bez návrhu (6) — vyber cíl', self::cards($page)['chart']['subtitle']);
+        $this->assertSame('Účty: 6 účtů bez návrhu — vyber cíl', self::cards($page)['chart']['subtitle']);
 
         // Nic k zápisu = připraveno; hotové kroky otevřou Číselníky a Osoby souběžně.
         $this->updateEntries(self::AC, ['state' => 'approved', 'action' => 'skip', 'proposed_by' => 'user']);

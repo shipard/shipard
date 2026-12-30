@@ -61,6 +61,25 @@
     //                     mapa oblasti zvolená filtrem (#225 D10):
     //                     `{source, target}` — „Starý účet“, „Účet
     //                     v Shipardu“. Bez vlastnosti obecné názvy
+    //   `entryNoun`       jak rady a Další krok stránky Převod dat jmenují,
+    //                     co se v oblasti rozhoduje (#225 D21): text ICU
+    //                     s plurálem nad `{count}` — „14 účtů“, „3 druhy
+    //                     položek“ (česky první a čtvrtý pád). Bez
+    //                     vlastnosti obecné „hodnoty“
+    //   `chooseHint`      věta záložky K výběru seznamu Položky map
+    //                     (#225 D21): `{optional, required}` — `optional`,
+    //                     když na žádnou položku bez návrhu převod nečeká,
+    //                     `required`, když na některou čeká. Bez vlastnosti
+    //                     obecná věta seznamu
+    //   `warnMerge`       seznam Položky map upozorní na položky, které
+    //                     míří na jeden cíl (#225 D13): `true`, nebo
+    //                     `{notice}` — věta ICU s `{count}` a `{target}`
+    //   `warnLostChildren` potvrzení Schválit návrhy řekne, kolika návrhům
+    //                     „zmapovat“ se nepřevedou závislé záznamy (#225
+    //                     D20): `{notice}` — věta ICU s `{count}`, `{mode}`
+    //                     (název volby „ze zdroje“) a `{wizard}` (název
+    //                     průvodce). Jen oblast s mapou a `children`; ve
+    //                     způsobu „ze zdroje“ se neříká
     //   `targetChoice`    cíl položky mapy jde vybrat v řádku seznamu
     //                     Položky map (#225 D9): cílová tabulka má lookup.
     //                     `true`, nebo `{label}` — s popiskem má oblast
@@ -252,6 +271,9 @@
                     // klíč obou map je chyba obnovy (D93).
                     "id": "ownPerson",
                     "name": "Own company", "name:cs": "Vlastní firma", "name:en": "Own company",
+                    "entryNoun": "{count, plural, one {# company} other {# companies}}",
+                    "entryNoun:cs": "{count, plural, one {# firma} few {# firmy} other {# firem}}",
+                    "entryNoun:en": "{count, plural, one {# company} other {# companies}}",
                     "targetChoice": true,
                     "scope": { "always": true },
                     "table": "base_persons_persons",
@@ -286,6 +308,9 @@
                     // Systémové účty (261…, 756…, 799…) doplní obojí.
                     "id": "accounts",
                     "name": "Accounts", "name:cs": "Účty", "name:en": "Accounts",
+                    "entryNoun": "{count, plural, one {# account} other {# accounts}}",
+                    "entryNoun:cs": "{count, plural, one {# účet} few {# účty} other {# účtů}}",
+                    "entryNoun:en": "{count, plural, one {# account} other {# accounts}}",
                     "scope": { "with": ["chartParameters"] },
                     "table": "economy_accounting_accounts",
                     // Klíč má vlastní tvar — při konfliktu klíče se nepřejmenovává (#225 D12).
@@ -294,6 +319,11 @@
                     // analytický účet pod stejnou syntetikou (#225 D5).
                     "proposeByPrefix": { "length": 3, "where": { "account_level": 4 } },
                     "targetChoice": { "label": "Decide accounts", "label:cs": "Rozhodnout účty", "label:en": "Decide accounts" },
+                    // Bez Dokladů účet počká (#225 D7, D21); s Doklady na něj převod čeká.
+                    "chooseHint": {
+                        "optional": "Choose the account, or leave it for later. The items are converted without it and you fill the account in afterwards.", "optional:cs": "Vyber účet, nebo nech na později. Položky se převedou i bez něj a účet jim doplníš potom.", "optional:en": "Choose the account, or leave it for later. The items are converted without it and you fill the account in afterwards.",
+                        "required": "Choose the account. The documents wait for it.", "required:cs": "Vyber účet. Doklady na něj čekají.", "required:en": "Choose the account. The documents wait for it."
+                    },
                     // Víc starých účtů na jednom účtu v Shipardu v účetnictví nerozlišíš (#225 D13).
                     "warnMerge": {
                         "notice": "{count, plural, one {# account merges} other {# accounts merge}} into {target}. You will not tell them apart in the accounting.",
@@ -347,6 +377,9 @@
                 {
                     "id": "bankAccounts",
                     "name": "Bank accounts", "name:cs": "Bankovní účty", "name:en": "Bank accounts",
+                    "entryNoun": "{count, plural, one {# bank account} other {# bank accounts}}",
+                    "entryNoun:cs": "{count, plural, one {# bankovní účet} few {# bankovní účty} other {# bankovních účtů}}",
+                    "entryNoun:en": "{count, plural, one {# bank account} other {# bank accounts}}",
                     "targetChoice": true,
                     "table": "economy_codebooks_bank_accounts",
                     // Účet v účetnictví bere bankovní účet z mapy účtů (#185 D107).
@@ -382,6 +415,9 @@
                     // u bankovních účtů (D107).
                     "id": "cashDesks",
                     "name": "Cash desks", "name:cs": "Pokladny", "name:en": "Cash desks",
+                    "entryNoun": "{count, plural, one {# cash desk} other {# cash desks}}",
+                    "entryNoun:cs": "{count, plural, one {# pokladna} few {# pokladny} other {# pokladen}}",
+                    "entryNoun:en": "{count, plural, one {# cash desk} other {# cash desks}}",
                     "targetChoice": true,
                     "scope": {
                         "extraOf": "documents", "preselected": true,
@@ -412,6 +448,9 @@
                 {
                     "id": "costCenters",
                     "name": "Cost centers", "name:cs": "Střediska", "name:en": "Cost centers",
+                    "entryNoun": "{count, plural, one {# cost center} other {# cost centers}}",
+                    "entryNoun:cs": "{count, plural, one {# středisko} few {# střediska} other {# středisek}}",
+                    "entryNoun:en": "{count, plural, one {# cost center} other {# cost centers}}",
                     "targetChoice": true,
                     "scope": {
                         "extraOf": "documents", "preselected": true,
@@ -447,6 +486,9 @@
                     // říká konektor.
                     "id": "persons",
                     "name": "Persons", "name:cs": "Osoby", "name:en": "Persons",
+                    "entryNoun": "{count, plural, one {# person} other {# persons}}",
+                    "entryNoun:cs": "{count, plural, one {# osoba} few {# osoby} other {# osob}}",
+                    "entryNoun:en": "{count, plural, one {# person} other {# persons}}",
                     "targetChoice": true,
                     "scope": {
                         "choice": true,
@@ -481,6 +523,9 @@
                     // (`@system_code:pcs`) — do mapy nepatří.
                     "id": "units",
                     "name": "Units", "name:cs": "Jednotky", "name:en": "Units",
+                    "entryNoun": "{count, plural, one {# unit} other {# units}}",
+                    "entryNoun:cs": "{count, plural, one {# jednotka} few {# jednotky} other {# jednotek}}",
+                    "entryNoun:en": "{count, plural, one {# unit} other {# units}}",
                     "table": "core_units",
                     "sourceMode": false,
                     "standard": "units",
@@ -509,6 +554,9 @@
                     // se pravidla nepřevádějí.
                     "id": "itemKinds",
                     "name": "Item kinds", "name:cs": "Druhy položek", "name:en": "Item kinds",
+                    "entryNoun": "{count, plural, one {# item kind} other {# item kinds}}",
+                    "entryNoun:cs": "{count, plural, one {# druh položek} few {# druhy položek} other {# druhů položek}}",
+                    "entryNoun:en": "{count, plural, one {# item kind} other {# item kinds}}",
                     "table": "economy_items_kinds",
                     "standard": "itemKinds",
                     // Starému typu položek se navrhne jediný systémový druh
@@ -577,6 +625,9 @@
                     // v cíli zná až převodník.
                     "id": "items",
                     "name": "Items", "name:cs": "Položky", "name:en": "Items",
+                    "entryNoun": "{count, plural, one {# item} other {# items}}",
+                    "entryNoun:cs": "{count, plural, one {# položka} few {# položky} other {# položek}}",
+                    "entryNoun:en": "{count, plural, one {# item} other {# items}}",
                     "targetChoice": true,
                     "scope": {
                         "choice": true,
@@ -631,6 +682,9 @@
                     // mapě, ne jen mezi sourozenci.
                     "id": "places",
                     "name": "Places", "name:cs": "Místa", "name:en": "Places",
+                    "entryNoun": "{count, plural, one {# place} other {# places}}",
+                    "entryNoun:cs": "{count, plural, one {# místo} few {# místa} other {# míst}}",
+                    "entryNoun:en": "{count, plural, one {# place} other {# places}}",
                     "targetChoice": true,
                     "scope": {
                         "choice": true,
@@ -674,6 +728,9 @@
                     // dokladu jen u druhu s účtem; cíl přes mapu účtů.
                     "id": "docKinds",
                     "name": "Document kinds", "name:cs": "Druhy dokladů", "name:en": "Document kinds",
+                    "entryNoun": "{count, plural, one {# document kind} other {# document kinds}}",
+                    "entryNoun:cs": "{count, plural, one {# druh dokladů} few {# druhy dokladů} other {# druhů dokladů}}",
+                    "entryNoun:en": "{count, plural, one {# document kind} other {# document kinds}}",
                     "scope": {
                         "extraOf": "documents",
                         "description": "Sorting of documents within a type with its posting.", "description:cs": "Třídění dokladů uvnitř typu i s jeho účtováním.", "description:en": "Sorting of documents within a type with its posting."
@@ -714,6 +771,9 @@
                     // odmítne dokument řady.
                     "id": "numberSeries",
                     "name": "Number series", "name:cs": "Číselné řady", "name:en": "Number series",
+                    "entryNoun": "{count, plural, one {# number series} other {# number series}}",
+                    "entryNoun:cs": "{count, plural, one {# číselná řada} few {# číselné řady} other {# číselných řad}}",
+                    "entryNoun:en": "{count, plural, one {# number series} other {# number series}}",
                     "table": "docs_core_number_series",
                     "standard": "numberSeries",
                     "references": ["docKinds"],
@@ -742,6 +802,9 @@
                     // vyrovnaná.
                     "id": "vatRegistrations",
                     "name": "VAT registrations", "name:cs": "Registrace DPH", "name:en": "VAT registrations",
+                    "entryNoun": "{count, plural, one {# VAT registration} other {# VAT registrations}}",
+                    "entryNoun:cs": "{count, plural, one {# registrace DPH} few {# registrace DPH} other {# registrací DPH}}",
+                    "entryNoun:en": "{count, plural, one {# VAT registration} other {# VAT registrations}}",
                     "table": "economy_codebooks_vat_registrations",
                     "references": ["persons"],
                     "preview": {

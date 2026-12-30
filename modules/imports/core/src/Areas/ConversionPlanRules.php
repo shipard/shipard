@@ -84,6 +84,8 @@ use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
  *   s tabulkou a mapou; sloupec pravidla i sloupce `filled` musí tabulka mít.
  * - `warnMerge` (#225 D13) — upozornění na položky mapy mířící na jeden
  *   cíl jen u oblasti s tabulkou a mapou.
+ * - `entryNoun`, `chooseHint` (#225 D21) — jméno rozhodovaného a věta
+ *   záložky K výběru jen u oblasti s tabulkou a mapou.
  * - `warnLostChildren` (#225 D20) — upozornění na závislé záznamy, které
  *   se schválením „zmapovat“ nepřevedou: jen oblast s tabulkou, mapou
  *   a závislými tabulkami (`children`).
@@ -209,6 +211,12 @@ final class ConversionPlanRules
                 }
                 if ($area->warnMerge !== null && ($area->kind !== PlanArea::KIND_TABLE || !$area->fromSource)) {
                     $violations[] = "Conversion plan: area '{$area->id}' has warnMerge, but only a table area with a map has map entries";
+                }
+                if ($area->entryNoun !== null && ($area->kind !== PlanArea::KIND_TABLE || !$area->fromSource)) {
+                    $violations[] = "Conversion plan: area '{$area->id}' has entryNoun, but only a table area with a map has map entries";
+                }
+                if ($area->chooseHint !== null && ($area->kind !== PlanArea::KIND_TABLE || !$area->fromSource)) {
+                    $violations[] = "Conversion plan: area '{$area->id}' has chooseHint, but only a table area with a map has map entries";
                 }
                 if ($area->warnLostChildren !== null
                     && ($area->kind !== PlanArea::KIND_TABLE || !$area->fromSource || ($area->children === [] && $area->hiddenChildren === []))) {

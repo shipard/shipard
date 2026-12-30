@@ -284,7 +284,31 @@ class ImportUiTest extends ImportMapsTestCase
         $this->assertSame('toChoose', $first['bottomTabs']['active']);
         $counts = array_column($first['bottomTabs']['counts'], 'count', 'id');
         $this->assertSame(['conflicts' => 0, 'proposed' => 0, 'toChoose' => 1, 'chosen' => 1, 'skipped' => 1, 'other' => 1], $counts);
-        $this->assertSame(['type' => 'hint', 'text' => 'K těmhle položkám návrh není. U každé vyber cíl, nebo řekni, že se nepřevádí.'], $first['header']);
+        // K výběru (#225 D21): obecná věta; když převod na žádnou položku nečeká, řekne, že to nespěchá.
+        $generic = 'Shipard k nim návrh nemá. U každé vyber cíl, nebo zvol Nepřevádět.';
+        $need = fn (string $map, string $key, int $value): bool
+            => $this->db->updateWhere(MapStore::ENTRIES, ['need' => $value], '[id] = %i', (int) $this->entries($map)[$key]['id']) >= 0;
+        $need(self::CC, 'B', 2);
+        $this->assertSame(['type' => 'hint', 'text' => $generic], $rows(['map' => (string) $mapId])['header']);
+        $need(self::CC, 'B', 1);
+        $this->assertSame(['type' => 'hint', 'text' => $generic . ' Nemusíš hned.'], $rows(['map' => (string) $mapId])['header']);
+        // Bez zvolené mapy se neví, na co převod čeká — jen obecná věta.
+        $this->assertSame(['type' => 'hint', 'text' => $generic], $rows(['bottomTab' => 'toChoose'])['header']);
+        // Účty mají větu z plánu oblasti: bez Dokladů účet počká, s Doklady na něj převod čeká.
+        $accountsMap = (int) $this->map('accounts')['id'];
+        $accounts = $this->entries('accounts');
+        $account = (string) array_key_first($accounts);
+        $this->store->updateEntry((int) $accounts[$account]['id'], ['state' => 'unmapped', 'action' => null, 'target_ref' => null, 'proposed_by' => null]);
+        $this->db->updateWhere(MapStore::ENTRIES, ['need' => 0], '[map] = %i AND [id] <> %i', $accountsMap, (int) $accounts[$account]['id']);
+        $accountsHint = fn (): array => $rows(['map' => (string) $accountsMap, 'bottomTab' => 'toChoose'])['header'];
+        $need('accounts', $account, 1);
+        $this->assertSame(
+            ['type' => 'hint', 'text' => 'Vyber účet, nebo nech na později. Položky se převedou i bez něj a účet jim doplníš potom.'],
+            $accountsHint(),
+        );
+        $need('accounts', $account, 2);
+        $this->assertSame(['type' => 'hint', 'text' => 'Vyber účet. Doklady na něj čekají.'], $accountsHint());
+        $first = $rows(['map' => (string) $mapId]);
         // Se zvolenou mapou sloupec Mapa není; oblast bez `entryColumns` má obecné názvy.
         $this->assertSame(['Starý údaj', 'Použito u', 'Cíl', 'Proč'], array_column($first['columns'], 'label'));
 

@@ -429,19 +429,19 @@
         "text:en": "Next step: {step} — {area}: approve the proposals ({count, number})"
     },
     "next.approveProposals.text": {
-        "text": "Shipard proposed what to do with entries of the map of the area. The button Approve proposals approves them at once and says first what happens; the tab With a proposal lets you change them one by one.",
-        "text:cs": "Shipard navrhl, co s položkami mapy oblasti. Tlačítko Schválit návrhy je schválí najednou a předem řekne, co se stane; jednotlivě je změníš v záložce S návrhem.",
-        "text:en": "Shipard proposed what to do with entries of the map of the area. The button Approve proposals approves them at once and says first what happens; the tab With a proposal lets you change them one by one."
+        "text": "Shipard has a proposal for {entries}. The button Approve proposals approves them at once and says first what happens; the tab With a proposal lets you change them one by one.",
+        "text:cs": "Shipard má návrh pro {entries}. Tlačítko Schválit návrhy je schválí najednou a předem řekne, co se stane; jednotlivě je změníš v záložce S návrhem.",
+        "text:en": "Shipard has a proposal for {entries}. The button Approve proposals approves them at once and says first what happens; the tab With a proposal lets you change them one by one."
     },
     "next.chooseEntries.title": {
-        "text": "Next step: {step} — {area}: decide the entries without a proposal ({count, number})",
-        "text:cs": "Další krok: {step} — {area}: rozhodnout položky bez návrhu ({count, number})",
-        "text:en": "Next step: {step} — {area}: decide the entries without a proposal ({count, number})"
+        "text": "Next step: {step} — {area}: {entries} without a proposal",
+        "text:cs": "Další krok: {step} — {area}: {entries} bez návrhu",
+        "text:en": "Next step: {step} — {area}: {entries} without a proposal"
     },
     "next.chooseEntries.text": {
-        "text": "These entries of the map have no proposal. The button shows them — choose the target of each, or say it is not converted.",
-        "text:cs": "K těmto položkám mapy návrh není. Tlačítko je ukáže — u každé vyber cíl, nebo řekni, že se nepřevádí.",
-        "text:en": "These entries of the map have no proposal. The button shows them — choose the target of each, or say it is not converted."
+        "text": "Shipard has no proposal for them. The button shows them — choose the target of each, or choose Do not convert.",
+        "text:cs": "Shipard k nim návrh nemá. Tlačítko je ukáže — u každé vyber cíl, nebo zvol Nepřevádět.",
+        "text:en": "Shipard has no proposal for them. The button shows them — choose the target of each, or choose Do not convert."
     },
     "next.notWaitedFor.convert": {
         "text": "The conversion does not wait for them — the area can be converted without them.",
@@ -454,14 +454,14 @@
         "text:en": "The conversion does not wait for them — the area can be marked as done without them."
     },
     "next.decideArea.title": {
-        "text": "Next step: {step} — {area}: decide the entries ({count, number})",
-        "text:cs": "Další krok: {step} — {area}: rozhodnout položky ({count, number})",
-        "text:en": "Next step: {step} — {area}: decide the entries ({count, number})"
+        "text": "Next step: {step} — {area}: decide {entries}",
+        "text:cs": "Další krok: {step} — {area}: rozhodnout {entries}",
+        "text:en": "Next step: {step} — {area}: decide {entries}"
     },
     "next.decideArea.text": {
-        "text": "Entries of the map of the area wait for a decision. The button Decide entries shows them — approve the proposals, or choose the target or Do not convert.",
-        "text:cs": "Položky mapy oblasti čekají na rozhodnutí. Tlačítko Rozhodnout položky je ukáže — schval návrhy, nebo vyber cíl či Nepřevádět.",
-        "text:en": "Entries of the map of the area wait for a decision. The button Decide entries shows them — approve the proposals, or choose the target or Do not convert."
+        "text": "The button shows what waits for a decision — approve the proposals, or choose the target or Do not convert.",
+        "text:cs": "Tlačítko ukáže, co čeká na rozhodnutí — schval návrhy, nebo vyber cíl či Nepřevádět.",
+        "text:en": "The button shows what waits for a decision — approve the proposals, or choose the target or Do not convert."
     },
     // Schválené „zmapovat“ na cíl, který neexistuje (#195 D152).
     "next.resolveConflicts.title": {
@@ -470,9 +470,9 @@
         "text:en": "Next step: {step} — {area}: resolve the conflicts ({count, number})"
     },
     "next.resolveConflicts.text": {
-        "text": "Convert has nothing more to write in the area — entries of its map are in a conflict. The button Resolve the conflict shows them: an entry whose code is held by another record has the button Resolve, any entry can be mapped to an existing record or not converted.",
-        "text:cs": "Převést už v oblasti nemá co zapsat — položky její mapy jsou v konfliktu. Tlačítko Vyřešit konflikt je ukáže: položka, jejíž kód drží jiný záznam, má tlačítko Vyřešit, každou položku jde zmapovat na existující záznam nebo nepřevádět.",
-        "text:en": "Convert has nothing more to write in the area — entries of its map are in a conflict. The button Resolve the conflict shows them: an entry whose code is held by another record has the button Resolve, any entry can be mapped to an existing record or not converted."
+        "text": "Convert has nothing more to write in the area — conflicts are left. The button Resolve the conflict shows them: where the code is held by another record, there is the button Resolve; mapping to an existing record or not converting is always possible.",
+        "text:cs": "Převést už v oblasti nemá co zapsat — zbývají konflikty. Tlačítko Vyřešit konflikt je ukáže: kde kód drží jiný záznam, je tlačítko Vyřešit; vždy jde zmapovat na existující záznam nebo nepřevádět.",
+        "text:en": "Convert has nothing more to write in the area — conflicts are left. The button Resolve the conflict shows them: where the code is held by another record, there is the button Resolve; mapping to an existing record or not converting is always possible."
     },
     "next.resolveConflictsLocked.title": {
         "text": "Next step: {step} — {area}: resolve the conflicts ({count, number})",
@@ -480,9 +480,9 @@
         "text:en": "Next step: {step} — {area}: resolve the conflicts ({count, number})"
     },
     "next.resolveConflictsLocked.text": {
-        "text": "The area is marked as done, but entries of its map are in a conflict and Convert will not change that. Run the action Unlock — it unlocks the areas of the later steps with it — and resolve the conflicts at the entries.",
-        "text:cs": "Oblast je označená jako hotová, ale položky její mapy jsou v konfliktu a Převést to nezmění. Spusť akci Odemknout — odemkne s ní i oblasti navazujících kroků — a konflikty vyřeš u položek.",
-        "text:en": "The area is marked as done, but entries of its map are in a conflict and Convert will not change that. Run the action Unlock — it unlocks the areas of the later steps with it — and resolve the conflicts at the entries."
+        "text": "The area is marked as done, but conflicts are left in it and Convert will not change that. Run the action Unlock — it unlocks the areas of the later steps with it — and resolve the conflicts.",
+        "text:cs": "Oblast je označená jako hotová, ale zůstaly v ní konflikty a Převést to nezmění. Spusť akci Odemknout — odemkne s ní i oblasti navazujících kroků — a konflikty vyřeš.",
+        "text:en": "The area is marked as done, but conflicts are left in it and Convert will not change that. Run the action Unlock — it unlocks the areas of the later steps with it — and resolve the conflicts."
     },
     "advice.resolveConflicts": {
         "text": "{area}: conflicts to resolve ({count, number}) — Convert will not change them",
@@ -495,24 +495,24 @@
         "text:en": "{area}: conflicts to resolve ({count, number}) — unlock the area and resolve them"
     },
     "next.targetMissing.title": {
-        "text": "Next step: {step} — {area}: entries point to a target that does not exist ({count, number})",
-        "text:cs": "Další krok: {step} — {area}: položky míří na cíl, který neexistuje ({count, number})",
-        "text:en": "Next step: {step} — {area}: entries point to a target that does not exist ({count, number})"
+        "text": "Next step: {step} — {area}: the target of {entries} does not exist",
+        "text:cs": "Další krok: {step} — {area}: {entries} míří na cíl, který neexistuje",
+        "text:en": "Next step: {step} — {area}: the target of {entries} does not exist"
     },
     "next.targetMissing.text": {
-        "text": "Approved entries of the map point to a record that is not in the target table — it was deleted, or two records hold its key. The button Entries without a target shows them: approve the new proposal, choose another target, or Do not convert.",
-        "text:cs": "Schválené položky mapy míří na záznam, který v cílové tabulce není — byl smazaný, nebo jeho klíč drží dva záznamy. Tlačítko Položky bez cíle je ukáže: schval nový návrh, vyber jiný cíl, nebo Nepřevádět.",
-        "text:en": "Approved entries of the map point to a record that is not in the target table — it was deleted, or two records hold its key. The button Entries without a target shows them: approve the new proposal, choose another target, or Do not convert."
+        "text": "The approved target is a record that is not in the target table — it was deleted, or two records hold its key. The button shows them: approve the new proposal, choose another target, or Do not convert.",
+        "text:cs": "Schválený cíl je záznam, který v cílové tabulce není — byl smazaný, nebo jeho klíč drží dva záznamy. Tlačítko je ukáže: schval nový návrh, vyber jiný cíl, nebo Nepřevádět.",
+        "text:en": "The approved target is a record that is not in the target table — it was deleted, or two records hold its key. The button shows them: approve the new proposal, choose another target, or Do not convert."
     },
     "next.targetMissingLocked.title": {
-        "text": "Next step: {step} — {area}: entries point to a target that does not exist ({count, number})",
-        "text:cs": "Další krok: {step} — {area}: položky míří na cíl, který neexistuje ({count, number})",
-        "text:en": "Next step: {step} — {area}: entries point to a target that does not exist ({count, number})"
+        "text": "Next step: {step} — {area}: the target of {entries} does not exist",
+        "text:cs": "Další krok: {step} — {area}: {entries} míří na cíl, který neexistuje",
+        "text:en": "Next step: {step} — {area}: the target of {entries} does not exist"
     },
     "next.targetMissingLocked.text": {
-        "text": "The area is marked as done, but approved entries of its map point to a record that is not in the target table — it was deleted, or two records hold its key. Run the action Unlock (the areas of the later steps first) and decide the entries again.",
-        "text:cs": "Oblast je označená jako hotová, ale schválené položky její mapy míří na záznam, který v cílové tabulce není — byl smazaný, nebo jeho klíč drží dva záznamy. Spusť akci Odemknout (nejdřív u oblastí pozdějších kroků) a rozhodni položky znovu.",
-        "text:en": "The area is marked as done, but approved entries of its map point to a record that is not in the target table — it was deleted, or two records hold its key. Run the action Unlock (the areas of the later steps first) and decide the entries again."
+        "text": "The area is marked as done, but the approved target is a record that is not in the target table — it was deleted, or two records hold its key. Run the action Unlock (the areas of the later steps first) and decide them again.",
+        "text:cs": "Oblast je označená jako hotová, ale schválený cíl je záznam, který v cílové tabulce není — byl smazaný, nebo jeho klíč drží dva záznamy. Spusť akci Odemknout (nejdřív u oblastí pozdějších kroků) a rozhodni je znovu.",
+        "text:en": "The area is marked as done, but the approved target is a record that is not in the target table — it was deleted, or two records hold its key. Run the action Unlock (the areas of the later steps first) and decide them again."
     },
     "next.convertArea.title": {
         "text": "Next step: {step} — {area}: Convert",
@@ -747,14 +747,14 @@
         "text:en": "{area}: approve the proposals ({count, number}) — the conversion does not wait for them"
     },
     "advice.choose": {
-        "text": "{area}: entries without a proposal ({count, number}) — choose the target",
-        "text:cs": "{area}: položky bez návrhu ({count, number}) — vyber cíl",
-        "text:en": "{area}: entries without a proposal ({count, number}) — choose the target"
+        "text": "{area}: {entries} without a proposal — choose the target",
+        "text:cs": "{area}: {entries} bez návrhu — vyber cíl",
+        "text:en": "{area}: {entries} without a proposal — choose the target"
     },
     "advice.chooseOptional": {
-        "text": "{area}: entries without a proposal ({count, number}) — the conversion does not wait for them",
-        "text:cs": "{area}: položky bez návrhu ({count, number}) — nemusíš, převod na ně nečeká",
-        "text:en": "{area}: entries without a proposal ({count, number}) — the conversion does not wait for them"
+        "text": "{area}: {entries} without a proposal — the conversion does not wait for them",
+        "text:cs": "{area}: {entries} bez návrhu — nemusíš, převod na ně nečeká",
+        "text:en": "{area}: {entries} without a proposal — the conversion does not wait for them"
     },
     "action.lockWithout": {
         "text": "Done even without them",
@@ -762,20 +762,20 @@
         "text:en": "Done even without them"
     },
     "advice.decide": {
-        "text": "{area}: decide the entries ({count, number})",
-        "text:cs": "{area}: rozhodnout položky ({count, number})",
-        "text:en": "{area}: decide the entries ({count, number})"
+        "text": "{area}: decide {entries}",
+        "text:cs": "{area}: rozhodnout {entries}",
+        "text:en": "{area}: decide {entries}"
     },
     // Schválené „zmapovat“ na cíl, který neexistuje (#195 D152).
     "advice.targetMissing": {
-        "text": "{area}: entries point to a target that does not exist ({count, number}) — decide them again",
-        "text:cs": "{area}: položky míří na cíl, který neexistuje ({count, number}) — rozhodni je znovu",
-        "text:en": "{area}: entries point to a target that does not exist ({count, number}) — decide them again"
+        "text": "{area}: the target of {entries} does not exist — decide them again",
+        "text:cs": "{area}: {entries} míří na cíl, který neexistuje — rozhodni je znovu",
+        "text:en": "{area}: the target of {entries} does not exist — decide them again"
     },
     "advice.targetMissingLocked": {
-        "text": "{area}: entries point to a target that does not exist ({count, number}) — unlock the area and decide them again",
-        "text:cs": "{area}: položky míří na cíl, který neexistuje ({count, number}) — odemkni oblast a rozhodni je znovu",
-        "text:en": "{area}: entries point to a target that does not exist ({count, number}) — unlock the area and decide them again"
+        "text": "{area}: the target of {entries} does not exist — unlock the area and decide them again",
+        "text:cs": "{area}: {entries} míří na cíl, který neexistuje — odemkni oblast a rozhodni je znovu",
+        "text:en": "{area}: the target of {entries} does not exist — unlock the area and decide them again"
     },
     "advice.convert": {
         "text": "{area}: the records do not match the decisions — Convert",
@@ -982,10 +982,16 @@
         "text:en": "Accounting items without an account: {count, number} — you can fill the account in later."
     },
     // Konflikt vedle jiného nálezu a oblast, které zbývají nálezy (#225 D19).
+    // Jak rady jmenují, co se rozhoduje, když to plán oblasti neříká (`entryNoun`, #225 D21).
+    "entries.noun": {
+        "text": "{count, plural, one {# value} other {# values}}",
+        "text:cs": "{count, plural, one {# hodnota} few {# hodnoty} other {# hodnot}}",
+        "text:en": "{count, plural, one {# value} other {# values}}"
+    },
     "next.resolveConflicts.findings": {
-        "text": "Other entries cannot be converted ({count, number}) — the button next to it shows why.",
-        "text:cs": "Další položky převést nejdou ({count, number}) — proč, ukáže tlačítko vedle.",
-        "text:en": "Other entries cannot be converted ({count, number}) — the button next to it shows why."
+        "text": "Others cannot be converted ({count, number}) — the button next to it shows why.",
+        "text:cs": "Další převést nejdou ({count, number}) — proč, ukáže tlačítko vedle.",
+        "text:en": "Others cannot be converted ({count, number}) — the button next to it shows why."
     },
     "next.showFindings.title": {
         "text": "Next step: {step} — {area}: see what cannot be converted ({count, number})",
@@ -993,9 +999,9 @@
         "text:en": "Next step: {step} — {area}: see what cannot be converted ({count, number})"
     },
     "next.showFindings.text": {
-        "text": "Convert has nothing more to write in the area, and what is left cannot be converted. The button shows the conversion plan: each entry with the reason and a link to it — decide it another way, or settle what it refers to.",
-        "text:cs": "Převést už v oblasti nemá co zapsat a to, co zbývá, převést nejde. Tlačítko ukáže plán převodu: každou položku s důvodem a odkazem na ni — rozhodni ji jinak, nebo dořeš to, na co odkazuje.",
-        "text:en": "Convert has nothing more to write in the area, and what is left cannot be converted. The button shows the conversion plan: each entry with the reason and a link to it — decide it another way, or settle what it refers to."
+        "text": "Convert has nothing more to write in the area, and what is left cannot be converted. The button shows the conversion plan: each row with the reason and a link — decide it another way, or settle what it refers to.",
+        "text:cs": "Převést už v oblasti nemá co zapsat a to, co zbývá, převést nejde. Tlačítko ukáže plán převodu: u každého řádku důvod a odkaz — rozhodni jinak, nebo dořeš to, na co odkazuje.",
+        "text:en": "Convert has nothing more to write in the area, and what is left cannot be converted. The button shows the conversion plan: each row with the reason and a link — decide it another way, or settle what it refers to."
     },
     "next.showFindingsLocked.title": {
         "text": "Next step: {step} — {area}: see what cannot be converted ({count, number})",
@@ -1003,19 +1009,19 @@
         "text:en": "Next step: {step} — {area}: see what cannot be converted ({count, number})"
     },
     "next.showFindingsLocked.text": {
-        "text": "The area is marked as done, but some of its entries cannot be converted and Convert will not change that. Run the action Unlock — it unlocks the areas of the later steps with it — and see the conversion plan of the area for the reasons.",
-        "text:cs": "Oblast je označená jako hotová, ale některé její položky převést nejdou a Převést to nezmění. Spusť akci Odemknout — odemkne s ní i oblasti navazujících kroků — a důvody najdeš v plánu převodu oblasti.",
-        "text:en": "The area is marked as done, but some of its entries cannot be converted and Convert will not change that. Run the action Unlock — it unlocks the areas of the later steps with it — and see the conversion plan of the area for the reasons."
+        "text": "The area is marked as done, but something in it cannot be converted and Convert will not change that. Run the action Unlock — it unlocks the areas of the later steps with it — and see the conversion plan of the area for the reasons.",
+        "text:cs": "Oblast je označená jako hotová, ale něco v ní převést nejde a Převést to nezmění. Spusť akci Odemknout — odemkne s ní i oblasti navazujících kroků — a důvody najdeš v plánu převodu oblasti.",
+        "text:en": "The area is marked as done, but something in it cannot be converted and Convert will not change that. Run the action Unlock — it unlocks the areas of the later steps with it — and see the conversion plan of the area for the reasons."
     },
     "advice.showFindings": {
-        "text": "{area}: entries that cannot be converted ({count, number}) — Convert will not change them, see why",
-        "text:cs": "{area}: položky, které nejdou převést ({count, number}) — Převést je nezmění, podívej se proč",
-        "text:en": "{area}: entries that cannot be converted ({count, number}) — Convert will not change them, see why"
+        "text": "{area}: what cannot be converted ({count, number}) — Convert will not change it, see why",
+        "text:cs": "{area}: co nejde převést ({count, number}) — Převést to nezmění, podívej se proč",
+        "text:en": "{area}: what cannot be converted ({count, number}) — Convert will not change it, see why"
     },
     "advice.showFindingsLocked": {
-        "text": "{area}: entries that cannot be converted ({count, number}) — unlock the area and see why",
-        "text:cs": "{area}: položky, které nejdou převést ({count, number}) — odemkni oblast a podívej se proč",
-        "text:en": "{area}: entries that cannot be converted ({count, number}) — unlock the area and see why"
+        "text": "{area}: what cannot be converted ({count, number}) — unlock the area and see why",
+        "text:cs": "{area}: co nejde převést ({count, number}) — odemkni oblast a podívej se proč",
+        "text:en": "{area}: what cannot be converted ({count, number}) — unlock the area and see why"
     },
     "action.showFindings": {
         "text": "Show what cannot be converted ({count, number})",

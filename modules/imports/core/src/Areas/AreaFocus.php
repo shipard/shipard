@@ -44,6 +44,8 @@ final readonly class AreaFocus
      *        ukázat je v plánu převodu, u hotové oblasti odemknout
      * @param int $otherFindings nálezy, které nejdou převést, vedle
      *        konfliktu ({@see AreaStatus::stuckFindings()}) — Další krok je zmíní
+     * @param EntryNoun|null $entryNoun jak Další krok jmenuje, co se
+     *        v oblasti rozhoduje (#225 D21) — „14 účtů“ místo „položky mapy“
      */
     public function __construct(
         public string $stepName,
@@ -63,6 +65,7 @@ final readonly class AreaFocus
         public int $toChoose = 0,
         public int $findings = 0,
         public int $otherFindings = 0,
+        public ?EntryNoun $entryNoun = null,
     ) {
     }
 }

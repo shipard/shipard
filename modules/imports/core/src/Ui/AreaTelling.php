@@ -50,6 +50,12 @@ final class AreaTelling
     ) {
     }
 
+    /** Jazyk rozhraní — pro texty, které skládá plán (ICU s počtem). */
+    public function language(): string
+    {
+        return $this->language;
+    }
+
     // ── Texty a číselníky ──────────────────────────────────────────────────
 
     /** @param array<string, scalar> $params */
@@ -101,18 +107,27 @@ final class AreaTelling
     // ── Oblast ─────────────────────────────────────────────────────────────
 
     /**
-     * Název řádku oblasti (#225 D16): oblast `settings` s jediným
-     * parametrem, který je rozhodnutý, říká rovnou jeho hodnotu („Druh
-     * osnovy: pro podnikatele“); jinak název oblasti z plánu.
+     * Název řádku oblasti (#225 D16, D21): oblast `settings` s jediným
+     * parametrem se jmenuje po něm a říká rovnou jeho hodnotu („Druh
+     * osnovy: pro podnikatele“) — rozhodnutou, před převodem navrženou;
+     * jinak název oblasti z plánu.
      */
     public function areaTitle(AreaStatus $status): string
     {
         $parameters = $status->area->isSettings() ? $status->area->parameters : [];
-        $row = count($parameters) === 1 ? $status->settings?->diff?->row($parameters[0]) : null;
-        if ($row === null || !$row->isDecided()) {
+        if (count($parameters) !== 1) {
             return $status->area->name;
         }
-        return $this->parameterName($row->key) . ': ' . $this->parameterValue($row->key, $row->current);
+        // Jediný parametr: řádek se jmenuje po něm i před převodem (#225 D21)
+        // a navrženou hodnotu má za dvojtečkou stejně jako rozhodnutou.
+        $name = $this->parameterName($parameters[0]);
+        $row = $status->settings?->diff?->row($parameters[0]);
+        return match (true) {
+            $row === null => $name,
+            $row->isDecided() => $name . ': ' . $this->parameterValue($row->key, $row->current),
+            $row->proposed => $name . ': ' . $this->parameterValue($row->key, $row->proposal),
+            default => $name,
+        };
     }
 
     /**
@@ -449,8 +464,8 @@ final class AreaTelling
         foreach ($diff->rows as $row) {
             $cells = [
                 'parameter' => $this->parameterName($row->key),
-                'proposal'  => $row->proposed ? $this->settingValue($row->proposal) : '—',
-                'current'   => $row->isDecided() ? $this->settingValue($row->current) : $this->text('settings.undecided', 'not decided'),
+                'proposal'  => $row->proposed ? $this->parameterValue($row->key, $row->proposal) : '—',
+                'current'   => $row->isDecided() ? $this->parameterValue($row->key, $row->current) : $this->text('settings.undecided', 'not decided'),
                 'reason'    => (string) $row->reason,
                 'group'     => $this->settingGroupLabel($row),
             ];

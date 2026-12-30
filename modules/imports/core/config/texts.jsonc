@@ -678,19 +678,19 @@
         "name:en": "Merge with “{key}”"
     },
     "conflict.rename.hint": {
-        "name": "The record is created under a new key; the key {key} stays with the record that holds it.",
-        "name:cs": "Záznam se založí pod novým kódem; kód {key} zůstane tomu, kdo ho drží.",
-        "name:en": "The record is created under a new key; the key {key} stays with the record that holds it."
+        "name": "Both records stay. The key {key} stays with the one that already has it.",
+        "name:cs": "Zůstanou oba záznamy. Kód {key} si nechá ten, který ho už má.",
+        "name:en": "Both records stay. The key {key} stays with the one that already has it."
     },
     "conflict.merge.hint": {
-        "name": "No new record is created — the old value is mapped to the record that holds the key.",
-        "name:cs": "Nový záznam nevznikne — stará hodnota se zmapuje na záznam, který kód drží.",
-        "name:en": "No new record is created — the old value is mapped to the record that holds the key."
+        "name": "No new record is created. What referred to the old one will lead to {record}.",
+        "name:cs": "Nový záznam nevznikne. Co na starý odkazovalo, povede na {record}.",
+        "name:en": "No new record is created. What referred to the old one will lead to {record}."
     },
     "conflict.skip.hint": {
-        "name": "The old value is not converted to the data source.",
-        "name:cs": "Stará hodnota se do zdroje dat nepřevede.",
-        "name:en": "The old value is not converted to the data source."
+        "name": "The record will not be in Shipard.",
+        "name:cs": "Záznam v Shipardu nebude.",
+        "name:en": "The record will not be in Shipard."
     },
     "conflict.submit.rename": {
         "name": "Convert under the key {key}",

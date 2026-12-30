@@ -1112,6 +1112,70 @@ class ConversionPlanTest extends TestCase
         );
     }
 
+    /**
+     * Jméno rozhodovaného a věta záložky K výběru (#225 D21): vlastnosti
+     * oblasti s mapou; skutečný plán jmenuje účty, druhy položek, položky
+     * i osoby a větu K výběru má u Účtů.
+     */
+    public function testEntryNounAndChooseHintBelongToAnAreaWithAMap(): void
+    {
+        $planOf = static fn (array $area): ConversionPlan => ConversionPlan::fromArray(['steps' => [self::step('chart', [], [$area])]]);
+        $accounts = static fn (array $extra): array => self::area('accounts', 'economy_accounting_accounts', $extra);
+        $noun = '{count, plural, one {# account} other {# accounts}}';
+        $hint = ['optional' => 'Later is fine.', 'required' => 'Documents wait.'];
+
+        $bare = $planOf($accounts([]))->area('accounts');
+        $this->assertNull($bare?->entryNoun);
+        $this->assertNull($bare?->chooseHint);
+
+        $plan = $planOf($accounts(['entryNoun' => $noun, 'chooseHint' => $hint]));
+        $area = $plan->area('accounts');
+        $this->assertSame('1 account', $area?->entryNoun?->withCount(1, 'en'));
+        $this->assertSame('14 accounts', $area?->entryNoun?->withCount(14, 'en'));
+        $this->assertSame('Later is fine.', $area?->chooseHint?->sentence(false));
+        $this->assertSame('Documents wait.', $area?->chooseHint?->sentence(true));
+        $this->assertSame([], ConversionPlanRules::violations($plan, self::tables()));
+        $this->assertNotNull($plan->visibleFor([])->area('accounts')?->entryNoun);
+
+        $withoutMap = ConversionPlanRules::structure($planOf($accounts(['entryNoun' => $noun, 'chooseHint' => $hint, 'fromSource' => false, 'standard' => 'accountChart'])));
+        $this->assertContains("Conversion plan: area 'accounts' has entryNoun, but only a table area with a map has map entries", $withoutMap);
+        $this->assertContains("Conversion plan: area 'accounts' has chooseHint, but only a table area with a map has map entries", $withoutMap);
+
+        foreach (['', 'accounts', '{count, plural, one {# account}', 5] as $invalid) {
+            try {
+                $planOf($accounts(['entryNoun' => $invalid]));
+                $this->fail('entryNoun must be refused: ' . json_encode($invalid));
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString("area 'accounts': 'entryNoun'", $e->getMessage());
+            }
+        }
+        foreach (['text', ['optional' => 'x'], ['optional' => 'x', 'required' => ' '], ['optional' => 'x', 'required' => 'y', 'other' => 'z']] as $invalid) {
+            try {
+                $planOf($accounts(['chooseHint' => $invalid]));
+                $this->fail('chooseHint must be refused: ' . json_encode($invalid));
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString("area 'accounts': 'chooseHint'", $e->getMessage());
+            }
+        }
+
+        $real = ConversionPlan::fromArray(ConfigLocalizer::localize(JsoncParser::parseFile(self::PLAN_FILE), 'cs'));
+        $say = static fn (string $area, int $count): ?string => $real->area($area)?->entryNoun?->withCount($count, 'cs');
+        $this->assertSame(['1 účet', '3 účty', '14 účtů'], [$say('accounts', 1), $say('accounts', 3), $say('accounts', 14)]);
+        $this->assertSame('5 druhů položek', $say('itemKinds', 5));
+        $this->assertSame('2 položky', $say('items', 2));
+        $this->assertSame('1 osoba', $say('persons', 1));
+        // Každá oblast s mapou, o které rozhoduje člověk, své jméno má.
+        foreach ($real->areas() as $planArea) {
+            if ($planArea->kind === PlanArea::KIND_TABLE && $planArea->fromSource && !$planArea->hasDerivedDecisions()) {
+                $this->assertNotNull($planArea->entryNoun, $planArea->id);
+            }
+        }
+        $hinted = array_values(array_filter($real->areas(), static fn (PlanArea $planArea): bool => $planArea->chooseHint !== null));
+        $this->assertSame(['accounts'], array_map(static fn (PlanArea $planArea): string => $planArea->id, $hinted));
+        $this->assertSame('Vyber účet, nebo nech na později. Položky se převedou i bez něj a účet jim doplníš potom.', $hinted[0]->chooseHint?->sentence(false));
+        $this->assertSame('Vyber účet. Doklady na něj čekají.', $hinted[0]->chooseHint?->sentence(true));
+    }
+
     /** Odkaz, který smí zůstat prázdný (#225 D7): tvar pravidla, kdy platí a co hlídá plán. */
     public function testEmptyReferencesAreReadAndApplyOnlyWithoutTheOtherArea(): void
     {

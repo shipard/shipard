@@ -135,6 +135,8 @@ final readonly class ConversionPlan
                 warnMerge: MergeWarning::fromArray($area['warnMerge'] ?? null, $areaId),
                 modeHint: self::modeHint($area['modeHint'] ?? null, $areaId),
                 warnLostChildren: LostChildrenWarning::fromArray($area['warnLostChildren'] ?? null, $areaId),
+                entryNoun: EntryNoun::fromArray($area['entryNoun'] ?? null, $areaId),
+                chooseHint: ChooseHint::fromArray($area['chooseHint'] ?? null, $areaId),
             );
         }
         return new PlanStep(

@@ -687,7 +687,7 @@ class StandardModeTest extends ImportMapsTestCase
         );
         $step = $page['notices'][0];
         $this->assertSame(
-            ['Další krok: Účetní rozvrh — Účty: rozhodnout položky (6)', 'Položky mapy oblasti čekají na rozhodnutí. Tlačítko Rozhodnout položky je ukáže — schval návrhy, nebo vyber cíl či Nepřevádět.'],
+            ['Další krok: Účetní rozvrh — Účty: rozhodnout 6 účtů', 'Tlačítko ukáže, co čeká na rozhodnutí — schval návrhy, nebo vyber cíl či Nepřevádět.'],
             [$step['title'], $step['text']],
         );
 

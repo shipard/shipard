@@ -93,20 +93,20 @@ class ResolveConflictAction extends ImportActionBase implements LiveRecordAction
             $options[] = [
                 'value' => self::RENAME,
                 'label' => self::text($context, 'conflict.rename', 'Convert under another key'),
-                'description' => self::text($context, 'conflict.rename.hint', 'The record is created under a new key; the key {key} stays with the record that holds it.', ['key' => $key]),
+                'description' => self::text($context, 'conflict.rename.hint', 'Both records stay. The key {key} stays with the one that already has it.', ['key' => $key]),
             ];
         }
         if ($merge !== null) {
             $options[] = [
                 'value' => self::MERGE,
                 'label' => self::text($context, 'conflict.merge', 'Merge with “{key}”', ['key' => $merge['label']]),
-                'description' => self::text($context, 'conflict.merge.hint', 'No new record is created — the old value is mapped to the record that holds the key.'),
+                'description' => self::text($context, 'conflict.merge.hint', 'No new record is created. What referred to the old one will lead to {record}.', ['record' => $merge['label']]),
             ];
         }
         $options[] = [
             'value' => self::SKIP,
             'label' => self::text($context, 'skip.label', 'Do not convert'),
-            'description' => self::text($context, 'conflict.skip.hint', 'The old value is not converted to the data source.'),
+            'description' => self::text($context, 'conflict.skip.hint', 'The record will not be in Shipard.'),
         ];
 
         $chosen = $values[self::FIELD_RESOLUTION] ?? null;

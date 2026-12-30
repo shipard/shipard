@@ -333,6 +333,12 @@ final class StepCards
             : $this->texts->t('card.doneBy', 'Finished {when} — {who}', ['when' => $when, 'who' => $who]);
     }
 
+    /** Co se v oblasti rozhoduje, jménem z plánu a s počtem — „14 účtů“ (#225 D21). */
+    private function entries(AreaStatus $area, int $count): string
+    {
+        return EntryNouns::of($this->texts, $this->telling, $area->area->entryNoun, $count);
+    }
+
     /** Věta o tom, na čem krok stojí — rada pro jeho první nedokončenou oblast. */
     private function adviceText(StepStatus $step, int $takeSetup): string
     {
@@ -362,20 +368,20 @@ final class StepCards
                     $name + ['count' => $area->proposalsToApprove()],
                 ),
             AreaAdvice::Choose => $area->toDecide() + $area->mapPending > 0
-                ? $t->t('advice.choose', '{area}: entries without a proposal ({count, number}) — choose the target', $name + ['count' => $area->offeredToChoose()])
+                ? $t->t('advice.choose', '{area}: {entries} without a proposal — choose the target', $name + ['entries' => $this->entries($area, $area->offeredToChoose())])
                 : $t->t(
                     'advice.chooseOptional',
-                    '{area}: entries without a proposal ({count, number}) — the conversion does not wait for them',
-                    $name + ['count' => $area->offeredToChoose()],
+                    '{area}: {entries} without a proposal — the conversion does not wait for them',
+                    $name + ['entries' => $this->entries($area, $area->offeredToChoose())],
                 ),
             AreaAdvice::Decide => $area->area->isSettings()
                 ? $t->t('advice.decideSettings', '{area}: decide the parameters ({count, number})', $name + ['count' => $area->toDecide()])
-                : $t->t('advice.decide', '{area}: decide the entries ({count, number})', $name + ['count' => $area->toDecide() + $area->mapPending]),
-            AreaAdvice::TargetMissing => $t->t('advice.targetMissing', '{area}: entries point to a target that does not exist ({count, number}) — decide them again', $name + [
-                'count' => $area->targetMissingToDecide(),
+                : $t->t('advice.decide', '{area}: decide {entries}', $name + ['entries' => $this->entries($area, $area->toDecide() + $area->mapPending)]),
+            AreaAdvice::TargetMissing => $t->t('advice.targetMissing', '{area}: the target of {entries} does not exist — decide them again', $name + [
+                'entries' => $this->entries($area, $area->targetMissingToDecide()),
             ]),
-            AreaAdvice::TargetMissingLocked => $t->t('advice.targetMissingLocked', '{area}: entries point to a target that does not exist ({count, number}) — unlock the area and decide them again', $name + [
-                'count' => $area->targetMissingToDecide(),
+            AreaAdvice::TargetMissingLocked => $t->t('advice.targetMissingLocked', '{area}: the target of {entries} does not exist — unlock the area and decide them again', $name + [
+                'entries' => $this->entries($area, $area->targetMissingToDecide()),
             ]),
             AreaAdvice::ResolveConflicts => $t->t('advice.resolveConflicts', '{area}: conflicts to resolve ({count, number}) — Convert will not change them', $name + [
                 'count' => $area->conflictsToResolve(),
@@ -383,10 +389,10 @@ final class StepCards
             AreaAdvice::ResolveConflictsLocked => $t->t('advice.resolveConflictsLocked', '{area}: conflicts to resolve ({count, number}) — unlock the area and resolve them', $name + [
                 'count' => $area->conflictsToResolve(),
             ]),
-            AreaAdvice::ShowFindings => $t->t('advice.showFindings', '{area}: entries that cannot be converted ({count, number}) — Convert will not change them, see why', $name + [
+            AreaAdvice::ShowFindings => $t->t('advice.showFindings', '{area}: what cannot be converted ({count, number}) — Convert will not change it, see why', $name + [
                 'count' => $area->findingsToShow(),
             ]),
-            AreaAdvice::ShowFindingsLocked => $t->t('advice.showFindingsLocked', '{area}: entries that cannot be converted ({count, number}) — unlock the area and see why', $name + [
+            AreaAdvice::ShowFindingsLocked => $t->t('advice.showFindingsLocked', '{area}: what cannot be converted ({count, number}) — unlock the area and see why', $name + [
                 'count' => $area->findingsToShow(),
             ]),
             AreaAdvice::Convert => $t->t('advice.convert', '{area}: the records do not match the decisions — Convert', $name),

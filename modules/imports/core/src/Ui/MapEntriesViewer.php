@@ -271,7 +271,7 @@ class MapEntriesViewer extends ImportsViewerBase
         $text = match ($tab) {
             EntryTabs::CONFLICTS => $this->text('tab.conflicts.hint', 'These entries are to be created, but their code is already taken in Shipard. Choose what to do with each of them.'),
             EntryTabs::PROPOSED => $this->text('tab.proposed.hint', 'Shipard has proposed what to do with these. Approve the proposals, or choose something else in the row.'),
-            EntryTabs::TO_CHOOSE => $this->text('tab.toChoose.hint', 'There is no proposal for these. Choose the target of each, or say it is not converted.'),
+            EntryTabs::TO_CHOOSE => $this->chooseHint($values),
             EntryTabs::CHOSEN => $this->text('tab.chosen.hint', 'These entries have their target. You can change the choice at any time.'),
             EntryTabs::SKIPPED => $this->text('tab.skipped.hint', 'These entries are not carried over to Shipard. You can take the decision back.'),
             EntryTabs::OTHER => $this->text('tab.other.hint', 'The conversion does not need these, or they are no longer in the old system. You do not have to do anything with them.'),
@@ -371,6 +371,46 @@ class MapEntriesViewer extends ImportsViewerBase
             }
         }
         return [];
+    }
+
+    /**
+     * Věta záložky K výběru (#225 D21): se zvolenou mapou větu oblasti
+     * z plánu (`chooseHint`) podle toho, jestli na některou položku bez
+     * návrhu převod čeká; jinak obecnou — a když převod na žádnou nečeká,
+     * řekne, že to nespěchá. Hledání ani ostatní filtry se do toho
+     * nepočítají: rozhoduje celá záložka mapy.
+     *
+     * @param array<string, string> $values hodnoty filtrů
+     */
+    private function chooseHint(array $values): string
+    {
+        $mapId = isset($values['map']) ? (int) $values['map'] : 0;
+        $map = $mapId > 0 ? (new MapStore($this->db))->map($mapId) : null;
+        $waits = $map === null ? null : $this->chooseWaits($mapId);
+        $hint = $map === null ? null : $this->plan()->area((string) ($map['area'] ?? ''))?->chooseHint;
+        if ($hint !== null && $waits !== null) {
+            return $hint->sentence($waits);
+        }
+        $text = $this->text('tab.toChoose.hint', 'Shipard has no proposal for these. Choose the target of each, or choose Do not convert.');
+        return $waits === false ? $text . ' ' . $this->text('tab.toChoose.later', 'You do not have to do it right away.') : $text;
+    }
+
+    /**
+     * Čeká převod na některou položku záložky K výběru? `null`, když v ní
+     * mapa žádnou položku nemá.
+     */
+    private function chooseWaits(int $mapId): ?bool
+    {
+        [$sql, $params] = $this->tabCondition(EntryTabs::TO_CHOOSE, $mapId);
+        $row = $this->db->fetchRow(
+            'SELECT COUNT(*) AS `total`, COALESCE(SUM(CASE WHEN e.`' . NeededEntries::COLUMN . '` = %i THEN 1 ELSE 0 END), 0) AS `needed`'
+            . ' FROM `' . MapStore::ENTRIES . '` e JOIN `' . MapStore::MAPS . '` m ON m.`id` = e.`map`'
+            . ' WHERE e.`map` = %i AND ' . $sql,
+            NeededEntries::NEEDED,
+            $mapId,
+            ...$params,
+        );
+        return (int) ($row['total'] ?? 0) === 0 ? null : (int) ($row['needed'] ?? 0) > 0;
     }
 
     /**

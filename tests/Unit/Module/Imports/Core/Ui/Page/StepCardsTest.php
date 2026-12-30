@@ -11,10 +11,12 @@ use Shipard\Core\Page\PageContract;
 use Shipard\Core\Page\PageResult;
 use Shipard\Module\Imports\Core\Areas\AreaMode;
 use Shipard\Module\Imports\Core\Areas\AreaState;
+use Shipard\Module\Imports\Core\Areas\AreaStatus;
 use Shipard\Module\Imports\Core\Areas\Records\RecordState;
 use Shipard\Module\Imports\Core\Areas\StepState;
 use Shipard\Module\Imports\Core\Jobs\Job;
 use Shipard\Module\Imports\Core\Overview\AreaAdvice;
+use Shipard\Module\Imports\Core\Overview\MapCounts;
 use Shipard\Module\Imports\Core\Ui\Page\PageActions;
 use Shipard\Module\Imports\Core\Ui\Page\AreaChanges;
 use Shipard\Module\Imports\Core\Ui\Page\StepCards;
@@ -48,7 +50,7 @@ class StepCardsTest extends TestCase
 
         $this->assertSame('codebooks', $card->id);
         $this->assertSame('2 · Codebooks', $card->title);
-        $this->assertSame('Centers: decide the entries (5)', $card->subtitle);
+        $this->assertSame('Centers: decide 5 values', $card->subtitle);
         $this->assertSame([['label' => 'To decide', 'style' => 'edit']], $card->badges);
         $this->assertSame(PageCard::TONE_NEUTRAL, $card->tone);
         $this->assertFalse($card->muted);
@@ -113,12 +115,12 @@ class StepCardsTest extends TestCase
         $decide = PageFixture::step('codebooks', StepState::ToDecide, [
             PageFixture::area('centers', AreaState::ToDecide, groups: ['targetMissing' => 2, 'unchanged' => 3]),
         ]);
-        $this->assertSame('Centers: entries point to a target that does not exist (2) — decide them again', self::cards()->card($decide, 2, [$decide], true, 0, [], null)->subtitle);
+        $this->assertSame('Centers: the target of 2 values does not exist — decide them again', self::cards()->card($decide, 2, [$decide], true, 0, [], null)->subtitle);
 
         $locked = PageFixture::step('codebooks', StepState::LockedToConvert, [
             PageFixture::area('centers', AreaState::LockedToConvert, groups: ['targetMissing' => 2]),
         ]);
-        $this->assertSame('Centers: entries point to a target that does not exist (2) — unlock the area and decide them again', self::cards()->card($locked, 2, [$locked], true, 0, [], null)->subtitle);
+        $this->assertSame('Centers: the target of 2 values does not exist — unlock the area and decide them again', self::cards()->card($locked, 2, [$locked], true, 0, [], null)->subtitle);
 
         // Nejdřív Převést: dokud má co zapsat, radí Převést a položky bez cíle nepočítá.
         $convert = PageFixture::step('codebooks', StepState::ToConvert, [
@@ -196,11 +198,50 @@ class StepCardsTest extends TestCase
         $decided = PageFixture::area('chartParameters', AreaState::Done, settings: true, parameters: ['economy.accountChart' => 'default']);
         $this->assertSame('Chart kind: for businesses', self::cards()->item($decided, null, null, [], [])->title);
 
-        $undecided = PageFixture::area('chartParameters', AreaState::ToConvert, settings: true, parameters: ['economy.accountChart' => null]);
-        $this->assertSame('ChartParameters', self::cards()->item($undecided, null, null, [], [])->title);
+        // Řádek se jmenuje po parametru i před převodem (#225 D21) — s navrženou hodnotou za dvojtečkou.
+        $undecided = PageFixture::area('chartParameters', AreaState::ToDecide, settings: true, parameters: ['economy.accountChart' => null]);
+        $this->assertSame('Chart kind', self::cards()->item($undecided, null, null, [], [])->title);
+        $proposed = PageFixture::area(
+            'chartParameters',
+            AreaState::ToConvert,
+            settings: true,
+            parameters: ['economy.accountChart' => null],
+            proposals: ['economy.accountChart' => 'npo'],
+        );
+        $this->assertSame('Chart kind: for non-profit organizations', self::cards()->item($proposed, null, null, [], [])->title);
+        // Bez přečtených hodnot (způsob nikdo nezvolil) zůstává jméno parametru.
+        $unread = PageFixture::area('chartParameters', AreaState::Undecided, AreaMode::Undecided, settings: true);
+        $this->assertSame('Home currency', self::cards()->item($unread, null, null, [], [])->title);
 
         $more = PageFixture::area('parameters', AreaState::Done, settings: true, parameters: ['economy.accountChart' => 'npo', 'economy.homeCurrency' => 'CZK']);
         $this->assertSame('Parameters', self::cards()->item($more, null, null, [], [])->title);
+    }
+
+    /** #225 D21: rady jmenují, co se rozhoduje — jménem z plánu oblasti, bez něj „hodnoty“. */
+    public function testAdviceNamesWhatIsDecided(): void
+    {
+        $noun = '{count, plural, one {# account} other {# accounts}}';
+        $subtitle = static function (AreaStatus $area): ?string {
+            $step = PageFixture::step('codebooks', StepState::ToDecide, [$area]);
+            return self::cards()->card($step, 2, [$step], true, 0, [], null)->subtitle;
+        };
+
+        $this->assertSame('Centers: decide 3 accounts', $subtitle(PageFixture::area('centers', AreaState::ToDecide, groups: ['toDecide' => 3], noun: $noun)));
+        $this->assertSame('Centers: decide 1 account', $subtitle(PageFixture::area('centers', AreaState::ToDecide, groups: ['toDecide' => 1], noun: $noun)));
+        $this->assertSame('Centers: decide 1 value', $subtitle(PageFixture::area('centers', AreaState::ToDecide, groups: ['toDecide' => 1])));
+        $this->assertSame(
+            'Centers: the target of 2 accounts does not exist — decide them again',
+            $subtitle(PageFixture::area('centers', AreaState::ToDecide, groups: ['targetMissing' => 2, 'unchanged' => 3], noun: $noun)),
+        );
+        // Položky bez návrhu: s počtem a jménem, ne „položky mapy“.
+        $toChoose = PageFixture::area(
+            'centers',
+            AreaState::ToDecide,
+            groups: ['toDecide' => 2],
+            counts: new MapCounts(pendingUnmapped: 2, pending: 2, offeredUnmapped: 2),
+            noun: $noun,
+        );
+        $this->assertSame('Centers: 2 accounts without a proposal — choose the target', $subtitle($toChoose));
     }
 
     /** #225 D16: co Převést změní, říká řádek větou — počty „k zápisu“ ji neopakují. */
@@ -271,7 +312,7 @@ class StepCardsTest extends TestCase
 
         $step = PageFixture::step('codebooks', StepState::Findings, [$stuck]);
         $this->assertSame(
-            'Centers: entries that cannot be converted (2) — Convert will not change them, see why',
+            'Centers: what cannot be converted (2) — Convert will not change it, see why',
             self::cards()->card($step, 2, [$step], true, 0, [], null)->subtitle,
         );
         // Hotová oblast: nejdřív odemknout.
@@ -279,7 +320,7 @@ class StepCardsTest extends TestCase
             PageFixture::area('centers', AreaState::LockedToConvert, groups: ['blocked' => 2]),
         ]);
         $this->assertSame(
-            'Centers: entries that cannot be converted (2) — unlock the area and see why',
+            'Centers: what cannot be converted (2) — unlock the area and see why',
             self::cards()->card($locked, 2, [$locked], true, 0, [], null)->subtitle,
         );
         // Konflikt vedle jiného nálezu: oblast stojí na konfliktu, štítek počítá jen konflikty.

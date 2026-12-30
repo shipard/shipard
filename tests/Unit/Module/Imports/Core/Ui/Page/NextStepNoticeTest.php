@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use Shipard\Core\Feed\FeedTexts;
 use Shipard\Module\Imports\Core\Areas\AreaFocus;
 use Shipard\Module\Imports\Core\Areas\AreaState;
+use Shipard\Module\Imports\Core\Areas\EntryNoun;
 use Shipard\Module\Imports\Core\Overview\ConversionStatus;
 use Shipard\Module\Imports\Core\Overview\NextStep;
 use Shipard\Module\Imports\Core\Ui\Page\NextStepNotice;
@@ -76,7 +77,40 @@ class NextStepNoticeTest extends TestCase
             NextStep::ResolveConflicts,
             new AreaFocus('Items', 'items', 'Items', AreaState::Conflict, 7, conflicts: 1, otherFindings: $other),
         )['text'];
-        $this->assertStringEndsWith('Other entries cannot be converted (2) — the button next to it shows why.', $conflicts(2));
-        $this->assertStringEndsWith('or not converted.', $conflicts(0));
+        $this->assertStringEndsWith('Others cannot be converted (2) — the button next to it shows why.', $conflicts(2));
+        $this->assertStringEndsWith('not converting is always possible.', $conflicts(0));
+    }
+
+    /** #225 D21: Další krok jmenuje, co se rozhoduje — jménem z plánu oblasti, bez něj „hodnoty“. */
+    public function testNextStepNamesWhatIsDecided(): void
+    {
+        $noun = new EntryNoun('{count, plural, one {# account} other {# accounts}}');
+        $focus = static fn (?EntryNoun $noun): AreaFocus => new AreaFocus(
+            'Chart',
+            'accounts',
+            'Accounts',
+            AreaState::ToDecide,
+            7,
+            toDecide: 14,
+            targetMissing: 1,
+            proposals: 3,
+            toChoose: 14,
+            entryNoun: $noun,
+        );
+
+        $decide = self::focused(NextStep::DecideArea, $focus($noun));
+        $this->assertSame('Next step: Chart — Accounts: decide 14 accounts', $decide['title']);
+        $this->assertStringNotContainsString('entries of the map', strtolower($decide['text']));
+        $this->assertSame('Next step: Chart — Accounts: decide 14 values', self::focused(NextStep::DecideArea, $focus(null))['title']);
+
+        $choose = self::focused(NextStep::ChooseEntries, $focus($noun));
+        $this->assertSame('Next step: Chart — Accounts: 14 accounts without a proposal', $choose['title']);
+        $this->assertStringStartsWith('Shipard has no proposal for them.', $choose['text']);
+
+        $this->assertStringStartsWith('Shipard has a proposal for 3 accounts.', self::focused(NextStep::ApproveProposals, $focus($noun))['text']);
+        $this->assertSame(
+            'Next step: Chart — Accounts: the target of 1 account does not exist',
+            self::focused(NextStep::TargetMissing, $focus($noun))['title'],
+        );
     }
 }

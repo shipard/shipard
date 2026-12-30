@@ -8,6 +8,7 @@ use Shipard\Core\Feed\FeedTexts;
 use Shipard\Module\Imports\Core\Areas\AreaDiff;
 use Shipard\Module\Imports\Core\Areas\AreaDiffGroup;
 use Shipard\Module\Imports\Core\Areas\AreaDiffItem;
+use Shipard\Module\Imports\Core\Areas\EntryNoun;
 use Shipard\Module\Imports\Core\Areas\AreaMode;
 use Shipard\Module\Imports\Core\Areas\AreaState;
 use Shipard\Module\Imports\Core\Areas\AreaStatus;
@@ -24,6 +25,7 @@ use Shipard\Module\Imports\Core\Areas\Standard\StandardPlan;
 use Shipard\Module\Imports\Core\Areas\StepState;
 use Shipard\Module\Imports\Core\Areas\StepStatus;
 use Shipard\Module\Imports\Core\Connector\RecordGroup;
+use Shipard\Module\Imports\Core\Connector\SettingProposal;
 use Shipard\Module\Imports\Core\Jobs\Job;
 use Shipard\Module\Imports\Core\Ui\AreaTelling;
 use Shipard\Tests\Fixtures\Core\Config\ConfigRuntimeFactory;
@@ -88,6 +90,8 @@ final class PageFixture
         ?StandardPlan $standard = null,
         ?string $preview = null,
         ?AreaDiff $plan = null,
+        ?string $noun = null,
+        array $proposals = [],
     ): AreaStatus {
         $reasons += [
             AreaDiffGroup::Conflict->value => AreaDiffItem::REASON_KEY_TAKEN,
@@ -116,6 +120,7 @@ final class PageFixture
                     'economy_codebooks_cost_centers',
                     'codebooks',
                     preview: $preview === null ? null : new PlanPreview($preview),
+                    entryNoun: $noun === null ? null : new EntryNoun($noun),
                 ),
             row: $row === [] ? null : $row,
             mode: $mode,
@@ -125,7 +130,11 @@ final class PageFixture
             stale: false,
             diff: $plan ?? ($groups === [] ? null : new AreaDiff($items)),
             state: $state,
-            settings: $settings && $parameters !== [] ? SettingsRead::of(SettingsDiff::fromSource($keys, [], $parameters)) : null,
+            settings: $settings && $parameters !== [] ? SettingsRead::of(SettingsDiff::fromSource(
+                $keys,
+                array_map(static fn (string $key, string|int|bool $value): SettingProposal => new SettingProposal($key, $value, 'config'), array_keys($proposals), $proposals),
+                $parameters,
+            )) : null,
             standard: $standard,
             mapPending: $mapPending,
             counts: $counts,

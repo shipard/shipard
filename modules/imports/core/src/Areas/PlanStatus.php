@@ -319,6 +319,7 @@ final readonly class PlanStatus
             toChoose: $area->offeredToChoose(),
             findings: $area->findingsToShow(),
             otherFindings: $area->stuckFindings(),
+            entryNoun: $area->area->entryNoun,
         );
     }
 

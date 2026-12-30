@@ -124,50 +124,50 @@ final class NextStepNotice
             // Nabízené návrhy a položky bez návrhu jdou před Převést i Hotovo (#225 D11).
             NextStep::ApproveProposals => [
                 'title' => $t->t('next.approveProposals.title', 'Next step: {step} — {area}: approve the proposals ({count, number})', $area + ['count' => (int) $focus?->proposals]),
-                'text'  => $t->t('next.approveProposals.text', 'Shipard proposed what to do with entries of the map of the area. The button Approve proposals approves them at once and says first what happens; the tab With a proposal lets you change them one by one.')
+                'text'  => $t->t('next.approveProposals.text', 'Shipard has a proposal for {entries}. The button Approve proposals approves them at once and says first what happens; the tab With a proposal lets you change them one by one.', ['entries' => $this->entries($focus, (int) $focus?->proposals)])
                     . $this->notWaitedFor($focus),
             ],
             NextStep::ChooseEntries => [
-                'title' => $t->t('next.chooseEntries.title', 'Next step: {step} — {area}: decide the entries without a proposal ({count, number})', $area + ['count' => (int) $focus?->toChoose]),
-                'text'  => $t->t('next.chooseEntries.text', 'These entries of the map have no proposal. The button shows them — choose the target of each, or say it is not converted.')
+                'title' => $t->t('next.chooseEntries.title', 'Next step: {step} — {area}: {entries} without a proposal', $area + ['entries' => $this->entries($focus, (int) $focus?->toChoose)]),
+                'text'  => $t->t('next.chooseEntries.text', 'Shipard has no proposal for them. The button shows them — choose the target of each, or choose Do not convert.')
                     . $this->notWaitedFor($focus),
             ],
             NextStep::DecideArea => $settingsArea ? [
                 'title' => $t->t('next.decideSettings.title', 'Next step: {step} — {area}: decide the parameters ({count, number})', $area + ['count' => (int) $focus?->toDecide]),
                 'text'  => $t->t('next.decideSettings.text', 'Parameters of the data source wait for a decision. Set them in Settings → Data source setup.'),
             ] : [
-                'title' => $t->t('next.decideArea.title', 'Next step: {step} — {area}: decide the entries ({count, number})', $area + ['count' => (int) $focus?->toDecide]),
-                'text'  => $t->t('next.decideArea.text', 'Entries of the map of the area wait for a decision. The button Decide entries shows them — approve the proposals, or choose the target or Do not convert.'),
+                'title' => $t->t('next.decideArea.title', 'Next step: {step} — {area}: decide {entries}', $area + ['entries' => $this->entries($focus, (int) $focus?->toDecide)]),
+                'text'  => $t->t('next.decideArea.text', 'The button shows what waits for a decision — approve the proposals, or choose the target or Do not convert.'),
             ],
             // Schválené „zmapovat“ bez cíle (#195 D152): Převést je nevyřeší.
             NextStep::TargetMissing => [
-                'title' => $t->t('next.targetMissing.title', 'Next step: {step} — {area}: entries point to a target that does not exist ({count, number})', $area + ['count' => (int) $focus?->targetMissing]),
-                'text'  => $t->t('next.targetMissing.text', 'Approved entries of the map point to a record that is not in the target table — it was deleted, or two records hold its key. The button Entries without a target shows them: approve the new proposal, choose another target, or Do not convert.'),
+                'title' => $t->t('next.targetMissing.title', 'Next step: {step} — {area}: the target of {entries} does not exist', $area + ['entries' => $this->entries($focus, (int) $focus?->targetMissing)]),
+                'text'  => $t->t('next.targetMissing.text', 'The approved target is a record that is not in the target table — it was deleted, or two records hold its key. The button shows them: approve the new proposal, choose another target, or Do not convert.'),
             ],
             NextStep::TargetMissingLocked => [
-                'title' => $t->t('next.targetMissingLocked.title', 'Next step: {step} — {area}: entries point to a target that does not exist ({count, number})', $area + ['count' => (int) $focus?->targetMissing]),
-                'text'  => $t->t('next.targetMissingLocked.text', 'The area is marked as done, but approved entries of its map point to a record that is not in the target table — it was deleted, or two records hold its key. Run the action Unlock (the areas of the later steps first) and decide the entries again.'),
+                'title' => $t->t('next.targetMissingLocked.title', 'Next step: {step} — {area}: the target of {entries} does not exist', $area + ['entries' => $this->entries($focus, (int) $focus?->targetMissing)]),
+                'text'  => $t->t('next.targetMissingLocked.text', 'The area is marked as done, but the approved target is a record that is not in the target table — it was deleted, or two records hold its key. Run the action Unlock (the areas of the later steps first) and decide them again.'),
             ],
             // Zbývají jen konflikty položek mapy (#225 D12): Převést je nevyřeší.
             NextStep::ResolveConflicts => [
                 'title' => $t->t('next.resolveConflicts.title', 'Next step: {step} — {area}: resolve the conflicts ({count, number})', $area + ['count' => (int) $focus?->conflicts]),
-                'text'  => $t->t('next.resolveConflicts.text', 'Convert has nothing more to write in the area — entries of its map are in a conflict. The button Resolve the conflict shows them: an entry whose code is held by another record has the button Resolve, any entry can be mapped to an existing record or not converted.')
+                'text'  => $t->t('next.resolveConflicts.text', 'Convert has nothing more to write in the area — conflicts are left. The button Resolve the conflict shows them: where the code is held by another record, there is the button Resolve; mapping to an existing record or not converting is always possible.')
                     . ((int) $focus?->otherFindings > 0
-                        ? ' ' . $t->t('next.resolveConflicts.findings', 'Other entries cannot be converted ({count, number}) — the button next to it shows why.', ['count' => (int) $focus?->otherFindings])
+                        ? ' ' . $t->t('next.resolveConflicts.findings', 'Others cannot be converted ({count, number}) — the button next to it shows why.', ['count' => (int) $focus?->otherFindings])
                         : ''),
             ],
             NextStep::ResolveConflictsLocked => [
                 'title' => $t->t('next.resolveConflictsLocked.title', 'Next step: {step} — {area}: resolve the conflicts ({count, number})', $area + ['count' => (int) $focus?->conflicts]),
-                'text'  => $t->t('next.resolveConflictsLocked.text', 'The area is marked as done, but entries of its map are in a conflict and Convert will not change that. Run the action Unlock — it unlocks the areas of the later steps with it — and resolve the conflicts at the entries.'),
+                'text'  => $t->t('next.resolveConflictsLocked.text', 'The area is marked as done, but conflicts are left in it and Convert will not change that. Run the action Unlock — it unlocks the areas of the later steps with it — and resolve the conflicts.'),
             ],
             // Bez zápisů zbývají nálezy, které převést nejdou (#225 D19).
             NextStep::ShowFindings => [
                 'title' => $t->t('next.showFindings.title', 'Next step: {step} — {area}: see what cannot be converted ({count, number})', $area + ['count' => (int) $focus?->findings]),
-                'text'  => $t->t('next.showFindings.text', 'Convert has nothing more to write in the area, and what is left cannot be converted. The button shows the conversion plan: each entry with the reason and a link to it — decide it another way, or settle what it refers to.'),
+                'text'  => $t->t('next.showFindings.text', 'Convert has nothing more to write in the area, and what is left cannot be converted. The button shows the conversion plan: each row with the reason and a link — decide it another way, or settle what it refers to.'),
             ],
             NextStep::ShowFindingsLocked => [
                 'title' => $t->t('next.showFindingsLocked.title', 'Next step: {step} — {area}: see what cannot be converted ({count, number})', $area + ['count' => (int) $focus?->findings]),
-                'text'  => $t->t('next.showFindingsLocked.text', 'The area is marked as done, but some of its entries cannot be converted and Convert will not change that. Run the action Unlock — it unlocks the areas of the later steps with it — and see the conversion plan of the area for the reasons.'),
+                'text'  => $t->t('next.showFindingsLocked.text', 'The area is marked as done, but something in it cannot be converted and Convert will not change that. Run the action Unlock — it unlocks the areas of the later steps with it — and see the conversion plan of the area for the reasons.'),
             ],
             NextStep::ConvertArea => [
                 'title' => $t->t('next.convertArea.title', 'Next step: {step} — {area}: Convert', $area),
@@ -218,6 +218,12 @@ final class NextStepNotice
                         : ''),
             ],
         };
+    }
+
+    /** Co se v oblasti rozhoduje, jménem z plánu a s počtem — „14 účtů“ (#225 D21). */
+    private function entries(?AreaFocus $focus, int $count): string
+    {
+        return EntryNouns::of($this->texts, $this->telling, $focus?->entryNoun, $count);
     }
 
     /** Dovětek rady rozhodovat položky, na které převod nečeká: oblast jde dokončit i bez nich. */

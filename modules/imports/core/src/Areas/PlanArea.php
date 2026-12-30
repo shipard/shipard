@@ -136,6 +136,10 @@ final readonly class PlanArea
      * @param string|null $modeHint věta, co pro oblast znamená volba způsobu
      *        (`modeHint`, #225 D16) — průvodce Co chci převést ji píše pod
      *        volbu podkladu („ze starého systému = druhy, jak je firma vedla“)
+     * @param EntryNoun|null $entryNoun jak rady stránky Převod dat jmenují,
+     *        co se v oblasti rozhoduje (`entryNoun`, #225 D21) — „14 účtů“
+     * @param ChooseHint|null $chooseHint věta záložky K výběru seznamu
+     *        Položky map (`chooseHint`, #225 D21)
      * @param LostChildrenWarning|null $warnLostChildren potvrzení Schválit
      *        návrhy řekne, kolika hodnotám se schválením „zmapovat“
      *        nepřevedou závislé záznamy (`warnLostChildren`, #225 D20)
@@ -173,6 +177,8 @@ final readonly class PlanArea
         public ?MergeWarning $warnMerge = null,
         public ?string $modeHint = null,
         public ?LostChildrenWarning $warnLostChildren = null,
+        public ?EntryNoun $entryNoun = null,
+        public ?ChooseHint $chooseHint = null,
     ) {
     }
 
