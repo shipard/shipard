@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  actionResultWindow, applyActionResult, clientErrors, dialogFields, errorText, initialValues, isInvalid,
+  actionResultWindow, applyActionResult, clientErrors, dialogFields, errorTarget, errorText, initialValues, isInvalid,
   requestBody, requestValues, resultContent, responseErrors, resultLevel,
 } from '../../src/components/viewer/recordActionRequest.js';
 
@@ -292,4 +292,19 @@ test('resultContent: jen bloky', () => {
     { type: 'text' }, { type: 'code' },
   ]);
   assert.deepEqual(resultContent({}), []);
+});
+
+test('errorTarget: první pole s chybou v pořadí dialogu, ne v pořadí chyb', () => {
+  // Chyby přišly v jiném pořadí, než jsou pole v dialogu.
+  assert.deepEqual(errorTarget(FIELDS, { certificate: 'x', notify: 'y', password: 'z' }, []), { field: 'password' });
+  assert.deepEqual(errorTarget(FIELDS, { notify: 'Potvrď změnu.' }, []), { field: 'notify' }, 'i zaškrtávátko');
+  assert.deepEqual(errorTarget(FIELDS, { notify: 'y' }, ['Mimo pole']), { field: 'notify' }, 'pole má přednost před chybou mimo pole');
+});
+
+test('errorTarget: chyba mimo pole vede na začátek, bez chyby nikam', () => {
+  assert.deepEqual(errorTarget(FIELDS, {}, ['Rozsah nejde nastavit.']), { form: true });
+  assert.deepEqual(errorTarget(FIELDS, { unknown: 'x' }, ['x']), { form: true }, 'pole, které dialog nemá, se nepočítá');
+  assert.deepEqual(errorTarget(FIELDS, { info: 'x' }, []), null, '`notice` hodnotu ani chybu nemá');
+  assert.equal(errorTarget(FIELDS, {}, []), null);
+  assert.equal(errorTarget([], {}), null);
 });

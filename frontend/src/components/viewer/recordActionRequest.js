@@ -190,6 +190,23 @@ export function responseErrors(result, fields, translateCode) {
   return out;
 }
 
+/**
+ * Kam se má dialog po neúspěšném odeslání podívat (#225 D23): první pole
+ * s chybou **v pořadí dialogu** (`{field: <id>}`), bez chyby u pole začátek
+ * dialogu s chybami mimo pole (`{form: true}`), jinak `null`. Chyba pole,
+ * které dialog nemá, se nepočítá — tu dialog ukazuje mezi chybami mimo pole.
+ * @param {Array} fields pole dialogu
+ * @param {Record<string, string>} errors `{<id pole>: text}`
+ * @param {string[]} [formErrors] texty bez vazby na pole
+ * @returns {{field: string}|{form: true}|null}
+ */
+export function errorTarget(fields, errors, formErrors = []) {
+  for (const field of fields) {
+    if (field.type !== 'notice' && errors?.[field.id]) return { field: field.id };
+  }
+  return formErrors.length > 0 ? { form: true } : null;
+}
+
 /** Přeložený text kódu obecné chyby pole, jinak null. */
 export function errorText(code, translateCode) {
   return FIELD_ERROR_CODES.includes(code) ? (translateCode(code) ?? null) : null;

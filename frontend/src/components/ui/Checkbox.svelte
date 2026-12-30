@@ -4,6 +4,12 @@
     label?: string;
     disabled?: boolean;
     indeterminate?: boolean;
+    /** Id nativního vstupu — pro vazbu popisku a chyby mimo komponentu. */
+    id?: string;
+    /** Pole má chybu: červený rámeček a `aria-invalid`. Text chyby kreslí rodič. */
+    invalid?: boolean;
+    /** Id prvku s textem chyby (`aria-describedby`). */
+    describedby?: string;
     onchange?: (e: Event) => void;
   }
 
@@ -12,14 +18,20 @@
     label,
     disabled = false,
     indeterminate = false,
+    id = undefined,
+    invalid = false,
+    describedby = undefined,
     onchange,
   }: Props = $props();
 </script>
 
-<label class="shpd-checkbox" class:shpd-checkbox--disabled={disabled}>
+<label class="shpd-checkbox" class:shpd-checkbox--disabled={disabled} class:shpd-checkbox--invalid={invalid}>
   <input
     class="shpd-checkbox__native"
     type="checkbox"
+    {id}
+    aria-invalid={invalid ? 'true' : undefined}
+    aria-describedby={describedby}
     bind:checked
     {indeterminate}
     {disabled}
@@ -72,6 +84,11 @@
   /* Neaktivní políčko zůstává na `border` (D109). */
   .shpd-checkbox__native:disabled:not(:checked):not(:indeterminate) + .shpd-checkbox__box {
     border-color: var(--shpd-color-border);
+  }
+
+  /* Pole s chybou: rámeček v barvě chyby jako u ostatních vstupů. */
+  .shpd-checkbox--invalid .shpd-checkbox__native:not(:checked):not(:indeterminate) + .shpd-checkbox__box {
+    border-color: var(--shpd-color-danger-text);
   }
 
   /* Checked state via sibling selector */

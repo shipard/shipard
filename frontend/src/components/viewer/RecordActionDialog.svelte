@@ -24,6 +24,11 @@
    * pamatuje a vrátí ji, až pole server zase povolí. Logika je v čistých
    * funkcích `liveDialog.js`.
    *
+   * Po neúspěšném odeslání (#225 D23) dialog odroluje na první pole
+   * s chybou a dá mu fokus; chyba mimo pole odroluje na začátek. Platí pro
+   * chyby z prohlížeče i ze serveru, v běžném i pevně vysokém dialogu —
+   * žádné odeslání neskončí bez viditelného důvodu.
+   *
    * Dialog `size: "wide"` má pole vlevo a obsah `side` vpravo (na úzké
    * obrazovce pod sebou); běžný dialog kreslí `side` pod poli. Široký
    * **živý** dialog má pevnou výšku obsahových modalů (`dialogSize()`,
@@ -52,9 +57,9 @@
   import { describeRecordAction, runRecordAction } from '../../api/recordActions.js';
   import { appInfoStore } from '../../stores/appInfo.svelte.js';
   import {
-    clientErrors, dialogFields, errorText, initialValues, isInvalid, requestBody, responseErrors,
+    clientErrors, dialogFields, errorTarget, errorText, initialValues, isInvalid, requestBody, responseErrors,
   } from './recordActionRequest.js';
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import {
     canSubmit, describesOnOpen, createLiveSequence, describeDelay, describeValues, dialogSize, groupedFields, mergeValues,
     seenTypes, shownValue, shownValues,
@@ -85,6 +90,8 @@
   let errors = $state({});
   let formErrors = $state([]);
   let submitting = $state(false);
+  /** Kořen těla dialogu — hledá se v něm pole s chybou. */
+  let bodyEl = $state(null);
 
   // Živý dialog: poslední popis od serveru (dokud žádný nepřišel, platí
   // popis z detailu), běžící požadavek a jeho chyba.
@@ -205,6 +212,30 @@
     errors = sizeError === 'file_too_large' ? { ...rest, [field.id]: translateCode(sizeError) } : rest;
   }
 
+  /** Co v poli dostane fokus: první ovládací prvek, který ho přijme. */
+  const FOCUSABLE = 'input:not([type="hidden"]):not(:disabled), select:not(:disabled), textarea:not(:disabled), '
+    + 'button:not(:disabled), [tabindex]:not([tabindex="-1"])';
+
+  /**
+   * Ukáže, proč se neodeslalo (#225 D23): první pole s chybou do zorného
+   * pole a fokus na něj, jinak začátek dialogu s chybami mimo pole.
+   * `scrollIntoView` posune rolovací oblast, ve které prvek leží — tělo
+   * modalu u běžného dialogu, sloupec polí u pevně vysokého.
+   */
+  async function revealErrors() {
+    await tick();
+    const target = errorTarget(fields, errors, formErrors);
+    if (target === null || !bodyEl) return;
+    if (target.form) {
+      bodyEl.querySelector('.shpd-record-action__fields')?.firstElementChild?.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    const row = bodyEl.querySelector(`[data-testid="record-action-field-${CSS.escape(target.field)}"]`);
+    if (!row) return;
+    row.scrollIntoView({ block: 'nearest' });
+    row.querySelector(FOCUSABLE)?.focus({ preventScroll: true, focusVisible: true });
+  }
+
   async function submit() {
     if (!submittable || !action) return;
 
@@ -215,6 +246,7 @@
       errors = Object.fromEntries(
         Object.entries(found).map(([id, code]) => [id, errorText(code, translateCode) ?? code]),
       );
+      revealErrors();
       return;
     }
     errors = {};
@@ -235,6 +267,7 @@
       const parsed = responseErrors(result, fields, translateCode);
       errors = parsed.fields;
       formErrors = parsed.form;
+      revealErrors();
       return;
     }
     onFailed(result);
@@ -261,6 +294,7 @@
 >
   <div
     class="shpd-record-action"
+    bind:this={bodyEl}
     class:shpd-record-action--wide={wide}
     class:shpd-record-action--fixed={size.fixed}
     data-live-pending={live && livePending ? 'true' : undefined}
@@ -303,9 +337,19 @@
           <Notice tone="info">{field.text}</Notice>
         {:else if field.type === 'checkbox'}
           <div class="shpd-record-action__check">
-            <Checkbox label={field.label} bind:checked={() => shown(field, false) === true, (v) => change(field, v)} disabled={off} />
+            <Checkbox
+              id={inputId}
+              label={field.label}
+              bind:checked={() => shown(field, false) === true, (v) => change(field, v)}
+              disabled={off}
+              invalid={!!error}
+              describedby={error ? `${inputId}-error` : undefined}
+            />
             {#if field.meta}<span class="shpd-record-action__meta">{field.meta}</span>{/if}
           </div>
+          {#if error}
+            <span class="shpd-record-action__error" id={`${inputId}-error`} data-testid={`record-action-error-${field.id}`}>{error}</span>
+          {/if}
         {:else}
           <div class="shpd-record-action__label-row">
             <label class="shpd-record-action__label" for={inputId}>
