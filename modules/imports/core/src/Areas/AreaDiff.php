@@ -121,6 +121,11 @@ final readonly class AreaDiff
      *        cíle ho pak musí nést
      * @param list<int> $trashStates stavy koše — podmnožina `$archivedStates`;
      *        rozlišuje je jen položka držená v archivu (D142)
+     * @param array<string, array{column: string, states: list<int>}> $childTrash
+     *        závislá tabulka se stavy → sloupec stavu a stavy koše. Závislý
+     *        řádek v koši, který zdroj už nedodává, **není nález** — člověk
+     *        ho smazal; řádek v koši, který zdroj dodává, se páruje dál
+     *        (nezakládá se znovu). Tabulka bez záznamu koš nemá.
      */
     public static function compute(
         array $entries,
@@ -134,6 +139,7 @@ final readonly class AreaDiff
         array $unresolved = [],
         ?string $treeColumn = null,
         array $trashStates = [],
+        array $childTrash = [],
     ): self {
         $childIndex = self::childIndex($children, $childRows, $lineageKind);
         $archived = static fn (array $row): bool => $stateColumn !== null
@@ -289,7 +295,7 @@ final readonly class AreaDiff
                 $skippedChildren += self::skippedOf($entry);
                 $chunks[$sourceKey] = [
                     self::rowItem($entry, null, $values, $keyColumn, $treeColumn, $archived, $state, $trashed),
-                    ...self::childItems($entry, $sourceKey, $label, $entryId, null, $key, $children, $childIndex, $openChildren),
+                    ...self::childItems($entry, $sourceKey, $label, $entryId, null, $key, $children, $childIndex, $openChildren, $childTrash),
                 ];
                 continue;
             }
@@ -317,7 +323,7 @@ final readonly class AreaDiff
             $skippedChildren += self::skippedOf($entry);
             $chunks[$sourceKey] = [
                 self::rowItem($entry, $row, $values, $keyColumn, $treeColumn, $archived, $state, $trashed),
-                ...self::childItems($entry, $sourceKey, $label, $entryId, $targetId, $key, $children, $childIndex, $openChildren),
+                ...self::childItems($entry, $sourceKey, $label, $entryId, $targetId, $key, $children, $childIndex, $openChildren, $childTrash),
             ];
         }
         if ($treeColumn !== null) {
@@ -714,6 +720,8 @@ final readonly class AreaDiff
      * @param array<string, array<int, array<string, array<string, mixed>>>> $childIndex
      * @param array<string, array<string, list<UnresolvedReference>>> $unresolved
      *        nevyřešené odkazy závislých řádků položky: tabulka → klíč řádku
+     * @param array<string, array{column: string, states: list<int>}> $childTrash
+     *        koš závislých tabulek — viz {@see compute()}
      * @return list<AreaDiffItem>
      */
     private static function childItems(
@@ -726,6 +734,7 @@ final readonly class AreaDiff
         array $children,
         array $childIndex,
         array $unresolved = [],
+        array $childTrash = [],
     ): array {
         $items = [];
         $wanted = is_array($entry['create_children'] ?? null) ? $entry['create_children'] : [];
@@ -790,8 +799,13 @@ final readonly class AreaDiff
                     );
                 }
             }
+            $trash = $childTrash[$child->table] ?? null;
             foreach ($existing as $childKey => $current) {
                 if (isset($seen[$childKey])) {
+                    continue;
+                }
+                // Řádek, který člověk dal do koše, už nezmizel — je smazaný.
+                if ($trash !== null && in_array((int) ($current[$trash['column']] ?? 0), $trash['states'], true)) {
                     continue;
                 }
                 $items[] = new AreaDiffItem(

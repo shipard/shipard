@@ -397,8 +397,9 @@ Nejčastější důvody:
 - **Parametr je nastavený jinak, než navrhuje původní systém** — převod
   ho nepřepíše; hodnotu změníš v **Nastavení zdroje dat**.
 - **Závislý záznam ve zdroji už není** (měsíc fiskálního roku, adresa,
-  pravidlo účtování) — převod ho nemaže, viz
-  [Co dnes nejde](../co-dnes-nejde.md).
+  bankovní účet osoby, pravidlo účtování) — převod ho nemaže. Smaž ho
+  sám, stačí do koše; oblast ho pak přestane hlásit (viz
+  [Co dnes nejde](../co-dnes-nejde.md)).
 
 U hotové oblasti je tlačítkem **Odemknout**.
 

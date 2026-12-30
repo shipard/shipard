@@ -241,6 +241,44 @@ class AreaDiffTest extends TestCase
         $this->assertSame([self::MONTHS => ['childCreate' => 2]], $diff->childCounts());
     }
 
+    /** Závislý řádek v koši člověk smazal: zmizelý není nález, dodávaný se páruje dál. */
+    public function testTrashedChildRowIsNotAVanishedOne(): void
+    {
+        $entry = $this->entry('A') + ['create_children' => [self::MONTHS => [
+            self::month('A-01', '2023-01-01', '2023-01-31'),
+            self::month('A-02', '2023-02-01', '2023-02-15'),
+        ]]];
+        $months = [
+            self::monthRow(10, 2, 'A-01', '2023-01-01', '2023-01-31') + ['docState' => 90],   // v koši, zdroj ho dodává
+            self::monthRow(11, 2, 'A-02', '2023-02-01', '2023-02-28') + ['docState' => 90],   // v koši, zdroj ho dodává jinak
+            self::monthRow(12, 2, 'A-C', '2023-12-31', '2023-12-31', 2) + ['docState' => 90], // v koši, zdroj ho nedodává
+            self::monthRow(13, 2, 'A-D', '2023-12-30', '2023-12-30', 2) + ['docState' => 70], // v archivu, zdroj ho nedodává
+            self::monthRow(14, 2, 'A-E', '2023-12-29', '2023-12-29', 2) + ['docState' => 40], // živý, zdroj ho nedodává
+        ];
+        $compute = fn (array $childTrash): AreaDiff => AreaDiff::compute(
+            [$entry],
+            [$this->row(2, 'A', 'A')],
+            self::KIND,
+            'code',
+            'docState',
+            [70, 90],
+            [new PlanChild(self::MONTHS, 'fiscal_year')],
+            [self::MONTHS => $months],
+            childTrash: $childTrash,
+        );
+
+        // Řádek v koši se nezakládá znovu a zmizelý v koši nález není; archiv koš není.
+        $diff = $compute([self::MONTHS => ['column' => 'docState', 'states' => [90]]]);
+        $this->assertSame(['childUpdate' => ['A/A-02'], 'childGone' => ['A/A-D', 'A/A-E']], self::childKeys($diff));
+        $this->assertSame([1, 2], [$diff->operations(), $diff->findings()]);
+
+        // Tabulka bez koše: zmizelý řádek je nález v jakémkoli stavu.
+        $this->assertSame(
+            ['childUpdate' => ['A/A-02'], 'childGone' => ['A/A-C', 'A/A-D', 'A/A-E']],
+            self::childKeys($compute([])),
+        );
+    }
+
     public function testChildRowsArePairedByLineageUnderTheirParent(): void
     {
         $children = [self::MONTHS => [

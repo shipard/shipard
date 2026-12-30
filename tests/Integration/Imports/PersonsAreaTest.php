@@ -365,8 +365,18 @@ class PersonsAreaTest extends ImportMapsTestCase
         $this->assertSame([(int) $before['A-BA1']['id'], '35-2000145399/0800'], [(int) $after['A-BA1']['id'], $after['A-BA1']['account_number']]);
         $this->assertSame('findings', $this->state());
 
-        // Člověk zmizelý účet smaže — oblast je srovnaná.
-        $this->db->deleteWhere(self::PERSON_BANK_ACCOUNTS, '[id] = %i', (int) $after['A-BA2']['id']);
+        // Člověk zmizelý účet dá do koše — oblast je srovnaná a jde označit Hotovo; řádek zůstává.
+        $gone = (int) $after['A-BA2']['id'];
+        $this->db->updateWhere(self::PERSON_BANK_ACCOUNTS, ['docState' => 90, 'docStateMain' => 5], '[id] = %i', $gone);
+        $this->assertSame('ready', $this->state());
+        $again = $converter->convert($this->source(), self::AREA);
+        $this->assertSame([true, 0, []], [$again->isClean(), $again->operations(), $this->findings($again)]);
+        $this->assertSame(90, (int) $this->children(self::PERSON_BANK_ACCOUNTS, $personId)['A-BA2']['docState']);
+
+        // Vrácený z koše je zase nález.
+        $this->db->updateWhere(self::PERSON_BANK_ACCOUNTS, ['docState' => 40, 'docStateMain' => 3], '[id] = %i', $gone);
+        $this->assertSame('findings', $this->state());
+        $this->db->updateWhere(self::PERSON_BANK_ACCOUNTS, ['docState' => 90, 'docStateMain' => 5], '[id] = %i', $gone);
         $this->assertSame('ready', $this->state());
     }
 

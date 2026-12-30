@@ -244,11 +244,14 @@ počty drží `AreaStatus` (`conflicts()`, `conflictsToResolve()`,
   s osobními údaji a u odkazu na položku takové oblasti říká jen počet.
 - Popisek odkazované hodnoty je i v plánu převodu u odkazu na osobu
   (detail oblasti vidí jen správce); nálezy dokladů popisek nenesou.
-- **Otevřený bod — `childGone`.** Text nálezu říká cestu (závislý řádek
-  smazat ve zdroji dat ručně). Plán čte závislé řádky bez ohledu na stav,
-  takže u tabulky s košem (pravidla účtování) přesun do koše nález
-  neodstraní a cesta k Hotovo z aplikace nevede. Pravidla zámku se podle
-  zadání neměnila; je to v `help/co-dnes-nejde.md` a čeká na rozhodnutí.
+- **`childGone` a koš** (doplněno po rozhodnutí, 2026-12-30). Text nálezu
+  říká cestu (závislý řádek smazat ve zdroji dat ručně). Plán četl závislé
+  řádky bez ohledu na stav, takže u tabulky s košem (pravidla účtování,
+  adresy a účty osob) přesun do koše nález neodstranil a cesta k Hotovo
+  z aplikace nevedla. Nově **závislý řádek v koši nález není**
+  (`AreaDiff::compute()` → `childTrash`, koš tabulky dává
+  `AreaDiffReader`); řádek v koši, který zdroj dodává, se páruje dál
+  a nezakládá se znovu. Pravidla zámku se nemění.
 - Dva testy soukromého konektoru (`ItemKindsMapRefreshTest`) byly
   zastaralé už před taskem — opravují se v jeho repozitáři.
 

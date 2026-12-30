@@ -225,7 +225,8 @@ final class ConvertTelling
     /**
      * Závislý řádek, který zdroj už nedodává: převod ho nemaže a oblast
      * s ním není převedená. Řeší se mimo mapu — smazáním řádku ve zdroji
-     * dat; text to říká (#225 D19).
+     * dat; text to říká (#225 D19). Řádek v koši už nález není
+     * ({@see AreaDiff::compute()}).
      *
      * @param string $table název závislé tabulky pro člověka
      */

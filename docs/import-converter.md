@@ -1985,7 +1985,7 @@ hodnoty s id místo odkazů a seznam odkazů, které vyřešit nejdou.
 | `blocked` | schválené „založit“, kterému konektor dal `create_blocked` — nález s textem konektoru; existující řádek s původem se nemění |
 | `childCreate` | závislý řádek zdroje, který pod nadřazeným záznamem v cíli není |
 | `childUpdate` | závislý řádek v cíli je a liší se od hodnot konektoru |
-| `childGone` | závislý řádek v cíli s původem, který zdroj už nedodává — **nález**, převod ho nemaže; text nálezu říká cestu (smazat ho ve zdroji dat ručně). Čte se bez ohledu na stav řádku — přesun závislého řádku do koše nález neodstraní (otevřený bod, `tasks/import-decisions-fixes.md`) |
+| `childGone` | závislý řádek v cíli s původem, který zdroj už nedodává — **nález**, převod ho nemaže; text nálezu říká cestu (smazat ho ve zdroji dat ručně). **Řádek v koši nález není** — člověk ho smazal (tabulka se stavy; koš závislé tabulky dává čtečka v `childTrash`, archiv koš není). Řádek v koši, který zdroj dodává, se páruje dál: převod ho nezakládá znovu ani nevrací z koše |
 | `unresolved` | schválené „založit“ s odkazem, který nejde vyřešit na záznam cíle (D103) — **nález**; řádek se nezakládá ani neaktualizuje, existující zůstává, jak je, a jeho závislé řádky se nesrovnávají |
 | `childUnresolved` | závislý řádek zdroje s odkazem, který vyřešit nejde — **nález**; řádek se přeskočí (ten v cíli není „zmizelý“), ostatní řádky téže položky se srovnají |
 | `targetMissing` | schválené „zmapovat“ (`approved` / `map`) ve snímku, jehož cíl v cílové tabulce není (#195 D151) — **nález**; nic se nezapisuje, oblast není vyrovnaná a nejde zamknout, řeší ji nové rozhodnutí položky (`key` = klíč cíle bez `@`, u prázdného nebo neplatného `target_ref` `null`; text `convert.targetMissing` jmenuje cíl) |
@@ -2240,7 +2240,8 @@ Je to **jediné místo, kde převodník zapisuje do tabulek nastavení**
   + klíč řádku; tabulka se stavy dostane řádek rovnou V pořádku. Co
   hodnoty konektoru nenesou, převod nenastavuje ani nemění (zámek měsíce).
   Závislý řádek, který ve zdroji zmizel, převod **nemaže** — je to nález
-  a smaže ho člověk.
+  a smaže ho člověk; u tabulky se stavy stačí koš (řádek v koši nález
+  není, `AreaDiff::compute()` → `childTrash`).
 - **Oblast se stromem** (D123) se zapisuje v pořadí `Areas\TreeOrder`
   místo po skupinách: nadřazené před podřízenými, archivace od listů
   (výše → Oblast se stromem). Ostatní oblasti jdou dál založení →
@@ -4050,7 +4051,7 @@ třída nemaže — to je věc úlohy.
   D92–D94: návrhy podle použití v období a blokovaná osoba bez návrhu,
   krok otevřený po rozvrhu souběžně s číselníky, osoby s adresami,
   bankovními účty a původem, druhý běh beze změny, změněný a zmizelý účet
-  v druhém snímku, partner s neplatnými údaji uložený, oblast osob
+  v druhém snímku — zmizelý v koši nález není a vrácený z koše zase je, partner s neplatnými údaji uložený, oblast osob
   a vlastní firma každá jen se svými řádky, osoba aktualizovaná výměnným
   formátem zůstává oblasti, kód obsazený ručně založenou osobou nebo
   vlastní firmou jako konflikt, blokovaná osoba jako nález),

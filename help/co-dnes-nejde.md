@@ -450,10 +450,10 @@ v řádku položky mapy zvolit nejde — jen v jejím detailu.
 **Závislý záznam, který ve starém systému zmizel, převod nesmaže.**
 Měsíc fiskálního roku, adresu, bankovní účet osoby nebo pravidlo
 účtování, které převod založil a původní systém je už nemá, nechá převod
-být a oblast kvůli němu hlásí **Nejde převést**. Záznam odstraň sám
-(u měsíce, adresy a účtu v záložce nadřazeného záznamu). U pravidla
-účtování přesun do koše nestačí — oblast ho hlásí dál a označit ji jako
-**Hotovo** nejde, dokud pravidlo ve zdroji dat je.
+být a oblast kvůli němu hlásí **Nejde převést**. Záznam smaž sám —
+měsíc, adresu a účet v záložce nadřazeného záznamu, pravidlo účtování
+v **Nastavení → Účetnictví → Pravidla účtování**. Stačí, když je v koši;
+oblast ho pak přestane hlásit.
 
 **Pravidla účtování se převedou jen s druhem, který převod zakládá.**
 Druh položek nebo dokladů převedený na druh, který v Shipardu už je,

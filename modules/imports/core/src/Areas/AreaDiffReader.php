@@ -225,6 +225,7 @@ final class AreaDiffReader
             $unresolved,
             $treeColumn,
             $this->trashStates($definition),
+            $this->childTrash($children),
         );
     }
 
@@ -322,6 +323,10 @@ final class AreaDiffReader
                 continue;
             }
             $columns = ['id' => true, $child->foreignKey => true, RecordLineage::KIND_COLUMN => true, RecordLineage::REF_COLUMN => true];
+            // Stav řádku: závislý řádek v koši není zmizelý záznam.
+            if ($definition->docStates !== null) {
+                $columns[$definition->docStates->stateColumn] = true;
+            }
             foreach ($definition->columns as $column) {
                 if (isset($childColumns[$child->table][$column->id])) {
                     $columns[$column->id] = true;
@@ -342,6 +347,29 @@ final class AreaDiffReader
             );
         }
         return $rows;
+    }
+
+    /**
+     * Koš závislých tabulek oblasti: tabulka → sloupec stavu a stavy koše.
+     * Tabulka bez stavů (nebo neaktivní) koš nemá — její řádek se maže.
+     *
+     * @param list<PlanChild> $children
+     * @return array<string, array{column: string, states: list<int>}>
+     */
+    private function childTrash(array $children): array
+    {
+        $trash = [];
+        foreach ($children as $child) {
+            $definition = $this->tables[$child->table] ?? null;
+            if ($definition?->docStates === null) {
+                continue;
+            }
+            $trash[$child->table] = [
+                'column' => $definition->docStates->stateColumn,
+                'states' => $this->trashStates($definition),
+            ];
+        }
+        return $trash;
     }
 
     /**
