@@ -2091,8 +2091,17 @@ s textem resolveru.
   (`unresolvedWay()`): rozhodnout jinak tuhle položku, nebo v odkazované
   oblasti rozhodnout jinak odkazovanou hodnotu — a je-li ta oblast
   hotová, že ji je nejdřív třeba odemknout. V plánu převodu oblasti
-  (záložka detailu) je řádek nálezu **odkaz na položku mapy**
-  (`open_detail`), takže od důvodu vede cesta rovnou k rozhodnutí.
+  (záložka detailu) je řádek nálezu **odkaz na položku mapy**, takže od
+  důvodu vede cesta rovnou k rozhodnutí. Odkaz je `open_viewer` na
+  **Položky map** (#225 D24, `AreasViewer::entryLinks()`): mapa položky ve
+  filtru, záznam otevřený a seznam na záložce, kde položka je — ne čtecí
+  náhled položky, ve kterém se rozhodnout nedá. Záložku říká
+  `EntryTabs::tabSql()` (`CASE` nad týmiž podmínkami jako seznam a jeho
+  počty) jedním dotazem pro všechny zobrazené nálezy, s konflikty klíče
+  z téhož plánu. Odkaz funguje v detailu oblasti v agendě Oblasti převodu
+  i v náhledu otevřeném ze stránky (**Ukázat, co nejde převést**, **Ukázat
+  rozdíly**) — náhled se zavře a otevře Položky map
+  (`docs/frontend.md` → Odkaz z náhledu).
 - Co cíl odkazu **smí** být, hlídá dál dokument cílové tabulky: bankovní
   účet chce živý analytický účet řady 221 — odkaz vyřešený na jiný účet
   skončí nálezem `failed` z validace cíle, ne nevyřešeným odkazem.
@@ -2977,7 +2986,8 @@ v `imports.core.viewerLabels`.
   **Nejde převést** (#225 D19): stav `findings` → `ShowFindings`
   („<krok> — <oblast>: podívej se, co nejde převést (N)“, varování; akce
   **Ukázat, co nejde převést (N)** = `open_detail` oblasti na záložce Plán
-  převodu, `PageActions::showFindings()`), zamčená oblast držená jen
+  převodu, `PageActions::showFindings()`; řádky nálezů jsou v náhledu
+  odkazy na Položky map — #225 D24, § 6a), zamčená oblast držená jen
   nálezy (`AreaStatus::findingsToShow()` > 0) → `ShowFindingsLocked` (akce
   **Odemknout**). Konflikt má před ostatními nálezy přednost; Další krok
   u konfliktu zmíní i je (`AreaFocus::$otherFindings`).
@@ -3484,10 +3494,19 @@ každý zvlášť a tlačítka zůstávají na místě ([frontend.md](frontend.m
   provedení.
 - **Odeslání** volá `ScopeSetup::apply()` — rozsah, období, způsoby oblastí
   a obnova map v jedné transakci (§ 6a → Rozsah převodu). Vynucená volba
-  se uloží jako vybraná. Změna, která zahodí rozhodnutí, sundá Hotovo nebo
-  nechá převedené záznamy, chce zaškrtnout **Rozumím, co změna zahodí** —
-  pole nese v id otisk změny, takže jiná změna chce nové potvrzení.
-  Výsledek je souhrn změny a obnovy map.
+  se uloží jako vybraná. Změnu, která zahodí rozhodnutí, sundá Hotovo nebo
+  nechá převedené záznamy, **potvrzuje okno před odesláním** (#225 D23,
+  `tasks/import-dialog-confirm.md`): dialog nese `confirm`
+  (`RecordActionConfirm`) s titulkem „Změna něco zahodí“, tlačítkem
+  **Uložit výběr** a týmiž větami jako hláška Změna rozsahu ve sloupci Co
+  se stane — jeden zdroj `ScopeAction::changeLines()`. Jméno potvrzení
+  `confirm_<otisk>` nese otisk změny (`ScopeWizardView::destructiveFingerprint()`),
+  takže jiná změna chce nové potvrzení. **Pravidlo drží server**:
+  `execute()` bez `RecordActionInput::confirmed()` toho jména končí chybou
+  dialogu a nic nezapíše — i když se plán změny mezi otevřením okna
+  a odesláním změnil (dialog si pak řekne o nový popis a zeptá se znovu).
+  Zaškrtávací pole `confirm_<otisk>` zaniklo — na konci dlouhého okna ho
+  nebylo vidět. Výsledek je souhrn změny a obnovy map.
 - **Rok rozhoduje i o fiskálních rocích** (§ 5): dokud je oblast
   fiskálních roků označená Hotovo, jiný první rok zvolit nejde
   (`AreaLocks::guardFirstYearChange()`) — průvodce to řekne jako důvod,
@@ -4017,7 +4036,10 @@ třída nemaže — to je věc úlohy.
   `ScopeActionTest` (průvodce Co chci převést: zástupný popis v detailu,
   výchozí hodnoty nového zdroje, zdroje s rozsahem a bez něj, vynucené
   volby a doplňky, čtení jen roků zdroje, potvrzení změny, která zahodí
-  rozhodnutí), `ItemsAreaTest` (krok Položky; karta Doplnit účty položek
+  rozhodnutí — okno před odesláním: bez potvrzení a s potvrzením jiné
+  změny chyba dialogu, s potvrzením projde, změna beze ztrát potvrzení
+  nemá), `ItemsAreaTest` (krok Položky; odkaz nálezu na Položky map se
+  záložkou, kterou seznam položce opravdu dává; karta Doplnit účty položek
   ve stavech čeká / zbývá / hotovo a akce `setAccount`),
   `ConversionStatusItemTest` (položka stavového řádku: zamčený zdroj
   a zdroj po `raw-drop` ji nedrží), `AccountBridgeReportTest` (převodní

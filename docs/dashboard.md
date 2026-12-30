@@ -354,7 +354,7 @@ Mapování karet na sekce (#101 D8, D10):
 | `undo_auto_archive` | „Vrátit vše" z digest karty auto-archivu, toast + refetch; zprávy archivované po analýze se vrátí jako řádky Ostatní bez nové analýzy (`analysis_state` 30 zůstává, D7), zprávy z pre-triage jdou do fronty | `{date?}` |
 | `open_viewer` | navigace | `{viewerId, recordId?, viewGroup?, filters?}` — `viewGroup` chip cílového vieweru, `filters` `{filterId: value}` jeho custom filtrů (jednorázové hinty `pendingViewGroup` / `pendingFilters`, viz `docs/frontend.md`) |
 | `open_form` | otevři form | `{table, recordId?/id?}` |
-| `open_detail` | read-only detail záznamu v modalu (`ViewerDetailModal` → `GET /_ui/viewer/{viewerId}/detail/{id}`; `toolbar` z odpovědi se ignoruje, `tabId` ořeže detail na jediný tab) | `{viewerId, recordId, tabId?}` |
+| `open_detail` | read-only detail záznamu v modalu (`ViewerDetailModal` → `GET /_ui/viewer/{viewerId}/detail/{id}`; `toolbar` z odpovědi se ignoruje, `tabId` ořeže detail na jediný tab; odkazy z obsahu jsou na dashboardu prostý text — navigační odkazy náhled spouští jen u sdíleného spouštěče akcí, #225 D24) | `{viewerId, recordId, tabId?}` |
 | `materialize_content_tag` | založení účetní položky pro obsahový štítek — `POST /_exchange/content-tags/materialize`, toast s „Otevřít" (form položky) + refetch; labely akcí posílá server (passthrough, vzor alertů); `account` jen pro štítek bez položky v nabídce | `{tag, account?}` |
 
 ## 5. Zdroje karet

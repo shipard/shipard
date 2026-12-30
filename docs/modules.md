@@ -849,6 +849,32 @@ zamčeným nebo potvrzeným záznamem, rozhodují `available()` a `execute()`
 logu `ErrorLogger::info('Record action')` — uživatel, akce, tabulka,
 záznam, výsledek; hodnoty polí nikdy.
 
+**Potvrzení před odesláním** (#225 D23, `tasks/import-dialog-confirm.md`).
+Dialog smí nést potvrzení — `new RecordActionDialog(…, confirm: new
+RecordActionConfirm(jméno, titulek, text, řádky, popisek tlačítka))`,
+v popisu `dialog.confirm`. Tlačítko odeslání pak nejdřív otevře okno
+s titulkem, textem a řádky (co přesně se stane) a dialog se odešle až po
+potvrzení; **Zrušit** se vrací k rozepsaným hodnotám. Je pro změnu, která
+něco zahodí — **zaškrtávací pole na konci dlouhého dialogu k tomu
+nepoužívej**, člověk ho nevidí.
+
+- Frontend po potvrzení pošle **jméno potvrzení vedle hodnot** (`confirm`
+  v těle požadavku) a akce se ptá `RecordActionInput::confirmed(jméno)`.
+  Platí jen jméno, které nese popis složený pro poslané hodnoty —
+  u živého dialogu tedy `describeFor()` těch hodnot.
+- **Pravidlo drží akce**, jádro nic nevynucuje: bez platného potvrzení
+  vrátí `execute()` chybu dialogu (`RecordActionValidationException::form()`).
+- Jméno má nést **otisk toho, co potvrzení kryje** (`confirm_<otisk>`,
+  tvar id pole, nesmí se shodovat s polem dialogu): jiná změna = jiné
+  jméno. Když se stav mezi otevřením okna a odesláním změní, akce
+  potvrzení staré změny odmítne, živý dialog si řekne o nový popis
+  a s jiným jménem se zeptá znovu — s novým textem.
+- Krátký dialog s jedním výslovným „rozumím“ smí zaškrtávátko mít dál
+  (Přestavět z rozhodnutí, Začít od začátku) — chyba u něj je vidět
+  a dialog na ni odroluje (`docs/frontend.md` → Akce detailu).
+
+První uživatel je průvodce rozsahem převodu (`imports.core.scope`).
+
 **Živý dialog** (#225 D1, `tasks/import-scope-wizard.md`). Akce, jejíž
 dialog závisí na tom, co uživatel právě vyplnil (které pole je vidět,
 které je zakázané, co se stane), implementuje
@@ -881,7 +907,8 @@ public function describeFor(string $table, array $record, array $values, RecordA
   něco stojí, aby ho detail a stránka neplatily při každém vykreslení)
   a `submitDisabled` (s rozepsanými hodnotami odeslat nejde — tlačítko je
   zakázané; **akce týž stav odmítne i při provedení**, příznak je jen
-  pohodlí dialogu).
+  pohodlí dialogu). Potvrzení před odesláním (`confirm`, výše) dostává
+  živý dialog s každým popisem znovu.
 - `describe()` běží při každém vykreslení detailu a výjimka v ní akci
   tiše vynechá — nesmí být pomalá ani záviset na tom, že odpoví cizí zdroj.
 - **Široký živý dialog má pevnou výšku** (#225 D17) — při přepočtu se

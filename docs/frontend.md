@@ -2306,10 +2306,10 @@ Typy obsahu:
 | Typ | Popis |
 |---|---|
 | `properties` | skupiny popisek–hodnota: `groups[] {title, items[] {label, value}, wide?}`. Kreslí sdílená `PropertyGroups.svelte` (`docs/design-system.md` §12, #137 D29): skupiny ve dvou sloupcích v pořadí od backendu, pod 30 rem kontejneru v jednom; `wide: true` = skupina přes celou šířku — dává ji viewer skupině s volným textem (poznámka, popis, zpráva), ne krátkým údajům; skupina, která by v řádku zůstala sama (lichá poslední, nebo před `wide`), jde přes celou šířku také (D32, počítá frontend); prázdná hodnota (`null`, `''`; `0` prázdná není) a prázdná skupina se nevykreslí; `label: ''` = hodnota přes oba sloupce. `propertiesTab()` skupiny jen filtruje, `wide` propouští beze změny |
-| `table` | tabulka (`columns` + `rows`); `columns[].align: "right"` = číselný sloupec (zarovnání doprava + `tabular-nums`, header i buňky); `rows[]._class` = klasifikace řádku — `error` (červené podbarvení, chybové řádky deníku), `total` (tučný součtový řádek s horní linkou) nebo `muted` (tlumený text — plánované řádky odpisů); `_class` není sloupec, do buněk se nerenderuje. **Buňka-odkaz**: `columns[].link: true` + `rows[]._action` (běžná akce `{id, kind, target}`) = buňka sloupce je odkaz a klik spustí akci řádku přes `onAction` — typicky `kind: "open_detail"` s `target {viewerId, recordId, tabId?}`, který `Viewer.svelte` otevře jako read-only `ViewerDetailModal` (doklady v sekci Pořízení a v tabu Náklady a výnosy karty majetku). `kind: "select_row"` (stejný target) záznam téhož vieweru vybere a přepne na něj detail, mimo načtené řádky padá na náhled (Podřízená místa, `viewer-tree.md` D26). Bez `_action` nebo v hostiteli bez `onAction` (samotný `ViewerDetailModal`) zůstává prostý text |
+| `table` | tabulka (`columns` + `rows`); `columns[].align: "right"` = číselný sloupec (zarovnání doprava + `tabular-nums`, header i buňky); `rows[]._class` = klasifikace řádku — `error` (červené podbarvení, chybové řádky deníku), `total` (tučný součtový řádek s horní linkou) nebo `muted` (tlumený text — plánované řádky odpisů); `_class` není sloupec, do buněk se nerenderuje. **Buňka-odkaz**: `columns[].link: true` + `rows[]._action` (běžná akce `{id, kind, target}`) = buňka sloupce je odkaz a klik spustí akci řádku přes `onAction` — typicky `kind: "open_detail"` s `target {viewerId, recordId, tabId?}`, který `Viewer.svelte` otevře jako read-only `ViewerDetailModal` (doklady v sekci Pořízení a v tabu Náklady a výnosy karty majetku). `kind: "select_row"` (stejný target) záznam téhož vieweru vybere a přepne na něj detail, mimo načtené řádky padá na náhled (Podřízená místa, `viewer-tree.md` D26). Bez `_action` nebo v hostiteli bez `onAction` zůstává prostý text; náhled jen ke čtení (`ViewerDetailModal`) pouští z odkazů jen navigační druhy, a jen když mu je hostitel zapne (`onNavigate`, #225 D24 — níže → Odkaz z náhledu) |
 | `notice` | hláška `{tone, title?, text? \| items?}` — `tone` `info` / `success` / `warning` / `danger`, `items` seznam textů; kreslí sdílená `Notice` (`docs/design-system.md` §8 Hlášky a pruhy, #137 D30, D40) — stav zaúčtování s hlášeními enginu (`Core\Accounting\AccountingStatusContent`) |
 | `badges` | řada štítků `{items: [{label, style}]}` — tytéž styly jako `detail.badges`, kreslí `Badge`; stav zaúčtování (warning / success / danger) |
-| `actions` | řada tlačítek s akcemi `{items: [akce…]}` (#197 U21) — akce má tvar akce detailu `{id, label, kind, target?, variant?, icon?, confirm?}`, druhy `open_form`, `open_detail`, `open_viewer`, `open_panel`, `open_report`, `open_page`, `record_action`, varianty `primary` / `secondary` (výchozí) / `danger`. Blok skládá jen `Core\Viewer\Detail\ActionsContent::block()` (tvar akce hlídá, cíl podle druhu ne — to dělá hostitel). Kreslí ho `ContentBlock` řadou `Button` (`components/content/contentActions.js`), klik jde přes `onAction` hostitele i s potvrzením; **bez hostitele (`onAction`) se blok nevykreslí** — formulář a náhled detailu ho proto neukážou. Hostitelé: detail záznamu (`ViewerDetail`, potvrzení a zablokování po dobu akce jako u hlavičky, prop `isBusy`) a stránka modulu (`PageCard`, `PageItemRow`; `open_form` stránka zatím neumí). Id akce v obsahu nesmí kolidovat s pevnými id `Viewer.handleDetailAction` — modul je prefixuje (`economy.accounting.addRule`, záložka Účtování) |
+| `actions` | řada tlačítek s akcemi `{items: [akce…]}` (#197 U21) — akce má tvar akce detailu `{id, label, kind, target?, variant?, icon?, confirm?}`, druhy `open_form`, `open_detail`, `open_viewer`, `open_panel`, `open_report`, `open_page`, `record_action`, varianty `primary` / `secondary` (výchozí) / `danger`. Blok skládá jen `Core\Viewer\Detail\ActionsContent::block()` (tvar akce hlídá, cíl podle druhu ne — to dělá hostitel). Kreslí ho `ContentBlock` řadou `Button` (`components/content/contentActions.js`), klik jde přes `onAction` hostitele i s potvrzením; **bez hostitele (`onAction`) se blok nevykreslí** — formulář ho proto neukáže a náhled detailu z něj kreslí jen navigační tlačítka, když mu je hostitel zapne (`accepts`, #225 D24). Hostitelé: detail záznamu (`ViewerDetail`, potvrzení a zablokování po dobu akce jako u hlavičky, prop `isBusy`) a stránka modulu (`PageCard`, `PageItemRow`; `open_form` stránka zatím neumí). Id akce v obsahu nesmí kolidovat s pevnými id `Viewer.handleDetailAction` — modul je prefixuje (`economy.accounting.addRule`, záložka Účtování) |
 | `empty` | prázdný stav tabu `{text}` — odstavec body šedě; text z katalogu `*.viewerDetailLabels` sekce `texts` přes `TableViewer::detailText()` (cs + en), ne natvrdo v PHP |
 | `text` | prostý text `{text}` — odstavec body, zalomení z obsahu zůstávají (`white-space: pre-wrap`), dlouhé řetězce se lámou; tělo došlé pošty bez HTML, odeslaná pošta, AI shrnutí Spisovny. Čistý text bez `htmlspecialchars` — frontend ho vkládá jako text |
 | `markdown` | formátovaný text `{text, template?}` (#192 D9) — `text` je zdroj v Markdownu, ne HTML; kreslí ho `ui/MarkdownView.svelte` stejným parserem jako editor, bez `{@html}` (`docs/markdown.md`). `template: true` = text je šablona Twig: značky `{{ … }}`, `{% … %}`, `{# … #}` se vypíšou beze změny a zvýrazní; texty tisků, tělo odeslané zprávy |
@@ -2485,9 +2485,23 @@ analyzovat u Došlé pošty jsou proto tady, ne v liště):
     vstup s `accept`, `notice` přes `Notice`); `default: "now"` u `date` /
     `datetime` se doplní při otevření; povinná pole a velikost souboru se
     kontrolují už v prohlížeči (server kontroluje znovu); chyby polí z 422
-    se kreslí u polí, chyby bez vazby na pole (`_form`) nad nimi; po dobu
-    volání je odeslání zablokované a dialog nejde zavřít; hodnoty se při
-    zavření zahazují;
+    se kreslí u polí — **u každého typu pole, i u zaškrtávátka** (pod
+    řádkem, svázané přes `aria-describedby`, #225 D23) —, chyby bez vazby
+    na pole (`_form`) nad nimi; **po neúspěšném odeslání dialog odroluje
+    na první pole s chybou a dá mu fokus**, chyba bez pole odroluje na
+    začátek (které místo to je, říká čistá `errorTarget()`; platí pro
+    chyby z prohlížeče i ze serveru); po dobu volání je odeslání
+    zablokované a dialog nejde zavřít; hodnoty se při zavření zahazují;
+  - dialog s **potvrzením před odesláním** (`dialog.confirm`, #225 D23)
+    po kontrole v prohlížeči neodesílá, ale otevře nad sebou
+    `ui/ConfirmDialog` s titulkem, textem a řádky ze serveru (prop
+    `items`). Zrušit okno zavře a nic neodešle ani nepřepočítá; potvrzení
+    odešle hodnoty a **vedle nich jméno potvrzení** (`requestBody(…,
+    confirm)` → `{values, confirm}`). Odmítne-li server potvrzené odeslání
+    živého dialogu, dialog si vyžádá nový popis a nese-li ten jiné
+    potvrzení (`asksAgain()` — stav se mezitím změnil), otevře okno znovu
+    s novým textem; jinak ukáže chybu. Rozbor popisu drží čistá
+    `confirmOf()` ve `viewer/liveDialog.js`;
   - s `confirm` otevře `ui/ConfirmDialog` — `ViewerDetail` pro tento `kind`
     `window.confirm` přeskakuje;
   - jinak volá rovnou; po dobu volání je tlačítko zablokované
@@ -2529,7 +2543,7 @@ a hostitel ji řeší sám (pevná id detailu, `open_form`, `select_row`).
 | `kind` | Co spouštěč udělá |
 |--------|-------------------|
 | `open_viewer`, `open_panel`, `open_report`, `open_page` | navigace — `utils/navActions.js` → `runNavAction()` |
-| `open_detail` | read-only náhled záznamu v `ViewerDetailModal` nad hostitelem (`target {viewerId, recordId, tabId?}`) |
+| `open_detail` | read-only náhled záznamu v `ViewerDetailModal` nad hostitelem (`target {viewerId, recordId, tabId?}`); navigační odkazy z jeho obsahu provede spouštěč (níže → Odkaz z náhledu) |
 | `record_action` | akce záznamu z modulu: s `dialog` `RecordActionDialog`, s `confirm` `ConfirmDialog`, jinak rovnou volání |
 
 - **Kterou cestou akce půjde**, říká čistá `actionHandler()`
@@ -2565,6 +2579,21 @@ gridu** (`rowAction`, `docs/viewer-grid.md` § 3.3): `Viewer.svelte`
 `RecordActionDialog` ho hostiteli hlásí propem `onPeek` a spouštěč náhled
 otevře **nad dialogem** — `ViewerDetailModal` je v šabloně až za dialogem.
 Dialog zůstává otevřený s rozepsanými hodnotami.
+
+**Odkaz z náhledu** (#225 D24): `ViewerDetailModal` má nepovinný prop
+`onNavigate(action)`. S ním jsou **navigační** odkazy z obsahu náhledu
+(`open_viewer`, `open_page`, `open_panel`, `open_report` — buňka-odkaz
+tabulky i tlačítko bloku `actions`) živé: náhled se zavře a akci předá
+hostiteli. Čtecí zůstává — akce záznamu, `open_form` ani další náhled
+(`open_detail`) se v něm dál nekreslí. Zúžení dělá obsah sám:
+`ViewerDetail` s `onNavigate` a bez `onAction` předá `ContentBlock`
+prop `accepts` (`isNavAction` z `utils/navActionCall.js`) a co hostitel
+spustit neumí, zůstane textem, resp. se tlačítko nevykreslí
+(`contentActionAllowed()` v `content/contentActions.js`). Zapíná to jen
+sdílený spouštěč akcí, a **ne nad otevřeným dialogem akce**
+(`detailNavigates()`): odchod by zahodil rozepsané hodnoty. Ostatní
+hostitelé `ViewerDetailModal` (dashboard, formulář) prop nepředávají
+a chovají se jako dřív.
 
 **Rozložení cílového vieweru** (#225 D9): cíl `open_viewer` smí nést
 `layout` (`list` / `grid` / `tree`). `navCall()` ho předá jako pátý

@@ -1,6 +1,6 @@
 # Task: Průvodce převodem — potvrzení okna a odkaz z náhledu (#225 D23, D24)
 
-**Stav:** naplánováno — 2026-12-30
+**Stav:** hotovo — 2026-12-30, všechny 4 kroky (U1 chyba zaškrtávátka v dialogu akce je vidět a dialog na ni odroluje, U2 změnu výběru, která něco zahodí, potvrzuje okno před odesláním, U3 z náhledu nálezů vede odkaz na Položky map, U4 dokumentace a nápověda); ověřeno testy nad testovacím konektorem a v prohlížeči nad podvrženým API, ruční průchod na zdroji dat `8sxn-s…` po `ds-upgrade` zbývá (odchylky v „Průběh a odchylky od zadání“)
 
 **Issue:** #225 (D1, D19, D23, D24)
 
@@ -125,6 +125,60 @@ Commit a push dělá člověk.
       rozhodnout.
 - [ ] Zdroje dat potřebují `ds-upgrade` — stojí to v odchylkách, pokud
       přibyly texty.
+
+## Průběh a odchylky od zadání
+
+**Zdroje dat potřebují `ds-upgrade`.** Přibyl text `scope.confirm.title`
+(titulek okna „Změna něco zahodí“), text zaškrtávátka `scope.confirm`
+zanikl. Bez `ds-upgrade` je titulek okna anglicky.
+
+**U2 — potvrzení jde vedle hodnot, ne mezi nimi.** Zadání mluvilo
+o hodnotě potvrzení v požadavku. Vstup akce ale neznámý klíč ve `values`
+odmítá chybou 400 (`RECORD_ACTION_UNKNOWN_FIELD`) — potvrzení se starým
+otiskem by tak skončilo jako chyba požadavku a dialog by nevěděl, že se
+má zeptat znovu. Proto:
+
+- Dialog nese `confirm` (`RecordActionConfirm`: jméno, titulek, text,
+  řádky, popisek tlačítka); frontend po potvrzení posílá jméno jako
+  `confirm` vedle `values` (u multipartu část `confirm`).
+- Jádro jméno pustí do akce, jen když se shoduje s popisem složeným pro
+  poslané hodnoty (`RecordActionInput::confirmed()`); jiné se nepočítá
+  a chybou vstupu není. Pravidlo drží akce — `ScopeAction` bez platného
+  potvrzení vrací chybu dialogu (`_form`), ne chybu pole.
+- Starý otisk: živý dialog si po odmítnutí řekne o nový popis a nese-li
+  jiné jméno potvrzení, otevře okno znovu s novým textem.
+- Potvrzení je obecná vlastnost dialogu akce záznamu, ne průvodce —
+  umí ho i dialog, který živý není.
+
+**U1 a U2 — testy frontendu.** Frontend nemá testy nad DOM, jen čisté
+funkce v Node. Rozhodování je proto v čistých funkcích s testy
+(`errorTarget()`, `requestBody()` s potvrzením, `confirmOf()`,
+`asksAgain()`, `contentActionAllowed()`, `isNavAction()`,
+`detailNavigates()`); fokus, rolování, okno potvrzení a odkaz z náhledu
+jsou ověřené v prohlížeči (Playwright) nad skutečným `ActionHost`
+a podvrženým API — bez commitovaného scénáře. Co bylo ověřeno: chyba
+u zaškrtávátka je v DOM, pole dostane fokus a je vidět i na konci
+dlouhého dialogu; okno se otevře, Zrušit a Escape nic neodešlou ani
+nepřepočítají, potvrzení pošle jméno vedle hodnot, starý otisk otevře
+okno znovu; navigační odkaz náhled zavře a naviguje, nad dialogem akce
+zůstává textem.
+
+**U3 — záložka položky jedním dotazem.** Odkaz nálezu nese i záložku
+Položek map. Neříká ji druhé pravidlo: `EntryTabs::tabSql()` je `CASE`
+nad týmiž podmínkami jako seznam a `AreasViewer` jím přečte záložky všech
+zobrazených nálezů najednou (konflikty klíče bere z téhož plánu převodu).
+`ItemsAreaTest` ověřuje, že seznam položku na té záložce opravdu má.
+
+- Náhled detailu akce hostiteli zužuje obsah sám (`ContentBlock` prop
+  `accepts`) — z náhledu jdou jen navigační odkazy a tlačítka, akce
+  záznamu ani další náhled se nekreslí.
+- Mezi `open_detail` v obsahu dialogu akce (`side`) a tímto odkazem není
+  rozpor: obsah akce smí dál nést jen `open_detail`.
+
+**Ruční průchod zbývá.** Na dev serveru není volný zdroj dat s načteným
+snímkem převodu; průchod průvodcem a oknem Ukázat, co nejde převést na
+zdroji dat `8sxn-s…` (po `ds-upgrade`) dělá člověk — položky „Hotovo
+když“ proto zůstávají neodškrtnuté.
 
 ## Mimo rozsah
 

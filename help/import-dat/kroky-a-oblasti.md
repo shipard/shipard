@@ -1,7 +1,7 @@
 ---
 title: Kroky a oblasti převodu
 summary: Jak projít převod z jiného systému krok za krokem ze stránky Převod dat — které kroky a oblasti převod má a v jakém pořadí se otevírají; co je rozsah převodu, jak tlačítkem Co chci převést vybrat a změnit, co se převádí, a co ukazuje karta Mimo rozsah; co říká Další krok, karty kroků, štítky a náhledy oblastí; jak u oblasti zvolit způsob plnění, schválit návrhy, rozhodnout položky mapy, akcí Převést založit záznamy a oblast označit jako hotovou; co znamenají stavy oblastí; jak stránka předem řekne, co Převést změny změní, a jak ukázat rozdíly; co dělat s nálezem, s novými hodnotami po novém snímku (Potřebuje dorozhodnout), jak oblast odemknout, změnit způsob hotové oblasti akcí Reset oblasti a co znamená stav Data z jiného způsobu.
-keywords: [co chci převést, co chceš převést, změnit výběr, vybrat co převést, výběr rozsahu, průvodce převodem, uložit výběr, co se stane, odkud vzít podklady, ze starého systému, přidat do převodu, mimo rozsah, rozumím co změna zahodí, změna rozsahu, převod je hotový, stránka převod dat, převod dat, karta kroku, karty kroků, čeká na, dokončeno, náhled oblasti, řádků v cíli, otevřít převod dat, otevřít oblast, kroky převodu, oblasti převodu, plán převodu, další krok, způsob oblasti, zvolit způsob, ze zdroje, ručně, nepřevádí se, nerozhodnuto, výchozí Shipardu, převést, převést znovu, převést změny, ukázat rozdíly, co se změní, záznamy se liší ve sloupcích, zdroj dat se změní, převést vše, hotovo, hotovo i bez nich, označit hotovo, odemknout oblast, odemknout a rozhodnout, potřebuje dorozhodnout, bylo hotovo, nové, zamčená oblast, oblast je označená jako hotová, k rozhodnutí, k převedení, hotovo k převedení, hotová oblast k převedení, záznamy neodpovídají rozhodnutím, připraveno, neaktuální mapa, čeká na předchozí kroky, schválit návrhy, rozhodnout položky, rozhodnout účty, konflikt, vyřešit konflikt, nové hodnoty ve snímku, nálezy, zdroj navrhuje způsob, návrh způsobu, poslední Převést nic nezapsal, reset oblasti, znovu nerozhodnuto, změnit způsob hotové oblasti, data z jiného způsobu, záznamy převedené ze zdroje, rozsah převodu, co se převádí, používané od, první převáděný rok, potřeba položky, potřebná položka, nabízená položka, nemusíš rozhodovat, rozsah převodu ji nepotřebuje, k výběru zbývá, oblast z převodu vynechat nejde, potřebují ji převáděné oblasti, podklad převodu, převod bez dokladů, převod jen osob a položek, druh osnovy, zjistí se ze starého systému, import dat, převod z jiného systému, zdroje převodu, nic neodchází, pojistka pošty, ostrý provoz po převodu, konektor dodal hodnotu do map]
+keywords: [co chci převést, co chceš převést, změnit výběr, vybrat co převést, výběr rozsahu, průvodce převodem, uložit výběr, co se stane, odkud vzít podklady, ze starého systému, přidat do převodu, mimo rozsah, změna něco zahodí, potvrzení změny výběru, změna rozsahu, převod je hotový, stránka převod dat, převod dat, karta kroku, karty kroků, čeká na, dokončeno, náhled oblasti, řádků v cíli, otevřít převod dat, otevřít oblast, kroky převodu, oblasti převodu, plán převodu, další krok, způsob oblasti, zvolit způsob, ze zdroje, ručně, nepřevádí se, nerozhodnuto, výchozí Shipardu, převést, převést znovu, převést změny, ukázat rozdíly, co se změní, záznamy se liší ve sloupcích, zdroj dat se změní, převést vše, hotovo, hotovo i bez nich, označit hotovo, odemknout oblast, odemknout a rozhodnout, potřebuje dorozhodnout, bylo hotovo, nové, zamčená oblast, oblast je označená jako hotová, k rozhodnutí, k převedení, hotovo k převedení, hotová oblast k převedení, záznamy neodpovídají rozhodnutím, připraveno, neaktuální mapa, čeká na předchozí kroky, schválit návrhy, rozhodnout položky, rozhodnout účty, konflikt, vyřešit konflikt, nové hodnoty ve snímku, nálezy, zdroj navrhuje způsob, návrh způsobu, poslední Převést nic nezapsal, reset oblasti, znovu nerozhodnuto, změnit způsob hotové oblasti, data z jiného způsobu, záznamy převedené ze zdroje, rozsah převodu, co se převádí, používané od, první převáděný rok, potřeba položky, potřebná položka, nabízená položka, nemusíš rozhodovat, rozsah převodu ji nepotřebuje, k výběru zbývá, oblast z převodu vynechat nejde, potřebují ji převáděné oblasti, podklad převodu, převod bez dokladů, převod jen osob a položek, druh osnovy, zjistí se ze starého systému, import dat, převod z jiného systému, zdroje převodu, nic neodchází, pojistka pošty, ostrý provoz po převodu, konektor dodal hodnotu do map]
 related: [import-dat/rozhodovani-polozek.md, import-dat/jednotlive-oblasti.md, import-dat/nacteni-snimku.md, import-dat/prevodni-mustek.md, import-dat/prestavet-z-rozhodnuti.md, import-dat/zacit-od-zacatku.md, zkusebni-rezim.md, co-shipard-umi.md, co-dnes-nejde.md, doplnky.md]
 modules: [imports.core]
 ---
@@ -144,10 +144,12 @@ pod třemi tečkami.
 **Změna výběru.** Přidat do převodu jde kdykoli — tlačítkem **Změnit
 výběr**, nebo **Přidat do převodu** na kartě **Mimo rozsah**. Když změna
 něco zahodí (oblast se přestane převádět, změní způsob nebo přestane být
-**Hotovo**), okno to pod nadpisem **Změna rozsahu** vyjmenuje a chce
-zaškrtnout **Rozumím, co změna zahodí**. Schválená založení se u takové
-oblasti vrátí mezi nerozhodnutá; záznamy, které už převod založil, ve
-zdroji dat zůstanou a odstraní je až
+**Hotovo**), okno to vpravo pod nadpisem **Změna rozsahu** vyjmenuje.
+Tlačítko **Uložit výběr** se pak nejdřív zeptá: otevře okno **Změna něco
+zahodí** s týmž výčtem. **Uložit výběr** v něm změnu provede, **Zrušit**
+tě vrátí k výběru — nic se neuloží a co jsi zaškrtl, zůstává. Schválená
+založení se u takové oblasti vrátí mezi nerozhodnutá; záznamy, které už
+převod založil, ve zdroji dat zůstanou a odstraní je až
 [Přestavět z rozhodnutí](prestavet-z-rozhodnuti.md).
 
 **Přidání dokladů později.** Když k osobám a položkám přidáš **Doklady**,
@@ -382,7 +384,9 @@ má **Převést** co zapsat, je **K převedení**, potom **Konflikt** nebo
 
 **Něco nejde převést.** Oblast má stav **Nejde převést** a tlačítko
 **Ukázat, co nejde převést (N)**. Otevře plán převodu oblasti: u každého
-řádku je napsáno proč a řádek je odkaz na položku mapy, kde to rozhodneš.
+řádku je napsáno proč. Název řádku je odkaz — okno se zavře a otevře se
+seznam **Položky map** rovnou s touto položkou, na záložce, kde je; tam ji
+rozhodneš. Stejně vede odkaz z plánu převodu v detailu oblasti.
 Nejčastější důvody:
 
 - **Odkazuje na hodnotu, která se nepřevádí nebo není rozhodnutá** —

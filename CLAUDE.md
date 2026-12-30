@@ -469,7 +469,15 @@ smí názvy nést — tam jsou potřeba k práci.
   vedle polí), `deferred` (popis v detailu jen zástupný, skutečný při
   otevření — pro akci, jejíž popis něco stojí; `describe()` běží při
   každém vykreslení detailu a výjimka v ní akci tiše vynechá)
-  a `submitDisabled` (akce týž stav odmítne i při provedení); pole
+  a `submitDisabled` (akce týž stav odmítne i při provedení) a — i u dialogu,
+  který živý není — **potvrzení před odesláním** `confirm`
+  (`RecordActionConfirm`, #225 D23): tlačítko odeslání nejdřív otevře okno
+  s textem ze serveru, frontend po potvrzení pošle jeho jméno vedle hodnot
+  (`confirm` v těle) a akce se ptá `RecordActionInput::confirmed()`;
+  pravidlo drží akce, jméno nese otisk toho, co potvrzení kryje — změnu,
+  která něco zahodí, nepotvrzuj zaškrtávátkem na konci dlouhého dialogu
+  (chyba pole se kreslí u každého typu včetně zaškrtávátka a dialog na
+  první chybu odroluje); pole
   `inGroup()` / `indented()` / `withMeta()` / `segmented()` / `radio()`
   (řádky voleb s větou `description`, #225 D12) a nový typ
   `RecordActionField::lookup()` (id záznamu, `RecordActionInput::int()`).
@@ -513,6 +521,10 @@ smí názvy nést — tam jsou potřeba k práci.
   `open_page`), kterou provede **sdílený spouštěč akcí**
   `components/actions/ActionHost.svelte` — společný s detailem záznamu;
   nový druh akce patří do něj, ne do `Viewer.svelte` ani do stránky.
+  Náhled záznamu otevřený spouštěčem (`open_detail`) je jen ke čtení, ale
+  **navigační odkazy z jeho obsahu spustí** (#225 D24: zavře se a naviguje;
+  ne nad otevřeným dialogem akce) — odkaz, kterým má člověk něco rozhodnout,
+  proto míří `open_viewer` na seznam, ne `open_detail` na další náhled.
   Navigační druh `open_page` (`{pageId}`) umí i detail a stavový řádek.
   Co třída vrátí, hlídá `PageContract` (porušení = výjimka s cestou)
   a **izoluje `PageRunner`**: výjimka, chybějící třída i stránka mimo

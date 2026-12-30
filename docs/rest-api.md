@@ -470,6 +470,14 @@ Vstup — hodnoty polí dialogu z `describe()` akce:
 - **multipart/form-data** (dialog se souborem): část `values` s týmž
   objektem jako JSON řetězec a soubory `files[<id pole>]` — jeden soubor na
   pole.
+- **Potvrzení před odesláním** (#225 D23): dialog s `confirm` posílá po
+  potvrzení v okně jeho jméno **vedle hodnot** — `{"values": {…},
+  "confirm": "<jméno>"}`, u multipartu část `confirm`. Mezi hodnoty
+  nepatří (tam by bylo neznámým polem). Platí jen jméno shodné s
+  `dialog.confirm.name` popisu složeného pro poslané hodnoty; jiné se
+  **nepočítá a chybou vstupu není** — rozhoduje akce, která bez potvrzení
+  vrátí 422 s chybou `_form`. Hodnota jiného typu než text je 400
+  `BAD_REQUEST`. Do logu potvrzení nejde.
 
 Hodnoty podle typu pole: text jako řetězec, číslo jako číslo nebo číselný
 řetězec, `date` `YYYY-MM-DD`, `datetime` `YYYY-MM-DDTHH:MM` (místní čas
@@ -490,7 +498,7 @@ Do logu jde z výsledku jen úroveň.
 | 404 | `RECORD_NOT_FOUND` | záznam neexistuje |
 | 409 | `RECORD_ACTION_NOT_AVAILABLE` | `available()` je `false` — záznam se od vykreslení detailu změnil |
 | 400 | `RECORD_ACTION_UNKNOWN_FIELD` | vstup nese pole, které dialog nedeklaruje (i hodnota u akce bez dialogu) — nic se tiše nezahazuje |
-| 400 | `BAD_REQUEST` | `values` není objekt; víc souborů pro jedno pole |
+| 400 | `BAD_REQUEST` | `values` není objekt; `confirm` není text; víc souborů pro jedno pole |
 | 413 | `PAYLOAD_TOO_LARGE` | tělo nad limit PHP (`post_max_size`) |
 | 422 | `RECORD_ACTION_INVALID` | chyby polí |
 | 500 | `RECORD_ACTION_FAILED` | výjimka akce — bez podrobností, detail jen v logu |
@@ -531,7 +539,9 @@ dialogu a při otevření dialogu s `deferred`.
 - Odpověď `200` — `{"dialog": {…}}` ve tvaru `detail.actions[].dialog`:
   `title`, `fields[]`, `intro?`, `submitLabel?`, `live: true` a klíče
   živého dialogu `size?` (`wide`), `side?` (bloky sdíleného obsahu),
-  `submitDisabled?`; pole navíc `group?`, `indent?`, `meta?`, `display?`
+  `submitDisabled?` a `confirm?` (`{name, title, text, items[],
+  submitLabel}` — potvrzení před odesláním pro tyto hodnoty, #225 D23);
+  pole navíc `group?`, `indent?`, `meta?`, `display?`
   (`segmented`) a u zakázaného pole `disabled: true` + `value` +
   `disabledReason?`.
 - Kontroly a chyby jsou tytéž jako u provedení (401, 403, 404
