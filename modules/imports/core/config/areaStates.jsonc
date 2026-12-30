@@ -9,8 +9,10 @@
     // Data z jiného způsobu (D89): oblast se neplní ze zdroje, ale má řádky převedené z mapy.
     "mismatch":  { "name": "Data of another mode", "name:cs": "Data z jiného způsobu", "name:en": "Data of another mode", "stateStyle": "cancelled" },
     "toDecide":  { "name": "To decide",   "name:cs": "K rozhodnutí",       "name:en": "To decide",   "stateStyle": "edit" },
-    // Převést nemá co dělat, zbývají jen konflikty položek mapy (#225 D12).
+    // Převést nemá co zapsat a zbývá konflikt kódu položky mapy (#225 D12, D19).
     "conflict":  { "name": "Conflict",    "name:cs": "Konflikt",           "name:en": "Conflict",    "stateStyle": "cancelled" },
+    // Převést nemá co zapsat a zbývají nálezy, které převést nejdou (#225 D19).
+    "findings":  { "name": "Cannot be converted", "name:cs": "Nejde převést",      "name:en": "Cannot be converted", "stateStyle": "cancelled" },
     "toConvert": { "name": "To convert",  "name:cs": "K převedení",        "name:en": "To convert",  "stateStyle": "edit" },
     "lockedToConvert": { "name": "Done, to convert", "name:cs": "Hotovo, k převedení", "name:en": "Done, to convert", "stateStyle": "edit" },
     "ready":     { "name": "Ready",       "name:cs": "Připraveno",         "name:en": "Ready",       "stateStyle": "confirmed" },

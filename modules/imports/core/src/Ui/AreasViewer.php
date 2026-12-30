@@ -430,12 +430,11 @@ class AreasViewer extends ImportsViewerBase
                 )];
         }
         if ($status->state === AreaState::LockedToConvert) {
-            $conflicts = $status->diff?->count(AreaDiffGroup::Conflict) ?? 0;
+            // Konflikty kódu položek mapy; u oblasti `settings` parametry rozhodnuté jinak.
+            $conflicts = $status->area->isSettings() ? ($status->diff?->count(AreaDiffGroup::Conflict) ?? 0) : $status->conflicts();
             // Schválené „zmapovat“ bez cíle (#195 D152) — až když Převést nemá co dělat; do té
             // doby platí „spusť Převést“ (ve způsobu „výchozí Shipardu“ cíl doplní výchozí data).
             $targetMissing = $status->targetMissingToDecide();
-            // Nálezy závislých záznamů: blokované založení a řádek, který ve zdroji zmizel.
-            $findings = ($status->diff?->findings() ?? 0) - $conflicts - ($status->diff?->count(AreaDiffGroup::TargetMissing) ?? 0);
             $notices[] = ['type' => 'notice', 'tone' => 'warning', 'text' => match (true) {
                 $targetMissing > 0 => $this->text(
                     'area.lockedTargetMissing',
@@ -453,10 +452,10 @@ class AreasViewer extends ImportsViewerBase
                     'The area is marked as done, but its records do not match its decisions and Convert cannot settle the conflicts ({count}) — unlock the area and change the decisions.',
                     ['count' => $this->count($conflicts)],
                 ),
-                $findings > 0 && $status->diff?->operations() === 0 => $this->text(
+                $status->findingsToShow() > 0 => $this->text(
                     'area.lockedFindings',
                     'The area is marked as done, but Convert cannot settle its findings ({count}) — see the conversion plan.',
-                    ['count' => $this->count($findings)],
+                    ['count' => $this->count($status->findingsToShow())],
                 ),
                 default => $this->text(
                     'area.lockedToConvert',
@@ -473,7 +472,7 @@ class AreasViewer extends ImportsViewerBase
                 ['count' => $this->count($status->targetMissingToDecide())],
             )];
         }
-        // Zbývají jen konflikty položek mapy (#225 D12): Převést je nezmění — řeší se u položek.
+        // Oblast stojí na konfliktu kódu položky mapy (#225 D12, D19): Převést ho nezmění — řeší se u položek.
         if ($status->state === AreaState::Conflict) {
             $notices[] = ['type' => 'notice', 'tone' => 'danger', 'text' => $this->text(
                 'area.conflicts',
@@ -486,10 +485,8 @@ class AreasViewer extends ImportsViewerBase
             // U parametrů nevyřeší ani konflikt — rozhodnutý parametr se nepřepisuje. Stejně
             // výchozí data, která doplnit nejdou, a parametr způsobu rozhodnutý jinak (D84).
             // Položky bez cíle mají hlášku výše.
-            $findings = ($status->diff?->findings() ?? 0)
-                - ($status->area->isSettings() ? 0 : ($status->diff?->count(AreaDiffGroup::Conflict) ?? 0))
-                - ($status->diff?->count(AreaDiffGroup::TargetMissing) ?? 0)
-                + ($status->standard?->findings() ?? 0);
+            // Jediné místo počtu ({@see AreaStatus::stuckFindings()}, #225 D19): konflikty kódu mají hlášku výše.
+            $findings = $status->stuckFindings();
             if ($findings > 0) {
                 $notices[] = ['type' => 'notice', 'tone' => 'warning', 'text' => $this->text(
                     'area.findings',
@@ -726,14 +723,15 @@ class AreasViewer extends ImportsViewerBase
                 'type'    => 'table',
                 'columns' => [
                     ['id' => 'key', 'label' => $this->text('plan.key', 'Key in the source')],
-                    ['id' => 'label', 'label' => $this->text('plan.label', 'Name')],
+                    // Název nálezu je odkaz na položku mapy (#225 D19) — řádek bez `_action` zůstává textem.
+                    ['id' => 'label', 'label' => $this->text('plan.label', 'Name')] + (in_array($group, AreaDiffGroup::findings(), true) ? ['link' => true] : []),
                     ['id' => 'note', 'label' => $this->text('plan.note', 'Note')],
                 ],
                 'rows'    => array_map(fn (AreaDiffItem $item): array => [
                     'key'   => $item->sourceKey,
                     'label' => $item->label,
                     'note'  => $this->note($item, (string) $area?->table),
-                ], array_slice($items, 0, self::ROWS_SHOWN)),
+                ] + $this->entryLink($item), array_slice($items, 0, self::ROWS_SHOWN)),
             ];
             if (count($items) > self::ROWS_SHOWN) {
                 $blocks[] = ['type' => 'hint', 'text' => $this->text('plan.more', 'and {count} more', ['count' => $this->count(count($items) - self::ROWS_SHOWN)])];
@@ -763,6 +761,36 @@ class AreasViewer extends ImportsViewerBase
     }
 
     /** Poznámka řádku plánu: důvod konfliktu, blokace, nevyřešeného odkazu nebo chybějícího cíle, měněné sloupce, klíč v cíli, závislý řádek. */
+    /**
+     * Řádek nálezu vede na položku mapy (#225 D19) — tam jde vybrat jiný
+     * cíl nebo Nepřevádět. Jen nálezy; řádek bez položky (zmizelá ze
+     * snímku, parametr) odkaz nemá.
+     *
+     * @return array{_action?: array<string, mixed>}
+     */
+    private function entryLink(AreaDiffItem $item): array
+    {
+        if ($item->entryId === null || !in_array($item->group, AreaDiffGroup::findings(), true)) {
+            return [];
+        }
+        return ['_action' => [
+            'kind'   => 'open_detail',
+            'target' => ['viewerId' => AreaTelling::ENTRIES_VIEWER, 'recordId' => $item->entryId],
+        ]];
+    }
+
+    /** @return list<string> id oblastí označených Hotovo — text nálezu k nim radí „nejdřív odemknout“ */
+    private function doneAreas(): array
+    {
+        $done = [];
+        foreach ($this->planStatusOfOpenSource()?->areas() ?? [] as $area) {
+            if ($area->locked) {
+                $done[] = $area->area->id;
+            }
+        }
+        return $done;
+    }
+
     private function note(AreaDiffItem $item, string $areaTable = ''): string
     {
         $child = ['table' => $this->tableName((string) $item->childTable), 'key' => (string) $item->childKey];
@@ -774,7 +802,14 @@ class AreasViewer extends ImportsViewerBase
                 'columns' => implode(', ', array_map(strval(...), array_keys($item->values))),
             ]),
             AreaDiffGroup::ChildGone => ConvertTelling::childGone($this->config, $item, $child['table']),
-            AreaDiffGroup::Unresolved, AreaDiffGroup::ChildUnresolved => ConvertTelling::unresolved($this->config, $item, $this->plan(), $this->tables, $areaTable),
+            AreaDiffGroup::Unresolved, AreaDiffGroup::ChildUnresolved => ConvertTelling::unresolved(
+                $this->config,
+                $item,
+                $this->plan(),
+                $this->tables,
+                $areaTable,
+                $this->doneAreas(),
+            ),
             AreaDiffGroup::TargetMissing => ConvertTelling::targetMissing($this->config, $item),
             AreaDiffGroup::Update => $this->text('plan.changes', 'changes: {columns}', ['columns' => implode(', ', array_map(strval(...), array_keys($item->values)))]),
             AreaDiffGroup::Create, AreaDiffGroup::Archive, AreaDiffGroup::Restore => $item->key !== null && $item->key !== $item->sourceKey

@@ -507,7 +507,16 @@ final class ValueReferences
         $outcome = $map['keys'][(string) $reference->key] ?? [UnresolvedReference::MISSING, null];
         return is_int($outcome)
             ? $outcome
-            : new UnresolvedReference($column, $reference, $outcome[0], $map['table'], target: $outcome[1], area: $map['area']);
+            : new UnresolvedReference(
+                $column,
+                $reference,
+                $outcome[0],
+                $map['table'],
+                target: $outcome[1],
+                area: $map['area'],
+                // Popiskem jmenuje odkazovanou položku každý důvod (#225 D19).
+                label: (string) ($map['labels'][(string) $reference->key] ?? '') ?: null,
+            );
     }
 
     /** @param string|null $table tabulka, na kterou sloupec odkazuje */

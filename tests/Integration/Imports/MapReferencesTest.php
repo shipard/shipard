@@ -250,7 +250,7 @@ class MapReferencesTest extends ImportMapsTestCase
             array_map(static fn (AreaConvertFinding $finding): array => [$finding->kind, $finding->sourceKey], $result->findings),
         );
         $this->assertSame(
-            'Záznam nejde zapsat — Účet: ' . $this->account('221') . ' se podle mapy Účty nepřevádí.',
+            'Záznam nejde zapsat — Účet: ' . $this->account('221') . ' — Bankovní účet se podle mapy Účty nepřevádí.',
             $result->findings[0]->message,
         );
         // Řádek, který v cíli je, zůstává, jak je — a oblast není vyrovnaná.
@@ -323,7 +323,7 @@ class MapReferencesTest extends ImportMapsTestCase
         $this->assertArrayNotHasKey($label, $this->createGroup('X'));
         $this->assertSame($this->account('221') . ' (založí se)', $this->createGroup('Y')[$label] ?? null);
         // Účet 799 se v převáděném období nepoužívá — schválený návrh „Nepřevádět“.
-        $this->assertSame($this->account('799') . ' se podle mapy Účty nepřevádí', $this->createGroup('Z')[$label] ?? null);
+        $this->assertSame($this->account('799') . ' — Nikdy nepoužitý se podle mapy Účty nepřevádí', $this->createGroup('Z')[$label] ?? null);
 
         // Po převodu účtů číslo a název účtu v cíli.
         $this->converter()->convert($this->source(), self::ACC);

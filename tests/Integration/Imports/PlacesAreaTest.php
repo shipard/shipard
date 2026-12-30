@@ -542,7 +542,7 @@ class PlacesAreaTest extends ImportMapsTestCase
             $this->message($result, 'R9'),
         );
         $this->assertSame(['C' => null, 'C1' => 'C'], array_map(static fn (array $row): ?string => $row[0], $this->tree()));
-        $this->assertSame(AreaState::ToConvert, $this->state());
+        $this->assertSame(AreaState::Findings, $this->state());
         try {
             (new AreaLocks($this->db, $this->plan()))->lock($this->converter()->status($this->source()), self::AREA, self::USER);
             $this->fail('Oblast s nevyřešeným odkazem nemá jít označit za hotovou.');
@@ -645,7 +645,7 @@ class PlacesAreaTest extends ImportMapsTestCase
             $this->message($result, 'B'),
         );
         $this->assertSame(['C', 'C1'], array_keys($this->places()));
-        $this->assertSame(AreaState::ToConvert, $this->state());
+        $this->assertSame(AreaState::Findings, $this->state());
     }
 
     /** Kód místa je klíč celé tabulky (D122): druhé místo se stejným kódem je konflikt, i pod jiným nadřazeným. */

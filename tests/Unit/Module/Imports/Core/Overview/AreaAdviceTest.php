@@ -33,6 +33,8 @@ class AreaAdviceTest extends TestCase
         yield 'neaktuální mapa' => [AreaState::Stale, 0, AreaAdvice::RefreshMaps];
         yield 'data z jiného způsobu' => [AreaState::Mismatch, 0, AreaAdvice::Rebuild];
         yield 'k rozhodnutí' => [AreaState::ToDecide, 0, AreaAdvice::Decide];
+        // Nálezy, které Převést nezmění (#225 D19).
+        yield 'nejde převést' => [AreaState::Findings, 0, AreaAdvice::ShowFindings];
         yield 'k převedení' => [AreaState::ToConvert, 0, AreaAdvice::Convert];
         yield 'hotová k převedení' => [AreaState::LockedToConvert, 0, AreaAdvice::Convert];
         yield 'připravená' => [AreaState::Ready, 0, AreaAdvice::Lock];
@@ -159,6 +161,9 @@ class AreaAdviceTest extends TestCase
                 // Konflikty (#225 D12): řeší se u položek mapy, u hotové oblasti nejdřív odemknout.
                 'resolveConflicts'       => [null, false],
                 'resolveConflictsLocked' => [AreaAdvice::ACTION_UNLOCK, false],
+                // Nálezy, které nejdou převést (#225 D19): ukáže je plán převodu oblasti, hotovou nejdřív odemknout.
+                'showFindings'       => [null, false],
+                'showFindingsLocked' => [AreaAdvice::ACTION_UNLOCK, false],
                 'convert'     => [AreaAdvice::ACTION_CONVERT, false],
                 'lock'        => [AreaAdvice::ACTION_LOCK, false],
                 // Oblast záznamů: kontrola a převod jsou akce oblasti, nálezy se řeší jinde.
@@ -196,6 +201,32 @@ class AreaAdviceTest extends TestCase
         $locked = new AreaFocus('Items', 'items', 'Items', AreaState::LockedToConvert, 7, lockedToConvert: 0, conflicts: 2);
         $this->assertSame(NextStep::ResolveConflictsLocked, $state->withFocus($locked)->nextStep());
         $this->assertSame('warning', NextStep::ResolveConflicts->tone());
+    }
+
+    /**
+     * Nálezy, které nejdou převést (#225 D19): oblast ve stavu `findings`
+     * radí podívat se proč; hotová oblast bez zápisů nejdřív odemknout —
+     * konflikty a položky bez cíle mají přednost. Jinde počet radu nemění.
+     */
+    public function testFindingsThatCannotBeConvertedAreShown(): void
+    {
+        $this->assertSame(AreaAdvice::ShowFindings, AreaAdvice::of(AreaState::Findings));
+        $this->assertSame(AreaAdvice::ShowFindings, AreaAdvice::of(AreaState::Findings, findings: 3));
+        // Stav čte jen plán převodu — počty nabízených položek ho nepřebijí.
+        $this->assertSame(AreaAdvice::ShowFindings, AreaAdvice::of(AreaState::Findings, proposals: 5, toChoose: 2));
+        $this->assertSame(AreaAdvice::ShowFindingsLocked, AreaAdvice::of(AreaState::LockedToConvert, findings: 3));
+        $this->assertSame(AreaAdvice::ResolveConflictsLocked, AreaAdvice::of(AreaState::LockedToConvert, conflicts: 1, findings: 3));
+        $this->assertSame(AreaAdvice::TargetMissingLocked, AreaAdvice::of(AreaState::LockedToConvert, targetMissing: 1, findings: 3));
+        $this->assertSame(AreaAdvice::Convert, AreaAdvice::of(AreaState::ToConvert, findings: 3));
+        $this->assertSame(AreaAdvice::ResolveConflicts, AreaAdvice::of(AreaState::Conflict, findings: 3));
+        $this->assertNull(AreaAdvice::ShowFindings->besides(AreaState::Findings));
+
+        $state = new ConversionState(hasSnapshot: true, hasConnector: true, redacted: true, yearChosen: true, mapsCurrent: true);
+        $focus = new AreaFocus('Items', 'items', 'Items', AreaState::Findings, 7, findings: 3);
+        $this->assertSame(NextStep::ShowFindings, $state->withFocus($focus)->nextStep());
+        $locked = new AreaFocus('Items', 'items', 'Items', AreaState::LockedToConvert, 7, lockedToConvert: 0, findings: 3);
+        $this->assertSame(NextStep::ShowFindingsLocked, $state->withFocus($locked)->nextStep());
+        $this->assertSame('warning', NextStep::ShowFindings->tone());
     }
 
     /**
@@ -275,6 +306,7 @@ class AreaAdviceTest extends TestCase
                 NextStep::TakeSetup, NextStep::ChooseMode, NextStep::RefreshMaps, NextStep::RebuildForMode,
                 NextStep::ApproveProposals, NextStep::ChooseEntries, NextStep::DecideArea,
                 NextStep::TargetMissing, NextStep::TargetMissingLocked, NextStep::ResolveConflicts, NextStep::ResolveConflictsLocked,
+                NextStep::ShowFindings, NextStep::ShowFindingsLocked,
                 NextStep::ConvertArea, NextStep::LockArea,
                 NextStep::CheckRecords, NextStep::ConvertRecords, NextStep::ResolveRecords,
             ],

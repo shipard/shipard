@@ -197,6 +197,8 @@ class NextStepTest extends TestCase
                 'warning', 'warning',
                 // Konflikty položek mapy (#225 D12): Převést je nevyřeší.
                 'warning', 'warning',
+                // Nálezy, které nejdou převést (#225 D19): Převést je nevyřeší.
+                'warning', 'warning',
                 'info', 'info', 'info',
                 // Oblast záznamů: kontrola a převod informují, nálezy, které Převést nevyřeší, varují.
                 'info', 'info', 'warning',

@@ -9,8 +9,10 @@ use Shipard\Module\Imports\Core\Areas\Standard\StandardPlan;
 
 /**
  * Stav oblasti převodu (#185 D67, task U4) — **dopočítává se**, uložený je
- * jen způsob a zámek. Stav `conflict` (#225 D12) má odemčená oblast, které
- * zbývají jen konflikty položek mapy — Převést je nezmění.
+ * jen způsob a zámek. Stav `conflict` (#225 D12, D19) má odemčená oblast,
+ * kde Převést nemá co zapsat a zbývá konflikt kódu položky mapy; stav
+ * `findings` oblast, které bez zápisů zbývají jen jiné nálezy. **`toConvert`
+ * znamená vždy, že Převést má co zapsat** — jinak by oblast neměla tlačítko.
  * Pořadí případů je pořadí „nejhoršího“ stavu kroku:
  * čím dřív, tím dál je oblast od hotové.
  *
@@ -33,14 +35,22 @@ enum AreaState: string
     /** Položky ve snímku čekají na rozhodnutí. */
     case ToDecide = 'toDecide';
     /**
-     * Převést nemá co dělat a zbývají jen konflikty položek mapy (#225 D12)
-     * — řeší je člověk u položek, další Převést nic nezmění. Jen odemčená
-     * oblast s tabulkou; má-li Převést co zapsat, je oblast `toConvert`.
+     * Převést nemá co zapsat a zbývá konflikt kódu položky mapy (#225 D12,
+     * D19) — řeší ho člověk u položky, další Převést nic nezmění. Jiné
+     * nálezy vedle něj na stavu nic nemění. Jen odemčená oblast s tabulkou;
+     * má-li Převést co zapsat, je oblast `toConvert`.
      */
     case Conflict = 'conflict';
-    /** Cíl neodpovídá rozhodnutím, nebo má jiný nález než jen konflikty — Převést. */
+    /**
+     * Převést nemá co zapsat, konflikt kódu oblast nemá a zbývají nálezy,
+     * které převést nejdou (#225 D19): blokace konektoru, nevyřešený odkaz,
+     * zmizelý závislý řádek, výchozí data, která doplnit nejdou, konflikt
+     * parametru. Co s nimi, říká plán převodu oblasti.
+     */
+    case Findings = 'findings';
+    /** Cíl neodpovídá rozhodnutím a Převést má co zapsat. */
     case ToConvert = 'toConvert';
-    /** Zamčeno, ale cíl neodpovídá rozhodnutím, nebo má konflikty — Převést. */
+    /** Zamčeno, ale cíl neodpovídá rozhodnutím, nebo má nálezy — Převést, nebo odemknout. */
     case LockedToConvert = 'lockedToConvert';
     /** Převedeno (nebo není co převádět) a jde zamknout. */
     case Ready = 'ready';
@@ -134,26 +144,32 @@ enum AreaState: string
                 : self::Ready,
             // Nejdřív Převést, pak rozhodovat: návrh „stejný kód“ potřebuje doplněné řádky.
             AreaMode::Standard => match (true) {
-                !$filled => self::ToConvert,
+                $standard !== null && $standard->operations() > 0 => self::ToConvert,
+                // Výchozí data doplnit nejdou (blokovaný plnič, konflikt parametru) — Převést to nezmění (D19);
+                // vlastní záznamy ale zapíše, mají-li co.
+                !$filled => $diff !== null && $diff->operations() > 0 ? self::ToConvert : self::Findings,
                 $mapPending > 0 || ($diff !== null && $diff->count(AreaDiffGroup::ToDecide) > 0) => self::ToDecide,
                 // Vlastní záznamy navíc k výchozím datům ze schválených „založit“ (D91).
                 $diff !== null && $diff->operations() > 0 => self::ToConvert,
                 // Cíl „stejného kódu“ nedoplnila ani výchozí data (#195 D152) — rozhodnout znovu.
                 $targetMissing > 0 => self::ToDecide,
-                // Zbývají jen konflikty vlastních záznamů (#225 D12).
-                $diff !== null && $diff->onlyConflicts() => self::Conflict,
-                $diff !== null && !$diff->isSettled() => self::ToConvert,
+                // Konflikt kódu vlastního záznamu (#225 D12) — i vedle jiného nálezu (D19).
+                $diff !== null && $diff->keyConflicts() > 0 => self::Conflict,
+                $diff !== null && !$diff->isSettled() => self::Findings,
                 default => self::Ready,
             },
             AreaMode::Source => match (true) {
                 !$hasMap || $stale || $diff === null => self::Stale,
                 $diff->count(AreaDiffGroup::ToDecide) > 0 => self::ToDecide,
-                $diff->operations() > 0 || !$filled => self::ToConvert,
+                $diff->operations() > 0 || ($standard !== null && $standard->operations() > 0) => self::ToConvert,
+                // Výchozí data oblasti doplnit nejdou — Převést to nezmění (D19).
+                !$filled => self::Findings,
                 // Schválené „zmapovat“ bez cíle (#195 D152): Převést už nemá co dělat — rozhodnout znovu.
                 $targetMissing > 0 => self::ToDecide,
-                // Zbývají jen konflikty položek mapy (#225 D12): Převést je nevyřeší.
-                $diff->onlyConflicts() => self::Conflict,
-                !$diff->isSettled() => self::ToConvert,
+                // Konflikt kódu položky mapy (#225 D12): Převést ho nevyřeší — i vedle jiného nálezu (D19).
+                $diff->keyConflicts() > 0 => self::Conflict,
+                // Zbývají nálezy, které převést nejdou (D19).
+                !$diff->isSettled() => self::Findings,
                 default => self::Ready,
             },
         };

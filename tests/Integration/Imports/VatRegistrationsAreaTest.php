@@ -355,11 +355,12 @@ class VatRegistrationsAreaTest extends ImportMapsTestCase
         $this->assertSame(['unresolved' => 1], self::counts($result));
         $this->assertSame(['unresolved -cz'], $this->findingsOf($result));
         $this->assertSame(
-            'Záznam nejde zapsat — Správce daně: ' . $this->prefix . 'A je v mapě Osoby k rozhodnutí.',
+            'Záznam nejde zapsat — Správce daně: ' . $this->prefix . 'A — Odběratel ' . $this->prefix . ' s.r.o. je v mapě Osoby k rozhodnutí.',
             $result->findings[0]->message,
         );
         $this->assertSame([], $this->registrations());
-        $this->assertSame('toConvert', $this->state());
+        // Nic k zápisu, jen nevyřešený odkaz (#225 D19).
+        $this->assertSame('findings', $this->state());
         try {
             (new AreaLocks($this->db, ConversionPlan::fromConfig($this->config)))
                 ->lock($this->converter()->status($this->source()), self::VAT, self::USER);
@@ -465,7 +466,7 @@ class VatRegistrationsAreaTest extends ImportMapsTestCase
 
         $this->assertSame(['unresolved -cz'], $this->findingsOf($result));
         $this->assertSame(
-            'Záznam nejde zapsat — Správce daně: ' . $this->prefix . 'A se podle mapy Osoby nepřevádí.',
+            'Záznam nejde zapsat — Správce daně: ' . $this->prefix . 'A — Odběratel ' . $this->prefix . ' s.r.o. se podle mapy Osoby nepřevádí.',
             $result->findings[0]->message,
         );
         $this->assertSame(['-cz' => ['tax_office_person' => UnresolvedReference::NOT_CONVERTED]], $this->unresolved());

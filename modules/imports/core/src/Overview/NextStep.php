@@ -62,10 +62,14 @@ enum NextStep: string
     case TargetMissing = 'targetMissing';
     /** Totéž u hotové oblasti — odemknout ji a rozhodnout položky znovu. */
     case TargetMissingLocked = 'targetMissingLocked';
-    /** Oblasti zbývají jen konflikty položek mapy (#225 D12) — vyřešit je u položek. */
+    /** Oblast stojí na konfliktu kódu položky mapy (#225 D12, D19) — vyřešit ho u položky. */
     case ResolveConflicts = 'resolveConflicts';
     /** Totéž u hotové oblasti — odemknout ji a konflikty vyřešit. */
     case ResolveConflictsLocked = 'resolveConflictsLocked';
+    /** Oblasti bez zápisů zbývají nálezy, které převést nejdou (#225 D19) — ukázat je v plánu převodu. */
+    case ShowFindings = 'showFindings';
+    /** Totéž u hotové oblasti — odemknout ji. */
+    case ShowFindingsLocked = 'showFindingsLocked';
     /** Cíl oblasti neodpovídá rozhodnutím — Převést. */
     case ConvertArea = 'convertArea';
     /** Víc hotových oblastí má cíl, který neodpovídá rozhodnutím (po přestavbě) — Převést vše. */
@@ -86,7 +90,8 @@ enum NextStep: string
     {
         return match ($this) {
             self::RebuildFailed, self::StartOverFailed, self::FetchFailed, self::LoadSnapshot, self::EnableConnector, self::ReloadSnapshot, self::RebuildForMode,
-            self::TargetMissing, self::TargetMissingLocked, self::ResolveConflicts, self::ResolveConflictsLocked, self::ResolveRecords => 'warning',
+            self::TargetMissing, self::TargetMissingLocked, self::ResolveConflicts, self::ResolveConflictsLocked,
+            self::ShowFindings, self::ShowFindingsLocked, self::ResolveRecords => 'warning',
             self::Done => 'success',
             default => 'info',
         };

@@ -470,9 +470,9 @@
         "text:en": "Next step: {step} — {area}: resolve the conflicts ({count, number})"
     },
     "next.resolveConflicts.text": {
-        "text": "Convert has nothing more to write in the area — the remaining entries of its map are in a conflict. The button Resolve the conflict shows them: an entry whose code is held by another record has the button Resolve, any entry can be mapped to an existing record or not converted.",
-        "text:cs": "Převést už v oblasti nemá co zapsat — zbylé položky její mapy jsou v konfliktu. Tlačítko Vyřešit konflikt je ukáže: položka, jejíž kód drží jiný záznam, má tlačítko Vyřešit, každou položku jde zmapovat na existující záznam nebo nepřevádět.",
-        "text:en": "Convert has nothing more to write in the area — the remaining entries of its map are in a conflict. The button Resolve the conflict shows them: an entry whose code is held by another record has the button Resolve, any entry can be mapped to an existing record or not converted."
+        "text": "Convert has nothing more to write in the area — entries of its map are in a conflict. The button Resolve the conflict shows them: an entry whose code is held by another record has the button Resolve, any entry can be mapped to an existing record or not converted.",
+        "text:cs": "Převést už v oblasti nemá co zapsat — položky její mapy jsou v konfliktu. Tlačítko Vyřešit konflikt je ukáže: položka, jejíž kód drží jiný záznam, má tlačítko Vyřešit, každou položku jde zmapovat na existující záznam nebo nepřevádět.",
+        "text:en": "Convert has nothing more to write in the area — entries of its map are in a conflict. The button Resolve the conflict shows them: an entry whose code is held by another record has the button Resolve, any entry can be mapped to an existing record or not converted."
     },
     "next.resolveConflictsLocked.title": {
         "text": "Next step: {step} — {area}: resolve the conflicts ({count, number})",
@@ -980,5 +980,76 @@
         "text": "Accounting items without an account: {count, number} — you can fill the account in later.",
         "text:cs": "Účetních položek bez účtu je {count, number}, účet jim můžeš doplnit později.",
         "text:en": "Accounting items without an account: {count, number} — you can fill the account in later."
+    },
+    // Konflikt vedle jiného nálezu a oblast, které zbývají nálezy (#225 D19).
+    "next.resolveConflicts.findings": {
+        "text": "Other entries cannot be converted ({count, number}) — the button next to it shows why.",
+        "text:cs": "Další položky převést nejdou ({count, number}) — proč, ukáže tlačítko vedle.",
+        "text:en": "Other entries cannot be converted ({count, number}) — the button next to it shows why."
+    },
+    "next.showFindings.title": {
+        "text": "Next step: {step} — {area}: see what cannot be converted ({count, number})",
+        "text:cs": "Další krok: {step} — {area}: podívej se, co nejde převést ({count, number})",
+        "text:en": "Next step: {step} — {area}: see what cannot be converted ({count, number})"
+    },
+    "next.showFindings.text": {
+        "text": "Convert has nothing more to write in the area, and what is left cannot be converted. The button shows the conversion plan: each entry with the reason and a link to it — decide it another way, or settle what it refers to.",
+        "text:cs": "Převést už v oblasti nemá co zapsat a to, co zbývá, převést nejde. Tlačítko ukáže plán převodu: každou položku s důvodem a odkazem na ni — rozhodni ji jinak, nebo dořeš to, na co odkazuje.",
+        "text:en": "Convert has nothing more to write in the area, and what is left cannot be converted. The button shows the conversion plan: each entry with the reason and a link to it — decide it another way, or settle what it refers to."
+    },
+    "next.showFindingsLocked.title": {
+        "text": "Next step: {step} — {area}: see what cannot be converted ({count, number})",
+        "text:cs": "Další krok: {step} — {area}: podívej se, co nejde převést ({count, number})",
+        "text:en": "Next step: {step} — {area}: see what cannot be converted ({count, number})"
+    },
+    "next.showFindingsLocked.text": {
+        "text": "The area is marked as done, but some of its entries cannot be converted and Convert will not change that. Run the action Unlock — it unlocks the areas of the later steps with it — and see the conversion plan of the area for the reasons.",
+        "text:cs": "Oblast je označená jako hotová, ale některé její položky převést nejdou a Převést to nezmění. Spusť akci Odemknout — odemkne s ní i oblasti navazujících kroků — a důvody najdeš v plánu převodu oblasti.",
+        "text:en": "The area is marked as done, but some of its entries cannot be converted and Convert will not change that. Run the action Unlock — it unlocks the areas of the later steps with it — and see the conversion plan of the area for the reasons."
+    },
+    "advice.showFindings": {
+        "text": "{area}: entries that cannot be converted ({count, number}) — Convert will not change them, see why",
+        "text:cs": "{area}: položky, které nejdou převést ({count, number}) — Převést je nezmění, podívej se proč",
+        "text:en": "{area}: entries that cannot be converted ({count, number}) — Convert will not change them, see why"
+    },
+    "advice.showFindingsLocked": {
+        "text": "{area}: entries that cannot be converted ({count, number}) — unlock the area and see why",
+        "text:cs": "{area}: položky, které nejdou převést ({count, number}) — odemkni oblast a podívej se proč",
+        "text:en": "{area}: entries that cannot be converted ({count, number}) — unlock the area and see why"
+    },
+    "action.showFindings": {
+        "text": "Show what cannot be converted ({count, number})",
+        "text:cs": "Ukázat, co nejde převést ({count, number})",
+        "text:en": "Show what cannot be converted ({count, number})"
+    },
+    "badge.findings": {
+        "text": "Cannot be converted ({count, number})",
+        "text:cs": "Nejde převést ({count, number})",
+        "text:en": "Cannot be converted ({count, number})"
+    },
+    "item.conflicts": {
+        "text": "Conflicts to resolve: {count, number} — Convert will not change them.",
+        "text:cs": "Konflikty k vyřešení: {count, number} — Převést je nezmění.",
+        "text:en": "Conflicts to resolve: {count, number} — Convert will not change them."
+    },
+    "item.findings": {
+        "text": "{count, plural, one {# entry cannot be converted} other {# entries cannot be converted}}.",
+        "text:cs": "{count, plural, one {# položka nejde převést} few {# položky nejdou převést} other {# položek nejde převést}}.",
+        "text:en": "{count, plural, one {# entry cannot be converted} other {# entries cannot be converted}}."
+    },
+    "item.findingReason": {
+        "text": "1 entry cannot be converted: {reason}",
+        "text:cs": "1 položka nejde převést: {reason}",
+        "text:en": "1 entry cannot be converted: {reason}"
+    },
+    "item.findingStandard": {
+        "text": "Cannot be converted: {reason}",
+        "text:cs": "Nejde převést: {reason}",
+        "text:en": "Cannot be converted: {reason}"
+    },
+    "item.findingNamed": {
+        "text": "1 entry cannot be converted: {name} — {reason}",
+        "text:cs": "1 položka nejde převést: {name} — {reason}",
+        "text:en": "1 entry cannot be converted: {name} — {reason}"
     }
 }

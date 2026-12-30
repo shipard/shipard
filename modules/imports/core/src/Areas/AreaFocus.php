@@ -32,13 +32,18 @@ final readonly class AreaFocus
      *        který neexistuje, které čekají na nové rozhodnutí (#195 D152,
      *        {@see AreaStatus::targetMissingToDecide()}) — nenulové znamená
      *        radu rozhodnout je znovu, u hotové oblasti odemknout
-     * @param int $conflicts konflikty položek mapy, které drží oblast mimo
-     *        vyrovnání samy (#225 D12, {@see AreaStatus::conflictsToResolve()})
+     * @param int $conflicts konflikty kódu položek mapy, na kterých oblast
+     *        stojí (#225 D12, D19, {@see AreaStatus::conflictsToResolve()})
      *        — rada vyřešit je u položek, u hotové oblasti odemknout
      * @param int $proposals nabízené návrhy mapy ke schválení jedním
      *        tlačítkem (#225 D11, {@see AreaStatus::proposalsToApprove()})
      * @param int $toChoose nabízené položky mapy bez návrhu
      *        ({@see AreaStatus::offeredToChoose()})
+     * @param int $findings nálezy, které nejdou převést a na kterých oblast
+     *        stojí (#225 D19, {@see AreaStatus::findingsToShow()}) — rada
+     *        ukázat je v plánu převodu, u hotové oblasti odemknout
+     * @param int $otherFindings nálezy, které nejdou převést, vedle
+     *        konfliktu ({@see AreaStatus::stuckFindings()}) — Další krok je zmíní
      */
     public function __construct(
         public string $stepName,
@@ -56,6 +61,8 @@ final readonly class AreaFocus
         public int $conflicts = 0,
         public int $proposals = 0,
         public int $toChoose = 0,
+        public int $findings = 0,
+        public int $otherFindings = 0,
     ) {
     }
 }

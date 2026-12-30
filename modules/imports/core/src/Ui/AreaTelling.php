@@ -265,7 +265,8 @@ final class AreaTelling
 
     /**
      * Akce **Konflikty** (#225 D12): položky mapy oblasti, kterým plán
-     * převodu hlásí konflikt — agenda Položky map na záložce „Konflikty“ (#225 D10).
+     * převodu hlásí konflikt kódu — agenda Položky map na záložce „Konflikty“ (#225 D10);
+     * počet je tentýž jako na záložce ({@see AreaStatus::conflicts()}, D19).
      * `null`, když oblast mapu nemá nebo konflikty nemá. Hlavní akcí je
      * tam, kde na nich oblast stojí ({@see AreaState::Conflict}).
      *
@@ -273,7 +274,7 @@ final class AreaTelling
      */
     public function conflictEntriesAction(?AreaStatus $status): ?array
     {
-        $count = $status?->diff?->count(AreaDiffGroup::Conflict) ?? 0;
+        $count = $status?->conflicts() ?? 0;
         if ($status?->map === null || $status->area->isSettings() || $count === 0) {
             return null;
         }

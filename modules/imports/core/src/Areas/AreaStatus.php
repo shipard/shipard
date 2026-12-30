@@ -153,19 +153,49 @@ final readonly class AreaStatus
     }
 
     /**
-     * Konflikty položek mapy, které drží oblast mimo vyrovnání **samy**
-     * (#225 D12): Převést nemá co dělat (žádný zápis, výchozí data
-     * i parametry způsobu doplněné) a jiný nález plán nemá. **Jediné místo
-     * pravidla** pro stav `conflict`, radu, hlášky i počet oblastí pro
-     * Převést vše — obdoba {@see targetMissingToDecide()}. U hotové oblasti
-     * znamená „nejdřív odemknout“.
+     * Konflikty kódu položek mapy (#225 D12, D19) — schválené „založit“,
+     * jehož kód drží jiný záznam. Počítají se **bez ohledu na ostatní
+     * nálezy i zápisy**; konflikt parametru oblasti `settings` mezi nimi
+     * není. Vedle Převést jsou vedlejším tlačítkem.
+     */
+    public function conflicts(): int
+    {
+        return $this->diff?->keyConflicts() ?? 0;
+    }
+
+    /**
+     * Konflikty kódu, na kterých oblast **stojí** (#225 D12, D19): Převést
+     * nemá co zapsat (žádný zápis, výchozí data i parametry způsobu
+     * doplněné). **Jediné místo pravidla** pro stav `conflict`, radu, hlášky
+     * i počet oblastí pro Převést vše — obdoba {@see targetMissingToDecide()}.
+     * U hotové oblasti znamená „nejdřív odemknout“.
      */
     public function conflictsToResolve(): int
     {
-        return $this->diff !== null && $this->operations() === 0 && ($this->standard === null || $this->standard->isSettled())
-            && $this->diff->onlyConflicts()
-            ? $this->diff->count(AreaDiffGroup::Conflict)
+        return $this->operations() === 0 && ($this->standard === null || $this->standard->isSettled())
+            ? $this->conflicts()
             : 0;
+    }
+
+    /**
+     * Nálezy, které **nejdou převést** (#225 D19): nálezy plánu mimo
+     * konflikty kódu a položky bez cíle ({@see AreaDiff::stuckFindings()})
+     * a nálezy výchozích dat (plnič, který doplnit nemůže, konflikt
+     * parametru způsobu). Oblast záznamů má vlastní nálezy a radu.
+     */
+    public function stuckFindings(): int
+    {
+        return ($this->diff?->stuckFindings() ?? 0) + ($this->standard?->findings() ?? 0);
+    }
+
+    /**
+     * Nálezy, na kterých oblast **stojí** (#225 D19): Převést nemá co
+     * zapsat. **Jediné místo pravidla** pro stav `findings`, radu a štítek;
+     * u hotové oblasti znamená „nejdřív odemknout“.
+     */
+    public function findingsToShow(): int
+    {
+        return $this->operations() === 0 ? $this->stuckFindings() : 0;
     }
 
     /**

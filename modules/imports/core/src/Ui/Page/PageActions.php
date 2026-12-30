@@ -23,6 +23,8 @@ final class PageActions
     public const string CONVERT_ALL = 'imports.core.convertAll';
     /** Začít od začátku (#196 D146) — jen akce zdroje, žádná rada pro oblast na ni nevede. */
     public const string START_OVER = 'imports.core.startOver';
+    /** Odkaz na konflikty oblasti ({@see AreaTelling::conflictEntriesAction()}) — jediný konflikt stránka otevírá rovnou. */
+    public const string CONFLICT_ENTRIES = 'conflictEntries';
 
     /** @param list<array<string, mixed>> $sourceActions akce záznamu zdroje převodu dostupné uživateli */
     public function __construct(
@@ -111,7 +113,8 @@ final class PageActions
      * Akce, která provede radu pro oblast: akce záznamu zdroje nebo oblasti,
      * u rozhodování položky mapy, které čekají (D91), u položek bez cíle
      * (#195 D152) ty s filtrem „Cíl neexistuje“, u konfliktů (#225 D12)
-     * ty s filtrem „Konflikt“. Oblast `settings` se
+     * ty na záložce Konflikty, u nálezů, které nejdou převést (D19), plán
+     * převodu oblasti. Oblast `settings` se
      * rozhoduje v Nastavení — rada vede do detailu oblasti. Nálezy oblasti
      * záznamů (D119) ukáže agenda Doklady převodu.
      *
@@ -128,6 +131,7 @@ final class PageActions
             $advice === AreaAdvice::ResolveRecords => $this->telling->recordFindingsAction($area) ?? $this->openArea($area),
             $advice === AreaAdvice::TargetMissing => $this->telling->targetMissingEntriesAction($area) ?? $this->openArea($area),
             $advice === AreaAdvice::ResolveConflicts => $this->resolveConflicts($area) ?? $this->openArea($area),
+            $advice === AreaAdvice::ShowFindings => $this->showFindings($area) ?? $this->openArea($area),
             // Položky bez návrhu (#225 D11): záložka „K výběru“.
             $advice === AreaAdvice::Choose => $this->telling->chooseTargetsAction($area) ?? $this->openArea($area),
             $id === null => $this->telling->decideEntriesAction($area) ?? $this->openArea($area),
@@ -137,18 +141,38 @@ final class PageActions
     }
 
     /**
-     * Vedlejší tlačítko oblasti (#225 D11): dokud hlavní radí rozhodovat
-     * položky, na které převod nečeká, jde oblast převést — nebo označit
-     * „Hotovo i bez nich“.
+     * Vedlejší tlačítko oblasti:
+     *
+     * | Hlavní rada | Vedlejší tlačítko |
+     * |---|---|
+     * | Převést a položky mapy mají konflikt kódu (#225 D19) | Vyřešit konflikt (N) — Převést ho nezmění; Ukázat rozdíly zůstává v menu |
+     * | Převést změny (D16) | Ukázat rozdíly |
+     * | Vyřešit konflikt a oblast má i jiný nález (D19) | Ukázat, co nejde převést (N) |
+     * | Ukázat, co nejde převést, a položky mají konflikt kódu (D19) | Vyřešit konflikt (N) |
+     * | rozhodovat položky, na které převod nečeká (D11) | Převést, nebo „Hotovo i bez nich“ |
      *
      * @param list<array<string, mixed>> $areaActions akce záznamu oblasti dostupné uživateli
      * @return array<string, mixed>|null
      */
     public function besides(?AreaAdvice $advice, AreaStatus $area, array $areaActions): ?array
     {
+        if ($advice === AreaAdvice::Convert && !$area->locked && $area->conflicts() > 0) {
+            $conflicts = $this->resolveConflicts($area);
+            if ($conflicts !== null) {
+                return self::plain($conflicts);
+            }
+        }
         // Vedle „Převést změny“ jde rozdíly nejdřív ukázat (#225 D16).
         if ($advice === AreaAdvice::Convert && AreaChanges::applies($area)) {
             return $this->showChanges($area);
+        }
+        if ($advice === AreaAdvice::ResolveConflicts && $area->stuckFindings() > 0) {
+            return $this->showFindings($area);
+        }
+        // Výchozí data nejdou doplnit a vlastní záznamy mají konflikt: oblast stojí na obojím.
+        if ($advice === AreaAdvice::ShowFindings && $area->conflicts() > 0) {
+            $conflicts = $this->resolveConflicts($area);
+            return $conflicts === null ? null : self::plain($conflicts);
         }
         $besides = $advice?->besides($area->state);
         $action = $besides === null ? null : self::find($areaActions, (string) $besides->action());
@@ -161,9 +185,10 @@ final class PageActions
     }
 
     /**
-     * **Vyřešit konflikt (N)** (#225 D12): položky mapy oblasti na záložce
-     * Konflikty. Jediný konflikt otevírá stránka rovnou jeho akcí
-     * ({@see \Shipard\Module\Imports\Core\Ui\ConversionPage}).
+     * **Vyřešit konflikt (N)** (#225 D12, D19): položky mapy oblasti na
+     * záložce Konflikty — hlavní tlačítko oblasti, která na konfliktu
+     * stojí, vedlejší vedle Převést. Jediný konflikt otevírá stránka rovnou
+     * jeho akcí ({@see \Shipard\Module\Imports\Core\Ui\ConversionPage}).
      *
      * @return array<string, mixed>|null
      */
@@ -179,8 +204,29 @@ final class PageActions
         return $this->texts->t(
             'action.resolveConflicts',
             'Resolve the conflict ({count, number})',
-            ['count' => $area->conflictsToResolve()],
+            ['count' => $area->conflicts()],
         );
+    }
+
+    /**
+     * **Ukázat, co nejde převést (N)** (#225 D19): plán převodu oblasti
+     * v náhledu jejího detailu — nálezy, které Převést nezmění, s důvodem
+     * a odkazem na položku mapy.
+     *
+     * @return array<string, mixed>|null oblast bez řádku evidence detail nemá
+     */
+    public function showFindings(AreaStatus $area): ?array
+    {
+        if (!isset($area->row['id'])) {
+            return null;
+        }
+        return [
+            'id'      => 'showFindings',
+            'label'   => $this->texts->t('action.showFindings', 'Show what cannot be converted ({count, number})', ['count' => $area->stuckFindings()]),
+            'kind'    => 'open_detail',
+            'variant' => 'secondary',
+            'target'  => ['viewerId' => AreaTelling::AREAS_VIEWER, 'recordId' => (int) $area->row['id'], 'tabId' => AreaTelling::PLAN_TAB],
+        ];
     }
 
     /**
@@ -221,8 +267,9 @@ final class PageActions
 
     /**
      * Menu oblasti: ostatní akce jejího záznamu, Rozhodnout položky,
-     * odkaz na položky k výběru (Rozhodnout účty, #225 D9), Položky bez cíle, Otevřít položky, u oblasti záznamů Nálezy a Otevřít záznamy,
-     * a Otevřít oblast — bez akce, která je hlavním tlačítkem.
+     * odkaz na položky k výběru (Rozhodnout účty, #225 D9), Položky bez cíle, Konflikty, Otevřít položky, u oblasti záznamů Nálezy a Otevřít záznamy,
+     * Ukázat rozdíly a Ukázat, co nejde převést (#225 D19 — když nejsou tlačítkem)
+     * a Otevřít oblast — bez akce, která je hlavním nebo vedlejším tlačítkem.
      *
      * @param list<array<string, mixed>> $areaActions
      * @param array<string, mixed>|null $main
@@ -240,6 +287,8 @@ final class PageActions
             $this->telling->openEntriesAction($area),
             $this->telling->recordFindingsAction($area),
             $this->telling->openRecordsAction($area),
+            AreaChanges::applies($area) ? $this->showChanges($area) : null,
+            $area->stuckFindings() > 0 ? $this->showFindings($area) : null,
             $this->openArea($area),
         ];
         $seen = [(string) ($main['id'] ?? '') => true, (string) ($besides['id'] ?? '') => true];

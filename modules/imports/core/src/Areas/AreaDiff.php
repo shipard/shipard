@@ -604,22 +604,56 @@ final readonly class AreaDiff
     }
 
     /**
-     * Jsou nálezy plánu **jen konflikty položek mapy** (#225 D12)? Takový
-     * plán Převést nezmění — konflikty řeší člověk u položek. Konflikt
-     * parametru oblasti `settings` se nepočítá: řeší se v Nastavení.
+     * **Konflikty kódu** položek mapy (#225 D12, D19): schválené „založit“,
+     * jehož přirozený klíč drží jiný záznam. Jen ty řeší člověk akcí
+     * Vyřešit konflikt u položky — počítají se bez ohledu na ostatní nálezy
+     * plánu. Konflikt parametru oblasti `settings` sem nepatří.
      */
-    public function onlyConflicts(): bool
+    public function keyConflicts(): int
     {
-        $conflicts = $this->items(AreaDiffGroup::Conflict);
-        if ($conflicts === [] || count($conflicts) !== $this->findings()) {
-            return false;
-        }
-        foreach ($conflicts as $item) {
-            if (in_array($item->reason, AreaDiffItem::SETTING_REASONS, true)) {
-                return false;
+        return count($this->keyConflictItems());
+    }
+
+    /** @return list<AreaDiffItem> konflikty kódu ({@see keyConflicts()}) v pořadí plánu */
+    public function keyConflictItems(): array
+    {
+        return array_values(array_filter(
+            $this->items(AreaDiffGroup::Conflict),
+            static fn (AreaDiffItem $item): bool => $item->reason === AreaDiffItem::REASON_KEY_TAKEN,
+        ));
+    }
+
+    /**
+     * Nálezy, které **nejdou převést** (#225 D19): Převést je nezmění,
+     * Vyřešit konflikt je neumí a nejsou to položky bez cíle (ty se
+     * rozhodují znovu, #195 D152) — blokace konektoru, nevyřešené odkazy,
+     * zmizelé závislé řádky, konflikt jiného důvodu než držený kód
+     * a konflikt parametru oblasti `settings`.
+     */
+    public function stuckFindings(): int
+    {
+        return $this->findings() - $this->keyConflicts() - $this->count(AreaDiffGroup::TargetMissing);
+    }
+
+    /**
+     * Položky plánu, které nejdou převést ({@see stuckFindings()}), v pořadí skupin plánu.
+     *
+     * @return list<AreaDiffItem>
+     */
+    public function stuckItems(): array
+    {
+        $items = [];
+        foreach (AreaDiffGroup::findings() as $group) {
+            if ($group === AreaDiffGroup::TargetMissing) {
+                continue;
+            }
+            foreach ($this->items($group) as $item) {
+                if ($group !== AreaDiffGroup::Conflict || $item->reason !== AreaDiffItem::REASON_KEY_TAKEN) {
+                    $items[] = $item;
+                }
             }
         }
-        return true;
+        return $items;
     }
 
     /** Je cíl srovnaný s rozhodnutími — není co zapsat ani co řešit? */

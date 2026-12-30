@@ -13,7 +13,10 @@ use Shipard\Module\Imports\Core\Areas\AreaConvertFinding;
 use Shipard\Module\Imports\Core\Areas\AreaConvertResult;
 use Shipard\Module\Imports\Core\Areas\AreaDiffGroup;
 use Shipard\Module\Imports\Core\Areas\AreaDiffItem;
+use Shipard\Module\Imports\Core\Areas\ConversionPlan;
 use Shipard\Module\Imports\Core\Areas\ConvertTelling;
+use Shipard\Module\Imports\Core\Areas\UnresolvedReference;
+use Shipard\Module\Imports\Core\Connector\ValueReference;
 use Shipard\Module\Imports\Core\Areas\PlanArea;
 use Shipard\Module\Imports\Core\Texts;
 
@@ -211,6 +214,58 @@ class ConvertTellingFindingsTest extends TestCase
         );
         $finding = new AreaConvertFinding(AreaConvertFinding::TARGET_MISSING, '17', '⏱ Banka', ConvertTelling::targetMissing(null, $item));
         $this->assertSame('17: ' . $finding->message, ConvertTelling::findingLine($finding));
+    }
+
+    /**
+     * Nevyřešený odkaz (#225 D19): důvod jmenuje popisek odkazované hodnoty
+     * místo klíče a text řekne i druhou cestu — rozhodnout jinak tu
+     * hodnotu; je-li její oblast hotová, nejdřív ji odemknout.
+     */
+    public function testUnresolvedReferenceNamesTheValueAndSaysBothWays(): void
+    {
+        $cs = $this->czech();
+        $plan = ConversionPlan::fromArray(['steps' => [['id' => 'items', 'name' => 'Položky', 'areas' => [
+            ['id' => 'units', 'name' => 'Jednotky', 'table' => self::ADDRESSES],
+            ['id' => 'items', 'name' => 'Položky', 'table' => self::ACCOUNTS, 'references' => ['units']],
+        ]]]]);
+        $item = static fn (string $reason, ?string $label, array $reference = ['map' => 'units', 'key' => 'str']): AreaDiffItem => new AreaDiffItem(
+            AreaDiffGroup::Unresolved,
+            '17',
+            'Kopie A4',
+            entryId: 1,
+            unresolved: [new UnresolvedReference('currency', ValueReference::parse($reference), $reason, self::ADDRESSES, area: 'units', label: $label)],
+        );
+        $tables = self::tables();
+
+        $skipped = $item(UnresolvedReference::NOT_CONVERTED, 'Stránka');
+        $this->assertSame('Měna: Stránka se podle mapy Jednotky nepřevádí', ConvertTelling::unresolvedProblems($cs, $skipped, $plan, $tables, self::ACCOUNTS));
+        // Bez stavu plánu (souhrn akce Převést) jen důvod.
+        $this->assertSame('Záznam nejde zapsat — Měna: Stránka se podle mapy Jednotky nepřevádí.', ConvertTelling::unresolved($cs, $skipped, $plan, $tables, self::ACCOUNTS));
+        // V plánu převodu oblasti i cesta ven.
+        $this->assertSame(
+            'Záznam nejde zapsat — Měna: Stránka se podle mapy Jednotky nepřevádí. Rozhodni jinak tuhle položku, nebo v oblasti Jednotky rozhodni jinak hodnotu Stránka.',
+            ConvertTelling::unresolved($cs, $skipped, $plan, $tables, self::ACCOUNTS, []),
+        );
+        $this->assertStringEndsWith(
+            'nebo v oblasti Jednotky rozhodni jinak hodnotu Stránka — ta oblast je hotová, nejdřív ji odemkni.',
+            ConvertTelling::unresolved($cs, $skipped, $plan, $tables, self::ACCOUNTS, ['units']),
+        );
+        // Hodnota bez popisku se jmenuje klíčem; čeká-li na rozhodnutí, cesta je táž.
+        $waiting = $item(UnresolvedReference::UNDECIDED, null);
+        $this->assertSame(
+            'Záznam nejde zapsat — Měna: str je v mapě Jednotky k rozhodnutí. Rozhodni jinak tuhle položku, nebo v oblasti Jednotky rozhodni jinak hodnotu str.',
+            ConvertTelling::unresolved($cs, $waiting, $plan, $tables, self::ACCOUNTS, []),
+        );
+        // Jiné důvody druhou cestu nemají: oblast stačí převést, nebo hodnota ve snímku není.
+        foreach ([UnresolvedReference::NOT_CREATED, UnresolvedReference::NOT_IN_SNAPSHOT, UnresolvedReference::MISSING, UnresolvedReference::TARGET_MISSING] as $reason) {
+            $this->assertNull(ConvertTelling::unresolvedWay($cs, $item($reason, 'Stránka'), $plan, []), $reason);
+        }
+        $this->assertNull(ConvertTelling::unresolvedWay($cs, $item(UnresolvedReference::NOT_FOUND, null, ['ref' => '@ks']), $plan, []));
+        // Anglický fallback bez katalogu.
+        $this->assertSame(
+            'The record cannot be written — Měna: Stránka is not converted according to the map Jednotky. Decide this entry another way, or decide Stránka another way in the area Jednotky.',
+            ConvertTelling::unresolved(null, $skipped, $plan, $tables, self::ACCOUNTS, []),
+        );
     }
 
     public function testListingDoesNotRepeatTheSourceKey(): void

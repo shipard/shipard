@@ -224,7 +224,8 @@ final class ConvertTelling
 
     /**
      * Závislý řádek, který zdroj už nedodává: převod ho nemaže a oblast
-     * s ním není převedená.
+     * s ním není převedená. Řeší se mimo mapu — smazáním řádku ve zdroji
+     * dat; text to říká (#225 D19).
      *
      * @param string $table název závislé tabulky pro člověka
      */
@@ -233,7 +234,7 @@ final class ConvertTelling
         return Texts::t(
             $config,
             'convert.childGone',
-            'The dependent record {key} ({table}) is no longer in the source. The conversion does not delete it — delete it in the data source yourself.',
+            'The dependent record {key} ({table}) is no longer in the source. The conversion does not delete it — delete it in the data source yourself, the area is settled then.',
             ['key' => (string) $item->childKey, 'table' => $table],
         );
     }
@@ -264,8 +265,47 @@ final class ConvertTelling
      * @param array<string, TableDefinition> $tables tabulky zdroje dat
      * @param string $table tabulka oblasti (sloupce položky); závislý řádek
      *        nese tabulku sám
+     * @param list<string>|null $doneAreas id oblastí označených Hotovo —
+     *        s nimi text řekne i cestu ven ({@see unresolvedWay()}); `null` =
+     *        jen důvod (nález běhu Převést)
      */
-    public static function unresolved(?ConfigRuntime $config, AreaDiffItem $item, ConversionPlan $plan, array $tables, string $table): string
+    public static function unresolved(
+        ?ConfigRuntime $config,
+        AreaDiffItem $item,
+        ConversionPlan $plan,
+        array $tables,
+        string $table,
+        ?array $doneAreas = null,
+    ): string {
+        $columnsOf = (string) ($item->childTable ?? $table);
+        $problems = self::unresolvedProblems($config, $item, $plan, $tables, $table);
+        $told = $item->childTable === null
+            ? Texts::t($config, 'convert.unresolved', 'The record cannot be written — {problems}.', ['problems' => $problems])
+            : Texts::t($config, 'convert.childUnresolved', 'The dependent record {key} ({table}) cannot be written — {problems}.', [
+                'key' => (string) $item->childKey,
+                'table' => (string) (($tables[$columnsOf] ?? null)?->name ?? $columnsOf),
+                'problems' => $problems,
+            ]);
+        $way = $doneAreas === null ? null : self::unresolvedWay($config, $item, $plan, $doneAreas);
+        return $way === null ? $told : $told . ' ' . $way;
+    }
+
+    /**
+     * Co s odkazem na hodnotu, která se nepřevádí nebo čeká na rozhodnutí
+     * (#225 D19): rozhodnout jinak tuhle položku, nebo odkazovanou hodnotu
+     * v její oblasti — je-li ta oblast hotová, nejdřív ji odemknout. Radí
+     * k prvnímu takovému odkazu položky; jiný důvod radu nemá.
+     *
+     * @param list<string> $doneAreas id oblastí označených Hotovo
+     */
+    /**
+     * Jen důvody nevyřešených odkazů položky — „Jednotka: Stránka (Jednotky)
+     * se nepřevádí“ — bez věty kolem; čte je i řádek oblasti na stránce
+     * Převod dat (#225 D19).
+     *
+     * @param array<string, TableDefinition> $tables
+     */
+    public static function unresolvedProblems(?ConfigRuntime $config, AreaDiffItem $item, ConversionPlan $plan, array $tables, string $table): string
     {
         $columnsOf = (string) ($item->childTable ?? $table);
         $problems = [];
@@ -275,20 +315,41 @@ final class ConvertTelling
                 'reason' => self::unresolvedReason($config, $reference, $plan, $tables),
             ]);
         }
-        $problems = implode('; ', $problems);
-        return $item->childTable === null
-            ? Texts::t($config, 'convert.unresolved', 'The record cannot be written — {problems}.', ['problems' => $problems])
-            : Texts::t($config, 'convert.childUnresolved', 'The dependent record {key} ({table}) cannot be written — {problems}.', [
-                'key' => (string) $item->childKey,
-                'table' => (string) (($tables[$columnsOf] ?? null)?->name ?? $columnsOf),
-                'problems' => $problems,
-            ]);
+        return implode('; ', $problems);
+    }
+
+    public static function unresolvedWay(?ConfigRuntime $config, AreaDiffItem $item, ConversionPlan $plan, array $doneAreas = []): ?string
+    {
+        foreach ($item->unresolved as $reference) {
+            if (!$reference->reference->isMap()
+                || !in_array($reference->reason, [UnresolvedReference::NOT_CONVERTED, UnresolvedReference::UNDECIDED], true)) {
+                continue;
+            }
+            $area = $reference->area === null ? null : $plan->area($reference->area);
+            $params = ['name' => self::referencedName($reference), 'area' => $area?->name ?? (string) $reference->reference->map];
+            return $area !== null && in_array($area->id, $doneAreas, true)
+                ? Texts::t(
+                    $config,
+                    'unresolved.wayDone',
+                    'Decide this entry another way, or decide {name} another way in the area {area} — that area is marked as done, unlock it first.',
+                    $params,
+                )
+                : Texts::t($config, 'unresolved.way', 'Decide this entry another way, or decide {name} another way in the area {area}.', $params);
+        }
+        return null;
+    }
+
+    /** Odkazovaná položka pro člověka: její popisek, bez něj klíč (#225 D19). */
+    private static function referencedName(UnresolvedReference $reference): string
+    {
+        return (string) ($reference->label ?? '') ?: (string) $reference->reference->key;
     }
 
     /**
      * Proč odkaz nejde vyřešit — jedny texty pro nález Převést, plán
-     * oblasti i detail položky mapy. Odkazovanou mapu jmenuje její oblast
-     * plánu (mapa bez oblasti svým id).
+     * oblasti i detail položky mapy. Odkazovanou položku jmenuje její
+     * popisek (bez něj klíč, #225 D19), odkazovanou mapu její oblast plánu
+     * (mapa bez oblasti svým id).
      *
      * @param array<string, TableDefinition> $tables tabulky zdroje dat
      */
@@ -307,18 +368,18 @@ final class ConvertTelling
             };
         }
         $area = $reference->area === null ? null : $plan->area($reference->area);
-        $params = ['key' => (string) $value->key, 'map' => $area?->name ?? (string) $value->map];
+        $params = ['name' => self::referencedName($reference), 'map' => $area?->name ?? (string) $value->map];
         // Důvody stromu (D123) jmenují nadřazenou položku jejím popiskem.
-        $parent = ['parent' => (string) ($reference->label ?? '') ?: (string) $value->key];
+        $parent = ['parent' => $params['name']];
         return match ($reference->reason) {
             UnresolvedReference::PARENT_NOT_CREATED => Texts::t($config, 'unresolved.parentNotCreated', 'the parent record {parent} will not be created in this conversion', $parent),
             UnresolvedReference::CYCLE => Texts::t($config, 'unresolved.cycle', 'the parent record {parent} leads back to this record — the tree has a cycle', $parent),
-            UnresolvedReference::NOT_IN_SNAPSHOT => Texts::t($config, 'unresolved.notInSnapshot', '{key} of the map {map} is no longer in the snapshot', $params),
-            UnresolvedReference::UNDECIDED => Texts::t($config, 'unresolved.undecided', '{key} waits for a decision in the map {map}', $params),
-            UnresolvedReference::NOT_CONVERTED => Texts::t($config, 'unresolved.notConverted', '{key} is not converted according to the map {map}', $params),
-            UnresolvedReference::NOT_CREATED => Texts::t($config, 'unresolved.notCreated', '{key} of the map {map} has not been created yet — convert the area {area}', $params + ['area' => $params['map']]),
-            UnresolvedReference::TARGET_MISSING => Texts::t($config, 'unresolved.targetMissing', 'the target {target} of the entry {key} in the map {map} is not in the data', $params + ['target' => (string) ($reference->target ?? '—')]),
-            default => Texts::t($config, 'unresolved.missing', '{key} is not in the map {map}', $params),
+            UnresolvedReference::NOT_IN_SNAPSHOT => Texts::t($config, 'unresolved.notInSnapshot', '{name} of the map {map} is no longer in the snapshot', $params),
+            UnresolvedReference::UNDECIDED => Texts::t($config, 'unresolved.undecided', '{name} waits for a decision in the map {map}', $params),
+            UnresolvedReference::NOT_CONVERTED => Texts::t($config, 'unresolved.notConverted', '{name} is not converted according to the map {map}', $params),
+            UnresolvedReference::NOT_CREATED => Texts::t($config, 'unresolved.notCreated', '{name} of the map {map} has not been created yet — convert the area {area}', $params + ['area' => $params['map']]),
+            UnresolvedReference::TARGET_MISSING => Texts::t($config, 'unresolved.targetMissing', 'the target {target} of the entry {name} in the map {map} is not in the data', $params + ['target' => (string) ($reference->target ?? '—')]),
+            default => Texts::t($config, 'unresolved.missing', '{name} is not in the map {map}', $params),
         };
     }
 

@@ -315,7 +315,7 @@ class OwnPersonAreaTest extends ImportMapsTestCase
 
         // Nález plánu převodu se do evidence neukládá — zná ho plán sám.
         $this->assertSame([], AreaStore::convertFindingsOf($this->area(self::OWN)));
-        $this->assertSame('toConvert', $this->state());
+        $this->assertSame('findings', $this->state());
 
         // Člověk provozovnu smaže — oblast je srovnaná.
         $this->db->deleteWhere(self::ADDRESSES, '[id] = %i', (int) $after['O-2']['id']);

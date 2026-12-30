@@ -317,6 +317,8 @@ final readonly class PlanStatus
             conflicts: $area->conflictsToResolve(),
             proposals: $area->proposalsToApprove(),
             toChoose: $area->offeredToChoose(),
+            findings: $area->findingsToShow(),
+            otherFindings: $area->stuckFindings(),
         );
     }
 
@@ -325,7 +327,8 @@ final readonly class PlanStatus
      * i kroky, které na převod předchozích teprve čekají (D72). Oblast,
      * kterou drží mimo vyrovnání jen položky bez cíle (#195 D152), se
      * nepočítá: Převést ji nezmění, řeší se odemčením a novým rozhodnutím.
-     * Stejně oblast, kterou drží jen konflikty položek mapy (#225 D12).
+     * Stejně oblast, která stojí na konfliktu položky mapy (#225 D12)
+     * nebo na nálezech, které převést nejdou (D19) — Převést nemá co zapsat.
      *
      * @return list<AreaStatus>
      */
@@ -334,7 +337,8 @@ final readonly class PlanStatus
         return array_values(array_filter(
             $this->areas(),
             static fn (AreaStatus $area): bool => $area->state === AreaState::LockedToConvert
-                && $area->targetMissingToDecide() === 0 && $area->conflictsToResolve() === 0,
+                && $area->targetMissingToDecide() === 0 && $area->conflictsToResolve() === 0
+                && $area->findingsToShow() === 0,
         ));
     }
 

@@ -42,8 +42,8 @@ final readonly class UnresolvedReference
      * @param string|null $target cíl schváleného „zmapovat“ odkazované položky (`TARGET_MISSING`)
      * @param string|null $area id oblasti odkazované mapy (tvar `map`)
      * @param string|null $detail text resolveru u chyby reference, kterou důvody nepojmenují
-     * @param string|null $label popisek odkazované položky — důvody stromu
-     *        (`PARENT_NOT_CREATED`, `CYCLE`) jí jmenují nadřazenou hodnotu
+     * @param string|null $label popisek odkazované položky mapy — důvod jí
+     *        hodnotu jmenuje místo klíče (#225 D19); bez popisku klíč
      */
     public function __construct(
         public string $column,

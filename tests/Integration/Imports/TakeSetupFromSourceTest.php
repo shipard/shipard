@@ -332,6 +332,6 @@ class TakeSetupFromSourceTest extends ImportMapsTestCase
         $this->assertSame(RecordActionResult::WARNING, $result->level);
         $this->assertStringContainsString('Parametry zdroje dat: nastaveno 2, beze změny 0. Problémů: 1.', $result->message);
         $this->assertSame('eur', $this->parameters()['economy.homeCurrency']);
-        $this->assertSame([self::AREA_PARAMETERS => 'source/toConvert', self::FY => 'source/ready'] + self::REST, $this->setupAreas());
+        $this->assertSame([self::AREA_PARAMETERS => 'source/findings', self::FY => 'source/ready'] + self::REST, $this->setupAreas());
     }
 }

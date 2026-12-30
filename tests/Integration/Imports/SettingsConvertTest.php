@@ -146,8 +146,8 @@ class SettingsConvertTest extends ImportMapsTestCase
             $result->findings[0]->message,
         );
         $this->assertSame([self::MONTH => 4, self::CURRENCY => 'czk', self::VAT => true], $this->parameters());
-        // Konflikt oblast drží mezi nepřevedenými — vyřeší ho člověk v Nastavení.
-        $this->assertSame(AreaState::ToConvert, $this->state());
+        // Konflikt oblast drží mezi nepřevedenými — vyřeší ho člověk v Nastavení; Převést to nezmění (#225 D19).
+        $this->assertSame(AreaState::Findings, $this->state());
         $this->assertStringContainsString('Problémů: 1.', ConvertTelling::result($this->config, $result));
 
         // Zamčená oblast s konfliktem: rada o rozhodnutích mapy se jí netýká.
@@ -170,14 +170,14 @@ class SettingsConvertTest extends ImportMapsTestCase
         $this->assertStringStartsWith('Hodnota 13, kterou zdroj navrhuje pro parametr economy.fiscalYearStartMonth, není platná: ', $result->findings[0]->message);
         $this->assertSame('Zdroj hodnotu parametru economy.homeCurrency nenavrhuje — rozhodni ho v Nastavení.', $result->findings[1]->message);
         $this->assertSame([self::MONTH => null, self::CURRENCY => null, self::VAT => false], $this->parameters());
-        $this->assertSame(AreaState::ToConvert, $this->state());
+        $this->assertSame(AreaState::Findings, $this->state());
 
         // Člověk parametry rozhodne v Nastavení: chybějící návrh už nevadí,
         // neplatný návrh zůstává nálezem — zdroj dává hodnotu, kterou nejde porovnat.
         $this->openParameters([self::MONTH => 1, self::CURRENCY => 'czk', self::VAT => false]);
         $this->areaModes()->change(self::AREA_PARAMETERS, AreaMode::Source, self::USER);
         $this->assertSame(['blocked ' . self::MONTH], self::findings($this->convert()));
-        $this->assertSame(AreaState::ToConvert, $this->state());
+        $this->assertSame(AreaState::Findings, $this->state());
         $this->assertSame(1, $this->parameters()[self::MONTH]);
 
         // Cesta ven: oblast plněná ručně návrhy zdroje nečte.

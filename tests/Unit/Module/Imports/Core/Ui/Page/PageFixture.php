@@ -14,11 +14,13 @@ use Shipard\Module\Imports\Core\Areas\AreaStatus;
 use Shipard\Module\Imports\Core\Areas\PlanArea;
 use Shipard\Module\Imports\Core\Overview\MapCounts;
 use Shipard\Module\Imports\Core\Areas\PlanStep;
+use Shipard\Module\Imports\Core\Areas\Preview\PlanPreview;
 use Shipard\Module\Imports\Core\Areas\Records\RecordCounts;
 use Shipard\Module\Imports\Core\Areas\Records\RecordsRead;
 use Shipard\Module\Imports\Core\Areas\Records\RecordState;
 use Shipard\Module\Imports\Core\Areas\SettingsDiff;
 use Shipard\Module\Imports\Core\Areas\SettingsRead;
+use Shipard\Module\Imports\Core\Areas\Standard\StandardPlan;
 use Shipard\Module\Imports\Core\Areas\StepState;
 use Shipard\Module\Imports\Core\Areas\StepStatus;
 use Shipard\Module\Imports\Core\Connector\RecordGroup;
@@ -49,6 +51,7 @@ final class PageFixture
             ],
             AreaTelling::AREA_STATES_CFG_ITEM => [
                 'toDecide'        => ['name' => 'To decide', 'stateStyle' => 'edit'],
+                'findings'        => ['name' => 'Cannot be converted', 'stateStyle' => 'cancelled'],
                 'lockedToConvert' => ['name' => 'Done — to convert', 'stateStyle' => 'done'],
                 'done'            => ['name' => 'Done', 'stateStyle' => 'done'],
             ],
@@ -65,6 +68,9 @@ final class PageFixture
      * @param array<string, mixed> $row řádek evidence oblasti (bez `id` = oblast řádek nemá)
      * @param list<string> $changed sloupce, ve kterých se liší záznamy skupiny `update`
      * @param array<string, mixed> $parameters oblast `settings`: parametr → hodnota ve zdroji dat (`null` = nerozhodnuto)
+     * @param array<string, string> $reasons skupina → důvod jejích položek; konflikt je bez něj konflikt kódu, blokace „No unit“
+     * @param string|null $preview druh náhledu oblasti v plánu (`persons` = oblast s osobními údaji)
+     * @param AreaDiff|null $plan hotový plán převodu místo položek ze `$groups`
      */
     public static function area(
         string $id,
@@ -78,7 +84,15 @@ final class PageFixture
         ?MapCounts $counts = null,
         array $changed = [],
         array $parameters = [],
+        array $reasons = [],
+        ?StandardPlan $standard = null,
+        ?string $preview = null,
+        ?AreaDiff $plan = null,
     ): AreaStatus {
+        $reasons += [
+            AreaDiffGroup::Conflict->value => AreaDiffItem::REASON_KEY_TAKEN,
+            AreaDiffGroup::Blocked->value  => 'No unit',
+        ];
         $items = [];
         foreach ($groups as $group => $count) {
             for ($i = 0; $i < $count; $i++) {
@@ -88,6 +102,7 @@ final class PageFixture
                     "{$group} {$i}",
                     entryId: 100 + count($items),
                     values: $group === AreaDiffGroup::Update->value ? array_fill_keys($changed, 'x') : [],
+                    reason: $reasons[$group] ?? null,
                 );
             }
         }
@@ -95,16 +110,23 @@ final class PageFixture
         return new AreaStatus(
             area: $settings
                 ? new PlanArea($id, ucfirst($id), null, 'setup', kind: PlanArea::KIND_SETTINGS, parameters: $keys)
-                : new PlanArea($id, ucfirst($id), 'economy_codebooks_cost_centers', 'codebooks'),
+                : new PlanArea(
+                    $id,
+                    ucfirst($id),
+                    'economy_codebooks_cost_centers',
+                    'codebooks',
+                    preview: $preview === null ? null : new PlanPreview($preview),
+                ),
             row: $row === [] ? null : $row,
             mode: $mode,
             locked: in_array($state, [AreaState::Done, AreaState::LockedToConvert], true),
             map: $map && !$settings ? ['id' => 31] : null,
             hasDefinition: true,
             stale: false,
-            diff: $groups === [] ? null : new AreaDiff($items),
+            diff: $plan ?? ($groups === [] ? null : new AreaDiff($items)),
             state: $state,
             settings: $settings && $parameters !== [] ? SettingsRead::of(SettingsDiff::fromSource($keys, [], $parameters)) : null,
+            standard: $standard,
             mapPending: $mapPending,
             counts: $counts,
         );

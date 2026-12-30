@@ -388,9 +388,9 @@
         "name:en": "The record cannot be created: {reason}"
     },
     "convert.childGone": {
-        "name": "The dependent record {key} ({table}) is no longer in the source. The conversion does not delete it — delete it in the data source yourself.",
-        "name:cs": "Závislý záznam {key} ({table}) ve zdroji už není. Převod ho nemaže — smaž ho ve zdroji dat ručně.",
-        "name:en": "The dependent record {key} ({table}) is no longer in the source. The conversion does not delete it — delete it in the data source yourself."
+        "name": "The dependent record {key} ({table}) is no longer in the source. The conversion does not delete it — delete it in the data source yourself, the area is settled then.",
+        "name:cs": "Závislý záznam {key} ({table}) ve zdroji už není. Převod ho nemaže — smaž ho ve zdroji dat ručně, oblast je pak vyrovnaná.",
+        "name:en": "The dependent record {key} ({table}) is no longer in the source. The conversion does not delete it — delete it in the data source yourself, the area is settled then."
     },
     // Schválené „zmapovat“ na cíl, který v cílové tabulce není (#195 D151).
     "convert.targetMissing": {
@@ -502,34 +502,34 @@
         "name:en": "{column}: {reason}"
     },
     "unresolved.missing": {
-        "name": "{key} is not in the map {map}",
-        "name:cs": "{key} v mapě {map} není",
-        "name:en": "{key} is not in the map {map}"
+        "name": "{name} is not in the map {map}",
+        "name:cs": "{name} v mapě {map} není",
+        "name:en": "{name} is not in the map {map}"
     },
     "unresolved.notInSnapshot": {
-        "name": "{key} of the map {map} is no longer in the snapshot",
-        "name:cs": "{key} v mapě {map} už ve snímku není",
-        "name:en": "{key} of the map {map} is no longer in the snapshot"
+        "name": "{name} of the map {map} is no longer in the snapshot",
+        "name:cs": "{name} v mapě {map} už ve snímku není",
+        "name:en": "{name} of the map {map} is no longer in the snapshot"
     },
     "unresolved.undecided": {
-        "name": "{key} waits for a decision in the map {map}",
-        "name:cs": "{key} je v mapě {map} k rozhodnutí",
-        "name:en": "{key} waits for a decision in the map {map}"
+        "name": "{name} waits for a decision in the map {map}",
+        "name:cs": "{name} je v mapě {map} k rozhodnutí",
+        "name:en": "{name} waits for a decision in the map {map}"
     },
     "unresolved.notConverted": {
-        "name": "{key} is not converted according to the map {map}",
-        "name:cs": "{key} se podle mapy {map} nepřevádí",
-        "name:en": "{key} is not converted according to the map {map}"
+        "name": "{name} is not converted according to the map {map}",
+        "name:cs": "{name} se podle mapy {map} nepřevádí",
+        "name:en": "{name} is not converted according to the map {map}"
     },
     "unresolved.notCreated": {
-        "name": "{key} of the map {map} has not been created yet — convert the area {area}",
-        "name:cs": "{key} z mapy {map} ještě nevznikl — převeď oblast {area}",
-        "name:en": "{key} of the map {map} has not been created yet — convert the area {area}"
+        "name": "{name} of the map {map} has not been created yet — convert the area {area}",
+        "name:cs": "{name} z mapy {map} ještě nevznikl — převeď oblast {area}",
+        "name:en": "{name} of the map {map} has not been created yet — convert the area {area}"
     },
     "unresolved.targetMissing": {
-        "name": "the target {target} of the entry {key} in the map {map} is not in the data",
-        "name:cs": "cíl {target} položky {key} v mapě {map} v datech není",
-        "name:en": "the target {target} of the entry {key} in the map {map} is not in the data"
+        "name": "the target {target} of the entry {name} in the map {map} is not in the data",
+        "name:cs": "cíl {target} položky {name} v mapě {map} v datech není",
+        "name:en": "the target {target} of the entry {name} in the map {map} is not in the data"
     },
     "unresolved.notFound": {
         "name": "{value} is not in the table {table}",
@@ -545,6 +545,17 @@
         "name": "{value} cannot be looked up: {detail}",
         "name:cs": "{value} nejde dohledat: {detail}",
         "name:en": "{value} cannot be looked up: {detail}"
+    },
+    // Cesta ven z odkazu na hodnotu, která se nepřevádí nebo čeká (#225 D19).
+    "unresolved.way": {
+        "name": "Decide this entry another way, or decide {name} another way in the area {area}.",
+        "name:cs": "Rozhodni jinak tuhle položku, nebo v oblasti {area} rozhodni jinak hodnotu {name}.",
+        "name:en": "Decide this entry another way, or decide {name} another way in the area {area}."
+    },
+    "unresolved.wayDone": {
+        "name": "Decide this entry another way, or decide {name} another way in the area {area} — that area is marked as done, unlock it first.",
+        "name:cs": "Rozhodni jinak tuhle položku, nebo v oblasti {area} rozhodni jinak hodnotu {name} — ta oblast je hotová, nejdřív ji odemkni.",
+        "name:en": "Decide this entry another way, or decide {name} another way in the area {area} — that area is marked as done, unlock it first."
     },
     // Oblast se stromem (#185 D123): nadřazená položka vlastní mapy.
     "unresolved.parentNotCreated": {

@@ -96,7 +96,8 @@ class SettingsDiffTest extends TestCase
         $this->assertSame(2, $area->findings());
         $this->assertSame(AreaDiffItem::REASON_SETTING_DIFFERS, $area->items(AreaDiffGroup::Conflict)[0]->reason);
         $this->assertSame([], $area->items(AreaDiffGroup::Conflict)[0]->values);
-        $this->assertSame(AreaState::ToConvert, AreaState::of(AreaMode::Source, false, true, false, $area));
+        // Převést nemá co zapsat a parametr nepřepíše — oblast není „k převedení“ (#225 D19).
+        $this->assertSame(AreaState::Findings, AreaState::of(AreaMode::Source, false, true, false, $area));
     }
 
     public function testParameterWithoutAProposalIsUnchangedWhenDecidedAndMissingOtherwise(): void

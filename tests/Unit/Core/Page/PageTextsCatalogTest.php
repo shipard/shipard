@@ -38,6 +38,7 @@ final class PageTextsCatalogTest extends TextsCatalogTestBase
                 'modules/imports/core/src/Ui/Preview/RecordsPreview.php',
                 'modules/imports/core/src/Ui/ConversionPage.php',
                 'modules/imports/core/src/Ui/Page/AreaChanges.php',
+                'modules/imports/core/src/Ui/Page/AreaFindings.php',
                 'modules/imports/core/src/Ui/Page/ItemAccountsCard.php',
                 'modules/imports/core/src/Ui/Page/NextStepNotice.php',
                 'modules/imports/core/src/Ui/Page/PageActions.php',

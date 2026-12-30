@@ -95,6 +95,7 @@ final readonly class ConversionState
                 $this->focus->conflicts,
                 $this->focus->proposals,
                 $this->focus->toChoose,
+                $this->focus->findings,
             )?->nextStep() ?? NextStep::LockArea,
         };
     }

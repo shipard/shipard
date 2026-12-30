@@ -363,7 +363,7 @@ class PersonsAreaTest extends ImportMapsTestCase
         $after = $this->children(self::PERSON_BANK_ACCOUNTS, $personId);
         $this->assertSame(['A-BA1', 'A-BA2'], array_keys($after));
         $this->assertSame([(int) $before['A-BA1']['id'], '35-2000145399/0800'], [(int) $after['A-BA1']['id'], $after['A-BA1']['account_number']]);
-        $this->assertSame('toConvert', $this->state());
+        $this->assertSame('findings', $this->state());
 
         // Člověk zmizelý účet smaže — oblast je srovnaná.
         $this->db->deleteWhere(self::PERSON_BANK_ACCOUNTS, '[id] = %i', (int) $after['A-BA2']['id']);
@@ -501,7 +501,8 @@ class PersonsAreaTest extends ImportMapsTestCase
         $this->assertSame('Záznam nejde založit: Kód osoby je delší než 10 znaků.', $result->findings[0]->message);
         $this->assertSame(['A', 'B'], $this->converted());
 
-        $this->assertSame('toConvert', $this->state());
+        // Co šlo, je zapsané — zbývá osoba, kterou převést nejde (#225 D19).
+        $this->assertSame('findings', $this->state());
         try {
             (new AreaLocks($this->db, ConversionPlan::fromConfig($this->config)))->lock($this->planStatus(), self::AREA, self::USER);
             $this->fail('Oblast s blokovanou osobou nemá jít označit za hotovou.');

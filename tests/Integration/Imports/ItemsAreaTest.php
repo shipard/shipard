@@ -18,6 +18,8 @@ use Shipard\Core\RecordAction\RecordActionValidationException;
 use Shipard\Module\Economy\Accounting\Actions\SetItemAccountAction;
 use Shipard\Module\Economy\Items\ItemsWithoutAccount;
 use Shipard\Core\Viewer\TableViewer;
+use Shipard\Module\Imports\Core\Overview\AreaAdvice;
+use Shipard\Module\Imports\Core\Overview\NextStep;
 use Shipard\Module\Imports\Core\Ui\AreasViewer;
 use Shipard\Module\Imports\Core\Ui\AreaTelling;
 use Shipard\Module\Imports\Core\Ui\ConversionPage;
@@ -1061,7 +1063,8 @@ class ItemsAreaTest extends ImportMapsTestCase
         $this->assertSame(['unresolved' => 4], self::counts($result));
         $this->assertSame(['unresolved I1', 'unresolved I2', 'unresolved I3', 'unresolved I4'], $this->findingsOf($result));
         $this->assertSame([], $this->items());
-        $this->assertSame(AreaState::ToConvert, $this->state());
+        // Nic k zápisu, jen nevyřešené odkazy: „Nejde převést“, ne „K převedení“ (#225 D19).
+        $this->assertSame(AreaState::Findings, $this->state());
 
         // Převedené Jednotky odkaz `@system_code:…` vyřeší.
         $this->convertUnits();
@@ -1148,12 +1151,13 @@ class ItemsAreaTest extends ImportMapsTestCase
         $this->assertSame(['create' => 3, 'unresolved' => 1], self::counts($result));
         $this->assertSame(['unresolved I4'], $this->findingsOf($result));
         $this->assertSame(
-            'Záznam nejde zapsat — Účet: ' . $this->account('518') . ' se podle mapy Účty nepřevádí.',
+            'Záznam nejde zapsat — Účet: ' . $this->account('518') . ' — Ostatní služby se podle mapy Účty nepřevádí.',
             $result->findings[0]->message,
         );
         $this->assertSame(['I4' => ['accounting_account' => UnresolvedReference::NOT_CONVERTED]], $this->unresolved());
         $this->assertSame(['I1', 'I2', 'I3'], array_keys($this->items()));
-        $this->assertSame(AreaState::ToConvert, $this->state());
+        // Převést už nemá co zapsat — oblast není „k převedení“ bez tlačítka (#225 D19).
+        $this->assertSame(AreaState::Findings, $this->state());
         try {
             (new AreaLocks($this->db, $this->plan()))->lock($this->converter()->status($this->source()), self::AREA, self::USER);
             $this->fail('Oblast s nevyřešeným odkazem nemá jít označit za hotovou.');
@@ -1166,6 +1170,98 @@ class ItemsAreaTest extends ImportMapsTestCase
         $result = $this->convert();
         $this->assertTrue($result->isClean(), implode(' | ', self::findings($result)));
         $this->assertSame($this->accountId('518'), (int) $this->items()['I4']['accounting_account']);
+        $this->assertSame(AreaState::Ready, $this->state());
+    }
+
+    /**
+     * Průchod převodem (#225 D19): položka s konfliktem kódu vedle položky,
+     * jejíž účet se nepřevádí. Oblast má v každém kroku hlavní tlačítko —
+     * dřív zůstala „K převedení“ s nulou zápisů a bez tlačítka.
+     */
+    public function testConflictNextToAnUnresolvedReferenceAlwaysHasAButton(): void
+    {
+        $this->prepareItems();
+        $this->decideAccount('518', 'skip');
+        $this->assertTrue($this->decide(self::AREA, 'I6', 'create')->isSuccess());
+        $row = fn (): array => $this->pageItems('items', $this->connectors(), $this->fills())[self::AREA];
+        $conflictEntry = ['table' => MapStore::ENTRIES, 'recordId' => (int) $this->entries(self::AREA)['I6']['id']];
+
+        // Je co zapsat: hlavní Převést, konflikt vedlejší a ve větě řádku — i před prvním Převést.
+        $item = $row();
+        $this->assertSame('imports.core.convert', $item['action']['id']);
+        $this->assertSame(
+            [ResolveConflictAction::ID, 'secondary', 'Vyřešit konflikt (1)', $conflictEntry],
+            [$item['secondary']['id'], $item['secondary']['variant'], $item['secondary']['label'], $item['secondary']['target']],
+        );
+        $this->assertStringEndsWith(' · Konflikty k vyřešení: 1 — Převést je nezmění.', (string) $item['meta']);
+        $this->assertNotContains('Konflikt (1)', array_column($item['badges'], 'label'));
+
+        // Po Převést zbývá konflikt a nevyřešený odkaz: Vyřešit konflikt, vedle něj co nejde převést.
+        $this->convert();
+        $area = $this->converter()->status($this->source())->area(self::AREA);
+        $this->assertSame(
+            [AreaState::Conflict, 0, 1, 1, 1],
+            [$area?->state, $area?->operations(), $area?->conflictsToResolve(), $area?->stuckFindings(), $area?->findingsToShow()],
+        );
+        $item = $row();
+        $this->assertSame([['label' => 'Konflikt (1)', 'style' => 'cancelled']], $item['badges']);
+        $this->assertSame([ResolveConflictAction::ID, 'primary', $conflictEntry], [$item['action']['id'], $item['action']['variant'], $item['action']['target']]);
+        $areaId = (int) $this->area(self::AREA)['id'];
+        $this->assertSame(
+            ['showFindings', 'secondary', 'Ukázat, co nejde převést (1)', ['viewerId' => 'imports.core.areas', 'recordId' => $areaId, 'tabId' => 'plan']],
+            [$item['secondary']['id'], $item['secondary']['variant'], $item['secondary']['label'], $item['secondary']['target']],
+        );
+        $reason = 'Účet: ' . $this->account('518') . ' — Ostatní služby se podle mapy Účty nepřevádí.';
+        $this->assertStringEndsWith(' · 1 položka nejde převést: ' . $this->prefix . 'I4 — Ostatní služby — ' . $reason, (string) $item['meta']);
+        // Rada oblasti — tutéž čte Další krok, když převod stojí na ní.
+        $this->assertSame([AreaAdvice::ResolveConflicts, NextStep::ResolveConflicts], [AreaAdvice::ofArea($area), AreaAdvice::ofArea($area)?->nextStep()]);
+
+        // Konflikt vyřešený: zbývá jen nález — vlastní stav, štítek a tlačítko, žádná rada Převést.
+        $this->assertTrue($this->decide(self::AREA, 'I6', 'map', '@' . $this->prefix . 'I1')->isSuccess());
+        $this->assertSame(AreaState::Findings, $this->state());
+        $item = $row();
+        $this->assertSame([['label' => 'Nejde převést (1)', 'style' => 'cancelled']], $item['badges']);
+        $this->assertSame(['showFindings', 'primary', 'Ukázat, co nejde převést (1)'], [$item['action']['id'], $item['action']['variant'], $item['action']['label']]);
+        $this->assertEmpty($item['secondary'] ?? null);
+        $this->assertNotContains('imports.core.convert', [$item['action']['id'], ...array_column($item['actions'], 'id')]);
+        $this->assertSame(AreaAdvice::ShowFindings, AreaAdvice::ofArea($this->converter()->status($this->source())->area(self::AREA)));
+
+        // Plán převodu oblasti: řádek nálezu vede na položku mapy a říká obě cesty — Účty jsou hotové.
+        $detail = $this->viewer(AreasViewer::class, AreaStore::TABLE)->renderDetail($areaId);
+        $this->assertSame([['label' => 'Nejde převést', 'style' => 'cancelled']], $detail['badges']);
+        $found = null;
+        $plan = array_column($detail['tabs'], 'content', 'id')['plan'] ?? [];
+        $walk = function (array $node) use (&$walk, &$found): void {
+            if (($node['type'] ?? null) === 'table') {
+                foreach ($node['rows'] as $planRow) {
+                    $found = ($planRow['key'] ?? null) === $this->prefix . 'I4' ? [$planRow, $node['columns']] : $found;
+                }
+                return;
+            }
+            foreach ($node as $child) {
+                if (is_array($child)) {
+                    $walk($child);
+                }
+            }
+        };
+        $walk($plan);
+        $this->assertNotNull($found, 'nález v plánu převodu oblasti');
+        [$planRow, $columns] = $found;
+        $this->assertSame(
+            ['kind' => 'open_detail', 'target' => ['viewerId' => 'imports.core.mapEntries', 'recordId' => (int) $this->entries(self::AREA)['I4']['id']]],
+            $planRow['_action'],
+        );
+        $this->assertTrue(array_column($columns, 'link', 'id')['label'] ?? false);
+        $this->assertSame(
+            'Záznam nejde zapsat — ' . $reason . ' Rozhodni jinak tuhle položku, nebo v oblasti Účty rozhodni jinak hodnotu '
+            . $this->account('518') . ' — Ostatní služby — ta oblast je hotová, nejdřív ji odemkni.',
+            $planRow['note'],
+        );
+
+        // Rozhodnutí v mapě účtů nález vyřeší a oblast jde dokončit.
+        $this->decideAccount('518', 'map', $this->account('518'));
+        $this->assertSame('imports.core.convert', $row()['action']['id']);
+        $this->assertTrue($this->convert()->isClean());
         $this->assertSame(AreaState::Ready, $this->state());
     }
 
@@ -1570,7 +1666,7 @@ class ItemsAreaTest extends ImportMapsTestCase
         $result = $this->convert();
         $this->assertSame(['unresolved I4'], $this->findingsOf($result));
         $this->assertSame(['I4' => ['accounting_account' => UnresolvedReference::NOT_IN_SNAPSHOT]], $this->unresolved());
-        $this->assertSame(AreaState::ToConvert, $this->state());
+        $this->assertSame(AreaState::Findings, $this->state());
     }
 
     /** Dvě položky zdroje se stejným kódem: druhé „založit“ je konflikt, dokud se nezmapuje na první. */

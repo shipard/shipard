@@ -319,8 +319,8 @@ class AreaChildrenTest extends ImportMapsTestCase
         $this->assertSame((int) $before['2023-C']['id'], (int) $after['2023-C']['id']);
         $this->assertCount(16, $after);
 
-        // Se zmizelým měsícem oblast převedená není a zamknout nejde.
-        $this->assertSame('toConvert', $this->state());
+        // Se zmizelým měsícem oblast převedená není a zamknout nejde — Převést už nemá co zapsat (#225 D19).
+        $this->assertSame('findings', $this->state());
         $this->assertSame(AreaRuleException::NOT_READY, $this->refuseLock());
         $again = $converter->convert($this->source(), self::FY);
         $this->assertSame([0, ['childGone 2023']], [$again->operations(), self::findings($again)]);
@@ -348,8 +348,8 @@ class AreaChildrenTest extends ImportMapsTestCase
         $this->assertSame('Záznam nejde založit: Měsíce roku jsou ve zdroji neúplné.', $result->findings[0]->message);
         $this->assertSame([23, 24], array_keys($this->years()));
 
-        // S blokovaným rokem oblast převedená není.
-        $this->assertSame('toConvert', $this->state());
+        // S blokovaným rokem oblast převedená není — a Převést to nezmění (#225 D19).
+        $this->assertSame('findings', $this->state());
         $this->assertSame(AreaRuleException::NOT_READY, $this->refuseLock());
 
         // Pozdější první rok blokovaný rok z převodu vyřadí.

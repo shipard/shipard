@@ -48,10 +48,14 @@ enum AreaAdvice: string
     case TargetMissing = 'targetMissing';
     /** Totéž u hotové oblasti — odemknout ji a rozhodnout položky znovu. */
     case TargetMissingLocked = 'targetMissingLocked';
-    /** Převést nemá co dělat, zbývají jen konflikty položek mapy (#225 D12) — vyřešit je u položek. */
+    /** Převést nemá co zapsat a zbývá konflikt kódu položky mapy (#225 D12, D19) — vyřešit ho u položky. */
     case ResolveConflicts = 'resolveConflicts';
     /** Totéž u hotové oblasti — nejdřív ji odemknout. */
     case ResolveConflictsLocked = 'resolveConflictsLocked';
+    /** Převést nemá co zapsat a zbývají nálezy, které převést nejdou (#225 D19) — ukázat je v plánu převodu. */
+    case ShowFindings = 'showFindings';
+    /** Totéž u hotové oblasti — nejdřív ji odemknout. */
+    case ShowFindingsLocked = 'showFindingsLocked';
     /** Cíl oblasti neodpovídá rozhodnutím. */
     case Convert = 'convert';
     /** Oblast je převedená — označit Hotovo. */
@@ -83,12 +87,14 @@ enum AreaAdvice: string
      * @param int $targetMissing položky bez cíle, které čekají na nové
      *        rozhodnutí (#195 D152, {@see \Shipard\Module\Imports\Core\Areas\AreaStatus::targetMissingToDecide()})
      *        — volající je dává, až když Převést nemá co dělat
-     * @param int $conflicts konflikty položek mapy, které drží oblast mimo
-     *        vyrovnání samy (#225 D12, {@see \Shipard\Module\Imports\Core\Areas\AreaStatus::conflictsToResolve()})
+     * @param int $conflicts konflikty kódu položek mapy, na kterých oblast
+     *        stojí (#225 D12, D19, {@see \Shipard\Module\Imports\Core\Areas\AreaStatus::conflictsToResolve()})
      * @param int $proposals nabízené návrhy mapy ke schválení (#225 D11,
      *        {@see \Shipard\Module\Imports\Core\Areas\AreaStatus::proposalsToApprove()})
      * @param int $toChoose nabízené položky mapy bez návrhu
      *        ({@see \Shipard\Module\Imports\Core\Areas\AreaStatus::offeredToChoose()})
+     * @param int $findings nálezy, které nejdou převést a na kterých oblast
+     *        stojí (#225 D19, {@see \Shipard\Module\Imports\Core\Areas\AreaStatus::findingsToShow()})
      * @return self|null `null` = oblast je hotová, radit není co
      */
     public static function of(
@@ -99,6 +105,7 @@ enum AreaAdvice: string
         int $conflicts = 0,
         int $proposals = 0,
         int $toChoose = 0,
+        int $findings = 0,
     ): ?self {
         if ($records !== null && in_array($state, [AreaState::ToConvert, AreaState::LockedToConvert], true)) {
             return self::ofRecords($records, $state === AreaState::LockedToConvert);
@@ -111,9 +118,13 @@ enum AreaAdvice: string
         if ($targetMissing > 0 && $state === AreaState::LockedToConvert) {
             return self::TargetMissingLocked;
         }
-        // Hotová oblast, kterou drží jen konflikty (#225 D12): Převést je nezmění — odemknout a vyřešit.
+        // Hotová oblast, která stojí na konfliktu (#225 D12): Převést ho nezmění — odemknout a vyřešit.
         if ($conflicts > 0 && $state === AreaState::LockedToConvert) {
             return self::ResolveConflictsLocked;
+        }
+        // Hotová oblast, které bez zápisů zbývají jiné nálezy (#225 D19) — odemknout.
+        if ($findings > 0 && $state === AreaState::LockedToConvert) {
+            return self::ShowFindingsLocked;
         }
         // Co zbývá rozhodnout, jde před Převést i Hotovo (#225 D11): nejdřív návrhy, pak položky bez návrhu.
         if (in_array($state, [AreaState::ToDecide, AreaState::ToConvert, AreaState::Ready], true)) {
@@ -132,6 +143,7 @@ enum AreaAdvice: string
             AreaState::Mismatch => self::Rebuild,
             AreaState::ToDecide => self::Decide,
             AreaState::Conflict => self::ResolveConflicts,
+            AreaState::Findings => self::ShowFindings,
             AreaState::ToConvert, AreaState::LockedToConvert => self::Convert,
             AreaState::Ready => self::Lock,
             AreaState::Done => null,
@@ -153,6 +165,7 @@ enum AreaAdvice: string
             $area->conflictsToResolve(),
             $area->proposalsToApprove(),
             $area->offeredToChoose(),
+            $area->findingsToShow(),
         );
     }
 
@@ -207,6 +220,8 @@ enum AreaAdvice: string
             self::TargetMissingLocked => NextStep::TargetMissingLocked,
             self::ResolveConflicts => NextStep::ResolveConflicts,
             self::ResolveConflictsLocked => NextStep::ResolveConflictsLocked,
+            self::ShowFindings => NextStep::ShowFindings,
+            self::ShowFindingsLocked => NextStep::ShowFindingsLocked,
             self::Convert => NextStep::ConvertArea,
             self::Lock => NextStep::LockArea,
             self::CheckRecords => NextStep::CheckRecords,
@@ -219,7 +234,8 @@ enum AreaAdvice: string
      * Akce záznamu, která radu provede (globální id z `recordActions`).
      * `null` = rada se neprovádí akcí záznamu: rozhoduje se v položkách
      * mapy, parametry oblasti `settings` v Nastavení, nálezy záznamů tam,
-     * odkud pocházejí. Položky bez cíle u hotové oblasti nejdřív odemknout.
+     * odkud pocházejí, nálezy, které nejdou převést, ukáže plán převodu
+     * oblasti. Hotovou oblast s nálezem nejdřív odemknout.
      */
     public function action(): ?string
     {
@@ -229,8 +245,8 @@ enum AreaAdvice: string
             self::RefreshMaps => self::ACTION_REFRESH_MAPS,
             self::Rebuild => self::ACTION_REBUILD,
             self::ApproveProposals => self::ACTION_APPROVE_PROPOSED,
-            self::Choose, self::Decide, self::TargetMissing, self::ResolveConflicts => null,
-            self::TargetMissingLocked, self::ResolveConflictsLocked => self::ACTION_UNLOCK,
+            self::Choose, self::Decide, self::TargetMissing, self::ResolveConflicts, self::ShowFindings => null,
+            self::TargetMissingLocked, self::ResolveConflictsLocked, self::ShowFindingsLocked => self::ACTION_UNLOCK,
             self::Convert => self::ACTION_CONVERT,
             self::Lock => self::ACTION_LOCK,
             self::CheckRecords => self::ACTION_CHECK_RECORDS,

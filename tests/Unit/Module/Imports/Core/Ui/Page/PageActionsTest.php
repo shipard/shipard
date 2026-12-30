@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Shipard\Tests\Unit\Module\Imports\Core\Ui\Page;
 
 use PHPUnit\Framework\TestCase;
+use Shipard\Module\Imports\Core\Areas\AreaDiffItem;
 use Shipard\Module\Imports\Core\Areas\AreaMode;
 use Shipard\Module\Imports\Core\Areas\AreaState;
 use Shipard\Module\Imports\Core\Areas\AreaStatus;
@@ -306,6 +307,69 @@ class PageActionsTest extends TestCase
         $this->assertSame([AreaAdvice::ACTION_UNLOCK, 'Unlock and decide', 'primary'], [$button['id'], $button['label'], $button['variant']]);
         $this->assertNull($actions->reopen(PageFixture::area('centers', AreaState::Done, row: ['id' => 7]), $unlock));
         $this->assertNull($actions->reopen($reopen, []));
+    }
+
+    /**
+     * #225 D19: konflikt kódu má tlačítko bez ohledu na ostatní nálezy —
+     * hlavní, když Převést nemá co zapsat, vedlejší vedle Převést; nálezy,
+     * které převést nejdou, ukáže plán převodu oblasti.
+     */
+    public function testConflictsAndFindingsHaveAButtonNextToAnyOtherWork(): void
+    {
+        $actions = self::actions();
+        $row = ['id' => 7];
+
+        // Konflikt vedle blokace: Vyřešit konflikt, vedle něj co nejde převést.
+        $both = PageFixture::area('centers', AreaState::Conflict, groups: ['conflict' => 1, 'blocked' => 2], row: $row);
+        $main = $actions->forAdvice(AreaAdvice::ResolveConflicts, $both, []);
+        $this->assertSame(['conflictEntries', 'Resolve the conflict (1)', 'primary'], [$main['id'], $main['label'], $main['variant']]);
+        $besides = $actions->besides(AreaAdvice::ResolveConflicts, $both, []);
+        $this->assertSame(
+            ['showFindings', 'Show what cannot be converted (2)', 'open_detail', 'secondary', ['viewerId' => 'imports.core.areas', 'recordId' => 7, 'tabId' => 'plan']],
+            [$besides['id'], $besides['label'], $besides['kind'], $besides['variant'], $besides['target']],
+        );
+        $only = PageFixture::area('centers', AreaState::Conflict, groups: ['conflict' => 2], row: $row);
+        $this->assertNull($actions->besides(AreaAdvice::ResolveConflicts, $only, []));
+
+        // Je co zapsat: hlavní Převést, konflikt vedlejší — i před prvním Převést a s předností před rozdíly.
+        $first = PageFixture::area('centers', AreaState::ToConvert, groups: ['create' => 3, 'conflict' => 2], row: $row);
+        $this->assertSame(AreaAdvice::ACTION_CONVERT, $actions->forAdvice(AreaAdvice::Convert, $first, self::areaActions())['id']);
+        $conflict = $actions->besides(AreaAdvice::Convert, $first, self::areaActions());
+        $this->assertSame(['conflictEntries', 'Resolve the conflict (2)', 'secondary'], [$conflict['id'], $conflict['label'], $conflict['variant']]);
+        $changed = PageFixture::area(
+            'centers',
+            AreaState::ToConvert,
+            groups: ['update' => 3, 'conflict' => 2],
+            row: $row + ['converted_at' => '2026-11-03 09:30:00'],
+            changed: ['name'],
+        );
+        $convert = $actions->forAdvice(AreaAdvice::Convert, $changed, self::areaActions());
+        $beside = $actions->besides(AreaAdvice::Convert, $changed, self::areaActions());
+        $this->assertSame('conflictEntries', $beside['id']);
+        // Ukázat rozdíly zůstává v menu, tlačítka se v něm neopakují.
+        $menu = array_column($actions->areaMenu($changed, self::areaActions(), $convert, $beside), 'id');
+        $this->assertContains('showChanges', $menu);
+        $this->assertNotContains('conflictEntries', $menu);
+        $this->assertNotContains(AreaAdvice::ACTION_CONVERT, $menu);
+        // Konflikt jiného důvodu okno Vyřešit konflikt neumí — tlačítko konfliktu nedostane.
+        $keyChanged = PageFixture::area(
+            'centers',
+            AreaState::ToConvert,
+            groups: ['create' => 3, 'conflict' => 1],
+            row: $row,
+            reasons: ['conflict' => AreaDiffItem::REASON_KEY_CHANGED],
+        );
+        $this->assertNull($actions->besides(AreaAdvice::Convert, $keyChanged, self::areaActions()));
+        $this->assertContains('showFindings', array_column($actions->areaMenu($keyChanged, self::areaActions(), null), 'id'));
+
+        // Zbývají jen nálezy: hlavní tlačítko otevře plán převodu oblasti.
+        $stuck = PageFixture::area('centers', AreaState::Findings, groups: ['blocked' => 1, 'unresolved' => 1, 'unchanged' => 4], row: $row);
+        $show = $actions->forAdvice(AreaAdvice::ShowFindings, $stuck, []);
+        $this->assertSame(['showFindings', 'Show what cannot be converted (2)', 'primary'], [$show['id'], $show['label'], $show['variant']]);
+        $this->assertSame('plan', $show['target']['tabId']);
+        $this->assertNull($actions->besides(AreaAdvice::ShowFindings, $stuck, []));
+        // Oblast bez řádku evidence detail nemá — tlačítko ji aspoň otevře… a když ani to nejde, není.
+        $this->assertNull($actions->forAdvice(AreaAdvice::ShowFindings, PageFixture::area('centers', AreaState::Findings, groups: ['blocked' => 1]), []));
     }
 
     public function testAreaMenuHoldsTheOtherActionsOnce(): void

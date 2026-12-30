@@ -11,7 +11,6 @@ use Shipard\Core\Page\PageCardBody;
 use Shipard\Core\Page\PageContext;
 use Shipard\Core\Page\PageResult;
 use Shipard\Module\Imports\Core\Actions\ResolveConflictAction;
-use Shipard\Module\Imports\Core\Areas\AreaDiffGroup;
 use Shipard\Module\Imports\Core\Areas\AreaDiffReader;
 use Shipard\Module\Imports\Core\Areas\AreaMode;
 use Shipard\Module\Imports\Core\Areas\AreaState;
@@ -40,6 +39,7 @@ use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Raw\SourceState;
 use Shipard\Module\Imports\Core\Status\ConversionStatusProvider;
 use Shipard\Module\Imports\Core\Ui\Page\AreaChanges;
+use Shipard\Module\Imports\Core\Ui\Page\AreaFindings;
 use Shipard\Module\Imports\Core\Ui\Page\ItemAccountsCard;
 use Shipard\Module\Imports\Core\Ui\Page\NextStepNotice;
 use Shipard\Module\Imports\Core\Ui\Page\PageActions;
@@ -94,6 +94,8 @@ class ConversionPage implements ContentPage
         NextStep::TargetMissingLocked,
         NextStep::ResolveConflicts,
         NextStep::ResolveConflictsLocked,
+        NextStep::ShowFindings,
+        NextStep::ShowFindingsLocked,
         NextStep::ConvertArea,
         NextStep::ConvertAll,
         NextStep::LockArea,
@@ -264,6 +266,8 @@ class ConversionPage implements ContentPage
         $waiting = $step->state === StepState::Locked;
         // Co Převést změní u oblasti, která už převedená byla (#225 D16).
         $changes = new AreaChanges($texts, $ctx->tables);
+        // Co v oblasti nejde převést a proč (#225 D19).
+        $findings = new AreaFindings($texts, $ctx->config, $ctx->tables, $this->plan($ctx));
         // Oblasti přibylé změnou výběru (`scope_added`) — štítek „Nové“.
         $added = SourceScope::ofSource($source)->added;
         $itemAccounts = new ItemAccountsCard($ctx, $texts, $telling);
@@ -276,7 +280,8 @@ class ConversionPage implements ContentPage
             $job = $running?->isRecordsOf($area->area->id) === true ? $running : null;
             // U oblasti se radí akce nad ní samotnou — převzetí celého kroku ze zdroje nabízí karta.
             $advice = $waiting || $job !== null ? null : AreaAdvice::ofArea($area);
-            $main = $this->singleConflict($ctx, $area, $advice, $actions) ?? $actions->forAdvice($advice, $area, $areaActions);
+            $main = ($advice === AreaAdvice::ResolveConflicts ? $this->singleConflict($ctx, $area, $actions) : null)
+                ?? $actions->forAdvice($advice, $area, $areaActions);
             // Hotová oblast, které přibyly hodnoty k rozhodnutí: Odemknout a rozhodnout (#225 D16).
             if ($main === null && !$waiting && $job === null) {
                 $main = $actions->reopen($area, $areaActions);
@@ -284,6 +289,11 @@ class ConversionPage implements ContentPage
             // Vedle rozhodování položek, na které převod nečeká, jde oblast převést nebo označit Hotovo (#225 D11);
             // vedle „Převést změny“ jde rozdíly ukázat.
             $besides = $main === null ? null : $actions->besides($advice, $area, $areaActions);
+            // Jediný konflikt vedle Převést otevírá rovnou své okno (#225 D19).
+            if (($besides['id'] ?? null) === PageActions::CONFLICT_ENTRIES) {
+                $single = $this->singleConflict($ctx, $area, $actions);
+                $besides = $single === null ? $besides : PageActions::plain($single);
+            }
             $link = $actions->openArea($area);
             $items[] = $cards->item(
                 $area,
@@ -296,6 +306,7 @@ class ConversionPage implements ContentPage
                 $waiting ? null : $changes->sentence($area),
                 in_array($area->area->id, $added, true),
                 $waiting ? null : $itemAccounts->rowNote($area, $plan),
+                $waiting ? null : $findings->sentence($area),
             );
         }
         return new PageCardBody(items: $items);
@@ -490,6 +501,7 @@ class ConversionPage implements ContentPage
             NextStep::TakeSetup, NextStep::ChooseMode, NextStep::RebuildForMode, NextStep::ApproveProposals, NextStep::ChooseEntries,
             NextStep::DecideArea, NextStep::TargetMissing, NextStep::TargetMissingLocked,
             NextStep::ResolveConflicts, NextStep::ResolveConflictsLocked,
+            NextStep::ShowFindings, NextStep::ShowFindingsLocked,
             NextStep::ConvertArea, NextStep::LockArea, NextStep::CheckRecords, NextStep::ConvertRecords, NextStep::ResolveRecords
                 => $current === null ? null : $this->named($this->stepAction($ctx, $current, $stepTakeSetup, $actions), $current, $stepTakeSetup),
             default => null,
@@ -545,23 +557,26 @@ class ConversionPage implements ContentPage
         $advice = StepCards::advice($step, $takeSetup);
         // Akce záznamu oblasti se čtou jen pro radu, která se u oblasti provádí.
         $areaActions = $advice === null || $advice->onSource() || $advice->action() === null ? [] : $this->areaActions($ctx, $area);
-        return $this->singleConflict($ctx, $area, $advice, $actions) ?? $actions->forAdvice($advice, $area, $areaActions);
+        return ($advice === AreaAdvice::ResolveConflicts ? $this->singleConflict($ctx, $area, $actions) : null)
+            ?? $actions->forAdvice($advice, $area, $areaActions);
     }
 
     /**
-     * Oblast stojí na **jediném** konfliktu (#225 D12): tlačítko otevře
-     * rovnou jeho řešení — akci Vyřešit konflikt té položky mapy — místo
+     * Oblast má **jediný** konflikt kódu (#225 D12, D19): tlačítko — hlavní
+     * u oblasti, která na něm stojí, vedlejší vedle Převést — otevře
+     * rovnou jeho řešení, akci Vyřešit konflikt té položky mapy, místo
      * seznamu s jedním řádkem. `null` = konfliktů je víc, položku nejde
      * najít, nebo akci uživatel nemá (pak vede tlačítko na seznam).
      *
      * @return array<string, mixed>|null
      */
-    private function singleConflict(PageContext $ctx, AreaStatus $area, ?AreaAdvice $advice, PageActions $actions): ?array
+    private function singleConflict(PageContext $ctx, AreaStatus $area, PageActions $actions): ?array
     {
-        if ($advice !== AreaAdvice::ResolveConflicts || $area->conflictsToResolve() !== 1) {
+        if ($area->conflicts() !== 1) {
             return null;
         }
-        $entryId = ($area->diff?->items(AreaDiffGroup::Conflict)[0] ?? null)?->entryId;
+        // Jen konflikt kódu — jiný nález okno Vyřešit konflikt neumí (#225 D19).
+        $entryId = ($area->diff?->keyConflictItems()[0] ?? null)?->entryId;
         $entry = $entryId === null ? null : (new MapStore($ctx->db))->entry($entryId);
         if ($entry === null) {
             return null;

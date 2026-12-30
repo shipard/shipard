@@ -156,7 +156,9 @@ class SettingsAreaTest extends ImportMapsTestCase
             [AreaDiffItem::REASON_SETTING_MISSING],
             array_values(array_unique(array_map(static fn (AreaDiffItem $item): ?string => $item->reason, $area->diff->items(AreaDiffGroup::Blocked)))),
         );
-        $this->assertSame(['toConvert', false, 3], [$area->state->value, $area->diff->isSettled(), $area->diff->findings()]);
+        // Převést nemá co zapsat: „Nejde převést“, ne „K převedení“ bez tlačítka (#225 D19).
+        $this->assertSame(['findings', false, 3], [$area->state->value, $area->diff->isSettled(), $area->diff->findings()]);
+        $this->assertSame([3, 3, 0], [$area->stuckFindings(), $area->findingsToShow(), $area->conflicts()]);
 
         // Rozhodnutý parametr bez návrhu zdroj nepotřebuje.
         $this->openParameters([self::MONTH => 1, self::CURRENCY => 'czk', self::VAT => false]);

@@ -159,6 +159,7 @@ final class StepCards
      * @param string|null $changes co Převést změní u oblasti, která už převedená byla ({@see AreaChanges})
      * @param bool $added oblast přibyla změnou výběru a ještě není hotová (`scope_added`) — štítek „Nové“
      * @param string|null $note věta navíc na konec řádku pod názvem
+     * @param string|null $findings co v oblasti nejde převést a proč ({@see AreaFindings}, #225 D19)
      */
     public function item(
         AreaStatus $area,
@@ -171,6 +172,7 @@ final class StepCards
         ?string $changes = null,
         bool $added = false,
         ?string $note = null,
+        ?string $findings = null,
     ): PageItem {
         $badges = [$this->areaBadge($area)];
         if ($added && $area->state !== AreaState::Done) {
@@ -181,7 +183,7 @@ final class StepCards
             id: $area->area->id,
             title: $this->telling->areaTitle($area),
             link: $link,
-            meta: $this->meta($area, $job, $changes, $note),
+            meta: $this->meta($area, $job, $changes, $note, $findings),
             badges: $badges,
             action: $action,
             actions: $menu,
@@ -199,8 +201,9 @@ final class StepCards
      *
      * @param string|null $changes věta z {@see AreaChanges}
      * @param string|null $note věta navíc na konec
+     * @param string|null $findings věta z {@see AreaFindings} — konflikty vedle zápisů a co nejde převést
      */
-    public function meta(AreaStatus $area, ?Job $job = null, ?string $changes = null, ?string $note = null): ?string
+    public function meta(AreaStatus $area, ?Job $job = null, ?string $changes = null, ?string $note = null, ?string $findings = null): ?string
     {
         $parts = $job === null ? [] : [$this->jobProgress($job)];
         if ($area->hasNewValues()) {
@@ -227,6 +230,7 @@ final class StepCards
             $parts[] = $this->texts->t('item.converted', 'converted {when}', ['when' => $converted]);
         }
         $parts[] = (string) $changes;
+        $parts[] = (string) $findings;
         $parts[] = (string) $note;
         $parts = array_values(array_filter($parts, static fn (string $part): bool => $part !== ''));
         return $parts === [] ? null : implode(' · ', $parts);
@@ -267,6 +271,13 @@ final class StepCards
         if ($area->state === AreaState::Conflict) {
             return [
                 'label' => $this->texts->t('badge.conflict', 'Conflict ({count, number})', ['count' => $area->conflictsToResolve()]),
+                'style' => $this->telling->enumStyle(AreaTelling::AREA_STATES_CFG_ITEM, $area->state->value),
+            ];
+        }
+        // Nálezy, které převést nejdou, s počtem (#225 D19).
+        if ($area->state === AreaState::Findings) {
+            return [
+                'label' => $this->texts->t('badge.findings', 'Cannot be converted ({count, number})', ['count' => $area->findingsToShow()]),
                 'style' => $this->telling->enumStyle(AreaTelling::AREA_STATES_CFG_ITEM, $area->state->value),
             ];
         }
@@ -371,6 +382,12 @@ final class StepCards
             ]),
             AreaAdvice::ResolveConflictsLocked => $t->t('advice.resolveConflictsLocked', '{area}: conflicts to resolve ({count, number}) — unlock the area and resolve them', $name + [
                 'count' => $area->conflictsToResolve(),
+            ]),
+            AreaAdvice::ShowFindings => $t->t('advice.showFindings', '{area}: entries that cannot be converted ({count, number}) — Convert will not change them, see why', $name + [
+                'count' => $area->findingsToShow(),
+            ]),
+            AreaAdvice::ShowFindingsLocked => $t->t('advice.showFindingsLocked', '{area}: entries that cannot be converted ({count, number}) — unlock the area and see why', $name + [
+                'count' => $area->findingsToShow(),
             ]),
             AreaAdvice::Convert => $t->t('advice.convert', '{area}: the records do not match the decisions — Convert', $name),
             // Hotovo zamkne i položky, na které převod nečeká (#225 D4) — rada je řekne předem.

@@ -151,11 +151,23 @@ final class NextStepNotice
             // Zbývají jen konflikty položek mapy (#225 D12): Převést je nevyřeší.
             NextStep::ResolveConflicts => [
                 'title' => $t->t('next.resolveConflicts.title', 'Next step: {step} — {area}: resolve the conflicts ({count, number})', $area + ['count' => (int) $focus?->conflicts]),
-                'text'  => $t->t('next.resolveConflicts.text', 'Convert has nothing more to write in the area — the remaining entries of its map are in a conflict. The button Resolve the conflict shows them: an entry whose code is held by another record has the button Resolve, any entry can be mapped to an existing record or not converted.'),
+                'text'  => $t->t('next.resolveConflicts.text', 'Convert has nothing more to write in the area — entries of its map are in a conflict. The button Resolve the conflict shows them: an entry whose code is held by another record has the button Resolve, any entry can be mapped to an existing record or not converted.')
+                    . ((int) $focus?->otherFindings > 0
+                        ? ' ' . $t->t('next.resolveConflicts.findings', 'Other entries cannot be converted ({count, number}) — the button next to it shows why.', ['count' => (int) $focus?->otherFindings])
+                        : ''),
             ],
             NextStep::ResolveConflictsLocked => [
                 'title' => $t->t('next.resolveConflictsLocked.title', 'Next step: {step} — {area}: resolve the conflicts ({count, number})', $area + ['count' => (int) $focus?->conflicts]),
                 'text'  => $t->t('next.resolveConflictsLocked.text', 'The area is marked as done, but entries of its map are in a conflict and Convert will not change that. Run the action Unlock — it unlocks the areas of the later steps with it — and resolve the conflicts at the entries.'),
+            ],
+            // Bez zápisů zbývají nálezy, které převést nejdou (#225 D19).
+            NextStep::ShowFindings => [
+                'title' => $t->t('next.showFindings.title', 'Next step: {step} — {area}: see what cannot be converted ({count, number})', $area + ['count' => (int) $focus?->findings]),
+                'text'  => $t->t('next.showFindings.text', 'Convert has nothing more to write in the area, and what is left cannot be converted. The button shows the conversion plan: each entry with the reason and a link to it — decide it another way, or settle what it refers to.'),
+            ],
+            NextStep::ShowFindingsLocked => [
+                'title' => $t->t('next.showFindingsLocked.title', 'Next step: {step} — {area}: see what cannot be converted ({count, number})', $area + ['count' => (int) $focus?->findings]),
+                'text'  => $t->t('next.showFindingsLocked.text', 'The area is marked as done, but some of its entries cannot be converted and Convert will not change that. Run the action Unlock — it unlocks the areas of the later steps with it — and see the conversion plan of the area for the reasons.'),
             ],
             NextStep::ConvertArea => [
                 'title' => $t->t('next.convertArea.title', 'Next step: {step} — {area}: Convert', $area),

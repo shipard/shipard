@@ -302,8 +302,8 @@ class StandardModeTest extends ImportMapsTestCase
         $this->assertStringContainsString('způsob oblasti potřebuje false', $result->findings[0]->message);
         $this->assertSame([2, 0], [$result->standardRows, $result->parametersSet]);
         $this->assertTrue($this->setting(self::SEED), 'rozhodnutý parametr se nepřepisuje');
-        // Oblast s nálezem není převedená — ani podruhé.
-        $this->assertSame(AreaState::ToConvert, $this->state(self::ACC));
+        // Oblast s nálezem není převedená — ani podruhé; Převést už nemá co zapsat (#225 D19).
+        $this->assertSame(AreaState::Findings, $this->state(self::ACC));
         $this->assertSame(['conflict ' . self::SEED], self::findings($this->convert(self::ACC)));
 
         // Člověk parametr změní v Nastavení — oblast je vyrovnaná.
@@ -330,7 +330,7 @@ class StandardModeTest extends ImportMapsTestCase
         $this->assertStringContainsString('druh osnovy není rozhodnutý', $result->findings[0]->message);
         $this->assertSame(['261' => null, '799' => null], $this->accounts());
         $this->assertTrue($this->setting(self::SEED), 'výchozí osnova se doplňuje i při dalších ds-upgrade');
-        $this->assertSame(AreaState::ToConvert, $this->state(self::ACC));
+        $this->assertSame(AreaState::Findings, $this->state(self::ACC));
 
         // S druhem se osnova doplní; účet, který už v rozvrhu je (261), se nepřepíše.
         (new SettingsStore($this->db))->set(self::KIND, 'default');

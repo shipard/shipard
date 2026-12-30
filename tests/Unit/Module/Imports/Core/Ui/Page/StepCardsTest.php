@@ -258,6 +258,38 @@ class StepCardsTest extends TestCase
         $this->assertStringEndsWith(' · Note.', (string) self::cards()->item($done, null, null, [], [], note: 'Note.')->meta);
     }
 
+    /**
+     * #225 D19: oblast, které bez zápisů zbývají nálezy, má štítek s počtem,
+     * větu důvodu v řádku a rada karty neposílá na Převést.
+     */
+    public function testAreaWithFindingsOnlySaysSoAndIsNotAdvisedToConvert(): void
+    {
+        $stuck = PageFixture::area('centers', AreaState::Findings, groups: ['blocked' => 1, 'unresolved' => 1, 'unchanged' => 4]);
+        $item = self::cards()->item($stuck, null, null, [], [], findings: '2 entries cannot be converted.');
+        $this->assertSame([['label' => 'Cannot be converted (2)', 'style' => 'cancelled']], $item->badges);
+        $this->assertStringEndsWith(' · 2 entries cannot be converted.', (string) $item->meta);
+
+        $step = PageFixture::step('codebooks', StepState::Findings, [$stuck]);
+        $this->assertSame(
+            'Centers: entries that cannot be converted (2) — Convert will not change them, see why',
+            self::cards()->card($step, 2, [$step], true, 0, [], null)->subtitle,
+        );
+        // Hotová oblast: nejdřív odemknout.
+        $locked = PageFixture::step('codebooks', StepState::LockedToConvert, [
+            PageFixture::area('centers', AreaState::LockedToConvert, groups: ['blocked' => 2]),
+        ]);
+        $this->assertSame(
+            'Centers: entries that cannot be converted (2) — unlock the area and see why',
+            self::cards()->card($locked, 2, [$locked], true, 0, [], null)->subtitle,
+        );
+        // Konflikt vedle jiného nálezu: oblast stojí na konfliktu, štítek počítá jen konflikty.
+        $both = PageFixture::area('centers', AreaState::Conflict, groups: ['conflict' => 1, 'blocked' => 2]);
+        $this->assertSame(['Conflict (1)'], array_column(self::cards()->item($both, null, null, [], [])->badges, 'label'));
+        // Je co zapsat: běžný štítek stavu, konflikty říká věta řádku.
+        $writes = PageFixture::area('centers', AreaState::ToConvert, groups: ['create' => 2, 'conflict' => 1]);
+        $this->assertNotContains('Conflict (1)', array_column(self::cards()->item($writes, null, null, [], [])->badges, 'label'));
+    }
+
     public function testRecordsAreaIsAdvisedByItsResults(): void
     {
         $cards = self::cards();
