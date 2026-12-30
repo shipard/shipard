@@ -50,8 +50,11 @@ final class RecordActionInputValidator
      * @param array<array-key, mixed> $values surové hodnoty z požadavku `{<id pole>: hodnota}`
      * @param array<array-key, array{path: string, name: string, size: int, error: int, mimeType: string}> $files
      *        nahrané soubory `{<id pole>: popis}`; `error` je kód `UPLOAD_ERR_*`
+     * @param string|null $confirmed jméno potvrzení, které vstup nese
+     *        a které dialog má ({@see RecordActionConfirm}) — jde do vstupu
+     *        akce beze změny
      */
-    public static function validate(array $fields, array $values, array $files = []): RecordActionInputCheck
+    public static function validate(array $fields, array $values, array $files = [], ?string $confirmed = null): RecordActionInputCheck
     {
         $valueFields = [];
         $fileFields = [];
@@ -114,7 +117,7 @@ final class RecordActionInputValidator
 
         return $errors !== []
             ? RecordActionInputCheck::invalid($errors)
-            : RecordActionInputCheck::valid(new RecordActionInput($outValues, $outFiles));
+            : RecordActionInputCheck::valid(new RecordActionInput($outValues, $outFiles, $confirmed));
     }
 
     /**

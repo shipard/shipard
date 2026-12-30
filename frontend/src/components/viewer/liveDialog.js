@@ -152,6 +152,41 @@ export function groupedFields(fields) {
   });
 }
 
+/**
+ * Potvrzení před odesláním z popisu dialogu (`dialog.confirm`, #225 D23):
+ * `{name, title, text, items, submitLabel}`, nebo `null`, když ho dialog
+ * nemá. Popis bez jména potvrzením není — nebylo by co poslat.
+ * @param {object|null|undefined} dialog
+ * @returns {{name: string, title: string, text: string, items: string[], submitLabel: string|null}|null}
+ */
+export function confirmOf(dialog) {
+  const confirm = dialog?.confirm;
+  if (confirm === null || typeof confirm !== 'object' || typeof confirm.name !== 'string' || confirm.name === '') {
+    return null;
+  }
+  return {
+    name: confirm.name,
+    title: typeof confirm.title === 'string' ? confirm.title : '',
+    text: typeof confirm.text === 'string' ? confirm.text : '',
+    items: Array.isArray(confirm.items) ? confirm.items.filter((item) => typeof item === 'string' && item !== '') : [],
+    submitLabel: typeof confirm.submitLabel === 'string' && confirm.submitLabel !== '' ? confirm.submitLabel : null,
+  };
+}
+
+/**
+ * Má se dialog po odmítnutém odeslání zeptat znovu? Ano, když uživatel
+ * potvrdil `confirmedName`, ale nový popis nese **jiné** potvrzení — stav
+ * se mezitím změnil a potvrzení krylo jinou změnu. Stejné jméno znamená,
+ * že server odmítl z jiného důvodu; bez potvrzení v novém popisu není na
+ * co se ptát.
+ * @param {string|null} confirmedName jméno, se kterým se odesílalo
+ * @param {object|null|undefined} dialog nový popis dialogu
+ */
+export function asksAgain(confirmedName, dialog) {
+  const next = confirmOf(dialog);
+  return typeof confirmedName === 'string' && next !== null && next.name !== confirmedName;
+}
+
 /** Šířka dialogu akce: běžný a široký (`size: "wide"`). */
 export const DIALOG_WIDTH = '32.5rem';
 export const DIALOG_WIDTH_WIDE = '67.5rem';

@@ -137,15 +137,19 @@ export function requestValues(fields, values) {
 
 /**
  * Tělo požadavku: JSON `{values}`, se souborem `FormData` s částí `values`
- * (JSON) a soubory `files[<id pole>]`.
+ * (JSON) a soubory `files[<id pole>]`. Jméno potvrzení z okna potvrzení
+ * dialogu (#225 D23) jde **vedle hodnot** jako `confirm` — není to pole
+ * dialogu, takže starý otisk server neodmítne jako neznámé pole.
  * @param {Array} fields
  * @param {Record<string, any>} values
  * @param {Record<string, any>} [files] `{<id pole>: File}`
  * @param {typeof FormData} [FormDataCtor] konstruktor (testy)
- * @returns {{values: object}|FormData}
+ * @param {string|null} [confirm] jméno potvrzení, které uživatel potvrdil
+ * @returns {{values: object, confirm?: string}|FormData}
  */
-export function requestBody(fields, values, files = {}, FormDataCtor = globalThis.FormData) {
+export function requestBody(fields, values, files = {}, FormDataCtor = globalThis.FormData, confirm = null) {
   const body = { values: requestValues(fields, values) };
+  if (typeof confirm === 'string' && confirm !== '') body.confirm = confirm;
   const uploads = fields
     .filter((field) => field.type === 'file' && files?.[field.id])
     .map((field) => [field.id, files[field.id]]);
@@ -153,6 +157,7 @@ export function requestBody(fields, values, files = {}, FormDataCtor = globalThi
 
   const form = new FormDataCtor();
   form.append('values', JSON.stringify(body.values));
+  if (body.confirm !== undefined) form.append('confirm', body.confirm);
   for (const [id, file] of uploads) {
     form.append(`files[${id}]`, file);
   }

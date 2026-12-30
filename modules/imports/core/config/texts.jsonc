@@ -1703,10 +1703,10 @@
         "name:cs": "Převedené záznamy zůstanou v oblastech: {areas}. Odstraní je Přestavět z rozhodnutí.",
         "name:en": "Converted records stay in: {areas}. Rebuild from decisions removes them."
     },
-    "scope.confirm": {
-        "name": "I understand what the change discards",
-        "name:cs": "Rozumím, co změna zahodí",
-        "name:en": "I understand what the change discards"
+    "scope.confirm.title": {
+        "name": "The change discards something",
+        "name:cs": "Změna něco zahodí",
+        "name:en": "The change discards something"
     },
     "scope.confirmRequired": {
         "name": "Confirm the change — it discards decisions or leaves converted records.",

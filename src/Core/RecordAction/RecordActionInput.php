@@ -17,6 +17,9 @@ namespace Shipard\Core\RecordAction;
  *    nevyplněné `null`;
  *  - `file` → {@see self::file()}.
  *
+ * Potvrzení z okna potvrzení dialogu není pole — čte ho
+ * {@see self::confirmed()}.
+ *
  * Každé pole dialogu s hodnotou tu klíč má. Akce bez dialogu dostane
  * prázdný vstup. Heslo a soubor jdou jen sem — jádro je neloguje ani
  * nevrací; výpis objektu (`var_dump`, log) hodnoty záměrně neukazuje.
@@ -26,11 +29,25 @@ final class RecordActionInput
     /**
      * @param array<string, mixed> $values id pole → hodnota
      * @param array<string, RecordActionFile> $files id pole → nahraný soubor
+     * @param string|null $confirmed jméno potvrzení, které uživatel potvrdil
+     *        a které dialog složený pro poslané hodnoty nese
+     *        ({@see RecordActionConfirm}); jinak `null`
      */
     public function __construct(
         private readonly array $values = [],
         private readonly array $files = [],
+        private readonly ?string $confirmed = null,
     ) {
+    }
+
+    /**
+     * Potvrdil uživatel v okně potvrzení právě tohle (#225 D23)? Jméno,
+     * které dialog pro poslané hodnoty nemá (starý otisk, dialog bez
+     * potvrzení), potvrzené není.
+     */
+    public function confirmed(string $name): bool
+    {
+        return $this->confirmed !== null && $this->confirmed === $name;
     }
 
     /** Hodnota pole; `null` pro nevyplněné i neznámé pole. */

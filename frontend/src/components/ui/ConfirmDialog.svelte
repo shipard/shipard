@@ -9,6 +9,9 @@
    * kolidoval s formulářem pod dialogem), Esc = zrušit (řeší Modal přes
    * modal stack — zavře jen tento dialog, rodičovský zůstane). Karta je
    * `fixedSize` — na hloubce 2 by 480 px po depth-shrinku už nestačilo.
+   *
+   * Nepovinné `items` (#225 D23) jsou řádky pod textem — co přesně se
+   * potvrzením stane; okno je pak smí nést i bez `message`.
    */
   import { tick } from 'svelte';
   import Modal from './Modal.svelte';
@@ -18,7 +21,9 @@
   let {
     open = false,
     title,
-    message,
+    message = '',
+    /** Řádky pod textem — seznam toho, co se potvrzením stane. */
+    items = [],
     confirmLabel = t('common.confirm'),
     cancelLabel = t('common.cancel'),
     /** 'primary' | 'danger' — barva potvrzovacího tlačítka. */
@@ -55,7 +60,18 @@
 </script>
 
 <Modal {title} {open} onClose={handleCancel} width="30rem" fixedSize {testid}>
-  <div class="shpd-confirm__message">{message}</div>
+  <div class="shpd-confirm">
+    {#if message || items.length === 0}
+      <div class="shpd-confirm__message">{message}</div>
+    {/if}
+    {#if items.length > 0}
+      <ul class="shpd-confirm__items" data-testid="confirm-items">
+        {#each items as item}
+          <li>{item}</li>
+        {/each}
+      </ul>
+    {/if}
+  </div>
 
   {#snippet footer()}
     <Button
@@ -77,6 +93,24 @@
 </Modal>
 
 <style>
+  .shpd-confirm {
+    display: flex;
+    flex-direction: column;
+    gap: var(--shpd-space-sm);
+  }
+
+  .shpd-confirm__items {
+    margin: 0;
+    padding-left: var(--shpd-space-lg);
+    list-style: disc;
+    display: flex;
+    flex-direction: column;
+    gap: var(--shpd-space-xs);
+    font-size: var(--shpd-font-size-base);
+    color: var(--shpd-color-text);
+    line-height: 1.5;
+  }
+
   .shpd-confirm__message {
     font-size: var(--shpd-font-size-base);
     color: var(--shpd-color-text);

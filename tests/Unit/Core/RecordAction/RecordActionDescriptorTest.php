@@ -6,6 +6,7 @@ namespace Shipard\Tests\Unit\Core\RecordAction;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Shipard\Core\RecordAction\RecordActionConfirm;
 use Shipard\Core\RecordAction\RecordActionDescriptor;
 use Shipard\Core\RecordAction\RecordActionDialog;
 use Shipard\Core\RecordAction\RecordActionField;
@@ -109,6 +110,27 @@ class RecordActionDescriptorTest extends TestCase
         $this->assertTrue((new RecordActionDialog('T', submitDisabled: true))->toArray(true)['submitDisabled']);
     }
 
+    public function testConfirmBeforeSubmitIsOnTheDialog(): void
+    {
+        $this->assertArrayNotHasKey('confirm', (new RecordActionDialog('T'))->toArray(true));
+
+        $confirm = new RecordActionConfirm('confirm_ab12', 'The change discards something', 'It cannot be undone.', ['Decisions are dropped.'], 'Save');
+        $expected = [
+            'name' => 'confirm_ab12',
+            'title' => 'The change discards something',
+            'text' => 'It cannot be undone.',
+            'items' => ['Decisions are dropped.'],
+            'submitLabel' => 'Save',
+        ];
+        $this->assertSame($expected, (new RecordActionDialog('T', confirm: $confirm))->toArray()['confirm']);
+        $this->assertSame($expected, (new RecordActionDialog('T', confirm: $confirm))->toArray(true)['confirm'], 'živý dialog ho nese s každým popisem');
+
+        $this->assertSame(
+            ['name' => 'sure', 'title' => 'Sure?', 'text' => 'Really.', 'items' => [], 'submitLabel' => null],
+            (new RecordActionConfirm('sure', 'Sure?', 'Really.'))->toArray(),
+        );
+    }
+
     public function testLiveActionNeedsADialog(): void
     {
         $this->expectException(\UnexpectedValueException::class);
@@ -190,6 +212,22 @@ class RecordActionDescriptorTest extends TestCase
                 static fn () => new RecordActionDialog('T', side: [['type' => 'actions', 'actions' => []]]),
                 'does not start another action',
             ],
+            'potvrzení dialogu bez titulku' => [static fn () => new RecordActionConfirm('sure', ' ', 'Text'), 'confirm needs a title'],
+            'potvrzení dialogu bez textu i řádků' => [static fn () => new RecordActionConfirm('sure', 'Sure?'), 'needs a text or items'],
+            'potvrzení dialogu s prázdným textem' => [static fn () => new RecordActionConfirm('sure', 'Sure?', ' '), 'text must not be empty'],
+            'potvrzení dialogu s prázdným řádkem' => [
+                static fn () => new RecordActionConfirm('sure', 'Sure?', items: ['One', '']),
+                'items[1] must be a non-empty text',
+            ],
+            'potvrzení dialogu s prázdným tlačítkem' => [
+                static fn () => new RecordActionConfirm('sure', 'Sure?', 'Text', submitLabel: ''),
+                'submitLabel must not be empty',
+            ],
+            'jméno potvrzení mimo tvar id pole' => [static fn () => new RecordActionConfirm('Sure me', 'Sure?', 'Text'), "name 'Sure me' is not valid"],
+            'jméno potvrzení shodné s polem' => [
+                static fn () => new RecordActionDialog('T', [$field()], confirm: new RecordActionConfirm('name', 'Sure?', 'Text')),
+                "confirm name 'name' is also a field id",
+            ],
             'výsledek bez zprávy' => [static fn () => new RecordActionResult(''), 'needs a message'],
             'výsledek s neznámou úrovní' => [static fn () => new RecordActionResult('Done', 'error'), "level 'error'"],
             'chyba vstupu bez chyb' => [static fn () => new RecordActionValidationException([]), 'at least one error'],
@@ -242,6 +280,16 @@ class RecordActionDescriptorTest extends TestCase
         $this->assertSame($file, $input->file('certificate'));
         $this->assertNull($input->file('title'));
         $this->assertSame(['title', 'note', 'notify', 'copies', 'paidAt'], array_keys($input->values()));
+    }
+
+    public function testInputKnowsWhatWasConfirmed(): void
+    {
+        $this->assertFalse((new RecordActionInput(['drop' => true]))->confirmed('confirm_ab12'), 'bez potvrzení');
+
+        $input = new RecordActionInput(['drop' => true], [], 'confirm_ab12');
+        $this->assertTrue($input->confirmed('confirm_ab12'));
+        $this->assertFalse($input->confirmed('confirm_cd34'), 'jiný otisk = jiné potvrzení');
+        $this->assertArrayNotHasKey('confirm_ab12', $input->values(), 'potvrzení není hodnota pole');
     }
 
     public function testInputDumpDoesNotShowValues(): void

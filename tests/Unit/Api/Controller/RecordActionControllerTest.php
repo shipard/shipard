@@ -17,6 +17,7 @@ use Shipard\Core\Database\TableDefinition;
 use Shipard\Core\Module\ModuleDefinition;
 use Shipard\Core\Module\ModuleUiExtensions;
 use Shipard\Module\Test\UiExtensions\FixtureChoiceAction;
+use Shipard\Module\Test\UiExtensions\FixtureDialogConfirmAction;
 use Shipard\Module\Test\UiExtensions\FixtureContentAction;
 use Shipard\Module\Test\UiExtensions\FixtureDialogAction;
 use Shipard\Module\Test\UiExtensions\FixtureLiveAction;
@@ -54,6 +55,8 @@ final class RecordActionControllerTest extends TestCase
         FixtureContentAction::$executedBaseUrl = null;
         FixtureLiveAction::$lastInput = null;
         FixtureLiveAction::$described = [];
+        FixtureDialogConfirmAction::$lastInput = null;
+        FixtureDialogConfirmAction::$fingerprint = 'aaaa';
     }
 
     protected function tearDown(): void
@@ -109,14 +112,18 @@ final class RecordActionControllerTest extends TestCase
         ])]);
     }
 
-    /** @param array<string, mixed>|null $values */
-    private static function json(?array $values = null): Request
+    /**
+     * @param array<string, mixed>|null $values
+     * @param mixed $confirm jméno potvrzení vedle hodnot (#225 D23); `null` = bez něj
+     */
+    private static function json(?array $values = null, mixed $confirm = null): Request
     {
+        $body = ['values' => $values ?? []] + ($confirm === null ? [] : ['confirm' => $confirm]);
         return Request::fromArray(
             'POST',
             '/api/v1/_ui/record-action/x/7/y',
             [],
-            $values === null ? '' : (string) json_encode(['values' => $values]),
+            $values === null && $confirm === null ? '' : (string) json_encode($body),
             ['CONTENT_TYPE' => 'application/json'],
         );
     }
@@ -902,6 +909,104 @@ final class RecordActionControllerTest extends TestCase
             ['persons' => true, 'documents' => true, 'year' => '2026'],
             FixtureLiveAction::$lastInput?->values(),
         );
+    }
+
+    // ── potvrzení před odesláním (#225 D23) ─────────────────────────────────
+
+    public function testDialogCarriesTheConfirmationForTheTypedValues(): void
+    {
+        $controller = $this->controller(extensions: $this->single('FixtureDialogConfirmAction'));
+
+        $harmless = $controller->describe(self::UI_TABLE, 7, self::LIVE, self::user(), self::json(['drop' => false]));
+        $this->assertArrayNotHasKey('confirm', $harmless->getPayload()['data']['dialog']);
+
+        $destructive = $controller->describe(self::UI_TABLE, 7, self::LIVE, self::user(), self::json(['drop' => true]));
+        $this->assertSame(
+            ['name' => 'confirm_aaaa', 'title' => 'The change discards something', 'text' => null, 'items' => ['Decisions are dropped.'], 'submitLabel' => 'Save'],
+            $destructive->getPayload()['data']['dialog']['confirm'],
+        );
+    }
+
+    public function testRunWithoutTheConfirmationIsAFormErrorOfTheAction(): void
+    {
+        $response = $this->controller(extensions: $this->single('FixtureDialogConfirmAction'))
+            ->run(self::UI_TABLE, 7, self::LIVE, self::user(), self::json(['drop' => true]));
+
+        $this->assertSame(422, $response->getStatus());
+        $this->assertSame(
+            [['field' => '_form', 'code' => 'invalid', 'message' => 'Confirm the change.']],
+            self::error($response)['details'],
+        );
+        $this->assertNull(FixtureDialogConfirmAction::$lastInput);
+    }
+
+    public function testConfirmationBesideTheValuesReachesTheAction(): void
+    {
+        $response = $this->controller(extensions: $this->single('FixtureDialogConfirmAction'))
+            ->run(self::UI_TABLE, 7, self::LIVE, self::user(), self::json(['drop' => true], 'confirm_aaaa'));
+
+        $this->assertSame(200, $response->getStatus());
+        $this->assertTrue(FixtureDialogConfirmAction::$lastInput?->confirmed('confirm_aaaa'));
+        $this->assertSame(['drop' => true], FixtureDialogConfirmAction::$lastInput?->values(), 'potvrzení není hodnota pole');
+    }
+
+    public function testStaleConfirmationIsNotAnUnknownFieldAndDoesNotCount(): void
+    {
+        $controller = $this->controller(extensions: $this->single('FixtureDialogConfirmAction'));
+
+        // Stav se od otevření okna změnil — potvrzení kryje jinou změnu.
+        FixtureDialogConfirmAction::$fingerprint = 'bbbb';
+        $stale = $controller->run(self::UI_TABLE, 7, self::LIVE, self::user(), self::json(['drop' => true], 'confirm_aaaa'));
+        $this->assertSame(422, $stale->getStatus(), 'ne 400 — dialog si řekne o nový popis a zeptá se znovu');
+        $this->assertSame('_form', self::error($stale)['details'][0]['field']);
+        $this->assertNull(FixtureDialogConfirmAction::$lastInput);
+
+        // Potvrzení k dialogu, který ho pro poslané hodnoty nemá, se nepočítá a nevadí.
+        $needless = $controller->run(self::UI_TABLE, 7, self::LIVE, self::user(), self::json(['drop' => false], 'confirm_aaaa'));
+        $this->assertSame(200, $needless->getStatus());
+        $this->assertFalse(FixtureDialogConfirmAction::$lastInput?->confirmed('confirm_aaaa'));
+    }
+
+    public function testConfirmationInsideTheValuesIsAnUnknownField(): void
+    {
+        $response = $this->controller(extensions: $this->single('FixtureDialogConfirmAction'))
+            ->run(self::UI_TABLE, 7, self::LIVE, self::user(), self::json(['drop' => true, 'confirm_aaaa' => true]));
+
+        $this->assertSame(400, $response->getStatus());
+        $this->assertSame('RECORD_ACTION_UNKNOWN_FIELD', self::error($response)['code']);
+    }
+
+    public function testConfirmationMustBeAText(): void
+    {
+        $response = $this->controller(extensions: $this->single('FixtureDialogConfirmAction'))
+            ->run(self::UI_TABLE, 7, self::LIVE, self::user(), self::json(['drop' => true], true));
+
+        $this->assertSame(400, $response->getStatus());
+        $this->assertSame('BAD_REQUEST', self::error($response)['code']);
+    }
+
+    public function testConfirmationOfAMultipartRequest(): void
+    {
+        $response = $this->controller(extensions: $this->single('FixtureDialogConfirmAction'))->run(
+            self::UI_TABLE,
+            7,
+            self::LIVE,
+            self::user(),
+            self::multipart(),
+            ['values' => json_encode(['drop' => true]), 'confirm' => 'confirm_aaaa'],
+            [],
+        );
+
+        $this->assertSame(200, $response->getStatus());
+        $this->assertTrue(FixtureDialogConfirmAction::$lastInput?->confirmed('confirm_aaaa'));
+    }
+
+    public function testLogDoesNotCarryTheConfirmation(): void
+    {
+        $this->controller(extensions: $this->single('FixtureDialogConfirmAction'))
+            ->run(self::UI_TABLE, 7, self::LIVE, self::user(), self::json(['drop' => true], 'confirm_aaaa'));
+
+        $this->assertStringNotContainsString('confirm_aaaa', (string) json_encode($this->actionLog()));
     }
 
     /** Kopie definice tabulky s `adminOnly: true`. */

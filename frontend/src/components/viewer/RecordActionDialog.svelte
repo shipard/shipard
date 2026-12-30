@@ -29,6 +29,13 @@
    * chyby z prohlížeče i ze serveru, v běžném i pevně vysokém dialogu —
    * žádné odeslání neskončí bez viditelného důvodu.
    *
+   * **Potvrzení před odesláním** (`dialog.confirm`, #225 D23): tlačítko
+   * odeslání nejdřív otevře `ConfirmDialog` nad dialogem s textem ze
+   * serveru; Zrušit se vrací k rozepsaným hodnotám beze změny, potvrzení
+   * odešle hodnoty a vedle nich jméno potvrzení. Pravidlo drží server —
+   * odmítne-li potvrzené odeslání, živý dialog si řekne o nový popis,
+   * a nese-li ten jiné potvrzení (stav se mezitím změnil), zeptá se znovu.
+   *
    * Dialog `size: "wide"` má pole vlevo a obsah `side` vpravo (na úzké
    * obrazovce pod sebou); běžný dialog kreslí `side` pod poli. Široký
    * **živý** dialog má pevnou výšku obsahových modalů (`dialogSize()`,
@@ -39,6 +46,7 @@
    * volitelné řádky (`OptionRow`), každou s větou `description` (#225 D12).
    */
   import Modal from '../ui/Modal.svelte';
+  import ConfirmDialog from '../ui/ConfirmDialog.svelte';
   import Button from '../ui/Button.svelte';
   import Input from '../ui/Input.svelte';
   import TextArea from '../ui/TextArea.svelte';
@@ -61,8 +69,8 @@
   } from './recordActionRequest.js';
   import { tick, untrack } from 'svelte';
   import {
-    canSubmit, describesOnOpen, createLiveSequence, describeDelay, describeValues, dialogSize, groupedFields, mergeValues,
-    seenTypes, shownValue, shownValues,
+    asksAgain, canSubmit, confirmOf, describesOnOpen, createLiveSequence, describeDelay, describeValues, dialogSize,
+    groupedFields, mergeValues, seenTypes, shownValue, shownValues,
   } from './liveDialog.js';
   import { contentModalSize } from '../ui/contentModalSize.js';
   import { CONTENT_MODAL_LIMITS } from '../../stores/layout.svelte.js';
@@ -92,6 +100,8 @@
   let submitting = $state(false);
   /** Kořen těla dialogu — hledá se v něm pole s chybou. */
   let bodyEl = $state(null);
+  /** Potvrzení čekající v okně nad dialogem (#225 D23), nebo `null`. */
+  let confirming = $state(null);
 
   // Živý dialog: poslední popis od serveru (dokud žádný nepřišel, platí
   // popis z detailu), běžící požadavek a jeho chyba.
@@ -137,6 +147,7 @@
     files = {};
     errors = {};
     formErrors = [];
+    confirming = null;
     liveDialog = null;
     livePending = false;
     liveError = null;
@@ -251,10 +262,32 @@
     }
     errors = {};
 
+    // Dialog s potvrzením (#225 D23): nejdřív okno, odeslání až z něj.
+    const confirm = confirmOf(dialog);
+    if (confirm !== null) {
+      confirming = confirm;
+      return;
+    }
+    await send(sent, null);
+  }
+
+  /** Potvrzeno v okně: hodnoty, jak je uživatel vidí, a jméno potvrzení. */
+  function confirmSubmit() {
+    const confirm = confirming;
+    confirming = null;
+    if (confirm === null || !submittable) return;
+    send(shownValues(fields, values), confirm.name);
+  }
+
+  /**
+   * Odešle dialog. `confirmName` je jméno potvrzení z okna, nebo `null`.
+   */
+  async function send(sent, confirmName) {
+    formErrors = [];
     submitting = true;
     let result;
     try {
-      result = await runRecordAction(action.target, action.id, requestBody(fields, sent, files));
+      result = await runRecordAction(action.target, action.id, requestBody(fields, sent, files, undefined, confirmName));
     } finally {
       submitting = false;
     }
@@ -267,6 +300,17 @@
       const parsed = responseErrors(result, fields, translateCode);
       errors = parsed.fields;
       formErrors = parsed.form;
+      // Odmítnuté potvrzené odeslání živého dialogu: stav se mohl změnit.
+      // Nový popis s jiným potvrzením = zeptat se znovu, s novým textem.
+      if (live && confirmName !== null) {
+        await requestDescription();
+        if (asksAgain(confirmName, dialog)) {
+          // Odmítnutí patřilo starému potvrzení — o novém rozhodne okno.
+          formErrors = [];
+          confirming = confirmOf(dialog);
+          return;
+        }
+      }
       revealErrors();
       return;
     }
@@ -498,6 +542,20 @@
     />
   {/snippet}
 </Modal>
+
+<!-- Potvrzení před odesláním (#225 D23) — nad dialogem; Zrušit se vrací
+     k rozepsaným hodnotám. -->
+<ConfirmDialog
+  open={open && confirming !== null}
+  title={confirming?.title ?? ''}
+  message={confirming?.text ?? ''}
+  items={confirming?.items ?? []}
+  confirmLabel={confirming?.submitLabel ?? dialog?.submitLabel ?? t('recordAction.submit')}
+  variant={action?.variant === 'danger' ? 'danger' : 'primary'}
+  onConfirm={confirmSubmit}
+  onCancel={() => { confirming = null; }}
+  testid="record-action-submit-confirm"
+/>
 
 <style>
   .shpd-record-action,

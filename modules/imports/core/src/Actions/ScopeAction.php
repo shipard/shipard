@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Shipard\Module\Imports\Core\Actions;
 
 use Shipard\Core\RecordAction\LiveRecordAction;
+use Shipard\Core\RecordAction\RecordActionConfirm;
 use Shipard\Core\RecordAction\RecordActionContext;
 use Shipard\Core\RecordAction\RecordActionDescriptor;
 use Shipard\Core\RecordAction\RecordActionDialog;
@@ -40,14 +41,17 @@ use Shipard\Module\Imports\Core\Ui\AreaTelling;
  * skutečný si dialog vyžádá při otevření, takže detail zdroje ani stránka
  * Převod dat při vykreslení nečtou roky zdroje ani nepočítají změnu.
  *
- * Nabízí se zdroji s konektorem a aktivním snímkem. Změna, která zahodí
- * rozhodnutí, sundá Hotovo nebo nechá převedené záznamy, chce zaškrtnout
- * potvrzení; jeho pole nese otisk změny, takže jiná změna = nové potvrzení.
+ * Nabízí se zdroji s konektorem a aktivním snímkem. Změnu, která zahodí
+ * rozhodnutí, sundá Hotovo nebo nechá převedené záznamy, potvrzuje **okno
+ * před odesláním** (#225 D23, {@see RecordActionConfirm}) — říká totéž co
+ * hláška ve sloupci „Co se stane“ ({@see changeLines()}). Jméno potvrzení
+ * nese otisk změny, takže jiná změna = nové potvrzení; bez platného
+ * potvrzení provedení končí chybou dialogu.
  */
 class ScopeAction extends ImportActionBase implements LiveRecordAction
 {
-    /** Předpona pole potvrzení; za ní otisk změny. */
-    public const string FIELD_CONFIRM = 'confirm_';
+    /** Předpona jména potvrzení; za ní otisk změny. */
+    public const string CONFIRM = 'confirm_';
 
     /** Podklad, kterému průvodce říká jinak než oblasti plánu: id → [klíč textu, anglicky]. */
     private const array UNDERLAY_LABELS = [
@@ -84,6 +88,7 @@ class ScopeAction extends ImportActionBase implements LiveRecordAction
             size: RecordActionDialog::SIZE_WIDE,
             side: $this->side($view, $context),
             submitDisabled: !$view->canApply(),
+            confirm: $this->confirm($view, $context),
         ));
     }
 
@@ -108,13 +113,11 @@ class ScopeAction extends ImportActionBase implements LiveRecordAction
                 'The fiscal years of the source could not be read.',
             ));
         }
-        $confirm = self::FIELD_CONFIRM . $view->destructiveFingerprint();
-        if ($view->isDestructive() && !$input->bool($confirm)) {
-            throw RecordActionValidationException::field($confirm, self::text(
-                $context,
-                'scope.confirmRequired',
-                'Confirm the change — it discards decisions or leaves converted records.',
-            ));
+        // Pravidlo drží server (#225 D23): okno potvrzení je jen cesta, jak ho
+        // splnit. Potvrzení jiné změny (starý otisk) se nepočítá — dialog si
+        // řekne o nový popis a zeptá se znovu.
+        if ($view->isDestructive() && !$input->confirmed(self::confirmName($view))) {
+            throw RecordActionValidationException::form(self::confirmRequired($context));
         }
 
         try {
@@ -260,14 +263,83 @@ class ScopeAction extends ImportActionBase implements LiveRecordAction
                 default: $view->usageYear['value'],
             )->inGroup($period);
         }
-
-        if ($view->isDestructive()) {
-            $fields[] = RecordActionField::checkbox(
-                self::FIELD_CONFIRM . $view->destructiveFingerprint(),
-                self::text($context, 'scope.confirm', 'I understand what the change discards'),
-            );
-        }
         return $fields;
+    }
+
+    /** Jméno potvrzení změny, kterou průvodce právě ukazuje. */
+    public static function confirmName(ScopeWizardView $view): string
+    {
+        return self::CONFIRM . $view->destructiveFingerprint();
+    }
+
+    /**
+     * Okno potvrzení před odesláním (#225 D23) — jen u změny, která něco
+     * zahodí; říká totéž co hláška ve sloupci „Co se stane“.
+     */
+    private function confirm(ScopeWizardView $view, RecordActionContext $context): ?RecordActionConfirm
+    {
+        if (!$view->isDestructive()) {
+            return null;
+        }
+        $lines = $this->changeLines($view, $context);
+        return new RecordActionConfirm(
+            self::confirmName($view),
+            self::text($context, 'scope.confirm.title', 'The change discards something'),
+            $lines === [] ? self::confirmRequired($context) : null,
+            $lines,
+            self::text($context, 'scope.submit', 'Save the selection'),
+        );
+    }
+
+    private static function confirmRequired(RecordActionContext $context): string
+    {
+        return self::text(
+            $context,
+            'scope.confirmRequired',
+            'Confirm the change — it discards decisions or leaves converted records.',
+        );
+    }
+
+    /**
+     * Co změna rozsahu zahodí — věty jedné změny, sdílené hláškou ve sloupci
+     * „Co se stane“ a oknem potvrzení. Prázdné = změna nic nezahodí.
+     *
+     * @return list<string>
+     */
+    private function changeLines(ScopeWizardView $view, RecordActionContext $context): array
+    {
+        if ($view->change === null) {
+            return [];
+        }
+        $plan = $this->plan($context);
+        $lines = [];
+        $redecided = $view->redecided();
+        if ($redecided['removed'] !== []) {
+            $lines[] = self::text($context, 'scope.change.removed', 'No longer converted: {areas}. Approved creations return to the undecided ones.', [
+                'areas' => self::names($plan, $redecided['removed']),
+            ]);
+        }
+        if ($redecided['switched'] !== []) {
+            $lines[] = self::text($context, 'scope.change.switched', 'The way changes: {areas}. The areas start again and approved creations return to the undecided ones.', [
+                'areas' => self::names($plan, $redecided['switched']),
+            ]);
+        }
+        if ($view->change->unlocked !== []) {
+            $lines[] = self::text($context, 'scope.change.unlocked', 'No longer marked as done: {areas}.', [
+                'areas' => self::names($plan, $view->change->unlocked),
+            ]);
+        }
+        $left = $view->leftConverted();
+        if ($left !== []) {
+            $parts = [];
+            foreach ($left as $areaId => $count) {
+                $parts[] = ($plan->area((string) $areaId)?->name ?? (string) $areaId) . ' (' . self::number($count) . ')';
+            }
+            $lines[] = self::text($context, 'scope.change.leftConverted', 'Converted records stay in: {areas}. Rebuild from decisions removes them.', [
+                'areas' => implode(', ', $parts),
+            ]);
+        }
+        return $lines;
     }
 
     /**
@@ -359,33 +431,7 @@ class ScopeAction extends ImportActionBase implements LiveRecordAction
             )];
         }
 
-        $lines = [];
-        $redecided = $view->redecided();
-        if ($redecided['removed'] !== []) {
-            $lines[] = self::text($context, 'scope.change.removed', 'No longer converted: {areas}. Approved creations return to the undecided ones.', [
-                'areas' => self::names($plan, $redecided['removed']),
-            ]);
-        }
-        if ($redecided['switched'] !== []) {
-            $lines[] = self::text($context, 'scope.change.switched', 'The way changes: {areas}. The areas start again and approved creations return to the undecided ones.', [
-                'areas' => self::names($plan, $redecided['switched']),
-            ]);
-        }
-        if ($change->unlocked !== []) {
-            $lines[] = self::text($context, 'scope.change.unlocked', 'No longer marked as done: {areas}.', [
-                'areas' => self::names($plan, $change->unlocked),
-            ]);
-        }
-        $left = $view->leftConverted();
-        if ($left !== []) {
-            $parts = [];
-            foreach ($left as $areaId => $count) {
-                $parts[] = ($plan->area((string) $areaId)?->name ?? (string) $areaId) . ' (' . self::number($count) . ')';
-            }
-            $lines[] = self::text($context, 'scope.change.leftConverted', 'Converted records stay in: {areas}. Rebuild from decisions removes them.', [
-                'areas' => implode(', ', $parts),
-            ]);
-        }
+        $lines = $this->changeLines($view, $context);
         if ($lines !== []) {
             $blocks[] = [
                 'type' => 'notice',

@@ -29,6 +29,9 @@ final class RecordActionDialog
      *        otevření — `describe()` pak nemusí nic počítat
      * @param bool $submitDisabled odeslat teď nejde (proč, říká obsah dialogu).
      *        Jen pro tlačítko — akce stejný stav odmítne i v `execute()`
+     * @param RecordActionConfirm|null $confirm potvrzení před odesláním
+     *        (#225 D23): tlačítko odeslání nejdřív otevře okno s jeho textem.
+     *        Pravidlo drží akce — viz {@see RecordActionConfirm}
      */
     public function __construct(
         public readonly string $title,
@@ -39,6 +42,7 @@ final class RecordActionDialog
         public readonly array $side = [],
         public readonly bool $deferred = false,
         public readonly bool $submitDisabled = false,
+        public readonly ?RecordActionConfirm $confirm = null,
     ) {
         if (trim($title) === '') {
             throw new \InvalidArgumentException('Record action dialog needs a title');
@@ -83,6 +87,12 @@ final class RecordActionDialog
                 }
             }
         }
+        // Potvrzení není pole — jméno shodné s polem by se v požadavku pletlo.
+        if ($confirm !== null && isset($seen[$confirm->name])) {
+            throw new \InvalidArgumentException(
+                "Record action dialog: confirm name '{$confirm->name}' is also a field id",
+            );
+        }
         $this->fields = $fields;
     }
 
@@ -108,6 +118,9 @@ final class RecordActionDialog
         }
         if ($this->submitDisabled) {
             $dialog['submitDisabled'] = true;
+        }
+        if ($this->confirm !== null) {
+            $dialog['confirm'] = $this->confirm->toArray();
         }
         if ($live) {
             $dialog['live'] = true;

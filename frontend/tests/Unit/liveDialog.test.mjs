@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  DIALOG_WIDTH, DIALOG_WIDTH_WIDE, LIVE_TYPING_DELAY, canSubmit, createLiveSequence, describeDelay, describesOnOpen,
+  DIALOG_WIDTH, DIALOG_WIDTH_WIDE, LIVE_TYPING_DELAY, asksAgain, canSubmit, confirmOf, createLiveSequence, describeDelay, describesOnOpen,
   describeValues, dialogSize, groupedFields, mergeValues, seenTypes, shownValue, shownValues,
 } from '../../src/components/viewer/liveDialog.js';
 import { contentModalSize } from '../../src/components/ui/contentModalSize.js';
@@ -113,6 +113,29 @@ test('describesOnOpen: jen živý dialog se zástupným popisem', () => {
   assert.equal(describesOnOpen({ live: true, fields: [] }), false);
   assert.equal(describesOnOpen({ deferred: true, fields: [] }), false);
   assert.equal(describesOnOpen(null), false);
+});
+
+test('confirmOf: potvrzení před odesláním z popisu dialogu (#225 D23)', () => {
+  const confirm = { name: 'confirm_ab12', title: 'Změna něco zahodí', text: null, items: ['Jedna.', 'Dvě.'], submitLabel: 'Uložit výběr' };
+  assert.deepEqual(confirmOf({ confirm }), { ...confirm, text: '' });
+  assert.deepEqual(
+    confirmOf({ confirm: { name: 'sure', title: 'Opravdu?', text: 'Text.', items: [], submitLabel: null } }),
+    { name: 'sure', title: 'Opravdu?', text: 'Text.', items: [], submitLabel: null },
+  );
+  assert.deepEqual(confirmOf({ confirm: { name: 'sure', items: ['A', '', 3] } }), { name: 'sure', title: '', text: '', items: ['A'], submitLabel: null });
+
+  for (const none of [null, undefined, {}, { confirm: null }, { confirm: 'ano' }, { confirm: { title: 'Bez jména' } }, { confirm: { name: '' } }]) {
+    assert.equal(confirmOf(none), null);
+  }
+});
+
+test('asksAgain: znovu se ptá jen jiné potvrzení než to, které uživatel potvrdil', () => {
+  const dialog = (name) => ({ confirm: { name, title: 'T', text: 'x', items: [] } });
+
+  assert.equal(asksAgain('confirm_aaaa', dialog('confirm_bbbb')), true, 'stav se změnil — potvrzení krylo jinou změnu');
+  assert.equal(asksAgain('confirm_aaaa', dialog('confirm_aaaa')), false, 'server odmítl z jiného důvodu');
+  assert.equal(asksAgain('confirm_aaaa', {}), false, 'nový popis potvrzení nechce');
+  assert.equal(asksAgain(null, dialog('confirm_bbbb')), false, 'odesláno bez potvrzení');
 });
 
 test('groupedFields: nadpis jen u prvního pole skupiny', () => {

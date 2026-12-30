@@ -39,7 +39,11 @@ use Shipard\Core\RecordAction\RecordActionValidationException;
  *  3. záznam — 404; `available()` je `false` — 409
  *     `RECORD_ACTION_NOT_AVAILABLE`;
  *  4. vstup: JSON `{"values": {...}}`, nebo `multipart/form-data` s částí
- *     `values` (JSON) a soubory `files[<id pole>]`; pole, které dialog
+ *     `values` (JSON) a soubory `files[<id pole>]`; nepovinné `confirm`
+ *     (text, u multipartu část `confirm`) = jméno potvrzení, které uživatel
+ *     potvrdil v okně potvrzení dialogu (#225 D23) — platí jen shodné se
+ *     jménem v popisu složeném pro poslané hodnoty, jiné se tiše nepočítá
+ *     (starý otisk není chyba vstupu; rozhoduje akce); pole, které dialog
  *     nedeklaruje — 400 `RECORD_ACTION_UNKNOWN_FIELD`; chyby polí — 422
  *     `RECORD_ACTION_INVALID` s `details[] {field, code, message}`;
  *  5. `execute()`; chyba vstupu z akce — 422 téhož tvaru; jiná výjimka —
@@ -122,7 +126,11 @@ final class RecordActionController
             return self::failed();
         }
 
-        $check = RecordActionInputValidator::validate($descriptor->fields(), $raw['values'], $raw['files']);
+        // Potvrzení platí jen pro dialog, který pro poslané hodnoty vznikl teď.
+        $confirm = $descriptor->dialog?->confirm?->name;
+        $confirmed = $confirm !== null && $raw['confirm'] === $confirm ? $confirm : null;
+
+        $check = RecordActionInputValidator::validate($descriptor->fields(), $raw['values'], $raw['files'], $confirmed);
         if ($check->unknownField !== null) {
             $log('unknown_field');
             return Response::error(
@@ -358,15 +366,20 @@ final class RecordActionController
      * @param array<string, mixed>|null $post
      * @param array<string, mixed>|null $files
      * @return array{values: array<array-key, mixed>,
-     *               files: array<array-key, array{path: string, name: string, size: int, error: int, mimeType: string}>}|Response
+     *               files: array<array-key, array{path: string, name: string, size: int, error: int, mimeType: string}>,
+     *               confirm: ?string}|Response
      */
     private static function rawInput(Request $request, ?array $post, ?array $files): array|Response
     {
         $contentType = strtolower((string) $request->getHeader('content-type'));
         if (!str_starts_with($contentType, 'multipart/form-data')) {
             $values = $request->getBody()['values'] ?? [];
+            $confirm = $request->getBody()['confirm'] ?? null;
+            if ($confirm !== null && !is_string($confirm)) {
+                return Response::error('BAD_REQUEST', "'confirm' must be a text", 400);
+            }
             return is_array($values)
-                ? ['values' => $values, 'files' => []]
+                ? ['values' => $values, 'files' => [], 'confirm' => $confirm]
                 : Response::error('BAD_REQUEST', "'values' must be an object", 400);
         }
 
@@ -386,6 +399,11 @@ final class RecordActionController
             if (!is_array($values)) {
                 return Response::error('BAD_REQUEST', "'values' must be a JSON object", 400);
             }
+        }
+
+        $confirm = $post['confirm'] ?? null;
+        if ($confirm !== null && !is_string($confirm)) {
+            return Response::error('BAD_REQUEST', "'confirm' must be a text", 400);
         }
 
         $uploads = [];
@@ -412,7 +430,7 @@ final class RecordActionController
             }
         }
 
-        return ['values' => $values, 'files' => $uploads];
+        return ['values' => $values, 'files' => $uploads, 'confirm' => $confirm];
     }
 
     /** MIME z obsahu souboru — hlavičce prohlížeče se nevěří. */

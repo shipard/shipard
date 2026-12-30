@@ -207,10 +207,18 @@ class ScopeActionTest extends ImportMapsTestCase
         return $texts;
     }
 
-    /** @param array<string, mixed> $values */
-    private function runScope(array $values, bool $conversion = true): RecordActionResult
+    /**
+     * @param array<string, mixed> $values
+     * @param string|null $confirmed jméno potvrzení z okna před odesláním (#225 D23)
+     */
+    private function runScope(array $values, bool $conversion = true, ?string $confirmed = null): RecordActionResult
     {
-        return $this->action()->execute(RawRegistry::SOURCES, $this->source(), new RecordActionInput($values), $this->context(true, $conversion));
+        return $this->action()->execute(
+            RawRegistry::SOURCES,
+            $this->source(),
+            new RecordActionInput($values, [], $confirmed),
+            $this->context(true, $conversion),
+        );
     }
 
     /**
@@ -498,7 +506,7 @@ class ScopeActionTest extends ImportMapsTestCase
         $other = self::fields($this->dialog([ScopeWizard::USAGE_YEAR => '2022']));
         $this->assertArrayNotHasKey('meta', $other[self::P]);
         // Beze změny není co potvrzovat.
-        $this->assertSame([], array_filter(array_keys($fields), static fn (string $id): bool => str_starts_with($id, ScopeAction::FIELD_CONFIRM)));
+        $this->assertArrayNotHasKey('confirm', $dialog);
         $this->assertSame(['Účetní položky se převedou i bez účtu. Účty doplníš potom ze seznamu.'], self::notices($dialog));
 
         // Používané za celou historii.
@@ -550,7 +558,10 @@ class ScopeActionTest extends ImportMapsTestCase
 
     // ── Změna rozsahu ──────────────────────────────────────────────────────
 
-    /** Změna, která nechá převedená data, chce potvrzení — a jinou změnu kryje jiné potvrzení. */
+    /**
+     * Změnu, která nechá převedená data, potvrzuje okno před odesláním
+     * (#225 D23) — a jinou změnu kryje jiné potvrzení.
+     */
     public function testChangeThatLeavesConvertedDataAsksForAConfirmation(): void
     {
         $this->fresh(setupDone: true);
@@ -573,33 +584,47 @@ class ScopeActionTest extends ImportMapsTestCase
         (new AreaStore($this->db))->setLocked('persons', true, self::USER);
         $before = $this->stored();
 
-        // Bez Osob: dialog říká, co se stane, a přidá potvrzení.
+        // Bez Osob: dialog říká, co se stane, a nese potvrzení před odesláním —
+        // okno, ne pole na konci dlouhého dialogu.
         $values = [self::P => false, self::I => true];
         $dialog = $this->dialog($values);
-        $confirm = array_values(array_filter(array_keys(self::fields($dialog)), static fn (string $id): bool => str_starts_with($id, ScopeAction::FIELD_CONFIRM)));
-        $this->assertCount(1, $confirm);
-        $this->assertSame(['checkbox', 'Rozumím, co změna zahodí', false], [
-            self::fields($dialog)[$confirm[0]]['type'], self::fields($dialog)[$confirm[0]]['label'], self::fields($dialog)[$confirm[0]]['default'],
-        ]);
+        $this->assertSame(
+            [],
+            array_filter(array_keys(self::fields($dialog)), static fn (string $id): bool => str_starts_with($id, ScopeAction::CONFIRM)),
+            'potvrzení není pole dialogu',
+        );
+        $confirm = $dialog['confirm'];
+        $this->assertMatchesRegularExpression('/^confirm_[0-9a-f]{8}$/', $confirm['name']);
+        $this->assertSame(['Změna něco zahodí', null, 'Uložit výběr'], [$confirm['title'], $confirm['text'], $confirm['submitLabel']]);
         $notices = self::notices($dialog);
         $this->assertContains('Přestane se převádět: Osoby. Schválená založení se vrátí mezi nerozhodnutá.', $notices);
         $this->assertContains('Přestanou být Hotovo: Osoby.', $notices);
         $this->assertNotSame([], array_filter($notices, static fn (string $text): bool => str_starts_with($text, 'Převedené záznamy zůstanou v oblastech: Osoby (')));
+        // Okno říká totéž co hláška ve sloupci Co se stane — jeden zdroj vět.
+        $this->assertCount(3, $confirm['items']);
+        $this->assertSame([], array_diff($confirm['items'], $notices));
 
-        // Bez zaškrtnutí server změnu odmítne a nic nezapíše.
+        // Bez potvrzení server změnu odmítne, řekne proč a nic nezapíše.
+        $refused = 'Potvrď změnu — zahodí rozhodnutí nebo nechá převedené záznamy.';
         try {
             $this->runScope($values);
             $this->fail('Změna bez potvrzení');
         } catch (RecordActionValidationException $e) {
-            $this->assertSame([$confirm[0] => 'Potvrď změnu — zahodí rozhodnutí nebo nechá převedené záznamy.'], $e->fieldErrors());
+            $this->assertSame([RecordActionValidationException::FORM => $refused], $e->fieldErrors());
         }
         $this->assertSame($before, $this->stored());
 
         // Jiná změna má jiné potvrzení — to původní ji nekryje.
-        $other = $this->dialog([self::P => false, self::I => false, self::PL => true]);
-        $otherConfirm = array_values(array_filter(array_keys(self::fields($other)), static fn (string $id): bool => str_starts_with($id, ScopeAction::FIELD_CONFIRM)));
-        $this->assertCount(1, $otherConfirm);
-        $this->assertNotSame($confirm[0], $otherConfirm[0]);
+        $otherValues = [self::P => false, self::I => false, self::PL => true];
+        $otherConfirm = $this->dialog($otherValues)['confirm'];
+        $this->assertNotSame($confirm['name'], $otherConfirm['name']);
+        try {
+            $this->runScope($otherValues, confirmed: $confirm['name']);
+            $this->fail('Změna s potvrzením jiné změny');
+        } catch (RecordActionValidationException $e) {
+            $this->assertSame([RecordActionValidationException::FORM => $refused], $e->fieldErrors());
+        }
+        $this->assertSame($before, $this->stored());
 
         // V ostrém provozu přestavět nejde: dialog řekne proč a odeslat nejde.
         $live = $this->action()->describeFor(RawRegistry::SOURCES, $this->source(), $values, $this->context(false, false))->toArray(true)['dialog'];
@@ -607,7 +632,7 @@ class ScopeActionTest extends ImportMapsTestCase
         $this->assertStringStartsWith('Změna by v těchto oblastech nechala převedené záznamy: Osoby.', self::notices($live)[0]);
 
         // S potvrzením se rozsah změní.
-        $this->assertSame(RecordActionResult::SUCCESS, $this->runScope($values + [$confirm[0] => true])->level);
+        $this->assertSame(RecordActionResult::SUCCESS, $this->runScope($values, confirmed: $confirm['name'])->level);
         $this->assertSame(['items'], $this->stored()[0]);
         $this->assertSame(AreaMode::Skip, AreaStore::modeOf((new AreaStore($this->db))->row('persons')));
     }

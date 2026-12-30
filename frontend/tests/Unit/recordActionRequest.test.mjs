@@ -128,6 +128,22 @@ test('requestBody: bez souboru JSON {values}', () => {
   assert.deepEqual(requestBody([], {}, {}, FakeFormData), { values: {} }, 'akce bez dialogu');
 });
 
+test('requestBody: potvrzení jde vedle hodnot, ne mezi ně (#225 D23)', () => {
+  const body = requestBody(FIELDS, initialValues(FIELDS, NOW), {}, FakeFormData, 'confirm_ab12');
+  assert.deepEqual(Object.keys(body), ['values', 'confirm']);
+  assert.equal(body.confirm, 'confirm_ab12');
+  assert.ok(!('confirm_ab12' in body.values) && !('confirm' in body.values));
+
+  for (const none of [null, undefined, '', true, 7]) {
+    assert.deepEqual(Object.keys(requestBody(FIELDS, initialValues(FIELDS, NOW), {}, FakeFormData, none)), ['values']);
+  }
+
+  const multipart = requestBody(FIELDS, initialValues(FIELDS, NOW), { certificate: { size: 10 } }, FakeFormData, 'confirm_ab12');
+  assert.deepEqual(multipart.parts.map(([name]) => name), ['values', 'confirm', 'files[certificate]']);
+  assert.equal(multipart.parts[1][1], 'confirm_ab12');
+  assert.ok(!('confirm' in JSON.parse(multipart.parts[0][1])));
+});
+
 test('requestBody: se souborem multipart — values jako JSON a files[<id>]', () => {
   const file = { name: 'cert.p12', size: 10 };
   const body = requestBody(FIELDS, initialValues(FIELDS, NOW), { certificate: file, other: { size: 1 } }, FakeFormData);
