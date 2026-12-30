@@ -17,7 +17,7 @@ jednotlivých subsystémů žijí v [`docs/`](../docs/README.md).
 
 ## Stav
 
-Celkem 609 tasků: **naplánováno** 5 · **částečně** 38 · **zrušeno** 1 · **hotovo** 565.
+Celkem 610 tasků: **naplánováno** 6 · **částečně** 38 · **zrušeno** 1 · **hotovo** 565.
 
 Zdroj pravdy je řádek `**Stav:**` v hlavičce každého tasku; tato
 tabulka je generovaná (`scripts/tasks-index.py`). Hotové tasky se
@@ -29,6 +29,7 @@ nevypisují — níže je jen to, co není dokončené.
 | `auth-phase0a-hardening.md` | naplánováno | rate limiting a evidence neúspěšných přihlášení chybí |
 | `backup-data-source.md` | naplánováno | zadání 2026-12-27 (#203 D1–D3, D6, D9) |
 | `dashboard-alert-grouping.md` | naplánováno | design schválen 2026-07-16, neimplementováno |
+| `import-dialog-confirm.md` | naplánováno | 2026-12-30 |
 | `migration-check.md` | naplánováno | návrh, čeká na schválení rozhodnutí M1–M7, pak implementace |
 | `accbal-operation-first.md` | částečně | kód, testy a docs hotové 2026-09-22 (5 commitů); ověřeno na `btpg-p` po resetu + reimportu 2026-09-22 (rok 2026: 104 dluhů, přeplatky 0, uzávěrkové řádky 0, nastavení `legacy`; zbývajících 8 párů proti starému = proformy → #69 D21); zbývá `ds-upgrade` + reset/reimport a srovnání `e8w1-i` |
 | `accbal-payment-side.md` | částečně | generátor, viewer, testy a docs hotové 2026-09-22 (3 commity, bez změny schématu); zbývá `btpg-p` po `old_shipard` task 41 + reimportu: `accbal-regenerate --all`, kontrola Přijaté zálohy 2026 (bankovní 324 jako předpisy, `bal_side` 0, +) a Poskytnuté zálohy ≈ starý 17 / 178 078, výsledek do #69 |
@@ -468,6 +469,7 @@ v deníku. Reference [`docs/raw-layer.md`](../docs/raw-layer.md).
 | `import-scope-fixes.md` | Opravy po prokliku rozsahu (#225 D12, D14, D15): výběr účtů i bez převodu dokladů, s Doklady jen používané hodnoty a pravý důvod na stránce, odemčení i s navazujícími oblastmi, řešení konfliktu klíče (jiný kód, sloučit, nepřevádět), ručně doplněný účet jako návrh |
 | `import-decisions-ui.md` | Rozhodování se záložkami (#225 D10, D11, D13, D16–D18): záložky vieweru nad seznamem s počty, jedno Schválit návrhy, upozornění na sloučené účty, druh položky podle typu, co se změní dalším Převést, pevná výška průvodce, psaní rovnou do výběru v buňce |
 | `import-decisions-fixes.md` | Opravy po prokliku rozhodování (#225 D19–D22): konflikt a ostatní nálezy oblasti mají na stránce Převod dat vždy tlačítko a důvod, Schválit návrhy řekne o ztracených pravidlech účtování druhů, Nepřevádět upozorní na použitou hodnotu, srozumitelnější texty |
+| `import-dialog-confirm.md` | Dvě tichá místa převodu (#225 D23, D24): změnu výběru, která něco zahodí, potvrzuje okno a chyba zaškrtávátka v dialogu akce je vidět; z okna Ukázat, co nejde převést se jde dostat na položku |
 
 ## Účetnictví
 
