@@ -486,6 +486,28 @@ final class MapStore
      *        záložka „S návrhem“ ({@see EntryTabs::PROPOSED})
      * @return list<array<string, mixed>>
      */
+    /**
+     * Kolik návrhů „zmapovat“, které Schválit návrhy schválí, nese ve
+     * zdroji závislé záznamy (#225 D20) — ty se se zmapováním nepřevedou.
+     * Táž podmínka jako {@see proposedBy()} bez navrhovatele: položky ve
+     * snímku s návrhem, které se nabízejí.
+     */
+    public function proposedMapsWithChildren(int $mapId): int
+    {
+        return (int) $this->db->fetchSingle(
+            'SELECT COUNT(*) FROM [' . self::ENTRIES . '] WHERE [map] = %i AND [state] = %s AND [present] = 1'
+            . ' AND [' . NeededEntries::COLUMN . '] > ' . NeededEntries::NONE
+            . ' AND [action] = %s AND [create_children] IS NOT NULL AND [create_children] NOT IN (%s, %s, %s, %s)',
+            $mapId,
+            EntryState::Proposed->value,
+            EntryAction::Map->value,
+            '',
+            'null',
+            '[]',
+            '{}',
+        );
+    }
+
     public function proposedBy(int $mapId, ?EntryProposer $proposer): array
     {
         $rows = $this->db->fetchAll(

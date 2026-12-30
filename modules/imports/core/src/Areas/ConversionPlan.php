@@ -134,6 +134,7 @@ final readonly class ConversionPlan
                 entryColumns: EntryColumns::fromArray($area['entryColumns'] ?? null, $areaId),
                 warnMerge: MergeWarning::fromArray($area['warnMerge'] ?? null, $areaId),
                 modeHint: self::modeHint($area['modeHint'] ?? null, $areaId),
+                warnLostChildren: LostChildrenWarning::fromArray($area['warnLostChildren'] ?? null, $areaId),
             );
         }
         return new PlanStep(

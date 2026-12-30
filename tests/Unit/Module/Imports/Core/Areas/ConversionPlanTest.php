@@ -1064,6 +1064,54 @@ class ConversionPlanTest extends TestCase
         );
     }
 
+    /**
+     * Upozornění na ztracené závislé záznamy (#225 D20): vlastnost oblasti
+     * s mapou a závislými tabulkami; skutečný plán ji má u Druhů položek.
+     */
+    public function testLostChildrenWarningBelongsToAnAreaWithAMapAndChildren(): void
+    {
+        $planOf = static fn (array $area): ConversionPlan => ConversionPlan::fromArray(['steps' => [self::step('items', [], [$area])]]);
+        $children = ['children' => [['table' => 'economy_accounting_rules', 'foreignKey' => 'item_kind']]];
+        $kinds = static fn (mixed $warn, array $extra = []): array
+            => self::area('itemKinds', 'economy_items_kinds', ['warnLostChildren' => $warn] + $extra);
+        $notice = ['notice' => '{count, plural, one {# kind loses} other {# kinds lose}} the rules — {mode}, {wizard}.'];
+
+        $this->assertNull($planOf(self::area('itemKinds', 'economy_items_kinds'))->area('itemKinds')?->warnLostChildren);
+        $plan = $planOf($kinds($notice, $children));
+        $warning = $plan->area('itemKinds')?->warnLostChildren;
+        $this->assertSame('2 kinds lose the rules — From the source, Wizard.', $warning?->sentence(2, 'From the source', 'Wizard', 'en'));
+        $this->assertSame('1 kind loses the rules — From the source, Wizard.', $warning?->sentence(1, 'From the source', 'Wizard', 'en'));
+        // Nic se neztrácí — věta není.
+        $this->assertNull($warning?->sentence(0, 'From the source', 'Wizard', 'en'));
+        // Filtr modulů staví oblast znovu — vlastnost s ní zůstává, i když závislou tabulku skryje.
+        $this->assertNotNull($plan->visibleFor([])->area('itemKinds')?->warnLostChildren);
+
+        $rule = "Conversion plan: area 'itemKinds' has warnLostChildren, but only a table area with a map and children has dependent records to lose";
+        $this->assertNotContains($rule, ConversionPlanRules::structure($plan));
+        $this->assertContains($rule, ConversionPlanRules::structure($planOf($kinds($notice))));
+        $this->assertContains($rule, ConversionPlanRules::structure($planOf($kinds($notice, $children + ['fromSource' => false, 'standard' => 'itemKinds']))));
+        foreach ([true, [], ['notice' => ' '], ['notice' => 'x', 'other' => 1], 'text'] as $invalid) {
+            try {
+                $planOf($kinds($invalid, $children));
+                $this->fail('warnLostChildren must be refused: ' . json_encode($invalid));
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString("area 'itemKinds': 'warnLostChildren'", $e->getMessage());
+            }
+        }
+
+        $real = ConversionPlan::fromArray(ConfigLocalizer::localize(JsoncParser::parseFile(self::PLAN_FILE), 'cs'));
+        $warned = array_values(array_filter($real->areas(), static fn (PlanArea $area): bool => $area->warnLostChildren !== null));
+        $this->assertSame(['itemKinds'], array_map(static fn (PlanArea $area): string => $area->id, $warned));
+        $say = static fn (int $count): ?string => $warned[0]->warnLostChildren?->sentence($count, 'Ze starého systému', 'Co chci převést', 'cs');
+        $this->assertSame('U 1 druhu se nepřevedou jejich pravidla účtování. Zachováš je volbou Ze starého systému v Co chci převést.', $say(1));
+        $this->assertSame('U 3 druhů se nepřevedou jejich pravidla účtování. Zachováš je volbou Ze starého systému v Co chci převést.', $say(3));
+        $english = ConversionPlan::fromArray(ConfigLocalizer::localize(JsoncParser::parseFile(self::PLAN_FILE), 'en'))->area('itemKinds')?->warnLostChildren;
+        $this->assertSame(
+            '2 kinds lose the accounting rules they have in the old system. You keep them with the option From the old system in What to convert.',
+            $english?->sentence(2, 'From the old system', 'What to convert', 'en'),
+        );
+    }
+
     /** Odkaz, který smí zůstat prázdný (#225 D7): tvar pravidla, kdy platí a co hlídá plán. */
     public function testEmptyReferencesAreReadAndApplyOnlyWithoutTheOtherArea(): void
     {

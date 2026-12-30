@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Shipard\Tests\Integration\Imports;
 
+use Shipard\Core\RecordAction\RecordActionContext;
+use Shipard\Module\Imports\Core\Actions\ApproveProposedAction;
 use Shipard\Module\Imports\Core\Areas\AreaConvertFinding;
 use Shipard\Module\Imports\Core\Areas\AreaConvertResult;
 use Shipard\Module\Imports\Core\Areas\AreaLocks;
@@ -12,6 +14,7 @@ use Shipard\Module\Imports\Core\Areas\AreaState;
 use Shipard\Module\Imports\Core\Areas\AreaStore;
 use Shipard\Module\Imports\Core\Areas\ConvertTelling;
 use Shipard\Core\Feed\FeedTexts;
+use Shipard\Module\Imports\Core\Maps\MapStore;
 use Shipard\Module\Imports\Core\Raw\RawRegistry;
 use Shipard\Module\Imports\Core\Ui\AreaTelling;
 use Shipard\Module\Imports\Core\Ui\Preview\AreaPreviews;
@@ -252,6 +255,59 @@ class DocKindsAreaTest extends RecordsTestCase
         $kind = (int) $this->db->fetchSingle('SELECT [id] FROM [economy_items_kinds] WHERE [code] = %s', $this->prefix . 'X');
         $this->assertGreaterThan(0, $kind);
         $this->assertSame(['X-518' => ['518', $this->accountId('518'), null, $kind, 40, self::KIND]], $this->rules());
+    }
+
+    /**
+     * Schválit návrhy (#225 D20): návrh „zmapovat“ u druhu položek, který
+     * ve zdroji nese pravidlo účtování, pravidlo nepřevede — potvrzení to
+     * řekne předem, stejně nad oblastí, mapou i zdrojem. Počítá jen
+     * položky, které se schválí; ve způsobu „ze zdroje“ větu neříká.
+     */
+    public function testApprovingProposalsSaysHowManyKindsLoseTheirRules(): void
+    {
+        $this->prepare();
+        $this->openAreas(self::AREA_ITEM_KINDS);
+        $this->mode(self::AREA_ITEM_KINDS, AreaMode::Standard);
+        $this->convertClean(self::AREA_ITEM_KINDS);
+        $this->refresh();
+        $entries = $this->entries(self::AREA_ITEM_KINDS);
+        $mapId = (int) $this->map(self::AREA_ITEM_KINDS)['id'];
+        // Druh X má ve zdroji pravidlo účtování; návrh ho mapuje na výchozí druh.
+        $this->assertNotEmpty($entries['X']['create_children']['economy_accounting_rules'] ?? null);
+        $target = substr((string) $entries['S']['target_ref'], 1);
+        $propose = fn (array $change): bool => $this->db->updateWhere(MapStore::ENTRIES, $change + [
+            'state' => 'proposed', 'action' => 'map', 'target_ref' => '@' . $target, 'proposed_by' => 'sameType', 'present' => 1, 'need' => 2,
+        ], '[id] = %i', (int) $entries['X']['id']) >= 0;
+        $propose([]);
+
+        $context = new RecordActionContext(AreaStore::TABLE, $this->db, $this->config, $this->dsConfig, 'cs', userId: self::USER, isAdmin: true);
+        $confirm = fn (string $table, int $id): string => (string) (new class ($this->connectors(), $this->plan()) extends ApproveProposedAction {
+            use TestSystemActionWiring;
+        })->describe($table, (array) $this->db->fetchRow('SELECT * FROM %n WHERE [id] = %i', $table, $id), $context)->confirm;
+        $sentence = 'U 1 druhu se nepřevedou jejich pravidla účtování. Zachováš je volbou Ze starého systému v Co chci převést.';
+        $areaId = (int) $this->area(self::AREA_ITEM_KINDS)['id'];
+
+        $this->assertStringEndsWith("\n" . $sentence, $confirm(AreaStore::TABLE, $areaId));
+        $this->assertStringEndsWith("\n" . $sentence, $confirm(MapStore::MAPS, $mapId));
+        $this->assertStringContainsString("\n" . $sentence, $confirm(RawRegistry::SOURCES, $this->sourceId()));
+        $this->assertSame(1, $this->store->proposedMapsWithChildren($mapId));
+
+        // Položka, kterou výběr nepotřebuje, se neschvaluje — a věta ji nepočítá.
+        $propose(['need' => 0]);
+        $this->assertSame(0, $this->store->proposedMapsWithChildren($mapId));
+        $this->assertStringNotContainsString('pravidla účtování', $confirm(MapStore::MAPS, $mapId));
+        // Návrh „založit“ pravidla převede — věta se netýká.
+        $propose(['action' => 'create', 'target_ref' => null, 'proposed_by' => 'create']);
+        $this->assertStringNotContainsString('pravidla účtování', $confirm(MapStore::MAPS, $mapId));
+        // Druh bez pravidla ve zdroji nic neztrácí.
+        $propose(['create_children' => null]);
+        $this->assertStringNotContainsString('pravidla účtování', $confirm(MapStore::MAPS, $mapId));
+
+        // Ve způsobu „ze zdroje“ se druhy zakládají i s pravidly — věta se neříká ani u návrhu „zmapovat“.
+        $propose(['create_children' => json_encode($entries['X']['create_children'], JSON_THROW_ON_ERROR)]);
+        $this->assertStringContainsString($sentence, $confirm(MapStore::MAPS, $mapId));
+        (new AreaStore($this->db))->setMode(self::AREA_ITEM_KINDS, AreaMode::Source, self::USER);
+        $this->assertStringNotContainsString('pravidla účtování', $confirm(MapStore::MAPS, $mapId));
     }
 
     /**

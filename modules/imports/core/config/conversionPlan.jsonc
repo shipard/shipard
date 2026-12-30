@@ -522,6 +522,13 @@
                     "children": [
                         { "table": "economy_accounting_rules", "foreignKey": "item_kind", "requiresModules": ["economy.accounting"] }
                     ],
+                    // Návrh „zmapovat“ na výchozí druh pravidla účtování starého druhu
+                    // nepřevede — Schválit návrhy to řekne předem (#225 D20).
+                    "warnLostChildren": {
+                        "notice": "{count, plural, one {# kind loses the accounting rules it has} other {# kinds lose the accounting rules they have}} in the old system. You keep them with the option {mode} in {wizard}.",
+                        "notice:cs": "{count, plural, one {U # druhu} few {U # druhů} other {U # druhů}} se nepřevedou jejich pravidla účtování. Zachováš je volbou {mode} v {wizard}.",
+                        "notice:en": "{count, plural, one {# kind loses the accounting rules it has} other {# kinds lose the accounting rules they have}} in the old system. You keep them with the option {mode} in {wizard}."
+                    },
                     "references": ["accounts"],
                     // Bez Dokladů smí pravidlo účtování druhu čekat na účet (#225 D7).
                     "emptyReferences": { "to": ["accounts"], "unless": "documents" },

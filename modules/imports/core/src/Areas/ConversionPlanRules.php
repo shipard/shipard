@@ -84,6 +84,9 @@ use Shipard\Module\Imports\Core\Areas\Standard\StandardFills;
  *   s tabulkou a mapou; sloupec pravidla i sloupce `filled` musí tabulka mít.
  * - `warnMerge` (#225 D13) — upozornění na položky mapy mířící na jeden
  *   cíl jen u oblasti s tabulkou a mapou.
+ * - `warnLostChildren` (#225 D20) — upozornění na závislé záznamy, které
+ *   se schválením „zmapovat“ nepřevedou: jen oblast s tabulkou, mapou
+ *   a závislými tabulkami (`children`).
  * - `entryColumns` (#225 D10) — názvy sloupců položek mapy jen u oblasti
  *   s tabulkou a mapou,
  * - `renameKey: false` (#225 D12) — záznam oblasti nejde při řešení
@@ -206,6 +209,10 @@ final class ConversionPlanRules
                 }
                 if ($area->warnMerge !== null && ($area->kind !== PlanArea::KIND_TABLE || !$area->fromSource)) {
                     $violations[] = "Conversion plan: area '{$area->id}' has warnMerge, but only a table area with a map has map entries";
+                }
+                if ($area->warnLostChildren !== null
+                    && ($area->kind !== PlanArea::KIND_TABLE || !$area->fromSource || ($area->children === [] && $area->hiddenChildren === []))) {
+                    $violations[] = "Conversion plan: area '{$area->id}' has warnLostChildren, but only a table area with a map and children has dependent records to lose";
                 }
                 if (!$area->renameKey && ($area->kind !== PlanArea::KIND_TABLE || !$area->fromSource)) {
                     $violations[] = "Conversion plan: area '{$area->id}' has renameKey: false, but only a table area with a map creates records under a key";

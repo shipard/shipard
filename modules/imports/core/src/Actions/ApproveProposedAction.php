@@ -8,6 +8,7 @@ use Shipard\Core\RecordAction\RecordActionContext;
 use Shipard\Core\RecordAction\RecordActionDescriptor;
 use Shipard\Core\RecordAction\RecordActionInput;
 use Shipard\Core\RecordAction\RecordActionResult;
+use Shipard\Module\Imports\Core\Areas\AreaMode;
 use Shipard\Module\Imports\Core\Areas\AreaStore;
 use Shipard\Module\Imports\Core\Maps\EntryProposer;
 use Shipard\Module\Imports\Core\Maps\MapPolicy;
@@ -23,8 +24,10 @@ use Shipard\Module\Imports\Core\Raw\RawRegistry;
  * Schvaluje přesně záložku „S návrhem“ agendy Položky map: položky ve
  * snímku s návrhem, které se nabízejí (`need > 0`). Popisek nese počet
  * a potvrzení rozepíše, co se stane, po druzích návrhu — na zdroji po
- * mapách. Kdo chce schválit jen část, má akce podle druhu návrhu
- * ({@see ApproveProposalsAction}).
+ * mapách — a za rozpis větu o závislých záznamech, které se schválením
+ * návrhů „zmapovat“ nepřevedou (#225 D20, vlastnost oblasti
+ * `warnLostChildren`). Kdo chce schválit jen část, má akce podle druhu
+ * návrhu ({@see ApproveProposalsAction}).
  *
  * Mapa, jejíž položky jdou jen číst (zamčená oblast, rozhodnutí odvozená
  * plánem), se neschvaluje; na zdroji ani mapa s politikou `skip`. Na
@@ -61,6 +64,13 @@ class ApproveProposedAction extends PlanActionBase
                     'kinds' => $breakdown,
                 ])
                 : $breakdown;
+        }
+        // Co schválením „zmapovat“ zanikne (#225 D20) — za rozpis, po oblastech.
+        foreach ($scope as ['map' => $map]) {
+            $lost = $this->lostChildren($map, $context);
+            if ($lost !== null) {
+                $lines[] = $lost;
+            }
         }
         return new RecordActionDescriptor(
             self::text($context, 'approveProposed.label', 'Approve proposals ({count})', [
@@ -202,6 +212,30 @@ class ApproveProposedAction extends PlanActionBase
             };
         }
         return implode(' ', $sentences);
+    }
+
+    /**
+     * Věta o závislých záznamech, které se schválením návrhů „zmapovat“
+     * nepřevedou (#225 D20) — pravidla účtování druhu položek. Větu nese
+     * plán oblasti ({@see \Shipard\Module\Imports\Core\Areas\LostChildrenWarning});
+     * ve způsobu „ze zdroje“ se neříká — tam se hodnoty zakládají i se
+     * závislými záznamy.
+     *
+     * @param array<string, mixed> $map řádek mapy
+     */
+    private function lostChildren(array $map, RecordActionContext $context): ?string
+    {
+        $area = $this->plan($context)->area((string) ($map['area'] ?? ''));
+        $warning = $area?->warnLostChildren;
+        if ($area === null || $warning === null || (new AreaStore($context->db))->mode($area->id) === AreaMode::Source) {
+            return null;
+        }
+        return $warning->sentence(
+            $this->store($context)->proposedMapsWithChildren((int) $map['id']),
+            self::text($context, 'scope.mode.source', 'From the old system'),
+            self::text($context, 'scope.label', 'What to convert'),
+            $context->language,
+        );
     }
 
     /** Počet s oddělovačem tisíců — jako v řádku oblasti. */
