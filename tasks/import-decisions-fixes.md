@@ -1,6 +1,6 @@
 # Task: Převod dat — opravy po prokliku rozhodování (#225 D19–D22)
 
-**Stav:** naplánováno — 2026-12-30
+**Stav:** hotovo — 2026-12-30, všech 5 kroků (U1 + U2 konflikt a nálezy oblasti mají vždy tlačítko a nový stav Nejde převést, U3 Schválit návrhy řekne o ztracených pravidlech účtování, U4 texty jmenují, co se rozhoduje, U5 Nepřevádět upozorní na použitou hodnotu, U6 dokumentace a nápověda); ověřeno testy nad testovacím konektorem, ruční průchod na zdroji dat `8sxn-s…` po `ds-upgrade` zbývá (odchylky a otevřený bod v „Průběh a odchylky od zadání“)
 
 **Issue:** #225 (D11, D12, D16, D18, D19–D22), #185 (D91, D103)
 
@@ -210,12 +210,84 @@ Commit a push dělá člověk.
 
 - [ ] Scénář z průchodu projde od Schválit návrhy po Hotovo jen ze stránky
       Převod dat a detailů, na které vede.
-- [ ] Žádná rozpracovaná oblast nezůstane bez hlavního tlačítka.
-- [ ] Řádek oblasti řekne, co nejde převést a proč.
-- [ ] Potvrzení návrhů druhů řekne počet ztracených pravidel.
-- [ ] Nepřevádět u použité hodnoty řekne, kdo ji používá a co se s ním stane.
-- [ ] Texty z U4 jsou v katalozích česky i anglicky.
-- [ ] Zdroje dat potřebují `ds-upgrade` — stojí to v odchylkách.
+- [x] Žádná rozpracovaná oblast nezůstane bez hlavního tlačítka.
+- [x] Řádek oblasti řekne, co nejde převést a proč.
+- [x] Potvrzení návrhů druhů řekne počet ztracených pravidel.
+- [x] Nepřevádět u použité hodnoty řekne, kdo ji používá a co se s ním stane.
+- [x] Texty z U4 jsou v katalozích česky i anglicky.
+- [x] Zdroje dat potřebují `ds-upgrade` — stojí to v odchylkách.
+
+## Průběh a odchylky od zadání
+
+**Zdroje dat potřebují `ds-upgrade`.** Přibyl stav oblasti a kroku
+(`imports.core.areaStates`, `stepStates`), vlastnosti plánu převodu
+a texty tří katalogů. Bez `ds-upgrade` stránka Převod dat píše nový stav
+kódem a nové texty anglicky.
+
+**Krok 1 (U1, U2).** Invariant je `toConvert` = Převést má co zapsat;
+počty drží `AreaStatus` (`conflicts()`, `conflictsToResolve()`,
+`stuckFindings()`, `findingsToShow()`), tabulku pravidla hlídá
+`AreaButtonInvariantTest`.
+
+- **Vyřešit konflikt počítá jen konflikt kódu** (`keyTaken`) — jediný,
+  který akce umí. `keyChanged`, `noValues`, `inputMissing` a konflikty
+  parametrů jdou do „Nejde převést“ (rozhodnuto před implementací).
+- **Nový stav platí i pro oblast `settings` a způsob výchozí Shipardu.**
+  Výchozí data, která plnič doplnit nemůže, mají před konfliktem
+  přednost — oblast je „Nejde převést“ a konflikt je vedlejší tlačítko.
+- **Důvod odkazu si nechal původní znění** — „{popisek} se podle mapy
+  {oblast} nepřevádí“, jen s popiskem místo klíče; druhou cestu říká
+  samostatná věta. Nové znění z plánu rozbíjelo nálezy dokladů, které
+  větu skládají samy.
+- **Věta řádku o tom, co nejde převést, je jen bez zápisů**; má-li
+  Převést co zapsat, řádek mluví o změnách a o konfliktech. U oblasti
+  s osobními údaji a u odkazu na položku takové oblasti říká jen počet.
+- Popisek odkazované hodnoty je i v plánu převodu u odkazu na osobu
+  (detail oblasti vidí jen správce); nálezy dokladů popisek nenesou.
+- **Otevřený bod — `childGone`.** Text nálezu říká cestu (závislý řádek
+  smazat ve zdroji dat ručně). Plán čte závislé řádky bez ohledu na stav,
+  takže u tabulky s košem (pravidla účtování) přesun do koše nález
+  neodstraní a cesta k Hotovo z aplikace nevede. Pravidla zámku se podle
+  zadání neměnila; je to v `help/co-dnes-nejde.md` a čeká na rozhodnutí.
+- Dva testy soukromého konektoru (`ItemKindsMapRefreshTest`) byly
+  zastaralé už před taskem — opravují se v jeho repozitáři.
+
+**Krok 2 (U3).** Vlastnost oblasti `warnLostChildren` (Druhy položek).
+Věta má proti zadání dva parametry navíc: `{mode}` a `{wizard}` — název
+volby a průvodce se berou z katalogu, ne z textu plánu. Volba se proto
+jmenuje **Ze starého systému**, jak ji ukazuje průvodce, ne „Ze zdroje“.
+
+**Krok 3 (U4).** Vlastnosti oblasti `entryNoun` a `chooseHint`.
+
+- `entryNoun` dostaly všechny oblasti s mapou, o kterých rozhoduje
+  člověk, ne jen Účty, Druhy a Položky.
+- **Texty o tom, co nejde převést, a o konfliktech jméno nenesou** —
+  shoda slovesa s počtem („3 účty nejdou“ × „14 účtů nejde“) by chtěla
+  druhý plurál; říkají „co nejde převést (N)“.
+- Oblast `settings` s jedním parametrem se jmenuje po parametru i bez
+  přečtených hodnot (jen jméno).
+- Názvy tlačítek (Rozhodnout položky) se neměnily — zadání mluví
+  o textech `next.*` a `advice.*`.
+
+**Krok 4 (U5).** Pravidlo je `Maps\EntryUsage`.
+
+- **Znění je bez skloňování** — katalog textů akcí neumí ICU: „Hodnotu
+  {název} používají jiné převáděné záznamy (3) a doklady (120×). Bez ní
+  se nepřevedou. Opravdu nepřevádět?“ Zadání chtělo „používá 3 položek
+  a 120× je v dokladech“.
+- „Převedou se bez ní“ se řídí **potřebou položky** (`need = 1`), kterou
+  už `emptyReferences` započítává — vlastní čtení pravidla není.
+- Použití v dokladech se počítá, jen když se převádí oblast záznamů,
+  která na oblast odkazuje; konektor ho měří podle hodnoty po řádcích
+  nebo dokladech, proto „N×“ bez jednotky.
+
+**Krok 5 (U6).** Specifikace, nápověda (nový stav, Něco nejde převést,
+Nepřevádět se ptá, pravidla účtování druhů) a zmínka o háčku a čárce
+v `docs/frontend.md`.
+
+**Neověřeno:** scénář z průchodu na skutečných datech. Testy ho stavějí
+nad testovacím konektorem (konflikt kódu vedle nevyřešeného odkazu,
+stránka i tlačítka); průchod na `8sxn-s…` udělá člověk po `ds-upgrade`.
 
 ## Mimo rozsah
 

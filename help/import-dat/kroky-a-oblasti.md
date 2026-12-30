@@ -185,7 +185,7 @@ a v detailu zdroje převodu.
   převodu …** do detailu zdroje.
 - **Každý krok je karta.** Krok, na kterém převod stojí, je rozbalený
   a pod názvem má radu pro svou první nedokončenou oblast (například
-  *Střediska: rozhodnout položky (5)*) s tlačítkem, které ji provede. Krok,
+  *Střediska: rozhodnout 5 středisek*) s tlačítkem, které ji provede. Krok,
   který čeká na předchozí, je šedý se štítkem **Čeká na: …**. Hotový krok
   je sbalený a píše **Dokončeno** — kdy a kdo ho dokončil. Kteroukoli kartu
   rozbalíš kliknutím.
@@ -194,16 +194,26 @@ a v detailu zdroje převodu.
   u oblasti na řadě (**Způsob**, **Schválit návrhy (N)**, **Rozhodnout**,
   **Převést**, **Hotovo**), a pod třemi tečkami ostatní akce oblasti.
   Kliknutím na název oblasti otevřeš její detail s plánem převodu.
-  Oblast s jediným nastavením říká v názvu rovnou jeho hodnotu —
-  **Druh osnovy: pro podnikatele**.
+  Oblast s jediným nastavením se jmenuje po něm a říká rovnou jeho
+  hodnotu — **Druh osnovy: pro podnikatele** — i před převodem, kdy jde
+  o hodnotu navrženou původním systémem.
+- **Oblast, která není hotová, má vždy tlačítko**, které říká, co dál.
+  Když **Převést** už nemá co zapsat a něco zbývá, je to **Vyřešit
+  konflikt (N)**, nebo **Ukázat, co nejde převést (N)**. Když **Převést**
+  má co zapsat a zároveň zbývají konflikty, je **Vyřešit konflikt (N)**
+  vedle něj a řádek píše *Konflikty k vyřešení: N — Převést je nezmění.*
 - **Co se u oblasti změní, říká řádek předem.** Oblast, kterou jsi už
   jednou převedl a má znovu co zapsat, píše pod názvem, co **Převést**
   udělá — *3 záznamy se liší ve sloupcích: Telefon, E-mail.* nebo
   *Přibude 5, změní se 2, do archivu 1.* Tlačítko se jmenuje **Převést
   změny (N)** a vedle něj je **Ukázat rozdíly** (viz
   [Na co narazíš](#na-co-narazíš) → Převést jde opakovat).
-- **Štítky u oblasti:** **Konflikt (N)** — zbývají jen konflikty kódů
-  a tlačítko **Vyřešit konflikt (N)** je otevře; **Potřebuje
+- **Štítky u oblasti:** **Konflikt (N)** — **Převést** už nemá co zapsat
+  a zbývají konflikty kódů, tlačítko **Vyřešit konflikt (N)** je otevře;
+  **Nejde převést (N)** — zbývá něco, co **Převést** nezmění, a řádek
+  u jediné takové položky rovnou píše proč (*1 položka nejde převést:
+  Kopírování — jednotka: Stránka se podle mapy Jednotky nepřevádí.*);
+  **Potřebuje
   dorozhodnout** — hotová oblast, do které přibyly hodnoty k rozhodnutí;
   **Nové** — oblast, kterou přidala změna výběru.
 - **Pod oblastí je náhled** toho, co ve zdroji dat je: věta *Řádků v cíli:
@@ -268,7 +278,8 @@ snímku, Přestavět z rozhodnutí, Začít od začátku), **Další krok** pí�
      Nepřevádět, protože se od roku 2024 nepoužily: 96.*).
    - **Rozhodnout (N)** — u účtů **Rozhodnout účty (N)** — otevře agendu
      **Položky map** na záložce **K výběru**: položky bez návrhu.
-     U každé vyber cíl přímo v řádku, nebo zvol **Nepřevádět**.
+     U každé vyber cíl přímo v řádku, nebo zvol **Nepřevádět**. Věta nad
+     seznamem říká, jestli na ně převod čeká, nebo to počká.
 
    Když převod na zbylé položky nečeká, je vedle tlačítka i **Převést**
    nebo **Hotovo i bez nich** — rozhodovat je nemusíš. Schválení návrhu
@@ -311,9 +322,10 @@ snímku, Přestavět z rozhodnutí, Začít od začátku), **Další krok** pí�
 | **Neaktuální mapa** | Spusť **Obnovit mapy** — tlačítko stránky **Převod dat**, nebo v detailu zdroje. U oblasti **Parametry zdroje dat** to znamená, že návrhy původního systému nejdou přečíst — detail oblasti napíše proč |
 | **Data z jiného způsobu** | Oblast má záznamy převedené z původního systému, ale teď se plní jinak. Spusť **Přestavět z rozhodnutí** (nabídka stránky **Převod dat**), nebo oblasti vrať způsob **Ze zdroje** (viz [Na co narazíš](#na-co-narazíš)) |
 | **K rozhodnutí** | Rozhodni položky mapy — **Schválit návrhy (N)** schválí návrhy, **Rozhodnout (N)** ukáže položky bez návrhu; položky, které míří na záznam, který ve zdroji dat už není, ukáže tlačítko **Položky bez cíle (N)** (viz [Rozhodování položek map](rozhodovani-polozek.md)); u oblasti **Parametry zdroje dat** plněné **Ručně** nastav chybějící parametry v **Nastavení zdroje dat** |
-| **Konflikt** | **Převést** už nemá co zapsat a zbývají položky, které převést nejde. Tlačítko **Vyřešit konflikt (N)** je ukáže na záložce **Konflikty**; položka, jejíž kód už drží jiný záznam, má v řádku tlačítko **Vyřešit** (viz [Rozhodování položek map](rozhodovani-polozek.md#konflikt-kódu)) |
-| **K převedení** | Spusť **Převést** (podruhé **Převést změny (N)**) — založí záznamy podle mapy, nebo doplní výchozí data a vlastní záznamy k nim |
-| **Hotovo, k převedení** | Oblast je hotová, ale její záznamy ve zdroji dat chybí nebo neodpovídají rozhodnutím — spusť **Převést**, nebo **Převést vše** pro všechny takové oblasti. Hlásí-li oblast položky, které míří na záznam, který už není, nebo konflikty, **Převést** je nevyřeší — oblast **Odemkni** a rozhodni je znovu |
+| **Konflikt** | **Převést** už nemá co zapsat a zbývají položky, jejichž kód už ve zdroji dat drží jiný záznam. Tlačítko **Vyřešit konflikt (N)** je ukáže na záložce **Konflikty**, kde má každá v řádku tlačítko **Vyřešit** (viz [Rozhodování položek map](rozhodovani-polozek.md#konflikt-kódu)). Zbývá-li vedle konfliktů i něco jiného, je vedle tlačítko **Ukázat, co nejde převést (N)** |
+| **Nejde převést** | **Převést** už nemá co zapsat a zbývá něco, co nezmění — položka odkazuje na hodnotu, která se nepřevádí nebo není rozhodnutá, původní systém k ní nedal údaje, parametr je nastavený jinak. Tlačítko **Ukázat, co nejde převést (N)** otevře plán převodu oblasti s důvodem u každého řádku (viz [Na co narazíš](#na-co-narazíš) → Něco nejde převést) |
+| **K převedení** | **Převést** má co zapsat. Spusť ho (podruhé **Převést změny (N)**) — založí záznamy podle mapy, nebo doplní výchozí data a vlastní záznamy k nim |
+| **Hotovo, k převedení** | Oblast je hotová, ale její záznamy ve zdroji dat chybí nebo neodpovídají rozhodnutím — spusť **Převést**, nebo **Převést vše** pro všechny takové oblasti. Hlásí-li oblast položky, které míří na záznam, který už není, konflikty nebo něco, co nejde převést, **Převést** je nevyřeší — oblast **Odemkni** a rozhodni je znovu |
 | **Připraveno** | Označ jako **Hotovo** |
 | **Hotovo** | Nic — rozhodnutí jsou zamčená a záznamy jim odpovídají. **Hotovo** je bez označování i oblast se způsobem **Nepřevádí se**. Má-li hotová oblast štítek **Potřebuje dorozhodnout**, přibyly do ní hodnoty — viz [Na co narazíš](#na-co-narazíš) |
 
@@ -360,14 +372,35 @@ se změna týká. Hodnoty věta nikdy nevypisuje, jen názvy sloupců.
 Záznam, který převod založil, se podle zdroje aktualizuje; když ho
 rozhodnutí už nechce (položka má nově **Nepřevádět** nebo jiný cíl),
 převod ho **archivuje**, a když ho chce zpátky, **obnoví**. Záznamů,
-které jsi založil sám, se převod nedotkne. Oblast, u které věta nemá
-o čem mluvit (zbývají jen nálezy), má tlačítko **Převést znovu**.
+které jsi založil sám, se převod nedotkne.
 
 **Nálezy.** Počet **nálezy** u oblasti na stránce **Převod dat** počítá
 vedle konfliktů i to, co **Převést** samo nevyřeší, a co nezapsal poslední
-**Převést**. Dokud oblast nálezy má, zůstává
-**K převedení** a nejde označit jako **Hotovo**; detail oblasti na ně
-upozorní a v záložce **Plán převodu** je u každého napsáno proč.
+**Převést**. Dokud oblast nálezy má, nejde označit jako **Hotovo**; dokud
+má **Převést** co zapsat, je **K převedení**, potom **Konflikt** nebo
+**Nejde převést**.
+
+**Něco nejde převést.** Oblast má stav **Nejde převést** a tlačítko
+**Ukázat, co nejde převést (N)**. Otevře plán převodu oblasti: u každého
+řádku je napsáno proč a řádek je odkaz na položku mapy, kde to rozhodneš.
+Nejčastější důvody:
+
+- **Odkazuje na hodnotu, která se nepřevádí nebo není rozhodnutá** —
+  *jednotka: Stránka se podle mapy Jednotky nepřevádí*. Máš dvě cesty:
+  rozhodnout jinak tuhle položku (jiný cíl, nebo **Nepřevádět**), nebo
+  v oblasti, na kterou odkazuje, rozhodnout jinak odkazovanou hodnotu —
+  je-li ta oblast už **Hotovo**, nejdřív ji **Odemkni**. Potom spusť
+  **Převést**.
+- **Původní systém k záznamu nedal údaje, nebo je záznam blokovaný** —
+  důvod říká řádek; položku zmapuj na existující záznam, nebo zvol
+  **Nepřevádět**.
+- **Parametr je nastavený jinak, než navrhuje původní systém** — převod
+  ho nepřepíše; hodnotu změníš v **Nastavení zdroje dat**.
+- **Závislý záznam ve zdroji už není** (měsíc fiskálního roku, adresa,
+  pravidlo účtování) — převod ho nemaže, viz
+  [Co dnes nejde](../co-dnes-nejde.md).
+
+U hotové oblasti je tlačítkem **Odemknout**.
 
 **Chci změnit způsob hotové oblasti.** Tlačítko **Reset oblasti**
 v detailu oblasti ji vrátí na **Nerozhodnuto** a odemkne — a s ní

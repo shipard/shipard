@@ -63,7 +63,7 @@ která něco má.
 |---|---|---|
 | **Konflikty** | Položky, které se mají založit, ale jejich kód už v Shipardu někdo má. Ukazuje se, jen když nějaké jsou | U každé klikni na **Vyřešit** (viz [Konflikt kódu](#konflikt-kódu)) |
 | **S návrhem** | Shipard navrhl, co s nimi — i návrh nepřevádět | **Schválit návrhy (N)** nad seznamem, nebo u řádku vyber něco jiného |
-| **K výběru** | Návrh k nim není | U každé vyber cíl, nebo zvol **Nepřevádět** |
+| **K výběru** | Návrh k nim není | U každé vyber cíl, nebo zvol **Nepřevádět**. Věta pod záložkami říká, jestli to počká (*Nemusíš hned.*) |
 | **Vybrané** | Mají cíl, nebo se založí (*… (založí se)*) | Nic; výběr můžeš kdykoli změnit |
 | **Nepřevádí se** | Do Shipardu se nepřenesou | Nic; rozhodnutí vrátíš akcí **Zrušit rozhodnutí** |
 | **Ostatní** | Převod je nepotřebuje, nebo už ve starém systému nejsou | Nic |
@@ -75,7 +75,8 @@ která něco má.
   **Konflikty** a upozornění na sloučené účty se ukazují jen se zvolenou
   mapou.
 - **Sloupce.** **Starý údaj** (kód a název v původním systému), **Použito
-  u** (kolik převáděných záznamů na položku odkazuje), **Cíl** a **Proč**
+  u** (kolik převáděných záznamů na položku odkazuje, a když převádíš
+  doklady, i kolikrát je v nich — *3 · doklady 120×*), **Cíl** a **Proč**
   — důvod návrhu (*Stejný kód v cíli*, *Jediný účet pod 518*, *Nepoužito
   v převáděném období*…) nebo nález (konflikt, cíl, který není).
   Co se s položkou stane, říká sloupec **Cíl**: název záznamu, *… (založí
@@ -97,6 +98,21 @@ a v nabídce stránky pod třemi tečkami pro **všechny mapy najednou** —
 potvrzení pak vypíše každou mapu na svém řádku. Chceš-li schválit jen
 jeden druh návrhů, jsou v detailu mapy a v nabídce stránky akce
 **Schválit návrhy „stejný kód“**, **„nepoužito“**, **„založit“** a další.
+
+**U druhů položek čti potvrzení do konce.** Druh, který se převede na
+druh, který v Shipardu už je, si nepřenese svá pravidla účtování — ta
+vznikají jen s druhem, který převod zakládá. Potvrzení to řekne: *U 3
+druhů se nepřevedou jejich pravidla účtování. Zachováš je volbou Ze
+starého systému v Co chci převést.* Chceš-li pravidla zachovat, návrhy
+neschvaluj a v průvodci **Co chci převést** zvol u druhů položek **Ze
+starého systému**.
+
+**Nepřevádět se u použité hodnoty zeptá.** Když hodnotu používají jiné
+převáděné záznamy nebo doklady, akce **Nepřevádět** nejdřív řekne kolik
+a co se s nimi stane — *Hodnotu Stránka používají jiné převáděné záznamy
+(3) a doklady (120×). Bez ní se nepřevedou. Opravdu nepřevádět?* Kde
+odkaz smí zůstat prázdný (účet u položky, když nepřevádíš doklady), píše
+*Převedou se bez ní.* U hodnoty, kterou nic nepoužívá, se neptá.
 
 ## Víc starých hodnot na jeden cíl
 
@@ -127,26 +143,31 @@ dalších.
 Položka se má založit, ale její kód (číslo účtu, kód střediska, kód
 položky) už ve zdroji dat drží jiný záznam — nebo ho mají v původním
 systému dvě položky. Dokud má **Převést** co zapsat, je oblast
-**K převedení**; jakmile zbývají jen konflikty, má stav **Konflikt**,
-štítek **Konflikt (N)** a tlačítko **Vyřešit konflikt (N)**.
+**K převedení**, řádek píše *Konflikty k vyřešení: N — Převést je
+nezmění.* a tlačítko **Vyřešit konflikt (N)** je vedle **Převést**.
+Jakmile **Převést** nemá co zapsat, má oblast stav **Konflikt**, štítek
+**Konflikt (N)** a **Vyřešit konflikt (N)** je hlavní tlačítko — i když
+vedle konfliktů zbývá něco dalšího, co převést nejde.
 
 1. Klikni na **Vyřešit konflikt (N)**. Je-li konflikt jediný, otevře se
    rovnou jeho okno; jinak agenda **Položky map** na záložce
    **Konflikty**, kde má každý řádek tlačítko **Vyřešit**.
 2. Okno **Vyřešit konflikt kódu …** řekne, kdo kód drží, a pod polem **Co
    s položkou udělat** nabídne volby — u každé je napsáno, co udělá:
-   - **Převést pod jiným kódem** — záznam se založí pod kódem z pole
-     **Nový kód**; původní kód zůstane tomu, kdo ho drží. Okno navrhne
+   - **Převést pod jiným kódem** — zůstanou oba záznamy: tenhle se
+     založí pod kódem z pole **Nový kód**, původní kód si nechá ten, kdo
+     ho už má. Okno navrhne
      první volný kód (například `KONZ-2`) a obsazený odmítne. Nový kód je
      tvoje rozhodnutí: přežije **Obnovit mapy**
      i [Přestavět z rozhodnutí](prestavet-z-rozhodnuti.md) a doklady,
      které na položku odkazují, míří na záznam pod novým kódem.
-   - **Sloučit s „…“** — nový záznam nevznikne; stará hodnota se převede
-     na záznam, který kód drží. Nabízí se, jen když takový záznam ve
+   - **Sloučit s „…“** — nový záznam nevznikne; co na starý odkazovalo,
+     povede na záznam, který kód drží. Nabízí se, jen když takový záznam ve
      zdroji dat už je. Pod poli je pak tabulka **Kód** / **Záznam, který
      ho drží** — kliknutím na záznam si ho prohlédneš, okno zůstane
      otevřené.
-   - **Nepřevádět** — stará hodnota se do zdroje dat nepřevede.
+   - **Nepřevádět** — záznam v Shipardu nebude. Používá-li ho něco, co
+     převádíš, volba to řekne.
 3. Potvrď. Tlačítko říká, co se stane: **Převést pod kódem KONZ-2**,
    **Sloučit**, nebo **Nepřevádět**.
 4. Spusť **Převést**.
@@ -156,7 +177,9 @@ roku jsou to, podle čeho se na ně odkazuje; tam zbývá sloučit, nebo
 nepřevádět. Ostatní důvody, proč položku nejde převést (chybí povinný
 údaj pro založení, původní systém nedal hodnoty), tlačítko **Vyřešit**
 nemají — řeší se rozhodnutím položky a důvod je u ní ve sloupci **Proč**
-a v záložce **Plán převodu** v detailu oblasti.
+a v záložce **Plán převodu** v detailu oblasti. Oblast s nimi má stav
+**Nejde převést** a tlačítko **Ukázat, co nejde převést (N)** (viz
+[Kroky a oblasti převodu](kroky-a-oblasti.md#na-co-narazíš)).
 
 ## Na co narazíš
 

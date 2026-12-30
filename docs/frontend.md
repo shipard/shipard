@@ -2663,6 +2663,9 @@ v buňce, `docs/viewer-grid.md` § 3.3). Kreslí ji
   bere tlačítko buňky, ne dokument, a buňka pod jinou vrstvou (dialog,
   paleta, bublina) je nebere vůbec (`coveredByLayer()`). Lomítko na buňce
   píše do buňky, ne do hledání vieweru — jako u pole formuláře.
+  **Známá mez** (#225, `tasks/import-decisions-fixes.md`): háček nebo
+  čárka jako první klávesa v buňce (ť, ď, ň) může zapsat písmeno bez
+  znaménka — hledání diakritiku nerozlišuje, chování se nemění.
 - Popisek pro čtečky = název sloupce a řádku (`choiceAriaLabel()`,
   `rowLabelOf()`).
 

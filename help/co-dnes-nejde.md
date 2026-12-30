@@ -447,6 +447,23 @@ položky mapy (agenda **Položky map**) a účet účetní položky (seznam
 pole záznamu v řádku seznamu upravit nejde — otevři záznam. **Nepřevádět**
 v řádku položky mapy zvolit nejde — jen v jejím detailu.
 
+**Závislý záznam, který ve starém systému zmizel, převod nesmaže.**
+Měsíc fiskálního roku, adresu, bankovní účet osoby nebo pravidlo
+účtování, které převod založil a původní systém je už nemá, nechá převod
+být a oblast kvůli němu hlásí **Nejde převést**. Záznam odstraň sám
+(u měsíce, adresy a účtu v záložce nadřazeného záznamu). U pravidla
+účtování přesun do koše nestačí — oblast ho hlásí dál a označit ji jako
+**Hotovo** nejde, dokud pravidlo ve zdroji dat je.
+
+**Pravidla účtování se převedou jen s druhem, který převod zakládá.**
+Druh položek nebo dokladů převedený na druh, který v Shipardu už je,
+svá pravidla nepřenese — doplnit se dají jen ručně. **Schválit návrhy**
+na to u druhů položek upozorní předem.
+
+**Nepřevádět se ptá jen u jedné položky.** Hromadná schválení návrhů
+**Nepřevádět** se neptají — co schválí, vypíše jejich potvrzení po
+druzích návrhu.
+
 **Schválit návrhy nad seznamem a záložka Konflikty chtějí zvolenou
 mapu.** V agendě **Položky map** bez vybrané mapy tlačítko **Schválit
 návrhy (N)** nad řádky není a záložka **Konflikty** se neukazuje —
